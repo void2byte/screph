@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "Screph"
+description = "Desktop automation and screen-annotation platform for UI capture workflows"
+readme = { file = "README.md", content-type = "text/markdown" }
+requires-python = ">=3.12"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+authors = [
+  { name = "Screph Team" },
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.12",
+  "Operating System :: Microsoft :: Windows",
+]
+dynamic = ["version", "dependencies", "optional-dependencies"]
+
+[project.urls]
+Repository = "https://github.com/void2byte/screph"
+
+[project.scripts]
+Screph = "main:main"
+
+[tool.setuptools]
+include-package-data = true
+py-modules = ["screph_version"]
+
+[tool.setuptools.packages.find]
+exclude = ["tests", "tests.*"]
+
+[tool.setuptools.package-data]
+"vision.vision_modules" = ["recognition/models/*.pt"]
+
+[tool.setuptools.dynamic]
+version = { attr = "screph_version.__version__" }
+dependencies = { file = [
+  "requirements/base.txt",
+  "requirements/windows.txt",
+  "requirements/cv.txt",
+  "requirements/voice_local.txt",
+  "requirements/voice_cloud.txt",
+  "requirements/llm.txt",
+] }
+
+[tool.setuptools.dynamic.optional-dependencies]
+dev = { file = ["requirements/dev.txt"] }
+build = { file = ["requirements/build.txt"] }
+private-codegen = { file = ["requirements/private_codegen.txt"] }

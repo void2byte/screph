@@ -1,0 +1,3 @@
+# Public release / compliance tooling.
+detect-secrets>=1.5.0
+bandit>=1.7.9

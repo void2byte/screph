@@ -1,0 +1,7 @@
+<!-- pause -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
+     fill="#FF9800" stroke="#FF9800" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- pause bars -->
+  <rect x="8" y="6" width="2" height="12" rx="1"/>
+  <rect x="14" y="6" width="2" height="12" rx="1"/>
+</svg>

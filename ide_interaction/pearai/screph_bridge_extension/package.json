@@ -1,0 +1,34 @@
+{
+  "name": "screph-bridge",
+  "displayName": "Screph Bridge",
+  "description": "Process Screph requests in PearAI chat",
+  "version": "0.0.1",
+  "publisher": "screph",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.5.0"
+  },
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension",
+  "scripts": {
+    "compile": "gulp compile-extension:screph-bridge",
+    "watch": "gulp watch-extension:screph-bridge"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "screph.processRequests",
+        "title": "Screph: Process Requests"
+      }
+    ]
+  },
+  "devDependencies": {
+    "@types/node": "20.x"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/trypear/pearai-app"
+  }
+}

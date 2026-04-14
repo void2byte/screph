@@ -1,0 +1,36 @@
+{
+  "Edges-UI": {
+    "mode": "Edges",
+    "params": { "t1": 40, "t2": 120, "blur": 3 }
+  },
+  "Color-Red-Strong": {
+    "mode": "Color",
+    "params": {
+      "h": [0, 10],
+      "s": [120, 255],
+      "v": [120, 255],
+      "open_k": 3,
+      "close_k": 3
+    }
+  },
+  "KMeans-3": {
+    "mode": "Color-KMeans",
+    "params": { "k": 3, "open_k": 2, "close_k": 2 }
+  },
+  "GrabCut-Default": {
+    "mode": "Seg-GrabCut",
+    "params": { "iters": 5 }
+  },
+  "Hough-Lines-UI": {
+    "mode": "Hough-Lines",
+    "params": { "min_line_length": 20, "max_line_gap": 10 }
+  },
+  "Hough-Circles-UI": {
+    "mode": "Hough-Circles",
+    "params": { "dp": 1, "min_dist": 20 }
+  },
+  "CC-Default": {
+    "mode": "Connected-Components",
+    "params": { "area_min": 20, "area_max": 100000 }
+  }
+}

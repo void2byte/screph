@@ -1,0 +1,142 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+sync_public_repo.py
+
+# Virtual environments
+venv/
+ENV/
+env/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*.sublime-*
+.trae/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Computer Vision Models and Data
+*.pt
+*.pth
+*.h5
+*.pb
+*.onnx
+*.tflite
+*.caffemodel
+*.weights
+*.bin
+*.mlmodel
+
+ml_models/
+
+# installer
+installer/
+main.dist/
+tools/windows/
+ScrephInstaller.exe
+ScrephInstaller_*.exe
+
+
+# Large image/video files
+*.jpg
+*.jpeg
+*.png
+*.gif
+*.bmp
+*.tif
+*.tiff
+*.mp4
+*.avi
+*.mov
+*.wmv
+!screenshots/*.png
+!examples/*.png
+!docs/images/*.png
+
+# Logs directory
+logs/
+
+# Configuration (don't commit secrets!)
+config.json
+.ops_center.local.json
+.ops_center.json
+.env
+.env.*
+*.key
+*.pem
+secrets/
+.git-private/
+
+# Data and results
+resources/
+data/
+automation_runtime/project/autosave/
+automation_runtime/project/
+*.db
+*.sqlite3
+
+# Test coverage
+.coverage
+htmlcov/
+.tox/
+.pytest_cache/
+
+# Build artifacts
+*.pyc
+*.pyo
+.build/
+build/
+dist/
+
+# Temporary files
+tmp/
+*.tmp
+*.temp
+
+
+
+.pylintrc
+.windsurfrules
+
+# Log files
+log.txt
+*_log.txt
+
+# Security reports
+bandit*.json
+
+# Dev containers
+.devcontainer/
+
+# Temporary diff file
+git_diff_files.txt
+
+ScrephData/
+.codex-terminal-logs/
+.python/
+ops_center/artifacts/

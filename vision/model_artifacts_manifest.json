@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "huggingface_repositories": {
+    "dhkim2810/MobileSAM": {
+      "revision": "4e2e5245fe9dc63096d575d36e70eb39b03b3aba",
+      "artifacts": {
+        "mobile_sam.pt": {
+          "sha256": "fff57d3c6d9fb3a49fa155ac450cd4e1b34cefd3cb8704b92adc496db692cb9e",
+          "loader": "torch-checkpoint"
+        }
+      }
+    },
+    "yunyangx/EfficientSAM": {
+      "revision": "1cf49585c39567bfc49e991ab8eb31f491ad4877",
+      "artifacts": {
+        "efficient_sam_vits.pt": {
+          "sha256": "c65cb5c46cb51353f59b8cd91450f8557012f300a331dbe58cb7f5009f13449f",
+          "loader": "torch-jit"
+        }
+      }
+    },
+    "microsoft/OmniParser-v2.0": {
+      "revision": "6600256cb0f1b07651e3bc86166196307bad7e2d",
+      "artifacts": {
+        "icon_detect/train_args.yaml": {
+          "sha256": "6acc8dcdc8a38ccfafc47ccfdb0087b8545eab6f9d9a373c0504bbb5a45a0277",
+          "loader": "ultralytics-config"
+        },
+        "icon_detect/model.pt": {
+          "sha256": "c9ea7e478a1dfcd446c2ca682dff9c844b18122711fca23f5b79b1c161cd2515",
+          "loader": "ultralytics-weights"
+        },
+        "icon_detect/model.yaml": {
+          "sha256": "0edced8dfb9c619ca187cf0f84139d63b4cff9011890a9bc1e9bd6bb08f43b8a",
+          "loader": "ultralytics-config"
+        },
+        "icon_caption/config.json": {
+          "sha256": "1c3c63bb16910b8fa7f3b74fb7ae4c8ffefbe7b008847e2e0b21be6aa807593b",
+          "loader": "transformers-config"
+        },
+        "icon_caption/generation_config.json": {
+          "sha256": "a2ef03e814a7ecbf6fcfe7479afd3e7385c6800202fcede1dc1bc01849375464",
+          "loader": "transformers-config"
+        },
+        "icon_caption/model.safetensors": {
+          "sha256": "7e4768f893986d3f835533cb29d5e0298d5e7c49a240d0e5b6e0a210c3049784",
+          "loader": "transformers-safetensors"
+        }
+      }
+    },
+    "microsoft/OmniParser": {
+      "revision": "9a02350f935534e9c9c29d0e6f28e4d1aff36a5c",
+      "artifacts": {
+        "icon_detect_v1_5/train_args.yaml": {
+          "sha256": "6acc8dcdc8a38ccfafc47ccfdb0087b8545eab6f9d9a373c0504bbb5a45a0277",
+          "loader": "ultralytics-config"
+        },
+        "icon_detect_v1_5/model_v1_5.pt": {
+          "sha256": "c9ea7e478a1dfcd446c2ca682dff9c844b18122711fca23f5b79b1c161cd2515",
+          "loader": "ultralytics-weights"
+        },
+        "icon_detect_v1_5/model.yaml": {
+          "sha256": "0edced8dfb9c619ca187cf0f84139d63b4cff9011890a9bc1e9bd6bb08f43b8a",
+          "loader": "ultralytics-config"
+        },
+        "icon_caption_blip2/config.json": {
+          "sha256": "01a7eeeaa2668fd4af6398130c093971e2d21e0287a021873a627748f660bd03",
+          "loader": "transformers-config"
+        },
+        "icon_caption_blip2/generation_config.json": {
+          "sha256": "368cc378b4c0aa87b138440da9c4998aefbc2ed400e8a8e33edf7c2f28a79d08",
+          "loader": "transformers-config"
+        },
+        "icon_caption_blip2/pytorch_model-00001-of-00002.bin": {
+          "sha256": "e7baaf1af6fc88ca37f23de1d75741b938d83e00ac87b38dec948a85642866de",
+          "loader": "transformers-pytorch-shard"
+        },
+        "icon_caption_blip2/pytorch_model-00002-of-00002.bin": {
+          "sha256": "9e91f0660003f02681971fcb73b0a0920633b3c2fbac5d99c8f2f11ad1000f3e",
+          "loader": "transformers-pytorch-shard"
+        },
+        "icon_caption_blip2/pytorch_model.bin.index.json": {
+          "sha256": "0289144f33d99c85611344c1d198dd96d669f6f1a173b7410d5bdec26915a145",
+          "loader": "transformers-index"
+        }
+      }
+    }
+  },
+  "yolo_release_assets": {
+    "yolov5n": {
+      "url": "https://github.com/ultralytics/yolov5/releases/download/v7.0/yolov5n.pt",
+      "sha256": "4f180cf23ba0717ada0badd6c685026d73d48f184d00fc159c2641284b2ac0a3"
+    },
+    "yolov5s": {
+      "url": "https://github.com/ultralytics/yolov5/releases/download/v7.0/yolov5s.pt",
+      "sha256": "8b3b748c1e592ddd8868022e8732fde20025197328490623cc16c6f24d0782ee"
+    },
+    "yolov5m": {
+      "url": "https://github.com/ultralytics/yolov5/releases/download/v7.0/yolov5m.pt",
+      "sha256": "61d933360ba5a7733a36764996c800287d973889d875227f5beedd2473a97a56"
+    },
+    "yolov5l": {
+      "url": "https://github.com/ultralytics/yolov5/releases/download/v7.0/yolov5l.pt",
+      "sha256": "2f603b7354c25454d1270663a14d8ddc1eea98e5eebc1d84ce0c6e3150fa155f"
+    },
+    "yolov5x": {
+      "url": "https://github.com/ultralytics/yolov5/releases/download/v7.0/yolov5x.pt",
+      "sha256": "9f27a794fa0308e2606f90565164571d6f0a0ba18a3ce2e5e5d323b71c157859"
+    }
+  },
+  "manual_artifacts": {
+    "sam.fast_sam_s": {
+      "filename": "FastSAM-s.pt",
+      "source_url": "https://github.com/CASIA-LMC-Lab/FastSAM?tab=readme-ov-file#model-checkpoints",
+      "notes": "Automatic provisioning is disabled. Download the checkpoint manually from the official FastSAM source and place it into the SAM models directory."
+    }
+  }
+}

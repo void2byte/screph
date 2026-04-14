@@ -1,0 +1,5 @@
+# Build and packaging tooling.
+nuitka==2.8.9
+pyinstaller>=6.0,<7
+ordered-set
+zstandard

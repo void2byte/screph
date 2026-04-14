@@ -1,0 +1,9 @@
+# Computer-vision and image-processing stack.
+opencv-python==4.9.0.80
+torch==2.6.0
+torchvision==0.21.0
+ultralytics==8.1.2
+pytesseract>=0.3.10
+mobile-sam @ git+https://github.com/ChaoningZhang/MobileSAM.git
+timm>=0.9.0
+huggingface_hub>=0.20.0

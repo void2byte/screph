@@ -1,0 +1,5 @@
+# Windows-first desktop runtime integrations.
+pywin32==306
+mss==9.0.1
+keyboard==0.13.5
+psutil==5.9.8

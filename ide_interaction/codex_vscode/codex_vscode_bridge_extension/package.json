@@ -1,0 +1,29 @@
+{
+  "name": "codex-vscode-bridge",
+  "displayName": "Screph Codex Bridge",
+  "description": "Process Screph requests in Codex for VS Code",
+  "version": "0.0.1",
+  "publisher": "screph",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "scripts": {
+    "compile": "tsc -p ."
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "screph.codex.processRequests",
+        "title": "Screph: Process Codex Requests"
+      }
+    ]
+  },
+  "devDependencies": {
+    "@types/node": "20.x"
+  }
+}

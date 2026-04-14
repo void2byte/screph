@@ -1,0 +1,3 @@
+# Local/offline speech-recognition stack.
+vosk
+pyaudio==0.2.14

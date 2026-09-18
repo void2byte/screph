@@ -25,8 +25,11 @@ Out of scope for the public repository:
 2. Do not add direct imports from private-only paths.
 3. Update docs when public behavior changes.
 4. Run targeted tests for the touched area.
-5. If your change affects public export, run:
-   `python scripts/sync_public_repo.py --dry-run`
+5. If your change affects public source composition, describe the affected files
+   and boundaries in the PR. This checkout does not include
+   `scripts/sync_public_repo.py` or its manifest; its `--dry-run` is not a local
+   verification command. Do not claim an export or release check passed when
+   that tooling is unavailable.
 
 ## Public/private boundary
 

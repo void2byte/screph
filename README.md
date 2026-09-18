@@ -4,7 +4,11 @@
 
 Screph is a desktop automation and screen-annotation platform focused on UI capture, computer-vision-assisted selection, voice-driven workflows, and operator tooling.
 
-The repository contains the end-user desktop application, selector and CV subsystems, voice-control integrations, automation runtime components, packaging scripts, and internal tooling used to build public and private distributions.
+This public repository contains application source, selector and CV subsystems,
+voice-control integrations, automation runtime components, Python packaging files
+and technical documents. It does not contain a `scripts/` directory or installer
+build tooling. Source availability does not establish that this checkout can
+reproduce the complete application or installer distributed separately.
 
 ## What Screph Does
 
@@ -13,7 +17,6 @@ The repository contains the end-user desktop application, selector and CV subsys
 - Supports local and cloud speech recognition backends for hands-free interaction.
 - Provides CV helpers for detection, segmentation, OCR, and model-assisted selection.
 - Includes LLM-related configuration and integration points for advanced automation flows.
-- Ships with development, production, packaging, and public-repo sync workflows.
 
 ## Main Areas Of The Repo
 
@@ -24,7 +27,6 @@ The repository contains the end-user desktop application, selector and CV subsys
 - `automation_runtime/` - runtime manager and automation-related tooling.
 - `settings_modules/` - application settings storage, dialogs, and settings tabs.
 - `utils/` - environment helpers, logging, update flow, runtime paths, and shared utilities.
-- `scripts/` - build, packaging, verification, sync, and maintenance scripts.
 - `docs/` - internal project documentation and implementation notes.
 
 ## Platform And Runtime Notes
@@ -41,10 +43,15 @@ The repository contains the end-user desktop application, selector and CV subsys
 
 ### Recommended Windows Setup
 
+Install Python 3.12 separately and ensure `python` on PATH selects that interpreter.
+The public clone does not supply `.python/python.exe`. The commands below are
+source-environment preparation and a launch attempt, not a verified installer
+or a guarantee that every dependency and runtime integration is available.
+
 ```powershell
 git clone https://github.com/void2byte/screph.git
 cd screph
-.\.python\python.exe -m venv venv
+python -m venv venv
 .\venv\Scripts\activate
 pip install -r requirements.txt
 python main.py
@@ -85,14 +92,10 @@ python main.py --profile-startup
 - `dev` - local development mode with development-oriented logging and local server flow.
 - `prod` - production-oriented mode configured for `https://screph.com`.
 
-Useful entry points and helper scripts:
+Source entry points present in this checkout:
 
 - `python main.py --help`
 - `python -u screen_selector/selector/app.py`
-- `scripts/run_prod.bat`
-- `scripts/run_prod.sh`
-- `scripts/dev/run_dev.bat`
-- `scripts/dev/run_dev.sh`
 
 ## Dependencies At A Glance
 
@@ -113,12 +116,13 @@ See [requirements.txt](requirements.txt) and the layered files under [requiremen
 
 ```powershell
 python -m pytest
-python scripts/test_load_project.py
-.\scripts\typecheck.ps1
-.\scripts\lint.ps1
 ```
 
-`scripts/test_load_project.py` is a quick smoke test that creates a `QApplication`, launches the selector window, and attempts to load a sample autosave project.
+Run checks from the activated source environment and select existing tests for
+the changed behavior. The `scripts/test_load_project.py`, `typecheck.ps1` and
+`lint.ps1` helpers are not included in this public tree. No GitHub Actions
+workflows are included under `.github/workflows` in this revision; a command
+example is not evidence of a passing test run.
 
 ### Environment Inspection
 
@@ -130,37 +134,31 @@ This prints the active mode, API base URL, logging setup, callback port, and oth
 
 ## Build And Packaging
 
-The repository includes PowerShell-based build scripts for local packaging and installer generation.
-
-Common entry points:
-
-- `scripts/build_full.ps1`
-- `scripts/build_full_pyinstaller.ps1`
-- `scripts/build_installer_ifw.ps1`
-- `scripts/build_update_repository_ifw.ps1`
-
-The current build workflow assumes a Windows environment, a prepared virtual environment, and Qt Installer Framework for installer creation. See [РАБОТА_И_СБОРКА.md](РАБОТА_И_СБОРКА.md) for the detailed build notes and mode-specific behavior.
+The public tree includes `pyproject.toml`, `setup.py` and dependency declarations.
+It does not include `scripts/build_full.ps1`, `scripts/build_full_pyinstaller.ps1`,
+`scripts/build_installer_ifw.ps1` or `scripts/build_update_repository_ifw.ps1`.
+Those commands cannot be run from this clone. Python packaging files alone do
+not provide the absent installer build pipeline or qualify a published installer.
 
 ## Documentation
 
 - Internal project notes live under [docs/](docs/).
-- Build and mode notes live in [РАБОТА_И_СБОРКА.md](РАБОТА_И_СБОРКА.md).
+- Community boundaries and expected behavior are described in [Community Limitations](docs/COMMUNITY_LIMITATIONS.md); this is a target contract, not a completed runtime qualification.
 - LLM-related notes and UI references also exist inside submodules such as [llm/core/README.md](llm/core/README.md).
 
 ## Public Repository Sync
 
-The public-repo copy is prepared with:
-
-```bash
-python scripts/sync_public_repo.py
-```
-
-The sync script now builds the public snapshot from an explicit allowlist manifest and then applies targeted excludes for secrets, private integrations, runtime artifacts, and internal-only files. Review both [scripts/sync_public_repo.py](scripts/sync_public_repo.py) and [scripts/public_repo_manifest.json](scripts/public_repo_manifest.json) before publishing if you add new modules or sensitive files.
+This is the public source repository itself. `scripts/sync_public_repo.py` and
+`scripts/public_repo_manifest.json` are not included here, so the previously
+listed sync/dry-run command is not available in this checkout. Do not infer the
+contents of this tree from a manifest in another repository. Use the
+[contribution guide](CONTRIBUTING.md) for proposed changes; this README does not
+provide an export or deployment procedure.
 
 ## Current Caveats
 
 - `pyproject.toml` is the primary packaging metadata entry point; `setup.py` remains only as a compatibility wrapper.
-- the real day-to-day workflow is driven by the application entry point and the scripts in `scripts/`.
+- source entry points are present, but maintainer launch/build/export helpers under `scripts/` are not included.
 - Several modules and docs in the repository are internal-facing and may describe work in progress rather than stable public APIs.
 - Some optional integrations are only useful with provider credentials or local models already configured.
 
@@ -168,8 +166,7 @@ The sync script now builds the public snapshot from an explicit allowlist manife
 
 This repository is licensed under the GNU Affero General Public License v3.0. See [LICENSE](LICENSE) for the full text.
 
-The repository also contains tooling used to prepare public and private distributions, but that does not change the license of the source code present here. The current split strategy is documented in:
+The source license is separate from installer availability. The repository includes the following architectural documents about the public/private split:
 
-- [docs/PUBLIC_PRIVATE_SPLIT_ACTION_PLAN.md](docs/PUBLIC_PRIVATE_SPLIT_ACTION_PLAN.md)
 - [docs/ADR_001_OPEN_CORE_MODEL.md](docs/ADR_001_OPEN_CORE_MODEL.md)
 - [docs/FEATURE_MATRIX.md](docs/FEATURE_MATRIX.md)

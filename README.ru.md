@@ -1,11 +1,25 @@
 # Screph
 
-[English](README.md) | [Русский](README.ru.md)
+[English](README.md) | [Русский](README.ru.md) | [Сайт проекта](https://screph.com/ru/)
 
 Screph — настольная программа для захвата, разметки и анализа изображений.
 Разметку, настроенную обработку и описание задачи можно передать кодовому
 агенту: он напишет прикладную программу, которая распознаёт изображение
 и управляет мышью и клавиатурой.
+
+## Видеообзор
+
+[**Screph — от изображения до работающей программы**](https://youtu.be/9Dq_WlVLXkQ) · 14:43
+
+Перейти к [разметке объектов](https://youtu.be/9Dq_WlVLXkQ?t=211),
+[компьютерному зрению](https://youtu.be/9Dq_WlVLXkQ?t=311) или
+[коду и автоматизации](https://youtu.be/9Dq_WlVLXkQ?t=580).
+
+### Примеры
+
+| [Сортировка деталей по размеру](https://youtu.be/unCr4i2GInw) · 5:18 | [Привязка траекторий ЧПУ по камере](https://youtu.be/8aX697MCnFw) · 6:25 |
+| --- | --- |
+| [![Создание расширения для сортировки с ИИ-агентом](https://i.ytimg.com/vi/unCr4i2GInw/mqdefault.jpg)](https://youtu.be/unCr4i2GInw) | [![Определение положения заготовки по изображению с камеры](https://i.ytimg.com/vi/8aX697MCnFw/mqdefault.jpg)](https://youtu.be/8aX697MCnFw) |
 
 ## Что делает Screph
 

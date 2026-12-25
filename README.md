@@ -1,11 +1,25 @@
 # Screph
 
-[English](README.md) | [Русский](README.ru.md)
+[English](README.md) | [Русский](README.ru.md) | [Website](https://screph.com/en/)
 
 Screph is a desktop program for capturing, annotating and analyzing images.
 You can hand the annotation, the configured processing and the task description
 to a coding agent: it writes an application program that recognizes images and
 controls the mouse and keyboard.
+
+## Video overview
+
+[**Screph — from an image to a working program**](https://youtu.be/COyBEuIvtJ8) · 16:53
+
+Jump to [object annotation](https://youtu.be/COyBEuIvtJ8?t=239),
+[computer vision](https://youtu.be/COyBEuIvtJ8?t=355) or
+[code and automation](https://youtu.be/COyBEuIvtJ8?t=669).
+
+### Examples
+
+| [Sort parts by size](https://youtu.be/_uaJHmuJcmw) · 5:15 | [Align CNC toolpaths with a camera](https://youtu.be/RX5qv1N1Fqw) · 5:43 |
+| --- | --- |
+| [![Build a sorting extension with an AI agent](https://i.ytimg.com/vi/_uaJHmuJcmw/mqdefault.jpg)](https://youtu.be/_uaJHmuJcmw) | [![Use a camera to locate the workpiece](https://i.ytimg.com/vi/RX5qv1N1Fqw/mqdefault.jpg)](https://youtu.be/RX5qv1N1Fqw) |
 
 ## What Screph Does
 

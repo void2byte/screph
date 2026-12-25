@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "fixture_id": "sequence-scenes-pier-night-mountains-v1",
+  "origin": "original_programmatic_artwork",
+  "third_party_assets": [],
+  "rights": "Original Screph teaching artwork; distributed under the repository terms.",
+  "generator": "application_test_lab.sequence_scene_demo.fixture",
+  "generator_sha256": "002f83232e5473341e4f5772ca558ab9b7e6ace7b423cf0f01f655bf49550f1f",
+  "generator_hash_normalization": "utf8-lf",
+  "dimensions": [
+    640,
+    360
+  ],
+  "frame_count": 13,
+  "segments": [
+    4,
+    5,
+    4
+  ],
+  "ground_truth_file": "ground_truth.json",
+  "ground_truth_sha256": "c371bdfc1e76a1be0af9261565dd04701a0ff537b656da437c8198b196048924",
+  "boundary_convention": "first_frame_of_new_scene",
+  "frames": [
+    {
+      "index": 0,
+      "file": "frame_01.png",
+      "sha256": "e492a1e3461b84ee33cf596df6c758d49c93162399c04f643b7f2ab62b43f429",
+      "rgb_sha256": "7d7ad8d641daa08c5e56d041ce0e60305c909d4c4eb80a688fb894ebc3076420"
+    },
+    {
+      "index": 1,
+      "file": "frame_02.png",
+      "sha256": "e0cbfe07694acea174d12f81c42d123b18a9947aab4eb2349eba569f935a55ba",
+      "rgb_sha256": "eac3f8ba6339f6ee7a9a0c19d21dbc2785053feefb6b2020ba36b273c896364c"
+    },
+    {
+      "index": 2,
+      "file": "frame_03.png",
+      "sha256": "e6f9d95e1ef9a12f3da7deaf5ff21375e60bd6c4114e51e2d0f47ff2f6b591f4",
+      "rgb_sha256": "a23ce3a969ee749ad916f98688360786dd1cae765c7d1bbfd5e594b9cc9f4817"
+    },
+    {
+      "index": 3,
+      "file": "frame_04.png",
+      "sha256": "46cff9315cf9018be29c880a7d80a5d556446345b5ac6908e7054d7f50c1df25",
+      "rgb_sha256": "0713eeace3dbc69d00ab15898a1afd50343b2e57e4f76522cc667762bbc0211a"
+    },
+    {
+      "index": 4,
+      "file": "frame_05.png",
+      "sha256": "1419eef59ae92ae5b7c11af1c8bd695c11effdb5d9ca8690bee5e474b42a40f5",
+      "rgb_sha256": "ccfc1b6eb52a52796dc8150e53d037087c552a251acf62c18d0da95ecc6862a5"
+    },
+    {
+      "index": 5,
+      "file": "frame_06.png",
+      "sha256": "351c78b6f7b4bca40b7c9ea59a536a31e8d1d975bd1b11e9d287bc9591f875f0",
+      "rgb_sha256": "d1ea4c90124b6c781d548e6c66efce32ab0ff579778b461b29453516fa7951f7"
+    },
+    {
+      "index": 6,
+      "file": "frame_07.png",
+      "sha256": "80948e946e94547c67bd6357743ce8890d00dfd600c91308f215c2d818a8636e",
+      "rgb_sha256": "14b2016242c91605fa2f4d9dedbd45a5728518a4db907a2a1b82a8780ebe4cf5"
+    },
+    {
+      "index": 7,
+      "file": "frame_08.png",
+      "sha256": "d7e02e2f51f8c8fde5de4c029263e2c32736ccf1da12781811ddb82041a97adb",
+      "rgb_sha256": "11477cc55e356975202fb29e86582a034f21c649890f3d28677275c416df4468"
+    },
+    {
+      "index": 8,
+      "file": "frame_09.png",
+      "sha256": "3aa2765a9cf954450c4e746b70bf2556fb28d7c28c59228f890fa58ff71ffff9",
+      "rgb_sha256": "b735df31f30d09a128c37efaadbef95750516ce674044640e9fe71278a584eb3"
+    },
+    {
+      "index": 9,
+      "file": "frame_10.png",
+      "sha256": "c32590d6cb195d27ac5540eeb55c32160a49774b5465f5aca0aa6ae1f695e696",
+      "rgb_sha256": "ff3947e659dee25c9773415b655192ec580be999b72a11ba392072c073813bcc"
+    },
+    {
+      "index": 10,
+      "file": "frame_11.png",
+      "sha256": "8a59d88231d702df24a60f6f8513253e7cf7b59008bed405a46b7cd488719fe6",
+      "rgb_sha256": "917d4807f8ff3be6495d2d2089c1ea962f842cfaefae81f90d86f39e83c627d2"
+    },
+    {
+      "index": 11,
+      "file": "frame_12.png",
+      "sha256": "097f85e89b664606305ecab95a43f8d4406a4a4140946f29c68067507ab087b0",
+      "rgb_sha256": "6209c1c928255e6a181b81a1a3cf82f6587895c88326e7a37aa261886fb651c3"
+    },
+    {
+      "index": 12,
+      "file": "frame_13.png",
+      "sha256": "4df779d2563a7f648c0b2f10104a3bd5014b5d263aeed56dcee683f2b70797a5",
+      "rgb_sha256": "114c5e9cefce1a95998979baaaca291e2f383d0c387ee730682c31d04190e899"
+    }
+  ]
+}

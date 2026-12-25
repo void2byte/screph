@@ -1,0 +1,40 @@
+{
+  "schema": "screph.agent_handoff_benchmark_fixtures.v1",
+  "fixtures": [
+    {
+      "fixture_id": "small",
+      "element_count": 2,
+      "relation_count": 1,
+      "visual_resource_count": 0,
+      "task": "Create the target module from the selected UI structure.",
+      "acceptance_criteria": [
+        "The target file is created inside the declared workspace.",
+        "The implementation preserves the declared parent-child relation."
+      ]
+    },
+    {
+      "fixture_id": "medium",
+      "element_count": 48,
+      "relation_count": 47,
+      "visual_resource_count": 0,
+      "task": "Create a maintainable target module for the complete UI hierarchy.",
+      "acceptance_criteria": [
+        "All declared elements remain addressable.",
+        "Hierarchy and human descriptions are preserved.",
+        "The target stays within the declared write scope."
+      ]
+    },
+    {
+      "fixture_id": "visual_on_demand",
+      "element_count": 12,
+      "relation_count": 11,
+      "visual_resource_count": 3,
+      "task": "Create the target module and inspect visual resources only when needed.",
+      "acceptance_criteria": [
+        "The initial context does not require eager image loading.",
+        "Visual resources remain available through explicit references.",
+        "The target stays within the declared write scope."
+      ]
+    }
+  ]
+}

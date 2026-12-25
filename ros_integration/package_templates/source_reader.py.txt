@@ -1,0 +1,183 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Isolated acquisition. Finite media use acknowledgement; live input keeps newest."""
+import multiprocessing as mp
+import os
+from pathlib import Path
+import queue
+import time
+
+MAX_FRAME_BYTES = 32 * 1024 * 1024
+
+
+def _capture(config, output, stop, consumed):
+    os.environ["OPENCV_LOG_LEVEL"] = "SILENT"
+    os.environ["OPENCV_IO_MAX_IMAGE_PIXELS"] = str(MAX_FRAME_BYTES // 3)
+    # Native FFmpeg may write a credential-bearing URL directly to stderr.
+    # All child diagnostics cross the bounded, sanitized event channel instead.
+    with open(os.devnull, "w") as sink:
+        os.dup2(sink.fileno(), 2)
+    import cv2
+    import numpy as np
+    capture = None
+    finite = config["mode"] in {"image_file", "image_folder", "video_file"}
+    sequence = 0
+
+    def emit(kind, value=None):
+        while not stop.is_set():
+            try:
+                output.put((kind, value), timeout=.05)
+                return True
+            except queue.Full:
+                if not finite:
+                    try:
+                        output.get_nowait()
+                    except queue.Empty:
+                        pass
+        return False
+
+    def frame(pixels):
+        nonlocal sequence
+        if pixels is None or pixels.dtype != np.uint8 or pixels.ndim != 3 or pixels.shape[2] != 3 or pixels.nbytes > MAX_FRAME_BYTES:
+            raise ValueError("invalid_frame")
+        sequence += 1
+        consumed.clear()
+        if not emit("frame", (np.ascontiguousarray(pixels), sequence, time.time_ns())):
+            return False
+        # Finite media never outruns CV. The node acknowledges only after its result.
+        if finite:
+            while not stop.is_set() and not consumed.wait(.05):
+                pass
+        return not stop.is_set()
+
+    try:
+        mode = config["mode"]
+        if mode in {"image_file", "image_folder"}:
+            path = Path(config["path"]).expanduser().resolve(strict=True)
+            paths = ([path] if mode == "image_file" else sorted(
+                (p for p in path.iterdir() if p.is_file() and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}),
+                key=lambda p: (p.name.casefold(), p.name)))
+            if not paths or len(paths) > 10000:
+                raise ValueError("empty_or_oversized_image_folder")
+            while not stop.is_set():
+                for item in paths:
+                    if item.stat().st_size > MAX_FRAME_BYTES:
+                        raise ValueError("image_file_too_large")
+                    pixels = cv2.imdecode(np.fromfile(item, dtype=np.uint8), cv2.IMREAD_COLOR)
+                    if not frame(pixels) or stop.wait(config["interval_ms"] / 1000):
+                        return
+                if not config["repeat"]:
+                    break
+        else:
+            if mode == "camera":
+                backend = {"auto": cv2.CAP_ANY, "dshow": cv2.CAP_DSHOW,
+                           "msmf": cv2.CAP_MSMF, "v4l2": cv2.CAP_V4L2}[config["backend"]]
+                capture = cv2.VideoCapture(config["device"], backend)
+                if config["width"]:
+                    capture.set(cv2.CAP_PROP_FRAME_WIDTH, config["width"])
+                if config["height"]:
+                    capture.set(cv2.CAP_PROP_FRAME_HEIGHT, config["height"])
+            elif mode == "network_stream":
+                location = config["url"] or os.environ.get(config["url_env"], "")
+                if not location:
+                    raise ValueError("stream_environment_missing")
+                # Never report the URL or backend exception: it may carry credentials.
+                capture = cv2.VideoCapture(location, cv2.CAP_FFMPEG, [
+                    cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, config["open_timeout_ms"],
+                    cv2.CAP_PROP_READ_TIMEOUT_MSEC, config["read_timeout_ms"]])
+            else:
+                capture = cv2.VideoCapture(str(Path(config["path"]).expanduser().resolve(strict=True)))
+            if not capture.isOpened():
+                raise ValueError("source_open_failed")
+            while not stop.is_set():
+                ok, pixels = capture.read()
+                if not ok:
+                    if mode == "video_file":
+                        if config["repeat"]:
+                            if not capture.set(cv2.CAP_PROP_POS_FRAMES, 0):
+                                raise ValueError("video_rewind_failed")
+                            ok, pixels = capture.read()
+                            if not ok:
+                                raise ValueError("empty_video")
+                        else:
+                            break
+                    else:
+                        raise ValueError("source_read_failed")
+                if not frame(pixels):
+                    return
+                if finite and stop.wait(config["interval_ms"] / 1000):
+                    return
+        emit("eof")
+    except Exception:
+        emit("error", "input_acquisition_failed")
+    finally:
+        if capture is not None:
+            capture.release()
+
+
+class SourceReader:
+    def __init__(self, config):
+        context = mp.get_context("spawn")
+        self._queue = context.Queue(maxsize=1)
+        self._stop = context.Event()
+        self._consumed = context.Event()
+        self._process = context.Process(target=_capture, args=(config, self._queue, self._stop, self._consumed),
+                                        name="ros-input", daemon=False)
+        self._process.start()
+        self.state = "reading"
+        self.forced_close = False
+        self._closed = False
+        self._stop_at = None
+
+    def poll(self):
+        if self._closed:
+            return None
+        try:
+            event = self._queue.get_nowait()
+        except queue.Empty:
+            if not self._process.is_alive() and self.state == "reading":
+                self.state = "error"
+                return "error", "input_reader_exited"
+            return None
+        if event[0] != "frame":
+            self.state = event[0]
+        return event
+
+    def acknowledge(self):
+        self._consumed.set()
+
+    def request_stop(self):
+        self._stop.set()
+        self._consumed.set()
+        self.state = "stopped"
+        if self._stop_at is None:
+            self._stop_at = time.monotonic()
+
+    def reap_stopped(self):
+        if self._stop_at is not None and time.monotonic() - self._stop_at > 1.0 and self._process.is_alive():
+            self.forced_close = True
+            self._process.terminate()
+
+    @property
+    def cleanup_complete(self):
+        return self._stop_at is not None and not self._process.is_alive()
+
+    @property
+    def pid(self):
+        return self._process.pid
+
+    def close(self):
+        if self._closed:
+            return
+        self.request_stop()
+        self._process.join(timeout=1.0)
+        if self._process.is_alive():
+            # OpenCV device drivers may block indefinitely. Terminate only our
+            # isolated acquisition child; the ROS executor and CPU owner drain.
+            self.forced_close = True
+            self._process.terminate()
+            self._process.join(timeout=3.0)
+        if self._process.is_alive():
+            raise RuntimeError("Input reader did not terminate")
+        self._closed = True
+        self._queue.cancel_join_thread()
+        self._queue.close()

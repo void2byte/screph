@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.gui.visual-targets",
+  "name": "gui-visual-targets",
+  "title": "Visual targets and reference features",
+  "description": "Localize GUI targets with templates, masks, scale search and semantic constraints; analyze ambiguous matches.",
+  "version": "0.3.3",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "gui_automation"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring"
+  ],
+  "agents": [
+    "assistant"
+  ],
+  "files": {
+    "references/anchors.md": "7b52534a3272e6861e8d47451dca43a93b8e4ba9d4e3f842a178f1e920bca875",
+    "SKILL.md": "e539b091d33e58383f7d1e464f1e268b7fc61af659ddf0c048d99160ce8926cb"
+  }
+}

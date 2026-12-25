@@ -1,0 +1,20 @@
+# Settings of `uv pip compile` for the lists in this folder; the commands are in requirements/README.md.
+
+# Read from their sources: these have no wheel, and uv would run their build only to learn this.
+dependency-metadata = [
+    { name = "srt", version = "3.5.3", requires-dist = [] },
+    { name = "func-timeout", version = "4.3.5", requires-dist = [] },
+    { name = "mobile-sam", version = "1.0", requires-dist = [] },
+]
+
+[pip]
+python-version = "3.12"
+generate-hashes = true
+no-annotate = true
+custom-compile-command = "uv pip compile, see requirements/README.md"
+# The setup installs only wheels, so the list has to name the packages that have none. Do not add
+# only-binary here: uv writes it after no-binary, and pip lets the later line win.
+emit-build-options = true
+no-binary = ["srt", "func-timeout"]
+# pip has no hash for a package from Git: it is listed in windows_git.lock.txt.
+no-emit-package = ["mobile-sam"]

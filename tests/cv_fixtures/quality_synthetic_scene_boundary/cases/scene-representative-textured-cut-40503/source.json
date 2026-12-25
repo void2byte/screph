@@ -1,0 +1,1 @@
+{"case_ref":"scene-representative-textured-cut-40503","fixture_kind":"representative","generator_ref":"tests.cv_fixtures.scene_boundary_sequences.v1","json_role":"screph_cv_quality_synthetic_scene_boundary_source_case","scene_levels":[35,190],"schema_version":1,"seed":40503,"segment_lengths":[5,6],"size":[128,72],"texture_strength":18}

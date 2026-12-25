@@ -1,0 +1,2057 @@
+{
+  "generator_version": "gui1-dev-geometry.v1",
+  "seed": 20261008,
+  "generator_sha256": "c3793c3b9a3540751b63ec0e64a2648b79007a097745aa3ec6356702909285a9",
+  "opencv_version": "4.9.0",
+  "numpy_version": "1.26.3",
+  "provenance": "original_geometric_repository_fixtures",
+  "cases": [
+    {
+      "case_id": "dev_ticket_mark_light_100_positive",
+      "split": "dev",
+      "family": "ticket_mark",
+      "theme": "light",
+      "dpi": 1.0,
+      "kind": "positive",
+      "expected": "unique",
+      "truth": {
+        "expected": "unique",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            25,
+            55,
+            89,
+            95
+          ]
+        ],
+        "distractors": [
+          [
+            145,
+            30,
+            209,
+            70
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_ticket_mark_light_100_positive_source.png",
+          "shape": [
+            180,
+            256,
+            3
+          ],
+          "file_sha256": "60674e13a798851609c4f2d34d432acafbae8000720edd2313ce9eb9e129720e",
+          "pixel_sha256": "94ce00b31134a6e3bb0551a1e977e2183fbacf9ff0e3933887afa71fd0168092"
+        },
+        "template": {
+          "path": "dev_ticket_mark_light_100_positive_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "0b83ffaefa13cc5c70cc16e1e852f204577c765e5299dfb7803d86148b738ed3",
+          "pixel_sha256": "72e20cf8d7b99fddfc12cfd3b2ec7766e50b43cd1569fb8f5c50e2899f02a96a"
+        }
+      }
+    },
+    {
+      "case_id": "dev_ticket_mark_light_150_positive",
+      "split": "dev",
+      "family": "ticket_mark",
+      "theme": "light",
+      "dpi": 1.5,
+      "kind": "positive",
+      "expected": "unique",
+      "truth": {
+        "expected": "unique",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            38,
+            82,
+            134,
+            142
+          ]
+        ],
+        "distractors": [
+          [
+            218,
+            45,
+            314,
+            105
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_ticket_mark_light_150_positive_source.png",
+          "shape": [
+            270,
+            384,
+            3
+          ],
+          "file_sha256": "c08c95bff2e8fc8ac0b76cd8e735ae23da9f55fc668e56ab6b0488244adca610",
+          "pixel_sha256": "917135c3696547e7182c87b7618d1568faa5158e0010c0e0b5276204eddc74f2"
+        },
+        "template": {
+          "path": "dev_ticket_mark_light_150_positive_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "0b83ffaefa13cc5c70cc16e1e852f204577c765e5299dfb7803d86148b738ed3",
+          "pixel_sha256": "72e20cf8d7b99fddfc12cfd3b2ec7766e50b43cd1569fb8f5c50e2899f02a96a"
+        }
+      }
+    },
+    {
+      "case_id": "dev_ticket_mark_light_200_positive",
+      "split": "dev",
+      "family": "ticket_mark",
+      "theme": "light",
+      "dpi": 2.0,
+      "kind": "positive",
+      "expected": "unique",
+      "truth": {
+        "expected": "unique",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            50,
+            110,
+            178,
+            190
+          ]
+        ],
+        "distractors": [
+          [
+            290,
+            60,
+            418,
+            140
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_ticket_mark_light_200_positive_source.png",
+          "shape": [
+            360,
+            512,
+            3
+          ],
+          "file_sha256": "b1e6b4a5ebe53b91981222abab22326c7c961c0f5cdad7e29dbfdddeebb10f53",
+          "pixel_sha256": "00196bb73b3e1391c86719fc0ef5eff04e80f640f7625bf5dd28edb32c39eeff"
+        },
+        "template": {
+          "path": "dev_ticket_mark_light_200_positive_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "0b83ffaefa13cc5c70cc16e1e852f204577c765e5299dfb7803d86148b738ed3",
+          "pixel_sha256": "72e20cf8d7b99fddfc12cfd3b2ec7766e50b43cd1569fb8f5c50e2899f02a96a"
+        }
+      }
+    },
+    {
+      "case_id": "dev_ticket_mark_dark_100_positive",
+      "split": "dev",
+      "family": "ticket_mark",
+      "theme": "dark",
+      "dpi": 1.0,
+      "kind": "positive",
+      "expected": "unique",
+      "truth": {
+        "expected": "unique",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            25,
+            55,
+            89,
+            95
+          ]
+        ],
+        "distractors": [
+          [
+            145,
+            30,
+            209,
+            70
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_ticket_mark_dark_100_positive_source.png",
+          "shape": [
+            180,
+            256,
+            3
+          ],
+          "file_sha256": "e0edf0b93cf0c8b7a5b8d3a93f05ce91ac34506af33f225cb963c167697ebfe0",
+          "pixel_sha256": "84a949d8637330e19fd2bc15ba662936f520f6db17044d685245d481e38e1408"
+        },
+        "template": {
+          "path": "dev_ticket_mark_dark_100_positive_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "259daf4900416fac4cf12635882c62fb1c46cb9a497e426e1cbe4943b4515155",
+          "pixel_sha256": "1c4502c82345b6b1c20573d72d9b6eaa30b0d48437410a234aad25021607dc03"
+        }
+      }
+    },
+    {
+      "case_id": "dev_ticket_mark_dark_150_positive",
+      "split": "dev",
+      "family": "ticket_mark",
+      "theme": "dark",
+      "dpi": 1.5,
+      "kind": "positive",
+      "expected": "unique",
+      "truth": {
+        "expected": "unique",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            38,
+            82,
+            134,
+            142
+          ]
+        ],
+        "distractors": [
+          [
+            218,
+            45,
+            314,
+            105
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_ticket_mark_dark_150_positive_source.png",
+          "shape": [
+            270,
+            384,
+            3
+          ],
+          "file_sha256": "f85a8b0f8c2bfe16ceaf23f36d64565e441f1ece466586680aae700706c02748",
+          "pixel_sha256": "991953af9fa902dd627d3c6f6b57f6abbe6b88f92f85cd37ed48574031f54688"
+        },
+        "template": {
+          "path": "dev_ticket_mark_dark_150_positive_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "259daf4900416fac4cf12635882c62fb1c46cb9a497e426e1cbe4943b4515155",
+          "pixel_sha256": "1c4502c82345b6b1c20573d72d9b6eaa30b0d48437410a234aad25021607dc03"
+        }
+      }
+    },
+    {
+      "case_id": "dev_ticket_mark_dark_200_positive",
+      "split": "dev",
+      "family": "ticket_mark",
+      "theme": "dark",
+      "dpi": 2.0,
+      "kind": "positive",
+      "expected": "unique",
+      "truth": {
+        "expected": "unique",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            50,
+            110,
+            178,
+            190
+          ]
+        ],
+        "distractors": [
+          [
+            290,
+            60,
+            418,
+            140
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_ticket_mark_dark_200_positive_source.png",
+          "shape": [
+            360,
+            512,
+            3
+          ],
+          "file_sha256": "6db165682886831bd0c04af9d9988e7a6d0ff4a6c5e338cf6ee482ee89bfc1a7",
+          "pixel_sha256": "590d3b70f69b777a4581f9371b2f3935752d03c91fa204f4f6fd1f80ffe08e15"
+        },
+        "template": {
+          "path": "dev_ticket_mark_dark_200_positive_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "259daf4900416fac4cf12635882c62fb1c46cb9a497e426e1cbe4943b4515155",
+          "pixel_sha256": "1c4502c82345b6b1c20573d72d9b6eaa30b0d48437410a234aad25021607dc03"
+        }
+      }
+    },
+    {
+      "case_id": "dev_branch_switch_light_100_positive",
+      "split": "dev",
+      "family": "branch_switch",
+      "theme": "light",
+      "dpi": 1.0,
+      "kind": "positive",
+      "expected": "unique",
+      "truth": {
+        "expected": "unique",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            25,
+            55,
+            89,
+            95
+          ]
+        ],
+        "distractors": [
+          [
+            145,
+            30,
+            209,
+            70
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_branch_switch_light_100_positive_source.png",
+          "shape": [
+            180,
+            256,
+            3
+          ],
+          "file_sha256": "c3dbd0cbbb28553756b6bc16c13d0a04cabb02129d5bc8cda2dd433a57fa7b83",
+          "pixel_sha256": "2fe2145842074925cc030e057175e33cafb0aa150a98339307b8a32d66a87f33"
+        },
+        "template": {
+          "path": "dev_branch_switch_light_100_positive_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "f584be6ba2d3b80fc49de8939eb9594ce75e32840823b66fdc16e3263aa12368",
+          "pixel_sha256": "d5350d4944743b28b118ec4bd859e4db59fa7cbc8e92a46ce80f3f96e63d328f"
+        }
+      }
+    },
+    {
+      "case_id": "dev_branch_switch_light_150_positive",
+      "split": "dev",
+      "family": "branch_switch",
+      "theme": "light",
+      "dpi": 1.5,
+      "kind": "positive",
+      "expected": "unique",
+      "truth": {
+        "expected": "unique",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            38,
+            82,
+            134,
+            142
+          ]
+        ],
+        "distractors": [
+          [
+            218,
+            45,
+            314,
+            105
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_branch_switch_light_150_positive_source.png",
+          "shape": [
+            270,
+            384,
+            3
+          ],
+          "file_sha256": "52728330ba9c7a177eba0b3e0ba98db8f337d6bc8499828afeabbba49f0cc5d0",
+          "pixel_sha256": "62f038a076f1a8a2e9216144a597cb3bdc47e1f9657701b7adad1953ad728820"
+        },
+        "template": {
+          "path": "dev_branch_switch_light_150_positive_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "f584be6ba2d3b80fc49de8939eb9594ce75e32840823b66fdc16e3263aa12368",
+          "pixel_sha256": "d5350d4944743b28b118ec4bd859e4db59fa7cbc8e92a46ce80f3f96e63d328f"
+        }
+      }
+    },
+    {
+      "case_id": "dev_branch_switch_light_200_positive",
+      "split": "dev",
+      "family": "branch_switch",
+      "theme": "light",
+      "dpi": 2.0,
+      "kind": "positive",
+      "expected": "unique",
+      "truth": {
+        "expected": "unique",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            50,
+            110,
+            178,
+            190
+          ]
+        ],
+        "distractors": [
+          [
+            290,
+            60,
+            418,
+            140
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_branch_switch_light_200_positive_source.png",
+          "shape": [
+            360,
+            512,
+            3
+          ],
+          "file_sha256": "9be4c9d4226100bd0716c2a35edf2973e62ded081d88aad711d215b975af6559",
+          "pixel_sha256": "e6419daa0e987d18777173d1468c9d42b0ab3f24abcd249739c0000a1fc8c11e"
+        },
+        "template": {
+          "path": "dev_branch_switch_light_200_positive_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "f584be6ba2d3b80fc49de8939eb9594ce75e32840823b66fdc16e3263aa12368",
+          "pixel_sha256": "d5350d4944743b28b118ec4bd859e4db59fa7cbc8e92a46ce80f3f96e63d328f"
+        }
+      }
+    },
+    {
+      "case_id": "dev_branch_switch_dark_100_positive",
+      "split": "dev",
+      "family": "branch_switch",
+      "theme": "dark",
+      "dpi": 1.0,
+      "kind": "positive",
+      "expected": "unique",
+      "truth": {
+        "expected": "unique",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            25,
+            55,
+            89,
+            95
+          ]
+        ],
+        "distractors": [
+          [
+            145,
+            30,
+            209,
+            70
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_branch_switch_dark_100_positive_source.png",
+          "shape": [
+            180,
+            256,
+            3
+          ],
+          "file_sha256": "a2cd9fe48042f0ab535bfb6e4a9539a95444b991e79a40fe3cdb04b8a6e31655",
+          "pixel_sha256": "fa4071b5d44d68d86325879f1bbd0148428980461cbce8a2cc3aeaf98afd09b4"
+        },
+        "template": {
+          "path": "dev_branch_switch_dark_100_positive_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "8b1408c54995d32a26f955d3da3f99fc37a96ab51add919fa7086bb4f3aa83d0",
+          "pixel_sha256": "ec0d251f21f6e298d0d63f1daa9f210124a07a4d143aa4faf7fff19c65a3e0c0"
+        }
+      }
+    },
+    {
+      "case_id": "dev_branch_switch_dark_150_positive",
+      "split": "dev",
+      "family": "branch_switch",
+      "theme": "dark",
+      "dpi": 1.5,
+      "kind": "positive",
+      "expected": "unique",
+      "truth": {
+        "expected": "unique",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            38,
+            82,
+            134,
+            142
+          ]
+        ],
+        "distractors": [
+          [
+            218,
+            45,
+            314,
+            105
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_branch_switch_dark_150_positive_source.png",
+          "shape": [
+            270,
+            384,
+            3
+          ],
+          "file_sha256": "974549f6edcab3e845bcff3e7c5b80965cf0d46f7fabb8fb56764c7f466863b5",
+          "pixel_sha256": "b80b93f0bfd16ed2f1efea822edb903e118be2fbf0d22121446189059b38c722"
+        },
+        "template": {
+          "path": "dev_branch_switch_dark_150_positive_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "8b1408c54995d32a26f955d3da3f99fc37a96ab51add919fa7086bb4f3aa83d0",
+          "pixel_sha256": "ec0d251f21f6e298d0d63f1daa9f210124a07a4d143aa4faf7fff19c65a3e0c0"
+        }
+      }
+    },
+    {
+      "case_id": "dev_branch_switch_dark_200_positive",
+      "split": "dev",
+      "family": "branch_switch",
+      "theme": "dark",
+      "dpi": 2.0,
+      "kind": "positive",
+      "expected": "unique",
+      "truth": {
+        "expected": "unique",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            50,
+            110,
+            178,
+            190
+          ]
+        ],
+        "distractors": [
+          [
+            290,
+            60,
+            418,
+            140
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_branch_switch_dark_200_positive_source.png",
+          "shape": [
+            360,
+            512,
+            3
+          ],
+          "file_sha256": "53f0af7901c7c54e9470c375e553b8e6c498c3d6124d6d19691f059941db21bc",
+          "pixel_sha256": "8790ca0b068be6baeea287018419d338cfc1fbc71554b0c25213d64aa1c27d4d"
+        },
+        "template": {
+          "path": "dev_branch_switch_dark_200_positive_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "8b1408c54995d32a26f955d3da3f99fc37a96ab51add919fa7086bb4f3aa83d0",
+          "pixel_sha256": "ec0d251f21f6e298d0d63f1daa9f210124a07a4d143aa4faf7fff19c65a3e0c0"
+        }
+      }
+    },
+    {
+      "case_id": "dev_ticket_mark_light_100_no_match",
+      "split": "dev",
+      "family": "ticket_mark",
+      "theme": "light",
+      "dpi": 1.0,
+      "kind": "no_match",
+      "expected": "no_match",
+      "truth": {
+        "expected": "no_match",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [],
+        "distractors": [
+          [
+            145,
+            30,
+            209,
+            70
+          ],
+          [
+            25,
+            55,
+            89,
+            95
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_ticket_mark_light_100_no_match_source.png",
+          "shape": [
+            180,
+            256,
+            3
+          ],
+          "file_sha256": "44b51755ce6af99636098f53d097f96fbd844c572637c0f9b4ed9aa252ee2b4e",
+          "pixel_sha256": "8f116aafa3b6d902049a04c3716d72a22d318f9fa79a54ba26d8ba531c3cb461"
+        },
+        "template": {
+          "path": "dev_ticket_mark_light_100_no_match_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "0b83ffaefa13cc5c70cc16e1e852f204577c765e5299dfb7803d86148b738ed3",
+          "pixel_sha256": "72e20cf8d7b99fddfc12cfd3b2ec7766e50b43cd1569fb8f5c50e2899f02a96a"
+        }
+      }
+    },
+    {
+      "case_id": "dev_ticket_mark_light_150_no_match",
+      "split": "dev",
+      "family": "ticket_mark",
+      "theme": "light",
+      "dpi": 1.5,
+      "kind": "no_match",
+      "expected": "no_match",
+      "truth": {
+        "expected": "no_match",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [],
+        "distractors": [
+          [
+            218,
+            45,
+            314,
+            105
+          ],
+          [
+            38,
+            82,
+            134,
+            142
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_ticket_mark_light_150_no_match_source.png",
+          "shape": [
+            270,
+            384,
+            3
+          ],
+          "file_sha256": "f14e73ed32215889fc6cadedf114667a3cc012e2675a438fdb83e5983a25b9fa",
+          "pixel_sha256": "e9f2a82f7f1929d68351e829b0bb8f37abcd58fb18252e3490847a50eb4efd89"
+        },
+        "template": {
+          "path": "dev_ticket_mark_light_150_no_match_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "0b83ffaefa13cc5c70cc16e1e852f204577c765e5299dfb7803d86148b738ed3",
+          "pixel_sha256": "72e20cf8d7b99fddfc12cfd3b2ec7766e50b43cd1569fb8f5c50e2899f02a96a"
+        }
+      }
+    },
+    {
+      "case_id": "dev_ticket_mark_light_200_no_match",
+      "split": "dev",
+      "family": "ticket_mark",
+      "theme": "light",
+      "dpi": 2.0,
+      "kind": "no_match",
+      "expected": "no_match",
+      "truth": {
+        "expected": "no_match",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [],
+        "distractors": [
+          [
+            290,
+            60,
+            418,
+            140
+          ],
+          [
+            50,
+            110,
+            178,
+            190
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_ticket_mark_light_200_no_match_source.png",
+          "shape": [
+            360,
+            512,
+            3
+          ],
+          "file_sha256": "faa2fc3fb896d2e23f1e1b60ee1289b83b4e085a46388828e0b07409b482b6b4",
+          "pixel_sha256": "2a650d04f243bd8234eeabc3b36b455beb0deae834e170e74248b6059d7c23a7"
+        },
+        "template": {
+          "path": "dev_ticket_mark_light_200_no_match_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "0b83ffaefa13cc5c70cc16e1e852f204577c765e5299dfb7803d86148b738ed3",
+          "pixel_sha256": "72e20cf8d7b99fddfc12cfd3b2ec7766e50b43cd1569fb8f5c50e2899f02a96a"
+        }
+      }
+    },
+    {
+      "case_id": "dev_ticket_mark_dark_100_no_match",
+      "split": "dev",
+      "family": "ticket_mark",
+      "theme": "dark",
+      "dpi": 1.0,
+      "kind": "no_match",
+      "expected": "no_match",
+      "truth": {
+        "expected": "no_match",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [],
+        "distractors": [
+          [
+            145,
+            30,
+            209,
+            70
+          ],
+          [
+            25,
+            55,
+            89,
+            95
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_ticket_mark_dark_100_no_match_source.png",
+          "shape": [
+            180,
+            256,
+            3
+          ],
+          "file_sha256": "e7a5540362275433d45227977b74d367cfe6de029916a1ecd2f3301319abe8b4",
+          "pixel_sha256": "893caa57dafb0bc7ed91e93157499f966020021f05f0642b91a5d27994bf7eb4"
+        },
+        "template": {
+          "path": "dev_ticket_mark_dark_100_no_match_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "259daf4900416fac4cf12635882c62fb1c46cb9a497e426e1cbe4943b4515155",
+          "pixel_sha256": "1c4502c82345b6b1c20573d72d9b6eaa30b0d48437410a234aad25021607dc03"
+        }
+      }
+    },
+    {
+      "case_id": "dev_ticket_mark_dark_150_no_match",
+      "split": "dev",
+      "family": "ticket_mark",
+      "theme": "dark",
+      "dpi": 1.5,
+      "kind": "no_match",
+      "expected": "no_match",
+      "truth": {
+        "expected": "no_match",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [],
+        "distractors": [
+          [
+            218,
+            45,
+            314,
+            105
+          ],
+          [
+            38,
+            82,
+            134,
+            142
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_ticket_mark_dark_150_no_match_source.png",
+          "shape": [
+            270,
+            384,
+            3
+          ],
+          "file_sha256": "4b921762811a182f2409004597103eb8d1e510d57274792a623782b62d35f4d9",
+          "pixel_sha256": "00970a76c9c07123e671afdbde1d9f532248925a5b9454a99ad5728da8179520"
+        },
+        "template": {
+          "path": "dev_ticket_mark_dark_150_no_match_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "259daf4900416fac4cf12635882c62fb1c46cb9a497e426e1cbe4943b4515155",
+          "pixel_sha256": "1c4502c82345b6b1c20573d72d9b6eaa30b0d48437410a234aad25021607dc03"
+        }
+      }
+    },
+    {
+      "case_id": "dev_ticket_mark_dark_200_no_match",
+      "split": "dev",
+      "family": "ticket_mark",
+      "theme": "dark",
+      "dpi": 2.0,
+      "kind": "no_match",
+      "expected": "no_match",
+      "truth": {
+        "expected": "no_match",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [],
+        "distractors": [
+          [
+            290,
+            60,
+            418,
+            140
+          ],
+          [
+            50,
+            110,
+            178,
+            190
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_ticket_mark_dark_200_no_match_source.png",
+          "shape": [
+            360,
+            512,
+            3
+          ],
+          "file_sha256": "21ca16c0732121b32cb3404ae9af5510d2eabec143951dd52dcaae755e2dbf24",
+          "pixel_sha256": "f04a2cd278729a667be9f94cd1ce3df06002f7926fb9d056a67da155d15b749e"
+        },
+        "template": {
+          "path": "dev_ticket_mark_dark_200_no_match_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "259daf4900416fac4cf12635882c62fb1c46cb9a497e426e1cbe4943b4515155",
+          "pixel_sha256": "1c4502c82345b6b1c20573d72d9b6eaa30b0d48437410a234aad25021607dc03"
+        }
+      }
+    },
+    {
+      "case_id": "dev_branch_switch_light_100_no_match",
+      "split": "dev",
+      "family": "branch_switch",
+      "theme": "light",
+      "dpi": 1.0,
+      "kind": "no_match",
+      "expected": "no_match",
+      "truth": {
+        "expected": "no_match",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [],
+        "distractors": [
+          [
+            145,
+            30,
+            209,
+            70
+          ],
+          [
+            25,
+            55,
+            89,
+            95
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_branch_switch_light_100_no_match_source.png",
+          "shape": [
+            180,
+            256,
+            3
+          ],
+          "file_sha256": "421bc3aa37dde8fd2687ce6ae15e78527b122f2b6d12b7cf001410ef5600cacf",
+          "pixel_sha256": "b30cf190182134a4113a6810c81318e61f390a6b3d59c6ebd0294bc0b38954d2"
+        },
+        "template": {
+          "path": "dev_branch_switch_light_100_no_match_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "f584be6ba2d3b80fc49de8939eb9594ce75e32840823b66fdc16e3263aa12368",
+          "pixel_sha256": "d5350d4944743b28b118ec4bd859e4db59fa7cbc8e92a46ce80f3f96e63d328f"
+        }
+      }
+    },
+    {
+      "case_id": "dev_branch_switch_light_150_no_match",
+      "split": "dev",
+      "family": "branch_switch",
+      "theme": "light",
+      "dpi": 1.5,
+      "kind": "no_match",
+      "expected": "no_match",
+      "truth": {
+        "expected": "no_match",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [],
+        "distractors": [
+          [
+            218,
+            45,
+            314,
+            105
+          ],
+          [
+            38,
+            82,
+            134,
+            142
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_branch_switch_light_150_no_match_source.png",
+          "shape": [
+            270,
+            384,
+            3
+          ],
+          "file_sha256": "b41d7e72c9ff0f0785e7d3b6556febeec60e945053c57bee75483cd05612f2fa",
+          "pixel_sha256": "4abf8d1a11b512c32a29e248d7bef5c8d2bf65d491909fc3f53c43a37bd89dbc"
+        },
+        "template": {
+          "path": "dev_branch_switch_light_150_no_match_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "f584be6ba2d3b80fc49de8939eb9594ce75e32840823b66fdc16e3263aa12368",
+          "pixel_sha256": "d5350d4944743b28b118ec4bd859e4db59fa7cbc8e92a46ce80f3f96e63d328f"
+        }
+      }
+    },
+    {
+      "case_id": "dev_branch_switch_light_200_no_match",
+      "split": "dev",
+      "family": "branch_switch",
+      "theme": "light",
+      "dpi": 2.0,
+      "kind": "no_match",
+      "expected": "no_match",
+      "truth": {
+        "expected": "no_match",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [],
+        "distractors": [
+          [
+            290,
+            60,
+            418,
+            140
+          ],
+          [
+            50,
+            110,
+            178,
+            190
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_branch_switch_light_200_no_match_source.png",
+          "shape": [
+            360,
+            512,
+            3
+          ],
+          "file_sha256": "e1d9a5b9aeff30a3cff07b65532e3c6d31110514333b4f5f5aaf83c37a9d3e69",
+          "pixel_sha256": "9c302732e411a0ea0d829c89a163a79319e4592303f06feee40eb5448ebee9b1"
+        },
+        "template": {
+          "path": "dev_branch_switch_light_200_no_match_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "f584be6ba2d3b80fc49de8939eb9594ce75e32840823b66fdc16e3263aa12368",
+          "pixel_sha256": "d5350d4944743b28b118ec4bd859e4db59fa7cbc8e92a46ce80f3f96e63d328f"
+        }
+      }
+    },
+    {
+      "case_id": "dev_branch_switch_dark_100_no_match",
+      "split": "dev",
+      "family": "branch_switch",
+      "theme": "dark",
+      "dpi": 1.0,
+      "kind": "no_match",
+      "expected": "no_match",
+      "truth": {
+        "expected": "no_match",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [],
+        "distractors": [
+          [
+            145,
+            30,
+            209,
+            70
+          ],
+          [
+            25,
+            55,
+            89,
+            95
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_branch_switch_dark_100_no_match_source.png",
+          "shape": [
+            180,
+            256,
+            3
+          ],
+          "file_sha256": "8026081dd442484762f0a7e12f8068baeafff1645701802a914fb30695a59de5",
+          "pixel_sha256": "aaca3b61496b392ea9e6d0ba491e8721501b4a399b322e9c84461827a6656534"
+        },
+        "template": {
+          "path": "dev_branch_switch_dark_100_no_match_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "8b1408c54995d32a26f955d3da3f99fc37a96ab51add919fa7086bb4f3aa83d0",
+          "pixel_sha256": "ec0d251f21f6e298d0d63f1daa9f210124a07a4d143aa4faf7fff19c65a3e0c0"
+        }
+      }
+    },
+    {
+      "case_id": "dev_branch_switch_dark_150_no_match",
+      "split": "dev",
+      "family": "branch_switch",
+      "theme": "dark",
+      "dpi": 1.5,
+      "kind": "no_match",
+      "expected": "no_match",
+      "truth": {
+        "expected": "no_match",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [],
+        "distractors": [
+          [
+            218,
+            45,
+            314,
+            105
+          ],
+          [
+            38,
+            82,
+            134,
+            142
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_branch_switch_dark_150_no_match_source.png",
+          "shape": [
+            270,
+            384,
+            3
+          ],
+          "file_sha256": "37e626e6bc04dbdcc1d3125588a56b84263b0ca044d110afac0f48814b0f24b0",
+          "pixel_sha256": "84d6070afd04f62d438dc7d0c9a273999849d5232b15e232897465c97d8cfb88"
+        },
+        "template": {
+          "path": "dev_branch_switch_dark_150_no_match_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "8b1408c54995d32a26f955d3da3f99fc37a96ab51add919fa7086bb4f3aa83d0",
+          "pixel_sha256": "ec0d251f21f6e298d0d63f1daa9f210124a07a4d143aa4faf7fff19c65a3e0c0"
+        }
+      }
+    },
+    {
+      "case_id": "dev_branch_switch_dark_200_no_match",
+      "split": "dev",
+      "family": "branch_switch",
+      "theme": "dark",
+      "dpi": 2.0,
+      "kind": "no_match",
+      "expected": "no_match",
+      "truth": {
+        "expected": "no_match",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [],
+        "distractors": [
+          [
+            290,
+            60,
+            418,
+            140
+          ],
+          [
+            50,
+            110,
+            178,
+            190
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_branch_switch_dark_200_no_match_source.png",
+          "shape": [
+            360,
+            512,
+            3
+          ],
+          "file_sha256": "d416f48950e7cff39d43e3e4668aee72aaf8ebee2093d11e1550d2ef77fca14d",
+          "pixel_sha256": "2c5800ae4ca06f10a43583aa1bcddfb8a2da3cbe86e9c850c4d81abcced1aded"
+        },
+        "template": {
+          "path": "dev_branch_switch_dark_200_no_match_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "8b1408c54995d32a26f955d3da3f99fc37a96ab51add919fa7086bb4f3aa83d0",
+          "pixel_sha256": "ec0d251f21f6e298d0d63f1daa9f210124a07a4d143aa4faf7fff19c65a3e0c0"
+        }
+      }
+    },
+    {
+      "case_id": "dev_ticket_mark_light_100_duplicate",
+      "split": "dev",
+      "family": "ticket_mark",
+      "theme": "light",
+      "dpi": 1.0,
+      "kind": "duplicate",
+      "expected": "ambiguous",
+      "truth": {
+        "expected": "ambiguous",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            25,
+            55,
+            89,
+            95
+          ],
+          [
+            145,
+            88,
+            225,
+            138
+          ]
+        ],
+        "distractors": [
+          [
+            145,
+            30,
+            209,
+            70
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_ticket_mark_light_100_duplicate_source.png",
+          "shape": [
+            180,
+            256,
+            3
+          ],
+          "file_sha256": "f7ab8045e3d8c0f6b70b1231371e35f0243b7a6856ee7a3886a2b63c86e77eba",
+          "pixel_sha256": "be32fad2fee5b1b05db73a114f2d8cf98c2d88832901959df10a0d82eb13fdfb"
+        },
+        "template": {
+          "path": "dev_ticket_mark_light_100_duplicate_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "0b83ffaefa13cc5c70cc16e1e852f204577c765e5299dfb7803d86148b738ed3",
+          "pixel_sha256": "72e20cf8d7b99fddfc12cfd3b2ec7766e50b43cd1569fb8f5c50e2899f02a96a"
+        }
+      }
+    },
+    {
+      "case_id": "dev_ticket_mark_light_150_duplicate",
+      "split": "dev",
+      "family": "ticket_mark",
+      "theme": "light",
+      "dpi": 1.5,
+      "kind": "duplicate",
+      "expected": "ambiguous",
+      "truth": {
+        "expected": "ambiguous",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            38,
+            82,
+            134,
+            142
+          ],
+          [
+            218,
+            132,
+            330,
+            202
+          ]
+        ],
+        "distractors": [
+          [
+            218,
+            45,
+            314,
+            105
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_ticket_mark_light_150_duplicate_source.png",
+          "shape": [
+            270,
+            384,
+            3
+          ],
+          "file_sha256": "9622a89a967f717abf2cb4489aebe60156dbceb8a1182fd0ba9d5e5bb8682bc0",
+          "pixel_sha256": "e927708d4abe1310f0e051d0bd5cc5e43449aabf6bbedd78f8e2559c949cb44a"
+        },
+        "template": {
+          "path": "dev_ticket_mark_light_150_duplicate_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "0b83ffaefa13cc5c70cc16e1e852f204577c765e5299dfb7803d86148b738ed3",
+          "pixel_sha256": "72e20cf8d7b99fddfc12cfd3b2ec7766e50b43cd1569fb8f5c50e2899f02a96a"
+        }
+      }
+    },
+    {
+      "case_id": "dev_ticket_mark_light_200_duplicate",
+      "split": "dev",
+      "family": "ticket_mark",
+      "theme": "light",
+      "dpi": 2.0,
+      "kind": "duplicate",
+      "expected": "ambiguous",
+      "truth": {
+        "expected": "ambiguous",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            50,
+            110,
+            178,
+            190
+          ],
+          [
+            290,
+            176,
+            386,
+            236
+          ]
+        ],
+        "distractors": [
+          [
+            290,
+            60,
+            418,
+            140
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_ticket_mark_light_200_duplicate_source.png",
+          "shape": [
+            360,
+            512,
+            3
+          ],
+          "file_sha256": "2a93090120e456889d2ba45d2f4d3d643e65c46aa88bf769604982d30eb5acbe",
+          "pixel_sha256": "aecba0ef0f0ff7f454eaf65ea84efcc537a133335fb8ab184acdb5c4c4c736fd"
+        },
+        "template": {
+          "path": "dev_ticket_mark_light_200_duplicate_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "0b83ffaefa13cc5c70cc16e1e852f204577c765e5299dfb7803d86148b738ed3",
+          "pixel_sha256": "72e20cf8d7b99fddfc12cfd3b2ec7766e50b43cd1569fb8f5c50e2899f02a96a"
+        }
+      }
+    },
+    {
+      "case_id": "dev_ticket_mark_dark_100_duplicate",
+      "split": "dev",
+      "family": "ticket_mark",
+      "theme": "dark",
+      "dpi": 1.0,
+      "kind": "duplicate",
+      "expected": "ambiguous",
+      "truth": {
+        "expected": "ambiguous",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            25,
+            55,
+            89,
+            95
+          ],
+          [
+            145,
+            88,
+            225,
+            138
+          ]
+        ],
+        "distractors": [
+          [
+            145,
+            30,
+            209,
+            70
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_ticket_mark_dark_100_duplicate_source.png",
+          "shape": [
+            180,
+            256,
+            3
+          ],
+          "file_sha256": "c60dae3f634ba6be555efa8e9f1d37eab15a4703f355624d1ee31509b81ea2e1",
+          "pixel_sha256": "1c0aae5b69b92458110a41cf9a663e3be9237837ca6d268b0b75a93eeed5ac9e"
+        },
+        "template": {
+          "path": "dev_ticket_mark_dark_100_duplicate_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "259daf4900416fac4cf12635882c62fb1c46cb9a497e426e1cbe4943b4515155",
+          "pixel_sha256": "1c4502c82345b6b1c20573d72d9b6eaa30b0d48437410a234aad25021607dc03"
+        }
+      }
+    },
+    {
+      "case_id": "dev_ticket_mark_dark_150_duplicate",
+      "split": "dev",
+      "family": "ticket_mark",
+      "theme": "dark",
+      "dpi": 1.5,
+      "kind": "duplicate",
+      "expected": "ambiguous",
+      "truth": {
+        "expected": "ambiguous",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            38,
+            82,
+            134,
+            142
+          ],
+          [
+            218,
+            132,
+            330,
+            202
+          ]
+        ],
+        "distractors": [
+          [
+            218,
+            45,
+            314,
+            105
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_ticket_mark_dark_150_duplicate_source.png",
+          "shape": [
+            270,
+            384,
+            3
+          ],
+          "file_sha256": "90e6f2d8fe734aa049502cd50a557fb564b2e21be9f3769e6a40e3be22552d48",
+          "pixel_sha256": "bc6a48fe8a9228aa9c418b07ad67d61ef405f9fa1a56395a1813eb581289d900"
+        },
+        "template": {
+          "path": "dev_ticket_mark_dark_150_duplicate_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "259daf4900416fac4cf12635882c62fb1c46cb9a497e426e1cbe4943b4515155",
+          "pixel_sha256": "1c4502c82345b6b1c20573d72d9b6eaa30b0d48437410a234aad25021607dc03"
+        }
+      }
+    },
+    {
+      "case_id": "dev_ticket_mark_dark_200_duplicate",
+      "split": "dev",
+      "family": "ticket_mark",
+      "theme": "dark",
+      "dpi": 2.0,
+      "kind": "duplicate",
+      "expected": "ambiguous",
+      "truth": {
+        "expected": "ambiguous",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            50,
+            110,
+            178,
+            190
+          ],
+          [
+            290,
+            176,
+            386,
+            236
+          ]
+        ],
+        "distractors": [
+          [
+            290,
+            60,
+            418,
+            140
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_ticket_mark_dark_200_duplicate_source.png",
+          "shape": [
+            360,
+            512,
+            3
+          ],
+          "file_sha256": "0a94c94109b03a1217bd7f8572210321b4d93742562f6a714cdd03ef8f560739",
+          "pixel_sha256": "db47d5f33869091157c21f6dbb5875cc250e15e6640a3333e82a2194472846c7"
+        },
+        "template": {
+          "path": "dev_ticket_mark_dark_200_duplicate_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "259daf4900416fac4cf12635882c62fb1c46cb9a497e426e1cbe4943b4515155",
+          "pixel_sha256": "1c4502c82345b6b1c20573d72d9b6eaa30b0d48437410a234aad25021607dc03"
+        }
+      }
+    },
+    {
+      "case_id": "dev_branch_switch_light_100_duplicate",
+      "split": "dev",
+      "family": "branch_switch",
+      "theme": "light",
+      "dpi": 1.0,
+      "kind": "duplicate",
+      "expected": "ambiguous",
+      "truth": {
+        "expected": "ambiguous",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            25,
+            55,
+            89,
+            95
+          ],
+          [
+            145,
+            88,
+            225,
+            138
+          ]
+        ],
+        "distractors": [
+          [
+            145,
+            30,
+            209,
+            70
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_branch_switch_light_100_duplicate_source.png",
+          "shape": [
+            180,
+            256,
+            3
+          ],
+          "file_sha256": "7a05f80656d98fda16c0c490004c4df5369836b6f0df02d7b9f20fa6fe16dcec",
+          "pixel_sha256": "81744981919b14a404e4af969b47afb0762ddcdbb985448385756dffe5e987a3"
+        },
+        "template": {
+          "path": "dev_branch_switch_light_100_duplicate_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "f584be6ba2d3b80fc49de8939eb9594ce75e32840823b66fdc16e3263aa12368",
+          "pixel_sha256": "d5350d4944743b28b118ec4bd859e4db59fa7cbc8e92a46ce80f3f96e63d328f"
+        }
+      }
+    },
+    {
+      "case_id": "dev_branch_switch_light_150_duplicate",
+      "split": "dev",
+      "family": "branch_switch",
+      "theme": "light",
+      "dpi": 1.5,
+      "kind": "duplicate",
+      "expected": "ambiguous",
+      "truth": {
+        "expected": "ambiguous",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            38,
+            82,
+            134,
+            142
+          ],
+          [
+            218,
+            132,
+            330,
+            202
+          ]
+        ],
+        "distractors": [
+          [
+            218,
+            45,
+            314,
+            105
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_branch_switch_light_150_duplicate_source.png",
+          "shape": [
+            270,
+            384,
+            3
+          ],
+          "file_sha256": "caf6f5fdf8b1f2f1e4d556e3f3d6bb8a51ced4276a3030b68e58ceab541c1b09",
+          "pixel_sha256": "fdbc4e76aea38ec2e86ea1333a069129b34d9dbb976b8e6ed2262e1bec58ec9b"
+        },
+        "template": {
+          "path": "dev_branch_switch_light_150_duplicate_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "f584be6ba2d3b80fc49de8939eb9594ce75e32840823b66fdc16e3263aa12368",
+          "pixel_sha256": "d5350d4944743b28b118ec4bd859e4db59fa7cbc8e92a46ce80f3f96e63d328f"
+        }
+      }
+    },
+    {
+      "case_id": "dev_branch_switch_light_200_duplicate",
+      "split": "dev",
+      "family": "branch_switch",
+      "theme": "light",
+      "dpi": 2.0,
+      "kind": "duplicate",
+      "expected": "ambiguous",
+      "truth": {
+        "expected": "ambiguous",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            50,
+            110,
+            178,
+            190
+          ],
+          [
+            290,
+            176,
+            386,
+            236
+          ]
+        ],
+        "distractors": [
+          [
+            290,
+            60,
+            418,
+            140
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_branch_switch_light_200_duplicate_source.png",
+          "shape": [
+            360,
+            512,
+            3
+          ],
+          "file_sha256": "807ba14c0697cb7c8d69e391f438bd22e95b817d6ef9ae5faa82fbe449d5dcea",
+          "pixel_sha256": "0091c489918cf6ea98a88a795e2c2c4ea0113720d9bc0f0d7f111eb6659c09de"
+        },
+        "template": {
+          "path": "dev_branch_switch_light_200_duplicate_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "f584be6ba2d3b80fc49de8939eb9594ce75e32840823b66fdc16e3263aa12368",
+          "pixel_sha256": "d5350d4944743b28b118ec4bd859e4db59fa7cbc8e92a46ce80f3f96e63d328f"
+        }
+      }
+    },
+    {
+      "case_id": "dev_branch_switch_dark_100_duplicate",
+      "split": "dev",
+      "family": "branch_switch",
+      "theme": "dark",
+      "dpi": 1.0,
+      "kind": "duplicate",
+      "expected": "ambiguous",
+      "truth": {
+        "expected": "ambiguous",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            25,
+            55,
+            89,
+            95
+          ],
+          [
+            145,
+            88,
+            225,
+            138
+          ]
+        ],
+        "distractors": [
+          [
+            145,
+            30,
+            209,
+            70
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_branch_switch_dark_100_duplicate_source.png",
+          "shape": [
+            180,
+            256,
+            3
+          ],
+          "file_sha256": "d32570fac06f10c873899cacc0c0d998a4394f90190f3fd5f7f224954e575e36",
+          "pixel_sha256": "6bdd984401c50ec3e74513ef736d24dab8a36ca8858911c7d47e993bc2e1fe44"
+        },
+        "template": {
+          "path": "dev_branch_switch_dark_100_duplicate_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "8b1408c54995d32a26f955d3da3f99fc37a96ab51add919fa7086bb4f3aa83d0",
+          "pixel_sha256": "ec0d251f21f6e298d0d63f1daa9f210124a07a4d143aa4faf7fff19c65a3e0c0"
+        }
+      }
+    },
+    {
+      "case_id": "dev_branch_switch_dark_150_duplicate",
+      "split": "dev",
+      "family": "branch_switch",
+      "theme": "dark",
+      "dpi": 1.5,
+      "kind": "duplicate",
+      "expected": "ambiguous",
+      "truth": {
+        "expected": "ambiguous",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            38,
+            82,
+            134,
+            142
+          ],
+          [
+            218,
+            132,
+            330,
+            202
+          ]
+        ],
+        "distractors": [
+          [
+            218,
+            45,
+            314,
+            105
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_branch_switch_dark_150_duplicate_source.png",
+          "shape": [
+            270,
+            384,
+            3
+          ],
+          "file_sha256": "568aca48c80b8d74bf77901dc62079fd99445efd42dd502d5356095234e9069f",
+          "pixel_sha256": "5e49fb129bb94327e8010f3204fc72bf09846abfb6ec332163be97bf0d61fc19"
+        },
+        "template": {
+          "path": "dev_branch_switch_dark_150_duplicate_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "8b1408c54995d32a26f955d3da3f99fc37a96ab51add919fa7086bb4f3aa83d0",
+          "pixel_sha256": "ec0d251f21f6e298d0d63f1daa9f210124a07a4d143aa4faf7fff19c65a3e0c0"
+        }
+      }
+    },
+    {
+      "case_id": "dev_branch_switch_dark_200_duplicate",
+      "split": "dev",
+      "family": "branch_switch",
+      "theme": "dark",
+      "dpi": 2.0,
+      "kind": "duplicate",
+      "expected": "ambiguous",
+      "truth": {
+        "expected": "ambiguous",
+        "coordinate_space": "physical_source_pixels",
+        "bbox_format": "xyxy_half_open",
+        "targets": [
+          [
+            50,
+            110,
+            178,
+            190
+          ],
+          [
+            290,
+            176,
+            386,
+            236
+          ]
+        ],
+        "distractors": [
+          [
+            290,
+            60,
+            418,
+            140
+          ]
+        ],
+        "label_origin": "declared_component_identity_and_layout",
+        "source_rasterized_separately": true
+      },
+      "images": {
+        "source": {
+          "path": "dev_branch_switch_dark_200_duplicate_source.png",
+          "shape": [
+            360,
+            512,
+            3
+          ],
+          "file_sha256": "9403d0d40184f7ec1c0608e8d6860ec4bb8c6a26cff380dc2a9a5794f34c8068",
+          "pixel_sha256": "befe53034f99422275d3edfd5c3a47b1c8b3e3df69f4ae9e83a3fe3f31d96521"
+        },
+        "template": {
+          "path": "dev_branch_switch_dark_200_duplicate_template.png",
+          "shape": [
+            40,
+            64,
+            3
+          ],
+          "file_sha256": "8b1408c54995d32a26f955d3da3f99fc37a96ab51add919fa7086bb4f3aa83d0",
+          "pixel_sha256": "ec0d251f21f6e298d0d63f1daa9f210124a07a4d143aa4faf7fff19c65a3e0c0"
+        }
+      }
+    }
+  ],
+  "holdout": {
+    "status": "planned_only_no_pixels_no_hashes_no_evaluation",
+    "renderer": "future_independent_Qt_window",
+    "case_ids": [
+      "holdout_ribbon_chip_light_100_positive",
+      "holdout_ribbon_chip_light_150_positive",
+      "holdout_ribbon_chip_light_200_positive",
+      "holdout_ribbon_chip_dark_100_positive",
+      "holdout_ribbon_chip_dark_150_positive",
+      "holdout_ribbon_chip_dark_200_positive",
+      "holdout_split_badge_light_100_positive",
+      "holdout_split_badge_light_150_positive",
+      "holdout_split_badge_light_200_positive",
+      "holdout_split_badge_dark_100_positive",
+      "holdout_split_badge_dark_150_positive",
+      "holdout_split_badge_dark_200_positive",
+      "holdout_ribbon_chip_light_100_no_match",
+      "holdout_ribbon_chip_light_150_no_match",
+      "holdout_ribbon_chip_light_200_no_match",
+      "holdout_ribbon_chip_dark_100_no_match",
+      "holdout_ribbon_chip_dark_150_no_match",
+      "holdout_ribbon_chip_dark_200_no_match",
+      "holdout_split_badge_light_100_no_match",
+      "holdout_split_badge_light_150_no_match",
+      "holdout_split_badge_light_200_no_match",
+      "holdout_split_badge_dark_100_no_match",
+      "holdout_split_badge_dark_150_no_match",
+      "holdout_split_badge_dark_200_no_match",
+      "holdout_ribbon_chip_light_100_duplicate",
+      "holdout_ribbon_chip_light_150_duplicate",
+      "holdout_ribbon_chip_light_200_duplicate",
+      "holdout_ribbon_chip_dark_100_duplicate",
+      "holdout_ribbon_chip_dark_150_duplicate",
+      "holdout_ribbon_chip_dark_200_duplicate",
+      "holdout_split_badge_light_100_duplicate",
+      "holdout_split_badge_light_150_duplicate",
+      "holdout_split_badge_light_200_duplicate",
+      "holdout_split_badge_dark_100_duplicate",
+      "holdout_split_badge_dark_150_duplicate",
+      "holdout_split_badge_dark_200_duplicate"
+    ],
+    "freeze_required": "independent renderings/truth, hashes, implementation and policy before opening"
+  }
+}

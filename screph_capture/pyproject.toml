@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "screph-capture"
+version = "0.1.0"
+description = "Screph screen capture library: window frames through Windows.Graphics.Capture or X11 in a helper process, desktop frames through WGC/mss/dxcam or X11, no Qt"
+requires-python = ">=3.11"
+license = "AGPL-3.0-only"
+dependencies = ["numpy>=1.26", "screph-process"]
+
+[project.optional-dependencies]
+windows = ["pywin32>=306", "mss>=9", "windows-capture>=1.4", "dxcam>=0.0.5"]
+
+[tool.setuptools]
+packages = ["screph_capture"]
+package-dir = { "screph_capture" = "." }
+include-package-data = false

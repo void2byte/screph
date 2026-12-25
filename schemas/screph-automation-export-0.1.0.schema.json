@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-automation-export-0.1.0.schema.json",
+  "title": "Screph Automation Export",
+  "type": "object",
+  "required": ["$schema", "json_role", "schema_version"],
+  "properties": {
+    "$schema": {
+      "const": "https://screph.local/schemas/screph-automation-export-0.1.0.schema.json"
+    },
+    "json_role": {
+      "const": "automation_export"
+    },
+    "schema_version": {
+      "const": "0.1.0"
+    },
+    "producer": {
+      "type": "string"
+    },
+    "created_at": {
+      "type": "string"
+    },
+    "coordinate_contract": {
+      "$ref": "#/$defs/coordinate_contract"
+    },
+    "targets": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "actions": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "assets": {
+      "type": "array",
+      "items": { "type": "object" }
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "coordinate_contract": {
+      "type": "object",
+      "required": ["space", "units", "origin"],
+      "properties": {
+        "space": { "type": "string" },
+        "units": { "type": "string" },
+        "origin": { "type": "string" }
+      },
+      "additionalProperties": true
+    }
+  }
+}

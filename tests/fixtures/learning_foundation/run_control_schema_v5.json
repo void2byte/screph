@@ -1,0 +1,187 @@
+{
+  "ddl_sha256": "sha256:14b87a4ee44111e260951ffe7a0d0c7cd21f43b8df49ccb3731300fd8f4239e0",
+  "protocol_schema_version": 5,
+  "required_indexes": [
+    "uq_leases_one_active_run"
+  ],
+  "tables": {
+    "attempts": [
+      "attempt_id",
+      "run_id",
+      "attempt_number",
+      "state",
+      "revision",
+      "process_identity_payload",
+      "process_identity_sha256",
+      "worker_identity_payload",
+      "worker_identity_sha256",
+      "launch_nonce",
+      "resume_checkpoint_ref",
+      "resume_checkpoint_digest",
+      "created_at",
+      "started_at",
+      "heartbeat_at",
+      "terminal_at",
+      "terminal_failure_code"
+    ],
+    "commands": [
+      "command_id",
+      "run_id",
+      "attempt_id",
+      "sequence",
+      "expected_run_revision",
+      "expected_lease_nonce",
+      "command_type",
+      "canonical_payload",
+      "payload_sha256",
+      "state",
+      "requested_by_actor_ref",
+      "correlation_id",
+      "created_at",
+      "acknowledged_at",
+      "ack_event_id",
+      "failure_code"
+    ],
+    "events": [
+      "event_id",
+      "run_id",
+      "attempt_id",
+      "lease_nonce",
+      "sequence",
+      "run_revision",
+      "event_type",
+      "canonical_payload",
+      "payload_sha256",
+      "occurred_at"
+    ],
+    "execution_ownership": [
+      "run_id",
+      "attempt_id",
+      "revision",
+      "containment_payload",
+      "containment_sha256",
+      "activation_payload",
+      "activation_sha256",
+      "cleanup_payload",
+      "cleanup_sha256",
+      "recovery_payload",
+      "recovery_sha256",
+      "reservation_payload",
+      "reservation_sha256",
+      "reservation_failure_code"
+    ],
+    "leases": [
+      "run_id",
+      "nonce",
+      "attempt_id",
+      "owner_kind",
+      "owner_id",
+      "revision",
+      "acquired_at",
+      "heartbeat_at",
+      "expires_at",
+      "released_at",
+      "release_reason"
+    ],
+    "runs": [
+      "run_id",
+      "experiment_id",
+      "spec_ref",
+      "spec_digest",
+      "state",
+      "revision",
+      "active_attempt_id",
+      "created_at",
+      "updated_at",
+      "terminal_at"
+    ]
+  },
+  "transitions": {
+    "attempt": {
+      "cancelled": [],
+      "cancelling": [
+        "cancelled",
+        "failed",
+        "interrupted"
+      ],
+      "completed": [],
+      "created": [
+        "cancelled",
+        "preparing"
+      ],
+      "failed": [],
+      "interrupted": [],
+      "preparing": [
+        "cancelled",
+        "failed",
+        "interrupted",
+        "running"
+      ],
+      "running": [
+        "cancelling",
+        "failed",
+        "interrupted",
+        "validating"
+      ],
+      "validating": [
+        "cancelling",
+        "completed",
+        "failed",
+        "interrupted",
+        "running"
+      ]
+    },
+    "command": {
+      "accepted": [
+        "applied"
+      ],
+      "applied": [],
+      "pending": [
+        "accepted"
+      ]
+    },
+    "run": {
+      "cancelled": [],
+      "completed": [],
+      "created": [
+        "cancelled",
+        "preflight"
+      ],
+      "evaluating": [
+        "cancelled",
+        "exporting",
+        "failed",
+        "interrupted"
+      ],
+      "exporting": [
+        "cancelled",
+        "completed",
+        "failed",
+        "interrupted"
+      ],
+      "failed": [],
+      "interrupted": [
+        "cancelled",
+        "failed",
+        "queued"
+      ],
+      "preflight": [
+        "cancelled",
+        "failed",
+        "queued"
+      ],
+      "queued": [
+        "cancelled",
+        "failed",
+        "interrupted",
+        "running"
+      ],
+      "running": [
+        "cancelled",
+        "evaluating",
+        "failed",
+        "interrupted"
+      ]
+    }
+  }
+}

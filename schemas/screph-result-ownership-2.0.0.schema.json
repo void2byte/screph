@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-result-ownership-2.0.0.schema.json",
+  "title": "Selector result ownership and last build receipt",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "transaction_id",
+    "source_project_ref",
+    "source_sha256",
+    "outputs",
+    "changes"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "2.0.0"
+    },
+    "transaction_id": {
+      "type": "string",
+      "pattern": "^\\.screph-result-txn-[0-9a-f]{8}$"
+    },
+    "source_project_ref": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_sha256": {
+      "$ref": "#/$defs/digest"
+    },
+    "outputs": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/output"
+      }
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "action",
+          "reason"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "action": {
+            "enum": [
+              "create",
+              "update",
+              "delete",
+              "unchanged",
+              "conflict"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "owner",
+        "role",
+        "source_ref",
+        "generated_sha256",
+        "regeneration_policy"
+      ],
+      "properties": {
+        "owner": {
+          "const": "selector.result_project"
+        },
+        "role": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "generated_sha256": {
+          "$ref": "#/$defs/digest"
+        },
+        "regeneration_policy": {
+          "const": "update_if_unmodified"
+        }
+      }
+    }
+  }
+}

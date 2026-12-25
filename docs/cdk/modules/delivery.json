@@ -1,0 +1,150 @@
+{
+  "id": "delivery",
+  "title": "Documentation, translations and runtime delivery",
+  "owners": [
+    "gui.docs",
+    "translation_manager",
+    "runtime.dependencies"
+  ],
+  "summary": "Help content, Qt retranslation, runtime readiness and installation have separate owners and success indicators.",
+  "operations": [
+    {
+      "id": "delivery.documentation_read",
+      "status": "public_python",
+      "scope": "published_documentation_catalog",
+      "thread": "caller_thread",
+      "effects": [
+        "read_documentation_cache"
+      ],
+      "signature": "load_doc_pages(); get_doc_page(page_key); get_doc_page_content(page_key, language_code); normalize_doc_target(page_key, anchor=None)",
+      "access": "from gui.docs.data import load_doc_pages, get_doc_page, get_doc_page_content, normalize_doc_target",
+      "description": "Reads a bounded catalog of user help.",
+      "constraints": [
+        "The online page and the offline text/media bundle have different catalogs.",
+        "There is no external register_doc_page/provider hook; do not modify the cache to register a plugin page."
+      ]
+    },
+    {
+      "id": "delivery.documentation_refresh",
+      "status": "public_python",
+      "scope": "one_application_documentation_service",
+      "thread": "gui_dispatch_and_network_worker",
+      "effects": [
+        "network_fetch",
+        "atomic_cache_publication"
+      ],
+      "signature": "DocumentationRefreshService.start(*, force=False); shutdown()",
+      "access": "from gui.docs.service import get_documentation_service; only the existing owner service",
+      "description": "Explicitly refreshes help; the worker receives no Qt objects, and shutdown revokes publication.",
+      "constraints": [
+        "A plugin descriptor/refresh does not start a network refresh automatically.",
+        "Text/media are published atomically; site deployment and the installed bundle are qualified separately."
+      ]
+    },
+    {
+      "id": "delivery.translation_observer",
+      "status": "owner_spi",
+      "scope": "one_live_qobject_and_existing_translation_manager",
+      "thread": "gui",
+      "effects": [
+        "register_retranslation_observer"
+      ],
+      "signature": "TranslationManager.register_widget(widget); unregister_widget(widget); get_current_language()",
+      "access": "from translation_manager import get_translation_manager; only a manager already created by the owner",
+      "description": "Connects retranslate_ui without owning the lifecycle of the observer.",
+      "constraints": [
+        "Do not call cleanup of the shared singleton from plugin shutdown.",
+        "There is no registration hook for external package catalogs.",
+        "Strings are statically extractable; LanguageChange preserves task/session state and IDs."
+      ]
+    },
+    {
+      "id": "delivery.runtime_status",
+      "status": "public_python",
+      "scope": "explicit_runtime_dependency_service",
+      "thread": "worker_for_probe",
+      "effects": [
+        "read_saved_runtime_state",
+        "explicit_runtime_probe"
+      ],
+      "signature": "RuntimeDependencyService.load_snapshot(); refresh_status(*, save=True, component_ids=None, notify=True, cancel_check=None, python_probe_timeout_sec=15); python_command_for_component(component_id)",
+      "access": "from runtime.dependencies import RuntimeDependencyService",
+      "description": "Distinguishes saved readiness from an explicit check of the selected managed runtime.",
+      "constraints": [
+        "A probe is not install/repair authority.",
+        "Do not substitute the managed/custom/global/skip selection.",
+        "A worker must not notify the UI synchronously; the composition provides notify and a queued result."
+      ]
+    },
+    {
+      "id": "delivery.runtime_install",
+      "status": "public_python",
+      "scope": "explicit_approved_install_targets",
+      "thread": "retained_worker_operation",
+      "effects": [
+        "validate_runtime_payload",
+        "install_or_remove_runtime_files"
+      ],
+      "signature": "RuntimeDependencyInstaller.build_targets(snapshot, *, include_valid=False); create_install_operation(targets, *, component_states); validate_target_payloads(...)",
+      "access": "from runtime.dependencies import RuntimeDependencyInstaller",
+      "description": "Serves exact manifest/version/platform/digest/signature-bound targets.",
+      "constraints": [
+        "Installation/download/removal require separate authorization.",
+        "Do not install dependencies on import failure and do not start a full build from a descriptor.",
+        "Source tests, runtime-pack qualification, frozen build and publication are different gates."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "delivery.external_docs",
+      "required_contract": "A scoped catalog of pages/resources of an external package without direct writes to the common cache.",
+      "acceptance": "language/page IDs, URLs/media, offline availability and atomic publication are verified."
+    },
+    {
+      "id": "delivery.external_translation_catalog",
+      "required_contract": "Public registration/revocation of an extension catalog bundle with the common translation owner.",
+      "acceptance": "No context/locale conflicts; LanguageChange and teardown are verified without cleanup of someone else's singleton."
+    },
+    {
+      "id": "delivery.external_runtime_component",
+      "required_contract": "Registration of a runtime component of an external package and an owner repair action.",
+      "acceptance": "Platforms, manifests, provenance/signatures, user source selection, Stop/drain and packaged qualification are fixed."
+    }
+  ],
+  "python_exports": [
+    {
+      "module": "translation_manager",
+      "selector": [
+        "TranslationManager",
+        "LanguageChangeResult",
+        "get_translation_manager",
+        "cleanup_translation_manager"
+      ],
+      "audience": "library_only"
+    },
+    {
+      "module": "gui.docs.data",
+      "selector": [
+        "load_doc_pages",
+        "get_doc_page",
+        "get_doc_page_content",
+        "normalize_doc_target"
+      ],
+      "audience": "library_only"
+    },
+    {
+      "module": "gui.docs.service",
+      "selector": [
+        "DocumentationRefreshService",
+        "get_documentation_service"
+      ],
+      "audience": "library_only"
+    },
+    {
+      "module": "runtime.dependencies",
+      "selector": "_EXPORTS",
+      "audience": "library_only"
+    }
+  ]
+}

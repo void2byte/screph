@@ -1,0 +1,128 @@
+"""Original offline example for generated programs, not an automation_runtime API.
+
+Consumes cropped CV evidence. No capture, recognition, input, or sleeping.
+All times must share the declared clock domain. Caller owns bounded capture,
+cancellation, ROI mapping, semantic matching and genuine acquisition metadata.
+"""
+from dataclasses import dataclass
+import math
+
+import numpy as np
+
+
+@dataclass(frozen=True)
+class Observation:
+    source_id: str
+    clock_id: str
+    sequence: int             # Acquisition sequence, never callback count.
+    captured_at: float
+    roi_xywh: tuple[int, int, int, int]
+    target_key: str | None    # None means missing/ambiguous identity.
+    semantic_match: bool | None
+    pixels: np.ndarray       # uint8 grayscale or BGR, exactly the declared crop.
+
+
+@dataclass(frozen=True)
+class Decision:
+    status: str
+    samples: int
+    first_capture: float | None
+    last_capture: float | None
+    decided_at: float | None
+
+    @property
+    def confirmed(self):
+        return self.status == "confirmed"
+
+    def __bool__(self):
+        return self.confirmed
+
+
+class ObservationGate:
+    def __init__(self, *, source_id, clock_id, target_key, roi_xywh,
+                 after, deadline, hold_seconds, max_gap, max_age,
+                 min_frames=2, pixel_threshold=0, max_changed_fraction=0.0):
+        if any(not isinstance(v, str) or not v for v in (source_id, clock_id, target_key)):
+            raise ValueError("Source, clock and unique target key are required")
+        if (len(roi_xywh) != 4 or any(type(v) is not int for v in roi_xywh)
+                or min(roi_xywh[:2]) < 0 or min(roi_xywh[2:]) <= 0):
+            raise ValueError("ROI must be nonempty integer source-pixel xywh")
+        if (not all(math.isfinite(v) for v in (after, deadline, hold_seconds, max_gap, max_age))
+                or deadline <= after or hold_seconds <= 0 or max_gap <= 0 or max_age < 0):
+            raise ValueError("Require finite times, positive hold/gap and deadline after action")
+        if type(min_frames) is not int or min_frames < 2:
+            raise ValueError("A stability window needs at least two acquisitions")
+        if (type(pixel_threshold) is not int or not 0 <= pixel_threshold <= 255
+                or not math.isfinite(max_changed_fraction) or not 0 <= max_changed_fraction < 1):
+            raise ValueError("Invalid pixel difference policy")
+        self.scope = (source_id, clock_id, target_key, tuple(roi_xywh))
+        self.after, self.deadline = after, deadline
+        self.hold, self.max_gap, self.max_age = hold_seconds, max_gap, max_age
+        self.min_frames = min_frames
+        self.pixel_threshold, self.max_changed_fraction = pixel_threshold, max_changed_fraction
+        self.last_sequence = self.last_capture = self.last_now = None
+        self.anchor = self.first_capture = None
+        self.samples = 0
+        self.last_decision = None
+
+    def _result(self, status, now, *, reset=False):
+        if reset:
+            self.anchor = self.first_capture = None
+            self.samples = 0
+        self.last_decision = Decision(status, self.samples, self.first_capture, self.last_capture, now)
+        return self.last_decision
+
+    def feed(self, observation, *, observed_at):
+        """Evaluate one bounded observation; every rejection breaks the hold window."""
+        if not math.isfinite(observed_at):
+            return self._result("invalid_time", observed_at, reset=True)
+        if self.last_now is not None and observed_at < self.last_now:
+            return self._result("clock_regression", observed_at, reset=True)
+        self.last_now = observed_at
+        if observed_at >= self.deadline:
+            return self._result("deadline", observed_at, reset=True)
+        o = observation
+        if (o.source_id, o.clock_id, o.target_key, o.roi_xywh) != self.scope:
+            return self._result("scope_mismatch", observed_at, reset=True)
+        if type(o.sequence) is not int or o.sequence < 0 or not math.isfinite(o.captured_at):
+            return self._result("invalid_frame", observed_at, reset=True)
+        if o.captured_at <= self.after:
+            return self._result("before_action", observed_at, reset=True)
+        if o.captured_at > observed_at or observed_at - o.captured_at > self.max_age:
+            return self._result("stale_or_future_frame", observed_at, reset=True)
+        if (self.last_sequence is not None and
+                (o.sequence <= self.last_sequence or o.captured_at <= self.last_capture)):
+            return self._result("repeated_or_reordered_frame", observed_at, reset=True)
+        gap = self.last_capture is not None and o.captured_at - self.last_capture > self.max_gap
+        self.last_sequence, self.last_capture = o.sequence, o.captured_at
+        if o.semantic_match is not True:
+            status = "postcondition_unknown" if o.semantic_match is None else "postcondition_false"
+            return self._result(status, observed_at, reset=True)
+        image = o.pixels
+        width, height = self.scope[3][2:]
+        if (not isinstance(image, np.ndarray) or image.dtype != np.uint8
+                or image.shape not in ((height, width), (height, width, 3))):
+            return self._result("invalid_pixels", observed_at, reset=True)
+        changed = False
+        if self.anchor is not None:
+            if self.anchor.shape != image.shape:
+                return self._result("pixel_layout_changed", observed_at, reset=True)
+            # Fixed first frame: successive small differences alone can hide drift.
+            delta = np.abs(image.astype(np.int16) - self.anchor.astype(np.int16))
+            if delta.ndim == 3:
+                delta = delta.max(axis=2)
+            changed = float(np.mean(delta > self.pixel_threshold)) > self.max_changed_fraction
+        if self.anchor is None or gap or changed:
+            self.anchor, self.first_capture, self.samples = image.copy(), o.captured_at, 1
+            reason = "observation_gap" if gap else "unstable" if changed else "insufficient_observations"
+            return self._result(reason, observed_at)
+        self.samples += 1
+        status = ("confirmed" if self.samples >= self.min_frames and
+                  o.captured_at - self.first_capture >= self.hold else "insufficient_observations")
+        return self._result(status, observed_at)
+
+    def finish(self):
+        """EOF never supplies an additional frame or duration."""
+        if self.last_decision is not None and self.last_decision.confirmed:
+            return self.last_decision
+        return self._result("insufficient_observations", self.last_now, reset=True)

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-canvas-dataset-receipt-1.0.0.schema.json",
+  "title": "Canvas import receipt owned by Learning",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format", "dataset_id", "class_id", "source_ref", "source_digest",
+    "geometry_digest", "intent_revision", "materialized_revision",
+    "annotation_id", "annotation_revision", "sample_id", "evidence_ref",
+    "evidence_digest", "reused_artifact", "reused_sample"
+  ],
+  "properties": {
+    "format": {"const": "screph.canvas-dataset-receipt.v1"},
+    "dataset_id": {"type": "string", "pattern": "\\S"},
+    "class_id": {"type": "string"},
+    "source_ref": {
+      "type": "string",
+      "description": "Optional navigation reference; source_digest identifies unnamed images."
+    },
+    "source_digest": {"type": "string", "pattern": "\\S"},
+    "geometry_digest": {"type": "string", "pattern": "\\S"},
+    "intent_revision": {"type": "integer", "minimum": 0},
+    "materialized_revision": {"type": "integer", "minimum": 0},
+    "annotation_id": {"type": "string"},
+    "annotation_revision": {"type": "integer", "minimum": 0},
+    "sample_id": {"type": "string", "pattern": "\\S"},
+    "evidence_ref": {"type": "string", "pattern": "\\S"},
+    "evidence_digest": {"type": "string", "pattern": "\\S"},
+    "reused_artifact": {"type": "boolean"},
+    "reused_sample": {"type": "boolean"}
+  }
+}

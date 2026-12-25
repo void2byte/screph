@@ -1,0 +1,8 @@
+# Linux/macOS source environment for files, annotation, and basic CV.
+# Keep this separate from the full desktop, ML, voice, automation, and build stacks.
+-r base.txt
+opencv-python==4.9.0.80
+pytesseract>=0.3.10
+ezdxf==1.4.4
+mss==9.0.1
+psutil==7.2.2

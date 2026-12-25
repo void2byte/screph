@@ -1,0 +1,216 @@
+{
+  "id": "settings",
+  "title": "Typed settings and application registration",
+  "owners": [
+    "settings_core",
+    "settings_modules",
+    "gui"
+  ],
+  "summary": "Settings Core is a reusable library; plugin.preferences gives atomic CAS of one's own values, settings.appearance gives read-only language/theme. Global provider registration/settings UI remain internal and protected.",
+  "operations": [
+    {
+      "id": "settings.schema",
+      "status": "public_python",
+      "scope": "library-owned settings registry; not automatic app registration",
+      "thread": "caller; validation callbacks must be passive",
+      "effects": [
+        "declare_setting_schema",
+        "validate_setting_value"
+      ],
+      "signature": "SettingSpec(key, value_type=object, default=..., default_factory=None, choices=None, validator=None, scope=SettingsScope.USER, owner='', fallback_policy=FallbackPolicy.REPORT_AND_DEFAULT, redact=False, description='')",
+      "access": "from settings_core import SettingSpec, SettingsScope, FallbackPolicy, SettingsValidationError",
+      "description": "Typed dotted-key declaration. Type coercion, choices and validator belong to this schema. The exported types are reusable; they do not give mutable access to application settings.",
+      "constraints": [
+        "Use either default or default_factory, not both.",
+        "bool is not accepted as int; dict/list/tuple are not coerced from an arbitrary type.",
+        "scope is metadata. SECRET does not enable encryption or secure storage automatically, PROJECT_STATE does not add a field to the canonical project.",
+        "redact=True masks published redacted snapshots/issue values but does not make the JSON store safe for credentials.",
+        "SettingSpec contains no universal guarantee of apply timing; the real consumer separately determines live/recreate/restart."
+      ]
+    },
+    {
+      "id": "settings.provider_registry",
+      "status": "public_python",
+      "scope": "explicitly supplied SettingsRegistry instance",
+      "thread": "caller; registry methods use existing RLock",
+      "effects": [
+        "register_typed_provider_in_supplied_registry"
+      ],
+      "signature": "SettingsProvider(owner: str, specs: tuple[SettingSpec,...]=(), migrations: tuple[object,...]=()); SettingsRegistry.register_provider(provider) -> None; register(spec); register_many(specs); get(key); specs(); providers(); descendants(key)",
+      "access": "from settings_core import SettingsProvider, SettingsRegistry",
+      "description": "Providers and schemas can be used in your own library composition. register_provider checks the owner/duplicate key and publishes the whole set under a lock.",
+      "constraints": [
+        "Registration in a new SettingsRegistry does not register the provider with the running Screph.",
+        "A duplicate owner or exact key is rejected; spec.owner cannot contradict provider.owner.",
+        "The registry stores migration declarations but does not execute them itself.",
+        "The current contract has no public unregister provider.",
+        "A library registry is not permission to write the central settings JSON."
+      ]
+    },
+    {
+      "id": "settings.library_service",
+      "status": "public_python",
+      "scope": "caller-owned SettingsService and explicitly supplied store",
+      "thread": "caller serializes service access; no GUI requirement",
+      "effects": [
+        "read_validated_library_settings",
+        "persist_explicitly_owned_store"
+      ],
+      "signature": "SettingsService(registry, store, *, issue_reporter=None, auto_load=True, strict_unknown_keys=True); get(key, default=..., expected_type=None); set(key,value); update(payload); get_all(*,redact=False); load(); save()",
+      "access": "from settings_core import SettingsService, InMemorySettingsStore, JsonSettingsStore",
+      "description": "A Qt-free service over a selected library store. A load error publishes an issue and uses defaults. Invalid values are handled by the current fallback_policy.",
+      "inputs": {
+        "stores": "InMemorySettingsStore(initial=None); JsonSettingsStore(path)",
+        "unknown_keys": "strict_unknown_keys=True by default"
+      },
+      "constraints": [
+        "Use a store owned by the extension; do not open the central settings path instead of the app owner port.",
+        "set/update validate values, then change live session data and save. If save fails, live values may already have been changed; this is not a durable-before-activation transaction.",
+        "JsonSettingsStore performs a temporary write/replace but by itself provides no application-wide merge, history, owner binding or live apply.",
+        "get_all(redact=False) returns values without masking; before disclosure use redact=True and a profile of permitted fields.",
+        "FallbackPolicy.FAIL_CLOSED raises SettingsValidationError instead of using the default on an invalid saved value."
+      ]
+    },
+    {
+      "id": "settings.migrations",
+      "status": "public_python",
+      "scope": "caller-owned mutable settings payload and migration chain",
+      "thread": "startup/library caller",
+      "effects": [
+        "migrate_owned_settings_payload"
+      ],
+      "signature": "SettingsMigration(owner, from_version, to_version, description, apply); SettingsMigrationRunner(migrations, *, version_key='_settings.schema_version', issue_reporter=None).run(data, current_version) -> int",
+      "access": "from settings_core import SettingsMigration, SettingsMigrationRunner",
+      "description": "The runner selects declarations by from_version, calls apply(data) and returns the resulting version. This is a library call; application registration and writing still belong to the respective owner.",
+      "constraints": [
+        "The migration callback changes only an explicitly passed owned payload; registering a provider does not call it automatically.",
+        "The runner is not a preview/rollback transaction and does not save the store itself.",
+        "Do not migrate someone else's canonical project through a settings payload.",
+        "A new schema and the real consumer are updated together; the project is under development."
+      ]
+    },
+    {
+      "id": "settings.application_registration",
+      "status": "owner_spi",
+      "scope": "application settings composition before SettingsManager loads values",
+      "thread": "startup",
+      "effects": [
+        "compose_builtin_settings_providers"
+      ],
+      "signature": "settings_modules.settings_registry.build_settings_registry(*, default_log_to_file=False) -> SettingsRegistry",
+      "access": "Internal application composition only. No external entry point or host.service for registering a provider is published.",
+      "description": "The application currently statically composes a finite set of providers. SettingsManager builds the registry before loading data and creates the existing service/store/history boundary.",
+      "constraints": [
+        "Do not change SettingsManager._settings_registry/_settings_service from a plugin.",
+        "Do not replace the singleton manager and do not create a second writer for the central file.",
+        "A new UI control must have an owner key, a validator, a store and an actual runtime reader.",
+        "Registering a schema does not install a module, SDK, backend or readiness."
+      ]
+    },
+    {
+      "id": "settings.application_patch",
+      "status": "owner_spi",
+      "scope": "current application SettingsManager and registered public user preferences",
+      "thread": "existing settings owner; GUI binding coordinated by caller",
+      "effects": [
+        "durably_publish_application_preference_patch"
+      ],
+      "signature": "SettingsManager.apply_settings_patch(patch: dict, expected_values: dict) -> bool",
+      "access": "The internal writer of central application preferences for the regular GUI/Agent flows. An external plugin is not given a global settings patch; plugin.preferences stores only its own namespace.",
+      "description": "The current application writer merges the relevant versions, saves the candidate before publishing live values and rejects a conflict of overlapping edits.",
+      "constraints": [
+        "A patch contains flat registered public user keys and exact expected values.",
+        "A save error does not activate the new draft; False/error is not success.",
+        "Unrelated edits by others must be preserved.",
+        "Writing a preference does not prove a live effect: respect the timing of the specific consumer.",
+        "This owner path must not be replaced with a direct SettingsService/JsonSettingsStore on the central file."
+      ]
+    },
+    {
+      "id": "settings.leased_tools",
+      "status": "leased_transport",
+      "scope": "authorized Agent turn and currently attached settings owners",
+      "thread": "transport worker through existing GUI dispatcher",
+      "effects": [
+        "read_non_secret_settings_projection",
+        "prepare_reviewed_preference_patch",
+        "navigate_to_registered_settings_page"
+      ],
+      "signature": "settings.explain_registry; explain_key; list_pages; search_pages; open_page; list_values; read_value; set_non_secret_value; reset_value_to_default; patch_values",
+      "access": "Read exact arguments/effect mode from current screph_catalog; call screph_call(name=<full settings.* tool name>, arguments=...). No new lease is provided by this package.",
+      "description": "The existing application tools boundary provides typed schemas, redaction, revision-bound preview/apply and UI owner binding. This is transport access of an issued turn, not a registration API of an external plugin.",
+      "constraints": [
+        "Use the current catalog: tools depend on competence, policy, the connected window and owner availability.",
+        "Secrets are excluded from ordinary tools; do not pass credentials through parameters of ordinary settings.",
+        "Proposing a patch is not applying it; respect the execution mode and revision of the current tool.",
+        "Page navigation does not replace a settings mutation; a hidden/not yet created page is connected by its owner.",
+        "A static CDK catalog grants no rights to the active turn."
+      ]
+    },
+    {
+      "id": "settings.scoped_plugin_port",
+      "status": "host_port",
+      "scope": "one_manifest_plugin_identity_private_values",
+      "thread": "gui",
+      "effects": [
+        "read_own_preferences",
+        "persist_own_preferences"
+      ],
+      "signature": "host.service('plugin.preferences').describe(); snapshot()->{plugin_id,revision,values}; replace(values,*,expected_revision)->{plugin_id,revision,values}",
+      "access": "ContributionHost.service('plugin.preferences'); same identity shares values across own hosts",
+      "description": "The plugin's own persistent JSON settings in a separate local_state store with atomic CAS.",
+      "constraints": [
+        "Up to 65536 UTF-8 bytes, JSON without NaN/Infinity, depth up to 8; bounded keys/lists.",
+        "A plugin does not choose the namespace/path and does not read another plugin's settings.",
+        "A SQLite transaction compares the revision and saves before returning. A write error does not publish new values.",
+        "The port does not change application settings, admission, security policy or secrets. It does not register a main window page.",
+        "The plugin applies its own preferences to the UI and runtime."
+      ]
+    },
+    {
+      "id": "settings.appearance_snapshot",
+      "status": "host_port",
+      "scope": "finite_configured_gui_preferences",
+      "thread": "gui",
+      "effects": [
+        "read_appearance_preferences"
+      ],
+      "signature": "host.service('settings.appearance').describe(); snapshot()->{access:'read_only',values:{language,ui.theme}}",
+      "access": "host.service('settings.appearance') when declared by host.describe(); Extensions, Selector, Capture, CV, Learning, Code and Agent compositions",
+      "description": "Read-only access to the selected language and theme preference for the plugin's own interface.",
+      "constraints": [
+        "The configured theme may be system; this is not a computed palette.",
+        "No API for writing, a global snapshot, account, tokens, model/permissions or network endpoints.",
+        "The main settings/account window is not a plugin host."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "settings.external_provider_registration",
+      "required_contract": "Passive registration of a provider by the existing application composition before settings are loaded, with scoped ownership and a collision policy.",
+      "acceptance": "An external package without source code declares typed preferences, duplicates and a foreign owner are rejected atomically, and a missing package does not break loading of the main configuration."
+    }
+  ],
+  "python_exports": [
+    {
+      "module": "settings_core",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "application_plugins.preferences_port",
+      "selector": [
+        "PluginPreferencesPort"
+      ],
+      "audience": "external"
+    },
+    {
+      "module": "gui.settings_plugin_port",
+      "selector": [
+        "AppearancePreferencesPort"
+      ],
+      "audience": "external"
+    }
+  ]
+}

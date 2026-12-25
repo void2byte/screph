@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-image-view-1.0.0.schema.json",
+  "title": "Exact immutable image view",
+  "description": "Canonical JSON bytes. Dependencies are sibling content-addressed files; coordinates are frozen source pixels.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "source",
+    "window_px",
+    "color_mode",
+    "alpha",
+    "rgba_sha256"
+  ],
+  "properties": {
+    "format": {
+      "const": "screph.image-view.v1"
+    },
+    "source": {
+      "$ref": "#/$defs/dependency"
+    },
+    "window_px": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "properties": {
+        "x": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 67108864
+        },
+        "y": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 67108864
+        },
+        "w": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 67108864
+        },
+        "h": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 67108864
+        }
+      }
+    },
+    "color_mode": {
+      "enum": [
+        "rgba",
+        "rgb",
+        "grayscale"
+      ]
+    },
+    "alpha": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/dependency"
+        }
+      ]
+    },
+    "rgba_sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  },
+  "$defs": {
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "sha256"
+      ],
+      "properties": {
+        "file": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}(\\.png|\\.image\\.json)$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    }
+  }
+}

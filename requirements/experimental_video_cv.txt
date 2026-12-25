@@ -1,0 +1,11 @@
+# Optional experimental Video CV provider profile.
+# Not included by requirements.txt or the default CV runtime.
+# Install into a development environment explicitly:
+#   .\.venv\Scripts\python.exe -m pip install -r requirements\experimental_video_cv.txt
+#
+# BoxMOT 22 requires NumPy >=2.2 and Rich >=15, which conflicts with the
+# current Screph/Norfair stack. Keep 19.0.0 until this profile moves to an
+# isolated managed runtime.
+scenedetect==0.7
+norfair==2.3.0
+boxmot==19.0.0

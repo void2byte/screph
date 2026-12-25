@@ -1,0 +1,1 @@
+{"angle_deg":22.0,"case_ref":"affine-holdout-excessive-transform-7322","fixture_kind":"holdout_excessive_transform","generator_ref":"tests.cv_fixtures.affine_sequences.v1","json_role":"screph_cv_quality_synthetic_source_case","model":"affine","scale":1.0,"schema_version":1,"seed":7322,"shear_x":0.12,"size":[128,96],"tx":115.2,"ty":67.2}

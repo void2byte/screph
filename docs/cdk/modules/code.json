@@ -1,0 +1,295 @@
+{
+  "id": "code",
+  "title": "Screph Code and IDE",
+  "owners": [
+    "ide_interaction",
+    "ide_interaction.codegen",
+    "ide_interaction.agent_handoff_v2"
+  ],
+  "summary": "External Code tabs and commands, a scoped workspace port, preparation of a task for the single Agent of type code, Handoff and separate execution of a finite program.",
+  "operations": [
+    {
+      "id": "code.open_workspace",
+      "status": "public_python",
+      "scope": "explicit_code_workspace",
+      "thread": "gui",
+      "effects": [
+        "open_editor_document"
+      ],
+      "signature": "open_codegen_workspace_file(workspace_root, file_path, project_json=None, settings_manager=None, parent=None)",
+      "access": "from ide_interaction.codegen import open_codegen_workspace_file",
+      "description": "Opens an explicit workspace document without starting an agent or a program.",
+      "constraints": [
+        "Import does not give access to someone else's Code session.",
+        "Preserve the dirty buffer, workspace access policy and project identity."
+      ]
+    },
+    {
+      "id": "code.contribute_ui",
+      "status": "host_port",
+      "scope": "one_code_window_contribution",
+      "thread": "gui",
+      "effects": [
+        "mount_widgets_and_actions",
+        "optional_surface_visibility_overlay"
+      ],
+      "signature": "PluginContribution(..., install=install); install(host): host.add_widget(widget,slot='code.sidebar'|'code.panel'); host.add_action(action,slot='code.menu'); host.own_lifecycle(handle)",
+      "access": "from application_plugins.api import PluginContribution, PluginHandle; registered Code contribution receives ContributionHost",
+      "description": "Creates its own tabs of the side panel and tools and extension menu commands.",
+      "constraints": [
+        "Check host.describe() before using a specific slot/service/surface.",
+        "own_lifecycle is registered before a partial install; shutdown revokes ports immediately and removes the UI after Stop/drain.",
+        "Hiding is allowed only for declared Code surfaces; restoring keeps the user's visibility.",
+        "Changing the project increments the owner generation, and old workspace ports are revoked."
+      ]
+    },
+    {
+      "id": "code.workspace_snapshot",
+      "status": "host_port",
+      "scope": "active_code_contribution_and_workspace_generation",
+      "thread": "gui",
+      "effects": [
+        "read_workspace_metadata"
+      ],
+      "signature": "host.service('code.workspace').snapshot() -> {workspace_id,generation,root,project_path,task_kind,task_type,active_document,documents,documents_truncated,busy}",
+      "access": "ContributionHost.service('code.workspace')",
+      "description": "Metadata of an explicitly linked workspace, up to 100 open documents inside the resolved root; without source text. An outside-root active_document is returned as null.",
+      "constraints": [
+        "task_kind is always code, the user-facing type is Code work.",
+        "Document metadata: document_id,path,version,dirty,language.",
+        "The port is tied to a generation; after a project/root change or shutdown, previous operations are rejected.",
+        "Documents outside root, including escape through symlink/junction, are not included in documents or active_document."
+      ]
+    },
+    {
+      "id": "code.workspace_open_file",
+      "status": "host_port",
+      "scope": "active_code_workspace_relative_file",
+      "thread": "gui",
+      "effects": [
+        "open_editor_document"
+      ],
+      "signature": "host.service('code.workspace').open_file(relative_path, *, expected_generation=None) -> {opened,generation,document,task_kind}",
+      "access": "ContributionHost.service('code.workspace')",
+      "description": "Opens an existing file inside the workspace through the regular editor owner.",
+      "constraints": [
+        "Absolute paths, drive, .. and escape outside root through resolve are forbidden.",
+        "A busy editor/request rejects the operation; the dirty buffer stays current and the file is not overwritten.",
+        "open_file does not write the file, does not reload a dirty one and does not run the program; reviewed writing is provided separately by code.documents.",
+        "Busy includes Desktop handoff/checkpoint and execution of Final Code; the snapshot reflects the same admission."
+      ]
+    },
+    {
+      "id": "code.workspace_stage_task",
+      "status": "host_port",
+      "scope": "active_code_workspace_composer",
+      "thread": "gui",
+      "effects": [
+        "append_task_draft"
+      ],
+      "signature": "host.service('code.workspace').stage_task(message, *, expected_generation=None) -> {opened,task_submitted:false,task_kind:'code',generation,requested_sha256,draft_sha256,editor_normalized}",
+      "access": "ContributionHost.service('code.workspace')",
+      "description": "Adds text to the existing task draft without submitting it.",
+      "constraints": [
+        "The common Code/Agent limit is 1 Mi characters (1048576) of the resulting draft, including the previous text and the separator. Exceeding it is rejected without truncation; task_submitted=false.",
+        "Qt may normalize CRLF and paragraph separators. The receipt contains editor_normalized, requested_sha256 of the whole requested draft and draft_sha256 of the actual composer after the addition.",
+        "Backend, model, permission mode and terminal approval are preserved.",
+        "A busy owner, stale generation or revoked contribution rejects the change."
+      ]
+    },
+    {
+      "id": "code.open_plugin_task",
+      "status": "public_python",
+      "scope": "explicit_code_workspace",
+      "thread": "gui",
+      "effects": [
+        "open_code_surface",
+        "append_task_draft"
+      ],
+      "signature": "open_codegen_plugin_task(workspace_root, message, settings_manager=None) -> dict",
+      "access": "from ide_interaction.codegen import open_codegen_plugin_task",
+      "description": "Opens an explicitly selected workspace and prepares a task with task_kind=code and task_submitted=false.",
+      "constraints": [
+        "An existing QApplication and the GUI thread are required.",
+        "Does not search for the last window; the calling owner sets root.",
+        "Keeps the selected backend/model/permissions and the existing draft.",
+        "If the user switched the cached window to another folder, a separate window for the original folder is created; closing the former window does not remove the cache of the new one."
+      ]
+    },
+    {
+      "id": "code.open_reviewed_context_task",
+      "status": "public_python",
+      "scope": "new_owned_code_workspace_and_reviewed_context",
+      "thread": "gui_after_worker_preparation",
+      "effects": [
+        "create_new_code_workspace",
+        "stage_verified_attachments",
+        "append_task_draft"
+      ],
+      "signature": "open_codegen_context_task(*, prepared: PreparedTaskContext, settings_manager=None) -> dict",
+      "access": "from ide_interaction.codegen import open_codegen_context_task; PreparedTaskContext from feedback.agent_context",
+      "description": "Prepares a new Code work task with a reviewed UI packet and approved PNG files.",
+      "constraints": [
+        "prepare_context_task/publish_for_task run in a worker; the GUI helper accepts an immutable DTO without reading/decoding files.",
+        "Creates a new feedback/agent_tasks/code-<uuid> folder; does not use the last workspace or someone else's draft.",
+        "context.json and approved images are ordinary Code attachments without an invented Canvas identity.",
+        "Expected SHA-256 values are stored in the attachment DTO; before dispatch the worker checks the exact bytes and creates a staged copy with the regular StagedArtifactManager.",
+        "A changed or missing reviewed asset is rejected before dispatch; backend/model/consent are not changed.",
+        "The receipt contains opened,task_submitted:false,task_kind:code,generation,draft_sha256,workspace_root,context_sha256,media_count.",
+        "SHA-256 belongs to an immutable lexical attachment row; source path resolve is not used for approval lookup or coalescing. A redirecting symlink/junction is rejected, and the required digest is not lost."
+      ]
+    },
+    {
+      "id": "code.open_package",
+      "status": "host_port",
+      "scope": "active_plugin_project",
+      "thread": "gui",
+      "effects": [
+        "open_verified_package_in_code"
+      ],
+      "signature": "host.service('project.target').open_package(absolute_path)",
+      "access": "ExtensionHost.service('project.target').open_package",
+      "description": "Opens an owner-validated packet without generation.",
+      "constraints": [
+        "Obtain the scoped port again for each action.",
+        "Check the receipt, source/review/draft and target.",
+        "Opening does not mean model dispatch or execution."
+      ]
+    },
+    {
+      "id": "code.prepare_handoff",
+      "status": "public_python",
+      "scope": "explicit_saved_revision_and_workspace",
+      "thread": "worker_with_owner_coordination",
+      "effects": [
+        "materialize_immutable_context",
+        "write_delivery_control_state"
+      ],
+      "signature": "prepare_agent_handoff(*, workspace, canonical_project_path, adapter_profile_id, objective, ..., delivery_resources=()) -> AgentHandoffPreparation",
+      "access": "from ide_interaction.agent_handoff_v2 import prepare_agent_handoff",
+      "description": "Prepares the production Handoff v2 delivery boundary.",
+      "constraints": [
+        "Handoff 2.0.0, task 3.0.0, transport 2.1.0.",
+        "A saved revision, session/request identity and immutable resources are needed.",
+        "Preparation, dispatch, workspace changes and the execution receipt have different success indicators.",
+        "Do not restore a grant or a real path from redacted history."
+      ]
+    },
+    {
+      "id": "code.execute_final",
+      "status": "public_python",
+      "scope": "one_owned_process_launch_spec",
+      "thread": "controller_and_process_owner",
+      "effects": [
+        "start_process",
+        "program_declared_effects"
+      ],
+      "signature": "FinalCodeExecutionService(launch_spec, *, process_host=None, text_tail_bytes=...); start(); snapshot(); subscribe(observer); stop(reason); wait_terminal(timeout); close(timeout_seconds=30)",
+      "access": "from ide_interaction.codegen import FinalCodeExecutionService, build_python_final_code_launch_spec",
+      "description": "Executes an explicitly selected finite program through the process owner.",
+      "constraints": [
+        "A separate permission and an immutable launch spec are mandatory.",
+        "The subscription is closed with close; the terminal receipt and cleanup are checked separately.",
+        "A process boundary is not an OS sandbox."
+      ]
+    },
+    {
+      "id": "code.language_services",
+      "status": "owner_spi",
+      "scope": "one_embedded_editor_host",
+      "thread": "gui_and_owned_lsp_process",
+      "effects": [
+        "inject_language_service",
+        "optional_lsp_process"
+      ],
+      "signature": "MonacoLanguageServiceRegistry(*, external_providers=()); capabilities(); require(*, language, feature)",
+      "access": "Constructor injection into editor_host; there is no live extension-registration service",
+      "description": "Accepts an ExternalLanguageServiceProvider with a capability and an explicit LSP adapter.",
+      "constraints": [
+        "Monaco contract version 7.",
+        "There is no external package discovery.",
+        "Preserve URI, document generation/version and UTF-16 range; close your own LSP process."
+      ]
+    },
+    {
+      "id": "code.backend_selection",
+      "status": "public_python",
+      "scope": "caller_owned_code_manager",
+      "thread": "gui_for_open",
+      "effects": [
+        "select_existing_backend",
+        "open_code_surface"
+      ],
+      "signature": "CodeInteractionManager(settings_manager=None); set_mode(mode); get_backend(); get_display_name()",
+      "access": "from ide_interaction import CodeInteractionManager, CodeInteractionBase",
+      "description": "Selects an existing IDE/codegen integration.",
+      "constraints": [
+        "The catalog is finite; there is no register_backend.",
+        "Do not substitute the selected editor/model/permissions on failure."
+      ]
+    },
+    {
+      "id": "code.documents",
+      "status": "host_port",
+      "scope": "open_documents_of_current_code_workspace_generation",
+      "thread": "gui",
+      "effects": [
+        "read_open_document",
+        "preview_replace",
+        "edit_buffer",
+        "save_owned_document",
+        "cancel_owned_operation"
+      ],
+      "signature": "host.service('code.documents'): documents(); read(document_id,*,expected_revision); preview_replace(document_id,text,*,expected_revision); apply_replace(preview_token); discard_preview(preview_token); save(document_id,*,expected_revision); operation_status(operation_ref); cancel(operation_ref)",
+      "access": "ContributionHost.service('code.documents')",
+      "description": "Reading, preview and replacement of the text of an open document, followed by an explicit save through the existing acknowledged Monaco owner.",
+      "constraints": [
+        "documents returns up to 100 detached metadata entries; text is limited to 120000 characters, previews to 16.",
+        "The port does not see the global editor registry; documents outside the root of the current Code are excluded.",
+        "read/apply_replace/save return pending and operation_ref; completed only after editor/checkpoint acknowledgment.",
+        "The exact expected_revision is mandatory; the user's latest input after preview is not lost and causes a stale refusal.",
+        "A preview is single-use; saving is separate from changing the buffer. Native Undo stays with the editor.",
+        "cancel/revoke stop only the operations of this instance, not someone else's editor/Agent job.",
+        "The host lease is checked at queued dispatch, capture and before publication; closing/changing the workspace does not extend authority.",
+        "On a successful disk write and a failed Monaco ACK the receipt has state=failed, mutation_applied=true; this is not a rollback. Before publication the worker checks the revoke/generation token without Qt reads."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "code.external_ide_spi",
+      "required_contract": "Versioned discovery and host registration of a new IDE/editor/backend.",
+      "acceptance": "The passive descriptor, workspace authority, availability, teardown and absence of the optional package are verified."
+    }
+  ],
+  "python_exports": [
+    {
+      "module": "ide_interaction",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "ide_interaction.codegen",
+      "selector": "_EXPORTS",
+      "audience": "library_only"
+    },
+    {
+      "module": "ide_interaction.agent_handoff_v2",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "ide_interaction.codegen.editor_host",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "ide_interaction.codegen.plugin_ports",
+      "selector": [
+        "CodeWorkspacePort",
+        "CodeDocumentsPort"
+      ],
+      "audience": "external"
+    }
+  ]
+}

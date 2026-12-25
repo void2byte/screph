@@ -1,0 +1,8 @@
+# Local recordings, verification output and historic experiment environments.
+/artifacts/
+/archive/
+__pycache__/
+*.py[cod]
+
+# Deliberate, small input fixtures used by the standalone character demo.
+!/assets/narration/*.wav

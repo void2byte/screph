@@ -1,0 +1,247 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-experiment-catalog-1.0.0.schema.json",
+  "title": "Screph Experiment Module Catalog 1.0.0",
+  "type": "object",
+  "required": [
+    "$schema",
+    "json_role",
+    "schema_version",
+    "canonical_profile",
+    "catalog_id",
+    "project_id",
+    "revision",
+    "parent_catalog_ref",
+    "parent_catalog_digest",
+    "runs",
+    "evaluations",
+    "models",
+    "active_models",
+    "created_at"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://screph.local/schemas/screph-experiment-catalog-1.0.0.schema.json"
+    },
+    "json_role": { "const": "experiment_catalog" },
+    "schema_version": { "const": "1.0.0" },
+    "canonical_profile": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/canonical_profile"
+    },
+    "catalog_id": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "project_id": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "revision": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/revision"
+    },
+    "parent_catalog_ref": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/nullable_artifact_ref"
+    },
+    "parent_catalog_digest": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/nullable_digest"
+    },
+    "runs": {
+      "type": "array",
+      "maxItems": 10000,
+      "items": { "$ref": "#/$defs/run_registration" }
+    },
+    "evaluations": {
+      "type": "array",
+      "maxItems": 10000,
+      "items": { "$ref": "#/$defs/evaluation_registration" }
+    },
+    "models": {
+      "type": "array",
+      "maxItems": 10000,
+      "items": { "$ref": "#/$defs/model_registration" }
+    },
+    "active_models": {
+      "type": "array",
+      "maxItems": 3,
+      "items": { "$ref": "#/$defs/active_model_registration" }
+    },
+    "created_at": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/timestamp"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "task_ref": {
+      "enum": [
+        "classification.single_label.v1",
+        "detection.axis_aligned_boxes.v1",
+        "segmentation.instance_masks.v1"
+      ]
+    },
+    "run_registration": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "run_state",
+        "run_revision",
+        "attempt_id",
+        "attempt_number",
+        "attempt_state",
+        "control_snapshot_ref",
+        "control_snapshot_digest",
+        "run_root_ref",
+        "run_root_digest",
+        "spec_ref",
+        "spec_digest",
+        "last_event_sequence",
+        "last_command_sequence",
+        "observed_at"
+      ],
+      "properties": {
+        "run_id": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "run_state": {
+          "enum": [
+            "created", "preflight", "queued", "running", "evaluating",
+            "exporting", "interrupted", "completed", "failed", "cancelled"
+          ]
+        },
+        "run_revision": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/revision"
+        },
+        "attempt_id": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "attempt_number": { "type": "integer", "minimum": 1 },
+        "attempt_state": {
+          "enum": [
+            "created", "preparing", "running", "validating", "cancelling",
+            "completed", "failed", "cancelled", "interrupted"
+          ]
+        },
+        "control_snapshot_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+        },
+        "control_snapshot_digest": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+        },
+        "run_root_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+        },
+        "run_root_digest": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+        },
+        "spec_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+        },
+        "spec_digest": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+        },
+        "last_event_sequence": { "type": "integer", "minimum": 0 },
+        "last_command_sequence": { "type": "integer", "minimum": 0 },
+        "observed_at": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/timestamp"
+        }
+      },
+      "additionalProperties": false
+    },
+    "evaluation_registration": {
+      "type": "object",
+      "required": [
+        "evaluation_id",
+        "state",
+        "source_run_id",
+        "task_ref",
+        "evaluation_spec_ref",
+        "evaluation_spec_digest",
+        "result_ref",
+        "result_digest",
+        "observed_at"
+      ],
+      "properties": {
+        "evaluation_id": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "state": { "enum": ["prepared", "completed"] },
+        "source_run_id": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "task_ref": { "$ref": "#/$defs/task_ref" },
+        "evaluation_spec_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+        },
+        "evaluation_spec_digest": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+        },
+        "result_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/nullable_artifact_ref"
+        },
+        "result_digest": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/nullable_digest"
+        },
+        "observed_at": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/timestamp"
+        }
+      },
+      "additionalProperties": false
+    },
+    "model_registration": {
+      "type": "object",
+      "required": [
+        "model_id",
+        "name",
+        "task_ref",
+        "evaluation_status",
+        "manifest_ref",
+        "manifest_digest",
+        "application_profile_ref",
+        "application_profile_digest",
+        "include_in_final_program"
+      ],
+      "properties": {
+        "model_id": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "name": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "task_ref": { "$ref": "#/$defs/task_ref" },
+        "evaluation_status": {
+          "enum": ["final_test_completed", "validation_only_prototype"]
+        },
+        "manifest_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+        },
+        "manifest_digest": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+        },
+        "application_profile_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+        },
+        "application_profile_digest": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+        },
+        "include_in_final_program": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "active_model_registration": {
+      "type": "object",
+      "required": [
+        "task_ref", "model_id", "pointer_ref", "pointer_digest"
+      ],
+      "properties": {
+        "task_ref": { "$ref": "#/$defs/task_ref" },
+        "model_id": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "pointer_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+        },
+        "pointer_digest": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

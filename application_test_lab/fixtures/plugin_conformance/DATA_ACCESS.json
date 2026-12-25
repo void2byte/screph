@@ -1,0 +1,35 @@
+{
+  "format": "screph.conformance-data-map.v1",
+  "read_only": [
+    {"port": "host.describe/require_active", "data": "Scoped capability metadata and admission"},
+    {"port": "host.image_snapshot", "data": "Detached readonly source pixels, rect and revision"},
+    {"port": "selector.authoring.capture/is_current", "data": "Owned fixture pixels and canonical source revision"},
+    {"port": "cv.authoring.catalog/pipeline", "data": "Available operation identifiers and current linear draft"},
+    {"port": "project.target.location/project_identity/current/describe", "data": "Active disposable project identity and target metadata"},
+    {"port": "code.workspace.snapshot", "data": "Owned workspace and document metadata; no text bodies"},
+    {"port": "code.documents.documents/read/operation_status", "data": "Explicit owned probe document metadata and text; pending reads are polled"},
+    {"port": "selector.commands.snapshot/query/read_query_page/inspect_objects", "data": "Finite project-object metadata with source coordinates"},
+    {"port": "capture.workspace.snapshot", "data": "Timeline identity, selection and revision; no media bytes"},
+    {"port": "learning.workspace.snapshot/classes/samples", "data": "Dataset identity, counts, bounded class/sample workflow metadata; no DB handles or image paths"},
+    {"port": "runtime.workspace.snapshot/actions", "data": "Target/session metadata and finite action catalog; no target execution"},
+    {"port": "agent.workspace.snapshot", "data": "Own session/task/draft revision and length; no transcript or credentials"},
+    {"port": "settings.appearance.describe/snapshot", "data": "Configured language and ui.theme only; no settings writes or main-window control"}
+  ],
+  "read_write": [
+    {"port": "host.add_widget/add_action", "scope": "Only published slots; plugin-owned Qt objects"},
+    {"port": "selector.authoring.preview_regions/discard/apply_regions", "scope": "Expected disposable project ID plus emitted source pixel SHA; explicit preview then apply"},
+    {"port": "cv.authoring.preview_pipeline/discard/apply_pipeline/publish_pipeline", "scope": "Expected disposable project ID plus emitted source pixel SHA; no execution; unique fixture recipe name"},
+    {"port": "project.target.select/prepare/open_code/open_package", "scope": "Expected disposable project ID; save/handoff only by an explicit button; no task submission"},
+    {"port": "code.workspace.open_file/stage_task", "scope": "Exact emitted workspace; probe.txt only; append draft with generation; no model invocation"},
+    {"port": "code.documents.preview_replace/apply_replace/discard_preview/save/cancel", "scope": "Exact owned probe document ID, current revision, one-use reviewed token and pending operation refs"},
+    {"port": "ui.workspace.catalog/set_surface/reset_surface/invoke_action", "scope": "Finite presentation surfaces, reversible overlay and CAS; only Selector/Code presentation toggles or Runtime refresh actions; settings/account excluded"},
+    {"port": "plugin.preferences.snapshot/replace", "scope": "Only lab.conformance preferences; CAS, stale rejection, explicit restore; separate from app settings"},
+    {"port": "agent.workspace.stage_task", "scope": "Own live session and current draft revision; append only, never Send"},
+    {"port": "selector.commands.prepare/apply/discard", "scope": "Expected disposable project and known source SHA; rename explicitly queried conformance rectangles through owner history"},
+    {"port": "capture.workspace.preview_selection/apply_selection/discard", "scope": "Explicit emitted capture_timeline_id binding, revision, one-frame selection; restore original selection"},
+    {"port": "learning.workspace.preview_change/apply_change/discard", "scope": "Explicit emitted learning_draft_id binding; first owned sample label/excluded/review with CAS; restore previous workflow state"},
+    {"port": "runtime.workspace.submit_action", "scope": "Only target lab.plugin_conformance and increment with empty payload, owned fixture marker, current revision; memory counter only; stale command must be rejected"}
+  ],
+  "not_exposed": ["main settings", "account window", "credentials", "global widget lookup", "CV execution", "input dispatch", "model dispatch", "arbitrary commands", "arbitrary filesystem writes"],
+  "limitations": ["Trusted Python is not a sandbox", "Visibility restrictions are declarative descriptor policies", "Disable/disconnect needs a fresh process", "A source-free plugin cannot bind an arbitrary current project: emitter must receive the task-owned project_id"]
+}

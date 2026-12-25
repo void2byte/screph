@@ -1,0 +1,52 @@
+{
+  "name": "codex-dnd-bridge",
+  "displayName": "Codex Context Bridge",
+  "description": "Adds Explorer and editor context menu actions that forward files into the active Codex thread.",
+  "version": "0.0.1",
+  "publisher": "local",
+  "license": "AGPL-3.0-only",
+  "engines": {
+    "vscode": "^1.96.2"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onCommand:codexDnd.addActiveFile",
+    "onCommand:codexDnd.addUrisToCodex",
+    "onCommand:codexDnd.openCodexSidebar"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "codexDnd.addActiveFile",
+        "title": "Codex: Add Active File"
+      },
+      {
+        "command": "codexDnd.addUrisToCodex",
+        "title": "Codex: Add to Thread"
+      },
+      {
+        "command": "codexDnd.openCodexSidebar",
+        "title": "Codex: Open Sidebar"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "codexDnd.addUrisToCodex",
+          "group": "navigation@99",
+          "when": "resourceScheme == file"
+        }
+      ],
+      "editor/title/context": [
+        {
+          "command": "codexDnd.addUrisToCodex",
+          "group": "2_chat",
+          "when": "resourceScheme == file"
+        }
+      ]
+    }
+  }
+}

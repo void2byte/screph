@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-dataset-model-relation-index-1.0.0.schema.json",
+  "type": "object", "additionalProperties": false,
+  "required": ["format", "project_id", "relations", "rule"],
+  "properties": {
+    "format": {"const": "screph.dataset-model-relation-index.v1"},
+    "project_id": {"type": "string", "format": "uuid"},
+    "rule": {"type": "string", "minLength": 1},
+    "relations": {"type": "array", "minItems": 1, "items": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "edge_type", "source", "target", "properties"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "edge_type": {"const": "dataset_model"},
+        "source": {"$ref": "#/$defs/logical_endpoint"},
+        "target": {"$ref": "#/$defs/logical_endpoint"},
+        "description": {"type": "string"},
+        "properties": {"type": "object", "required": ["dataset_model"], "properties": {
+          "dataset_model": {"$ref": "screph-dataset-model-relation-1.0.0.schema.json"}
+        }},
+        "canvas_anchors": {"type": "object", "additionalProperties": false,
+          "properties": {
+            "source": {"$ref": "#/$defs/canvas_endpoint"},
+            "target": {"$ref": "#/$defs/canvas_endpoint"}
+          }}
+      }
+    }}
+  },
+  "$defs": {
+    "canvas_endpoint": {"type": "object", "additionalProperties": false,
+      "required": ["kind", "id"], "properties": {
+        "kind": {"enum": ["element", "feature"]}, "id": {"type": "string", "minLength": 1}
+      }},
+    "logical_endpoint": {"oneOf": [
+      {"$ref": "#/$defs/canvas_endpoint"},
+      {"type": "object", "additionalProperties": false,
+        "required": ["kind", "id", "dataset_id", "task_ref", "name", "model_selection", "resolution"],
+        "properties": {
+          "kind": {"const": "dataset_model"},
+          "id": {"type": "string", "minLength": 1},
+          "dataset_id": {"type": "string", "minLength": 1},
+          "task_ref": {"enum": ["classification.single_label.v1", "detection.axis_aligned_boxes.v1", "segmentation.instance_masks.v1"]},
+          "name": {"type": "string", "minLength": 1},
+          "model_selection": {"const": "active_for_dataset"},
+          "resolution": {"$ref": "#/$defs/resolution"}
+        }
+      }
+    ]},
+    "resolution": {"oneOf": [
+      {"type": "object", "additionalProperties": false, "required": ["status"], "properties": {
+        "status": {"enum": ["awaiting_training", "no_matching_active_model"]}
+      }},
+      {"type": "object", "additionalProperties": false,
+        "required": ["status", "model_id", "model_manifest_ref", "model_manifest_digest", "dataset_version_ref", "dataset_version_digest"],
+        "properties": {
+          "status": {"enum": ["model_selected", "model_not_enabled"]},
+          "model_id": {"type": "string", "minLength": 1},
+          "model_manifest_ref": {"type": "string", "format": "screph-artifact-ref-v1"},
+          "model_manifest_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+          "dataset_version_ref": {"type": "string", "format": "screph-artifact-ref-v1"},
+          "dataset_version_digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+        }
+      }
+    ]}
+  }
+}

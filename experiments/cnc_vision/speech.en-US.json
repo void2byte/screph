@@ -1,0 +1,79 @@
+{
+  "locale": "en-US",
+  "source_file": "experiments/cnc_vision/speech.json",
+  "scope": "Only scenes matching the 49 preserved Russian clips",
+  "scenes": {
+    "calibration_frames": {
+      "visual": "Calibration target in different poses",
+      "speech": "We need different positions and tilts of the target. Check the detected corners in each frame.",
+      "source_visual_sha256": "de940d15978455ac5441c1165a18685de4df740286a2e24775adb1f91177e52d",
+      "source_speech_sha256": "478b105a2d762d0d7431cf024087d08ab7bc5fbd91866c5df42b6bd9532901c5"
+    },
+    "calibration_result": {
+      "visual": "Reprojection error on fitting and held-out frames",
+      "speech": "We now have reprojection errors in pixels. Compare the fitting frames with the held-out frames.",
+      "source_visual_sha256": "d66639ef916fe788ec633975b952f79011fd44466419022d62b6e5633c4c9f6a",
+      "source_speech_sha256": "14cde502f936ef2f9d2321eafde0e5841c6f876d34b25d0f1be7c560aa3011ca"
+    },
+    "table_points": {
+      "visual": "Origin and axis directions",
+      "speech": "Set the origin, the axis directions, and the fourth reference point.",
+      "source_visual_sha256": "fef347a1104c8bfe84d69c6e3e248723204af4220372c58aba9fba089798b603",
+      "source_speech_sha256": "788b0efed9019fb5b69ad581337e6b1ccd03f20259d1f053198aa242d6e52a3b"
+    },
+    "table_result": {
+      "visual": "Check the specified tolerance",
+      "speech": "The result is checked against the specified tolerance. Stock height is set separately: here we are calibrating the table.",
+      "source_visual_sha256": "cf7b631d050d23f65ac1a090966928c8cebd3e409f7b1404f006ccd01d33d3c6",
+      "source_speech_sha256": "ee8702e7785d3dab26670275ba5b7179449ce8497090d924deafc5e5ae51cc62"
+    },
+    "calibration_geometry": {
+      "visual": "General camera calibration",
+      "speech": "For camera calibration, set the number of inner corners on the target and the square size.",
+      "source_visual_sha256": "ee4a0a28d6735ce36ae4e4c3eb51b8d84f540ed60e0794f875ec8dd0d109b7a4",
+      "source_speech_sha256": "9e794c8eba2233ba0ef9d6a46e03a355ffc8b414bb1df4f6b91f179f2b1df307"
+    },
+    "calibration_holdout": {
+      "visual": "Separate frames for validation",
+      "speech": "Some frames are held out for independent validation. They are not used to fit the model.",
+      "source_visual_sha256": "3ee7e3b1b3e68cf63272671021db93e4189152319bb9ba551880fe154ba4a6b4",
+      "source_speech_sha256": "9d8a5dfd2f427333a0384175e1f139875a299821e618b3ec523e69d79d732250"
+    },
+    "calibration_solve": {
+      "visual": "Calculate the optical model",
+      "speech": "Let's calculate the camera's optical model.",
+      "source_visual_sha256": "e4bcf89787e2174fe45beb321669d1bbe041743346241d9dd7c5f89008fc4505",
+      "source_speech_sha256": "21b3c2949fc39ea955f612287fc6dc1fd14d9f9fa2caee5fee32c47a2a17efa9"
+    },
+    "calibration_save": {
+      "visual": "Save the camera profile",
+      "speech": "Save the camera profile. This is general optical calibration, without a machine-specific coordinate mapping.",
+      "source_visual_sha256": "dc56af67539c2c267113facfc6e8ae338d16396923dfee3a5f6544d9f5a969ab",
+      "source_speech_sha256": "8e248a0d4667460d70be7ad1a89cf5c048f06068a85c00d7c5cfd47390b4ef84"
+    },
+    "table_dimensions": {
+      "visual": "Plane calibration using known dimensions",
+      "speech": "Now we calibrate the table plane separately. The known distances between the marks are six hundred by four hundred millimeters.",
+      "source_visual_sha256": "d713aefb16da83008dec9b589bb4c94f11a330bdfed1a16df0d2bad1542e2b87",
+      "source_speech_sha256": "09b69d4f4d5d5d5c4e2fdfb6d2c579682a411bc9ebccd658accdf14307c8591e"
+    },
+    "table_controls": {
+      "visual": "Independent check points",
+      "speech": "We use three more marks to check the coordinate mapping independently.",
+      "source_visual_sha256": "d40d6767e2727ba73748b55ad9e4807784abecb1c58057b29a9f192e74f36c71",
+      "source_speech_sha256": "fca0d578142827145de55f2d2a21be93928e12d85a2706b3f394e3cde05ecd74"
+    },
+    "table_solve": {
+      "visual": "Calculate the mapping to millimeters",
+      "speech": "Calculate the transformation from image coordinates to millimeters.",
+      "source_visual_sha256": "c546cdf3d690b211bb33340dea2691ce1ab202974a5b2f0fcb1cc8d9bf443bde",
+      "source_speech_sha256": "e3cf256a9e2b0adda0442e65b8f3fbd817685b1ef9a6455e8643c57962f1a4e5"
+    },
+    "table_save": {
+      "visual": "Save the table mapping",
+      "speech": "Save the plane mapping for the workflow.",
+      "source_visual_sha256": "182ffc6b0204c7a06183402976e26e3d28c4f01496e9934871183adce85b3b48",
+      "source_speech_sha256": "18b3e3e0950b8b5ec6a380e45d4818a204c27dfc377ee3d7e199987a45410ede"
+    }
+  }
+}

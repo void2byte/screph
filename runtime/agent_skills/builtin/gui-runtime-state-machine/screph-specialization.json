@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.gui.runtime-state-machine",
+  "name": "gui-runtime-state-machine",
+  "title": "Reliable transitions and postconditions",
+  "description": "Design bounded GUI state machines with single dispatch, fresh postconditions, cancellation and reconciliation of an unknown outcome.",
+  "version": "0.4.1",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "gui_automation"
+  ],
+  "stages": [
+    "code_authoring"
+  ],
+  "agents": [
+    "code"
+  ],
+  "files": {
+    "references/transitions.md": "71dd929a15e3db9d149f884dc7352854dcb3de170d499a278effc6505bb11342",
+    "SKILL.md": "2d149332d3b2d53b0e002ed9c8f1b5e763658e961f20a23baa5aa65dc93ddf78",
+    "references/fresh-observation.md": "ad86493ce56de073bf63c240764ab26a445739c6ff6131b8d9ad78525b4e8083",
+    "references/observation_gate.py.txt": "946a462fa1d2c649e0063855b7fc5c78ad9aa38385c8a2d94e354f76dc08d51e"
+  }
+}

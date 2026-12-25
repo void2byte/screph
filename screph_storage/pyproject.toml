@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "screph-storage"
+version = "0.1.0"
+description = "Disk usage, retention of captured frames and a private trash with delayed purge for Screph projects"
+requires-python = ">=3.11"
+license = "AGPL-3.0-only"
+dependencies = []
+
+[project.optional-dependencies]
+compress = ["opencv-python>=4.8"]
+
+[tool.setuptools]
+packages = ["screph_storage"]
+package-dir = { "screph_storage" = "." }
+include-package-data = false

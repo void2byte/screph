@@ -1,0 +1,236 @@
+{
+  "schema_version": "screph.cv_code_delivery.v1",
+  "json_role": "cv_code_delivery_index",
+  "project_id": "8295f774-4359-4826-baf0-b2b49c26029f",
+  "generation_id": "3025f6c4fc678472327645639957fc6bb6684cf1b1ce7440d026836d306b51b8",
+  "canonical_sha256": "eb8c682e6fe5be275f32a1a81fd58ef5118c32dae6cf29b7977bd52fcdfb29bd",
+  "mode": "code",
+  "profile": {
+    "schema_version": "screph.cv_delivery_profile.v1",
+    "mode": "code",
+    "revision": 1
+  },
+  "coverage": "complete",
+  "subjects": [
+    {
+      "subject_id": "run:run_cv_result__20260926_130447_487573",
+      "package_name": "cv_bbfccf30da407db5",
+      "entrypoint": "cv_methods.cv_bbfccf30da407db5.pipeline:run",
+      "manifest_ref": "cv_methods/cv_bbfccf30da407db5/manifest.json",
+      "verification_status": "not_verified"
+    },
+    {
+      "subject_id": "run:run_cv_result__20260926_130530_157637",
+      "package_name": "cv_0d1a89a87c5f08f9",
+      "entrypoint": "cv_methods.cv_0d1a89a87c5f08f9.pipeline:run",
+      "manifest_ref": "cv_methods/cv_0d1a89a87c5f08f9/manifest.json",
+      "verification_status": "not_verified"
+    }
+  ],
+  "requirements": [
+    "numpy>=1.24",
+    "opencv-python>=4.8"
+  ],
+  "files": [
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/8ac22b2ce265c57f914b9fae9b9a94c1a298e0d97808b9b3391fe48d0483918b",
+      "target_ref": "cv_methods/__init__.py",
+      "sha256": "8ac22b2ce265c57f914b9fae9b9a94c1a298e0d97808b9b3391fe48d0483918b",
+      "size_bytes": 324,
+      "media_type": "text/x-python",
+      "semantic_role": "cv_method_code"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/e5ae4777fdefd2f6ccb4b85510d497d4d51e0df8bec7aa36a3fcf44a77418c4b",
+      "target_ref": "cv_methods/cv_0d1a89a87c5f08f9/__init__.py",
+      "sha256": "e5ae4777fdefd2f6ccb4b85510d497d4d51e0df8bec7aa36a3fcf44a77418c4b",
+      "size_bytes": 43,
+      "media_type": "text/x-python",
+      "semantic_role": "cv_method_code"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/4506b583ee4fee2c490ef57504f3327eb5c4e709b7f06980e5be1d125dc65dfb",
+      "target_ref": "cv_methods/cv_0d1a89a87c5f08f9/_runtime.py",
+      "sha256": "4506b583ee4fee2c490ef57504f3327eb5c4e709b7f06980e5be1d125dc65dfb",
+      "size_bytes": 5653,
+      "media_type": "text/x-python",
+      "semantic_role": "cv_method_code"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/564436dc6b8f43726c2d13e440fa3584b1c4a9445536813318ef55cf7a32b8bd",
+      "target_ref": "cv_methods/cv_0d1a89a87c5f08f9/_trace.py",
+      "sha256": "564436dc6b8f43726c2d13e440fa3584b1c4a9445536813318ef55cf7a32b8bd",
+      "size_bytes": 2552,
+      "media_type": "text/x-python",
+      "semantic_role": "cv_method_code"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/66f73f47ca9fd6ff8a2216a207d401c457d7ca252d2de691b41ab2280a985f28",
+      "target_ref": "cv_methods/cv_0d1a89a87c5f08f9/algorithms/__init__.py",
+      "sha256": "66f73f47ca9fd6ff8a2216a207d401c457d7ca252d2de691b41ab2280a985f28",
+      "size_bytes": 53,
+      "media_type": "text/x-python",
+      "semantic_role": "cv_method_code"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/0f338b6b13a3fc7d868b437fc8e21a0cf2d4f5656e0272933158a6b833d94e24",
+      "target_ref": "cv_methods/cv_0d1a89a87c5f08f9/algorithms/contours.py",
+      "sha256": "0f338b6b13a3fc7d868b437fc8e21a0cf2d4f5656e0272933158a6b833d94e24",
+      "size_bytes": 3206,
+      "media_type": "text/x-python",
+      "semantic_role": "cv_method_code"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/967666eb4a0af5a8b489e8eebd3628f39e35e1e30c8c06a0c28a90f1e12a9d49",
+      "target_ref": "cv_methods/cv_0d1a89a87c5f08f9/algorithms/edges.py",
+      "sha256": "967666eb4a0af5a8b489e8eebd3628f39e35e1e30c8c06a0c28a90f1e12a9d49",
+      "size_bytes": 1210,
+      "media_type": "text/x-python",
+      "semantic_role": "cv_method_code"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/ff766e422b6fe72f48e5210a7b43e422e4629385de53b8f12862880fa9cf6e94",
+      "target_ref": "cv_methods/cv_0d1a89a87c5f08f9/algorithms/frame_operations.py",
+      "sha256": "ff766e422b6fe72f48e5210a7b43e422e4629385de53b8f12862880fa9cf6e94",
+      "size_bytes": 1988,
+      "media_type": "text/x-python",
+      "semantic_role": "cv_method_code"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/5e0eaa5629c23e6df4ed0ddcf1394b843fcc9d47b1ad05d086269c4d69a468ef",
+      "target_ref": "cv_methods/cv_0d1a89a87c5f08f9/algorithms/mask_ops.py",
+      "sha256": "5e0eaa5629c23e6df4ed0ddcf1394b843fcc9d47b1ad05d086269c4d69a468ef",
+      "size_bytes": 2899,
+      "media_type": "text/x-python",
+      "semantic_role": "cv_method_code"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/3e13a792bad08f0512dc6df70ea01244d09f1b65126c0633707034613919b2fc",
+      "target_ref": "cv_methods/cv_0d1a89a87c5f08f9/manifest.json",
+      "sha256": "3e13a792bad08f0512dc6df70ea01244d09f1b65126c0633707034613919b2fc",
+      "size_bytes": 8370,
+      "media_type": "application/json",
+      "semantic_role": "cv_code_manifest"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/e0179b18c0b7cf79c0b677a9817ae761f9a21641dc3983a5c7f1272653976fff",
+      "target_ref": "cv_methods/cv_0d1a89a87c5f08f9/pipeline.py",
+      "sha256": "e0179b18c0b7cf79c0b677a9817ae761f9a21641dc3983a5c7f1272653976fff",
+      "size_bytes": 2986,
+      "media_type": "text/x-python",
+      "semantic_role": "cv_method_code"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/66df686c40b883ccd0357d1fb09cb13e92f76dcda7d2f109185b9e957729bdf7",
+      "target_ref": "cv_methods/cv_0d1a89a87c5f08f9/requirements.txt",
+      "sha256": "66df686c40b883ccd0357d1fb09cb13e92f76dcda7d2f109185b9e957729bdf7",
+      "size_bytes": 31,
+      "media_type": "text/plain",
+      "semantic_role": "cv_code_resource"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/21e0ffb832fad6eb7e3936e981054d24c89a19c45819ed8d2ec389e0d56ac178",
+      "target_ref": "cv_methods/cv_0d1a89a87c5f08f9/verify_candidate.py",
+      "sha256": "21e0ffb832fad6eb7e3936e981054d24c89a19c45819ed8d2ec389e0d56ac178",
+      "size_bytes": 786,
+      "media_type": "text/x-python",
+      "semantic_role": "cv_method_code"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/e5ae4777fdefd2f6ccb4b85510d497d4d51e0df8bec7aa36a3fcf44a77418c4b",
+      "target_ref": "cv_methods/cv_bbfccf30da407db5/__init__.py",
+      "sha256": "e5ae4777fdefd2f6ccb4b85510d497d4d51e0df8bec7aa36a3fcf44a77418c4b",
+      "size_bytes": 43,
+      "media_type": "text/x-python",
+      "semantic_role": "cv_method_code"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/4506b583ee4fee2c490ef57504f3327eb5c4e709b7f06980e5be1d125dc65dfb",
+      "target_ref": "cv_methods/cv_bbfccf30da407db5/_runtime.py",
+      "sha256": "4506b583ee4fee2c490ef57504f3327eb5c4e709b7f06980e5be1d125dc65dfb",
+      "size_bytes": 5653,
+      "media_type": "text/x-python",
+      "semantic_role": "cv_method_code"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/564436dc6b8f43726c2d13e440fa3584b1c4a9445536813318ef55cf7a32b8bd",
+      "target_ref": "cv_methods/cv_bbfccf30da407db5/_trace.py",
+      "sha256": "564436dc6b8f43726c2d13e440fa3584b1c4a9445536813318ef55cf7a32b8bd",
+      "size_bytes": 2552,
+      "media_type": "text/x-python",
+      "semantic_role": "cv_method_code"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/66f73f47ca9fd6ff8a2216a207d401c457d7ca252d2de691b41ab2280a985f28",
+      "target_ref": "cv_methods/cv_bbfccf30da407db5/algorithms/__init__.py",
+      "sha256": "66f73f47ca9fd6ff8a2216a207d401c457d7ca252d2de691b41ab2280a985f28",
+      "size_bytes": 53,
+      "media_type": "text/x-python",
+      "semantic_role": "cv_method_code"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/0f338b6b13a3fc7d868b437fc8e21a0cf2d4f5656e0272933158a6b833d94e24",
+      "target_ref": "cv_methods/cv_bbfccf30da407db5/algorithms/contours.py",
+      "sha256": "0f338b6b13a3fc7d868b437fc8e21a0cf2d4f5656e0272933158a6b833d94e24",
+      "size_bytes": 3206,
+      "media_type": "text/x-python",
+      "semantic_role": "cv_method_code"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/967666eb4a0af5a8b489e8eebd3628f39e35e1e30c8c06a0c28a90f1e12a9d49",
+      "target_ref": "cv_methods/cv_bbfccf30da407db5/algorithms/edges.py",
+      "sha256": "967666eb4a0af5a8b489e8eebd3628f39e35e1e30c8c06a0c28a90f1e12a9d49",
+      "size_bytes": 1210,
+      "media_type": "text/x-python",
+      "semantic_role": "cv_method_code"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/ff766e422b6fe72f48e5210a7b43e422e4629385de53b8f12862880fa9cf6e94",
+      "target_ref": "cv_methods/cv_bbfccf30da407db5/algorithms/frame_operations.py",
+      "sha256": "ff766e422b6fe72f48e5210a7b43e422e4629385de53b8f12862880fa9cf6e94",
+      "size_bytes": 1988,
+      "media_type": "text/x-python",
+      "semantic_role": "cv_method_code"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/5e0eaa5629c23e6df4ed0ddcf1394b843fcc9d47b1ad05d086269c4d69a468ef",
+      "target_ref": "cv_methods/cv_bbfccf30da407db5/algorithms/mask_ops.py",
+      "sha256": "5e0eaa5629c23e6df4ed0ddcf1394b843fcc9d47b1ad05d086269c4d69a468ef",
+      "size_bytes": 2899,
+      "media_type": "text/x-python",
+      "semantic_role": "cv_method_code"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/f055acc9acf5e3329011f5ccb49bd616f6e185b8b6c308675cc1443a3ed82f2c",
+      "target_ref": "cv_methods/cv_bbfccf30da407db5/manifest.json",
+      "sha256": "f055acc9acf5e3329011f5ccb49bd616f6e185b8b6c308675cc1443a3ed82f2c",
+      "size_bytes": 8368,
+      "media_type": "application/json",
+      "semantic_role": "cv_code_manifest"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/eb2a18580db1c5523d2b4bec81594e6a0c14c70be2d7e7a90792010d929f1a2f",
+      "target_ref": "cv_methods/cv_bbfccf30da407db5/pipeline.py",
+      "sha256": "eb2a18580db1c5523d2b4bec81594e6a0c14c70be2d7e7a90792010d929f1a2f",
+      "size_bytes": 2984,
+      "media_type": "text/x-python",
+      "semantic_role": "cv_method_code"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/66df686c40b883ccd0357d1fb09cb13e92f76dcda7d2f109185b9e957729bdf7",
+      "target_ref": "cv_methods/cv_bbfccf30da407db5/requirements.txt",
+      "sha256": "66df686c40b883ccd0357d1fb09cb13e92f76dcda7d2f109185b9e957729bdf7",
+      "size_bytes": 31,
+      "media_type": "text/plain",
+      "semantic_role": "cv_code_resource"
+    },
+    {
+      "source_ref": "canvas_tutorial_artifacts/cv_code/objects/21e0ffb832fad6eb7e3936e981054d24c89a19c45819ed8d2ec389e0d56ac178",
+      "target_ref": "cv_methods/cv_bbfccf30da407db5/verify_candidate.py",
+      "sha256": "21e0ffb832fad6eb7e3936e981054d24c89a19c45819ed8d2ec389e0d56ac178",
+      "size_bytes": 786,
+      "media_type": "text/x-python",
+      "semantic_role": "cv_method_code"
+    }
+  ]
+}

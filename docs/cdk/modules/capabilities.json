@@ -1,0 +1,96 @@
+{
+  "id": "capabilities",
+  "title": "Capabilities and readiness",
+  "owners": [
+    "capability_registry",
+    "optional_features"
+  ],
+  "summary": "Readiness is a bounded observation; implementation selection, repair and execution remain with the owners.",
+  "operations": [
+    {
+      "id": "capabilities.read",
+      "status": "public_python",
+      "scope": "one_registry_instance",
+      "thread": "caller_thread",
+      "effects": [
+        "read_cached_metadata"
+      ],
+      "signature": "CapabilityRegistry.definitions(); definition(capability_id); get_snapshot(capability_id); snapshots()",
+      "access": "from capability_registry import CapabilityRegistry, CapabilityDefinition, CapabilitySnapshot",
+      "description": "Reads the definitions and latest snapshots of a specific registry.",
+      "constraints": [
+        "The consumer interprets checked_at, ttl_seconds, stale and incomplete.",
+        "The registry does not recompute dependency readiness and does not execute repair."
+      ]
+    },
+    {
+      "id": "capabilities.probe",
+      "status": "public_python",
+      "scope": "explicit_provider_and_probe_class",
+      "thread": "worker",
+      "effects": [
+        "probe_class_declared_effects"
+      ],
+      "signature": "probe_provider(provider_id, *, probe_class=ProbeClass.PASSIVE, context=None, is_cancelled=...); refresh_passive(...); refresh_probe_class(probe_class, ...)",
+      "access": "CapabilityRegistry instance; from capability_registry import ProbeClass, ProbeRequest",
+      "description": "Runs an explicitly selected supported probe class.",
+      "constraints": [
+        "passive, passive_io, active_local and network differ; refresh_passive does not include passive_io.",
+        "An active/network probe requires its own permission.",
+        "Cancellation is cooperative; a provider error gives ERROR/incomplete, an unsupported class gives UNKNOWN."
+      ]
+    },
+    {
+      "id": "capabilities.register",
+      "status": "owner_spi",
+      "scope": "one_registry_composition",
+      "thread": "composition_before_consumers",
+      "effects": [
+        "register_provider_definitions"
+      ],
+      "signature": "CapabilityRegistry.register(provider: CapabilityProvider) -> None",
+      "access": "Registration in an explicitly passed registry; there is no plugin-host registration service",
+      "description": "A provider has provider_id, supported_probe_classes, definitions() and probe(ProbeRequest).",
+      "constraints": [
+        "Provider/capability IDs are unique; responses cannot assign foreign IDs.",
+        "Evidence is masked, but secrets are forbidden even before redaction.",
+        "The default composition is finite; your own registry does not change the application registry."
+      ]
+    },
+    {
+      "id": "capabilities.optional_binding",
+      "status": "public_python",
+      "scope": "process_optional_feature_selection",
+      "thread": "caller_thread",
+      "effects": [
+        "resolve_optional_implementation"
+      ],
+      "signature": "get_optional_feature_registry(); clear_optional_feature_registry_cache()",
+      "access": "from optional_features import get_optional_feature_registry, clear_optional_feature_registry_cache",
+      "description": "Returns a specific implementation or an explicit unavailable binding.",
+      "constraints": [
+        "The current registry has account_widget, not a universal extension catalog.",
+        "Binding availability does not equal readiness or permission to run."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "capabilities.external_registration",
+      "required_contract": "A scoped host API for registering/revoking a capability provider with finite probe classes.",
+      "acceptance": "Duplicate ownership, active/network admission, stale TTL, failure, cancellation and teardown are verified."
+    }
+  ],
+  "python_exports": [
+    {
+      "module": "capability_registry",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "optional_features",
+      "selector": "__all__",
+      "audience": "library_only"
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "title": "A design that works with the wood",
+  "locale": "en-US",
+  "scope": "Visualization of coordinates from the original chat and numerical registration tests on simulated table images. No physical machining or new AI generation from the low-resolution image is shown.",
+  "scenes": [
+    {
+      "id": "photo", "title": "A design for this particular board", "label": "Photograph → features of the wood",
+      "speech": "This board already has a pattern of its own. Its knots and grain can become part of the design. Using a photograph of pine, let's follow that idea from an image to calculated toolpaths, and then align those paths with the workpiece on a machine table.",
+      "visual": "The pine photograph appears; each knot is highlighted and shown in a detail view."
+    },
+    {
+      "id": "quality", "title": "Start with a small photograph", "label": "Reduced copy: 640 × 360 pixels",
+      "speech": "A small photograph can be enough to discuss a design. Here, we reduced the original to six hundred and forty pixels wide and compressed it. The knots are still visible. But the workpiece dimensions and thickness must be specified separately, and defect boundaries checked in a more detailed image before machining.",
+      "visual": "Original and compressed images appear side by side, with matching knot outlines."
+    },
+    {
+      "id": "agent", "title": "The agent designs around the wood", "label": "Recorded output from the original chat",
+      "speech": "In the original chat, the AI agent proposed a composition called Moon over the Pond. The upper knot becomes the moon. The two lower knots sit at the centers of water lilies, while water lines follow the grain. This calculation uses explicitly defined knot outlines. The output includes two machining options and files containing numerical coordinates.",
+      "visual": "Knot outlines and composition labels appear alongside the calculated engraving paths."
+    },
+    {
+      "id": "keep", "title": "Option A · preserve the knots", "label": "31 contours · Ø2 mm cutter · 0.6 mm depth",
+      "speech": "In the first option, the knots remain part of the design. The cutter travels around them, engraving a halo, petals, and water lines. This animation follows the calculated coordinates. The check also accounts for the tool's cutting width, so its edge stays clear of the areas we want to preserve.",
+      "visual": "The cutter follows actual CSV coordinates, accumulating engraved paths around highlighted knots."
+    },
+    {
+      "id": "remove", "title": "Option B · cut out the knots", "label": "Ø3 mm cutter · three regions pocketed in layers",
+      "speech": "In the second option, the same design elements frame openings in the wood. The cutter pockets the three marked regions, layer by layer. This example assumes a thickness of twelve millimeters. A photograph only shows the surface, so the operator must separately check the shape of each knot inside the wood and the appropriate cutting depth.",
+      "visual": "Actual pocketing coordinates play back with the current Z position, tool trace, and cross-section."
+    },
+    {
+      "id": "register", "title": "Toolpaths follow the workpiece", "label": "Alignment test · simulated machine-table image",
+      "speech": "Now let's place this surface at an angle on a simulated machine table. The algorithm matches texture features to the original photograph and calculates rotation and translation. It then transforms all the toolpaths to the detected position. On a real machine, this relationship requires camera calibration and a measured table coordinate system.",
+      "visual": "Texture matches appear on the simulated table image, followed by the detected outline and transformed toolpaths."
+    },
+    {
+      "id": "poses", "title": "New positions · the same design", "label": "Three independent test positions",
+      "speech": "Let's move the workpiece twice more. Alignment is recalculated from each image, keeping the design tied to the same knots. This tests how the toolpaths can be registered using a photograph. It is a numerical experiment. Accuracy on real equipment must be measured against reference points and the requirements of the machining job.",
+      "visual": "Three independently calculated workpiece poses show the aligned engraving and feature-match counts."
+    },
+    {
+      "id": "workflow", "title": "Two ways to organize the workflow", "label": "Prepare in advance · or after clamping",
+      "speech": "You can prepare the toolpaths from a photograph in advance, then align them with the workpiece at the machine. Alternatively, photograph the part after clamping it and send that image to the agent. This workflow makes sense if generation fits within an acceptable waiting time. Generation speed needs to be measured separately.",
+      "visual": "The two illustrated workflow rows light up step by step, comparing advance preparation with generation after clamping."
+    },
+    {
+      "id": "review", "title": "The operator approves the result", "label": "Check the design, depths, and clamps → apply",
+      "speech": "Before sending the job to the machine, the operator checks the design, clamps, tool, and cutting depths. Once approved, the toolpaths can be handed to the controller through the configured connection. The idea is to work with the unique wood in each piece and reduce repetitive manual preparation. Screph connects visual processing setup with the workflow that puts it to use.",
+      "visual": "The aligned toolpaths remain visible while the operator's review checklist is highlighted, ending with Screph's website."
+    }
+  ]
+}

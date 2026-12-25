@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.ros2.codegen",
+  "name": "ros2-codegen",
+  "title": "Finite program for ROS 2",
+  "description": "Create an external ROS 2 package from a saved Screph CV project or a selected model, link images and results with ROS topics, check transformations and algorithm transfer. Use when ROS is requested in a finite program.",
+  "version": "0.1.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "general",
+    "industrial",
+    "uav",
+    "ground_robotics"
+  ],
+  "stages": [
+    "code_authoring"
+  ],
+  "agents": [
+    "code"
+  ],
+  "files": {
+    "assets/COPYING.txt": "e0eedba615d5cd1b986afb6c5b3a4b1ae33713e7e9dc74d19daec5e3221f9d2e",
+    "assets/ros_image.py.txt": "e89e9c5630dba6bfaaf396fca6a834aeb29ed8f19230df3e5dffe7591a20baab",
+    "references/image-contract.md": "6e50c4422ae3d3914c3359910b2fbfb78d19c8cf3f056ceac7961d47ae8d9cac",
+    "references/ros-package.md": "b563f08f6d69945e63e2c58031b1506db6626b13389ad951ca25b9134a59d458",
+    "references/screph-delivery.md": "1ee2b8678b05b15b0d371a5238c9c059d3beab90df2523bc340c9d15247d0d1f",
+    "SKILL.md": "f94f0a30964880cef255536f720ffe26ba0326b7402ac673e9ded07bbc6eef30"
+  }
+}

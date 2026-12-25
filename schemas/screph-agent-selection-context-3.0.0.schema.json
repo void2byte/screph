@@ -1,0 +1,538 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-agent-selection-context-3.0.0.schema.json",
+  "title": "Screph Agent Selection Context",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "json_role",
+    "schema_version",
+    "selection_id",
+    "project_id",
+    "project_epoch",
+    "base_generation",
+    "staged_not_canonical",
+    "coordinate_contract",
+    "element",
+    "visual_evidence",
+    "created_at"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://screph.local/schemas/screph-agent-selection-context-3.0.0.schema.json"
+    },
+    "json_role": {
+      "const": "agent_selection_context"
+    },
+    "schema_version": {
+      "const": "3.0.0"
+    },
+    "selection_id": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "project_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "project_epoch": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "base_generation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "generation_id",
+        "manifest_sha256_bytes"
+      ],
+      "properties": {
+        "generation_id": {
+          "type": "string",
+          "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+        },
+        "manifest_sha256_bytes": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    },
+    "staged_not_canonical": {
+      "const": true
+    },
+    "coordinate_contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "space",
+        "units",
+        "origin"
+      ],
+      "properties": {
+        "space": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "units": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "origin": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      }
+    },
+    "element": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "uuid",
+        "name",
+        "element_type",
+        "description_human",
+        "geometry",
+        "parent_id",
+        "children_ids"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "uuid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "element_type": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "description_human": {
+          "type": "string",
+          "maxLength": 16384
+        },
+        "geometry": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "schema_version",
+            "type",
+            "space",
+            "units",
+            "origin",
+            "bbox",
+            "closed",
+            "geometry_revision",
+            "source"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": "screph.geometry.v1"
+            },
+            "type": {
+              "enum": [
+                "rect",
+                "ellipse",
+                "polygon",
+                "polyline"
+              ]
+            },
+            "space": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "units": {
+              "const": "px"
+            },
+            "origin": {
+              "const": "top_left"
+            },
+            "bbox": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "x",
+                "y",
+                "w",
+                "h"
+              ],
+              "properties": {
+                "x": {
+                  "type": "number",
+                  "minimum": -2147483647,
+                  "maximum": 2147483647
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": -2147483647,
+                  "maximum": 2147483647
+                },
+                "w": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                },
+                "h": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 2147483647
+                }
+              }
+            },
+            "closed": {
+              "type": "boolean"
+            },
+            "geometry_revision": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "source": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "revision"
+              ],
+              "properties": {
+                "revision": {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                "size_px": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "w",
+                    "h"
+                  ],
+                  "properties": {
+                    "w": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    },
+                    "h": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2147483647
+                    }
+                  }
+                }
+              }
+            },
+            "points": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 8192,
+              "items": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "number",
+                  "minimum": -2147483647,
+                  "maximum": 2147483647
+                }
+              }
+            },
+            "winding": {
+              "const": "clockwise_screen"
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "rect",
+                      "ellipse"
+                    ]
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "closed": {
+                    "const": true
+                  }
+                },
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "points"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "winding"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "else": {
+                "required": [
+                  "points"
+                ]
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "type": {
+                    "const": "polygon"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "winding"
+                ],
+                "properties": {
+                  "closed": {
+                    "const": true
+                  },
+                  "points": {
+                    "minItems": 3
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "parent_id": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "children_ids": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        }
+      }
+    },
+    "visual_evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policy",
+        "availability",
+        "resource_id",
+        "sha256_bytes",
+        "size_bytes",
+        "reason",
+        "source",
+        "roi_window_px",
+        "mask_encoding"
+      ],
+      "properties": {
+        "policy": {
+          "const": "inspect_when_needed"
+        },
+        "availability": {
+          "enum": [
+            "attached",
+            "not_available"
+          ]
+        },
+        "resource_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^res_[0-9a-f]{24}$"
+        },
+        "sha256_bytes": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "size_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 8388608
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source_ref",
+            "frame_ref",
+            "source_sha256",
+            "pixel_input"
+          ],
+          "properties": {
+            "source_ref": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "frame_ref": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "source_sha256": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "pixel_input": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [],
+                  "properties": {}
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "layer",
+                    "presentation_id",
+                    "source_ref",
+                    "frame_ref",
+                    "material_kind",
+                    "pixel_format",
+                    "source_revision",
+                    "context_revision",
+                    "material_revision"
+                  ],
+                  "properties": {
+                    "layer": {
+                      "type": "string",
+                      "maxLength": 2048
+                    },
+                    "presentation_id": {
+                      "type": "string",
+                      "maxLength": 2048
+                    },
+                    "source_ref": {
+                      "type": "string",
+                      "maxLength": 2048
+                    },
+                    "frame_ref": {
+                      "type": "string",
+                      "maxLength": 2048
+                    },
+                    "material_kind": {
+                      "type": "string",
+                      "maxLength": 2048
+                    },
+                    "pixel_format": {
+                      "type": "string",
+                      "maxLength": 2048
+                    },
+                    "source_revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "context_revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "material_revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "roi_window_px": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "mask_encoding": {
+          "const": "alpha_geometry_v1"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "availability": {
+                "const": "attached"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "resource_id": {
+                "type": "string"
+              },
+              "sha256_bytes": {
+                "type": "string"
+              },
+              "size_bytes": {
+                "type": "integer"
+              },
+              "roi_window_px": {
+                "type": "array"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "resource_id": {
+                "type": "null"
+              },
+              "sha256_bytes": {
+                "type": "null"
+              },
+              "size_bytes": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "maxLength": 64
+    }
+  }
+}

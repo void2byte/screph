@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Screph CDK data access map v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "api_version", "discovery", "rules", "services", "unavailable"],
+  "properties": {
+    "format": {"const": "screph.cdk.data-access-map.v1"},
+    "api_version": {"const": 1},
+    "discovery": {"type": "string", "minLength": 1},
+    "rules": {"$ref": "#/$defs/strings"},
+    "services": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/service"}},
+    "unavailable": {"type": "array", "items": {"$ref": "#/$defs/closed"}}
+  },
+  "$defs": {
+    "strings": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "module": {"type": "string", "pattern": "^modules/[a-z]+\\.md$"},
+    "access": {"enum": ["read_only", "read_write", "execute"]},
+    "service": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "status", "access", "module", "scope", "identity", "operations", "excluded"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "status": {"enum": ["host_port", "public_python", "delivered_artifact"]},
+        "access": {"$ref": "#/$defs/access"},
+        "module": {"$ref": "#/$defs/module"},
+        "scope": {"type": "string", "minLength": 1},
+        "identity": {"$ref": "#/$defs/strings"},
+        "excluded": {"$ref": "#/$defs/strings"},
+        "operations": {"type": "array", "minItems": 1, "items": {
+          "type": "object", "additionalProperties": false,
+          "required": ["id", "access", "signature", "preconditions"],
+          "properties": {
+            "id": {"type": "string", "minLength": 1},
+            "access": {"$ref": "#/$defs/access"},
+            "signature": {"type": "string", "minLength": 1},
+            "preconditions": {"$ref": "#/$defs/strings"}
+          }
+        }}
+      }
+    },
+    "closed": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "access", "module", "reason"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "access": {"enum": ["unavailable", "protected"]},
+        "module": {"$ref": "#/$defs/module"},
+        "reason": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

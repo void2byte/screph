@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.gui.forms-dialogs",
+  "name": "gui-forms-dialogs",
+  "title": "Forms, menus and dialogs",
+  "description": "Classify visible states of fields and controls by local features and label/value/container relations; define verifiable transitions.",
+  "version": "0.2.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "gui_automation"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring"
+  ],
+  "agents": [
+    "assistant"
+  ],
+  "files": {
+    "references/form-states.md": "6352a57e7069210f0a1586503e9f29f9322fa838d668015caf0c41d64f81a6c4",
+    "SKILL.md": "deb3621d928fa14e507f2dd721bb018f6068f562c6b23f06df18daa3f37a9489"
+  }
+}

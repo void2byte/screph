@@ -1,0 +1,167 @@
+{
+  "id": "voice",
+  "title": "Voice sessions and dictation",
+  "owners": [
+    "voice_control.session",
+    "voice_control.screph_integration"
+  ],
+  "summary": "The Qt-free VoiceSessionService owns immutable requests, the microphone lease, typed events and the terminal outcome. A standalone consumer may compose its own service; access to the voice runtime of the running Screph through an external host port is not published.",
+  "operations": [
+    {
+      "id": "voice.session_library",
+      "status": "public_python",
+      "scope": "one_service_composition",
+      "thread": "worker_executor_with_thread_safe_handles",
+      "effects": [
+        "construct_session_owner",
+        "capture_microphone_after_explicit_start",
+        "recognize_local_or_cloud_audio"
+      ],
+      "signature": "VoiceSessionService(*, capture_factory, provider_factories, executor=None, clock=..., session_id_factory=None, diagnostic_sink=None, batch_spool_directory=None, batch_memory_limit_bytes=8388608); start_session(request) -> VoiceSessionHandle",
+      "access": "from voice_control.session import VoiceSessionService, VoiceSessionRequest, VoiceSessionMode, AudioFormat",
+      "description": "One process-level composition root creates the service and passes it to consumers. Importing voice_control.session does not start a microphone/provider SDK/model and does not import Qt.",
+      "constraints": [
+        "start_session has real microphone/provider effects; the constructor and static capability inspection do not equal a start.",
+        "The request fixes consumer_request_id/provider/mode/language/device/audio_format/provider_options and limits before start.",
+        "The session core does not read the host settings singleton; provider_options are frozen, and a settings change does not alter the active request.",
+        "One microphone lease per service composition; a busy/closed/unsupported selection gives a typed failure instead of a fallback.",
+        "A standalone process closes its own service; a plugin widget does not create a second service next to the host-owned runtime."
+      ]
+    },
+    {
+      "id": "voice.session_handle",
+      "status": "public_python",
+      "scope": "one_exact_voice_session",
+      "thread": "callbacks_may_run_on_worker_or_subscribing_thread",
+      "effects": [
+        "subscribe_events",
+        "pause_or_resume_capture",
+        "finish_or_cancel_session",
+        "wait_for_terminal"
+      ],
+      "signature": "handle.subscribe(callback, *, replay=True); pause_input(); resume_input(); finish_input(); cancel(); wait_terminal(timeout=None)",
+      "access": "VoiceSessionHandle returned by VoiceSessionService.start_session",
+      "description": "The handle provides state/terminal/is_paused/events and idempotent subscription cancellation. Each event contains session_id, consumer_request_id, sequence, provider and mode.",
+      "constraints": [
+        "Correlation by session_id is mandatory; queued delivery alone does not protect against stale callbacks.",
+        "Replay keeps up to 512 latest events, AudioLevel is not included; this is not a durable recovery protocol.",
+        "Pause is allowed after SessionReady/listening, keeps transcript/provider state and does not release the microphone lease.",
+        "After finish/cancel has started, resume is rejected; the bool result, not the button press, confirms pause/resume.",
+        "No more than one terminal: completed/completed_empty/cancelled/failed; events are not published after the terminal.",
+        "Set a finite timeout for wait_terminal; a timeout does not prove resource drain."
+      ]
+    },
+    {
+      "id": "voice.transcript_and_audio_dto",
+      "status": "public_python",
+      "scope": "portable_session_events",
+      "thread": "caller",
+      "effects": [
+        "validate_audio_and_transcript_metadata"
+      ],
+      "signature": "AudioFormat; AudioFrame; TranscriptSnapshot; VoiceEventMetadata; SessionTerminal; VoiceFailure",
+      "access": "from voice_control.session import AudioFormat, AudioFrame, TranscriptSnapshot, VoiceEventMetadata, SessionTerminal, VoiceFailure",
+      "description": "Audio PCM and incremental transcript have an explicit typed contract. The full text snapshot.text consists of stable_prefix and a replaceable unstable_suffix.",
+      "constraints": [
+        "AudioFormat: pcm_s16le, sample_width_bytes2; sample rate/channels are positive; the AudioFrame payload is aligned to sample frames.",
+        "The transcript revision is monotonic; segment_id keeps the identity of a partial/final segment, delta_text does not replace the full snapshot.",
+        "SessionTerminal.audio_seconds is the local duration of accepted PCM, not the provider's billing calculation.",
+        "DiagnosticNotice contains no transcript/provider_options/secrets; a transcript must not automatically be considered safe for logs/sending."
+      ]
+    },
+    {
+      "id": "voice.provider_factory_injection",
+      "status": "public_python",
+      "scope": "caller_owned_service_composition",
+      "thread": "provider_callbacks_and_cooperative_capture_workers",
+      "effects": [
+        "inject_capture_factory",
+        "inject_provider_factory",
+        "own_adapter_resources"
+      ],
+      "signature": "AudioCaptureFactory.create(...); VoiceProviderFactory.create(request); VoiceProviderSession.start/submit_audio/finish_input/cancel/close",
+      "access": "voice_control.session.ports; factories passed explicitly to VoiceSessionService",
+      "description": "The library accepts explicit capture/provider factories. The infrastructure protocols and ProviderCallbacks/ProviderFinalResult describe how your own adapter connects to the existing lifecycle.",
+      "constraints": [
+        "This is constructor injection into your own service, not external installation of a provider into the open Screph.",
+        "The factory descriptor sets provider_id/capability_descriptors; duplicate IDs are forbidden, supports_mode is checked without a hidden substitution of the implementation.",
+        "Capture/provider callbacks may arrive from worker threads; adapters must cooperatively cancel/close resources.",
+        "Portable providers: vosk/yandex/google/openai; the presence of an adapter does not qualify a microphone/network smoke test or the packaged runtime.",
+        "The composition root provides runtime/model roots and credentials; do not search ambient caches/Python as a fallback.",
+        "Cloud transport and sending audio require the corresponding selection and privacy authorization; a static capability does not permit upload."
+      ]
+    },
+    {
+      "id": "voice.qt_delivery_and_cleanup",
+      "status": "public_python",
+      "scope": "caller_owned_qt_consumer",
+      "thread": "queued_qt_receiver_thread",
+      "effects": [
+        "queue_voice_events",
+        "unbind_stale_deliveries",
+        "close_owned_resources"
+      ],
+      "signature": "VoiceSessionEventBridge(receiver, callback); bind(handle); unbind(); service.close(timeout=5.0)",
+      "access": "from voice_control.ui.session_event_bridge import VoiceSessionEventBridge; VoiceSessionService.close",
+      "description": "The Qt bridge turns callbacks into queued delivery, and service close cancels the current session and closes the factories/executor that belong to it.",
+      "constraints": [
+        "Unbind when the session is replaced/the receiver is destroyed; ignore a stale session and deliveries after host shutdown.",
+        "The host insertion target is immutable; a transcript commit requires re-checking the target/project revision.",
+        "A close timeout and a terminal receipt do not make an unfinished cleanup successful; check the retained active/microphone owner state and errors.",
+        "Do not pass Qt widgets into the session core and do not update the UI directly from a provider callback."
+      ]
+    },
+    {
+      "id": "voice.active_application_runtime",
+      "status": "owner_spi",
+      "scope": "running_screph_voice_composition",
+      "thread": "host_settings_and_target_coordinator",
+      "effects": [
+        "resolve_voice_settings_and_readiness",
+        "select_insertion_target",
+        "commit_transcript_to_host",
+        "manage_experimental_host_adapter"
+      ],
+      "signature": "Internal SPI; no external host callable contract is published",
+      "access": "There is no external host.service('voice') or public locator of the active service.",
+      "description": "ScrephVoiceSessionRuntime links settings, readiness, insertion target and application shutdown. The experimental ChatGPT adapter uses a separate scoped voice lease of the shared Codex host.",
+      "constraints": [
+        "Do not import private recognizers/widgets/runtime singleton as an extension API.",
+        "Provider auth/account routing belongs to the host/LLM owner; a voice adapter does not change subscriptions or the account.",
+        "Active dictation must not be redirected to another field or project without a new target contract.",
+        "Adding your own factory to a standalone service does not register it in the host settings/readiness/catalog."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "voice.host_voice_port",
+      "required_contract": "A scoped external voice service port with target/readiness/privacy, immutable request, event delivery and terminal/cleanup receipts.",
+      "acceptance": "An external consumer uses one host-owned service without private imports or a second microphone owner; a stale context/target blocks the transcript commit."
+    },
+    {
+      "id": "voice.external_provider_registration",
+      "required_contract": "Versioned host provider registration with capability/settings/credential/runtime-model readiness and lifecycle.",
+      "acceptance": "A third-party package adds a provider through a finite catalog without changing the core; an unavailable selection stays explicit, secrets do not get into JSON and upload is not enabled implicitly."
+    }
+  ],
+  "python_exports": [
+    {
+      "module": "voice_control.session",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "voice_control.session.ports",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "voice_control.ui.session_event_bridge",
+      "selector": [
+        "VoiceSessionEventBridge"
+      ],
+      "audience": "library_only"
+    }
+  ]
+}

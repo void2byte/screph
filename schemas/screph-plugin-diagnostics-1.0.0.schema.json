@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.com/schemas/screph-plugin-diagnostics-1.0.0.schema.json",
+  "title": "Screph live plugin failure diagnostics",
+  "description": "Detached last error per plugin per live host. At most the first 1024 rows in lexical identity order; not an exhaustive health or history report.",
+  "type": "array",
+  "maxItems": 1024,
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["plugin_id", "host_kind", "workspace_kind", "instance_id", "stage", "error_type", "error_code"],
+    "properties": {
+      "plugin_id": {"$ref": "#/$defs/identifier"},
+      "host_kind": {"$ref": "#/$defs/identifier"},
+      "workspace_kind": {"$ref": "#/$defs/identifier"},
+      "instance_id": {"$ref": "#/$defs/identifier"},
+      "stage": {"enum": ["install", "refresh", "revoke", "shutdown", "cleanup", "drain"]},
+      "error_type": {"type": "string", "maxLength": 64, "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+      "error_code": {"enum": [
+        "plugin_install_failed", "plugin_refresh_failed", "plugin_revoke_failed", "plugin_shutdown_failed", "plugin_cleanup_failed", "plugin_drain_failed",
+        "plugin_host_inactive", "plugin_widget_slot_invalid", "plugin_action_slot_invalid", "plugin_slot_requires_cleanup",
+        "plugin_service_lease_limit", "plugin_service_unavailable", "plugin_lifecycle_requires_PluginHandle", "plugin_protected_root",
+        "plugin_host_requires_gui_thread", "plugin_api_version_unsupported", "plugin_identity_invalid_or_duplicate", "plugin_descriptor_invalid",
+        "plugin_surface_unavailable", "plugin_install_requires_PluginHandle", "plugin_drain_unknown",
+        "extension_context_inactive", "extension_requires_gui_thread", "extension_widget_slot_invalid", "extension_action_slot_invalid",
+        "extension_lifecycle_requires_PluginHandle", "extension_install_requires_PluginHandle", "extension_service_unavailable", "extension_drain_unknown"
+      ]}
+    }
+  },
+  "$defs": {
+    "identifier": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_.-]+$"}
+  }
+}

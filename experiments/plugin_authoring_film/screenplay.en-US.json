@@ -1,0 +1,155 @@
+{
+  "version": "0.2",
+  "locale": "en-US",
+  "source": "screenplay.ru.md",
+  "sourceSha256": "f0faaf3ce3c8c738dcc3412a6088fda60ec3ed63be4d296fbc08c5d72b084692",
+  "scenes": [
+    {
+      "id": "01",
+      "title": "Start with the task",
+      "screenText": "Start with the task",
+      "speech": "This synthetic image shows wooden workpieces and small offcuts on a table. Screph includes a Planar CNC Machining extension with commands for preparing stock, fixtures, and excluded regions. We will use that approach to create a teaching extension of our own. First we will obtain contours, then add a convenient way to select workpieces by size.",
+      "speechBeats": []
+    },
+    {
+      "id": "02",
+      "title": "How the extension works",
+      "screenText": "How the extension works",
+      "speech": "An extension connects its own panel to the application's tools. The user sets parameters, receives a processing pipeline, and runs it with the standard command. Results can then be presented in a form that suits the task. For example, we can sort detected workpieces by size and use a range slider to select suitable ones.",
+      "speechBeats": []
+    },
+    {
+      "id": "03",
+      "title": "Create a personal extension",
+      "screenText": "Create a personal extension",
+      "speech": "Open Extensions and choose to create a new extension. Give it a name. The application suggests a personal folder for its source files. Choose Industrial Vision. The new panel will appear in its own domain context. Describe the first version. It should propose a material segmentation pipeline with the chosen parameters and let us apply it before running processing. Create the project. Screph prepares the folder and documentation, then opens the task in Code.",
+      "speechBeats": [
+        {
+          "id": "beat-1",
+          "speech": "Open Extensions and choose to create a new extension."
+        },
+        {
+          "id": "beat-2",
+          "speech": "Give it a name. The application suggests a personal folder for its source files."
+        },
+        {
+          "id": "beat-3",
+          "speech": "Choose Industrial Vision. The new panel will appear in its own domain context."
+        },
+        {
+          "id": "beat-4",
+          "speech": "Describe the first version. It should propose a material segmentation pipeline with the chosen parameters and let us apply it before running processing."
+        },
+        {
+          "id": "beat-5",
+          "speech": "Create the project. Screph prepares the folder and documentation, then opens the task in Code."
+        }
+      ]
+    },
+    {
+      "id": "04",
+      "title": "Give the task to the Agent",
+      "screenText": "Give the task to the Agent",
+      "speech": "The project includes extension development documentation. It describes the available interfaces and how to connect an extension to the application. The task is still a draft. We can review the wording and add requirements before sending it. For this film, we use an Agent response saved while preparing the example. Its code is applied to the working folder. We will now test the extension again in the application.",
+      "speechBeats": [
+        {
+          "id": "beat-1",
+          "speech": "The project includes extension development documentation. It describes the available interfaces and how to connect an extension to the application."
+        },
+        {
+          "id": "beat-2",
+          "speech": "The task is still a draft. We can review the wording and add requirements before sending it."
+        },
+        {
+          "id": "beat-3",
+          "speech": "For this film, we use an Agent response saved while preparing the example. Its code is applied to the working folder. We will now test the extension again in the application."
+        }
+      ]
+    },
+    {
+      "id": "05",
+      "title": "Review the source",
+      "screenText": "Review the source",
+      "speech": "The extension has a connection manifest. It tells Screph how to find the plugin and its domain context. The source code creates the panel and connects its controls to processing pipeline authoring. The Agent report lists the changes and the checks it performed. We complement source checks by running the extension in the application: we need a real result on the selected image.",
+      "speechBeats": [
+        {
+          "id": "beat-1",
+          "speech": "The extension has a connection manifest. It tells Screph how to find the plugin and its domain context."
+        },
+        {
+          "id": "beat-2",
+          "speech": "The source code creates the panel and connects its controls to processing pipeline authoring."
+        },
+        {
+          "id": "beat-3",
+          "speech": "The Agent report lists the changes and the checks it performed. We complement source checks by running the extension in the application: we need a real result on the selected image."
+        }
+      ]
+    },
+    {
+      "id": "06",
+      "title": "Connect the extension",
+      "screenText": "Connect the extension",
+      "speech": "Connect the extension folder. The standard confirmation grants permission to run its local code with the application's privileges. Then restart this teaching instance of Screph. Select the new domain context. The panel prepared by the Agent is now available here.",
+      "speechBeats": [
+        {
+          "id": "beat-1",
+          "speech": "Connect the extension folder. The standard confirmation grants permission to run its local code with the application's privileges. Then restart this teaching instance of Screph."
+        },
+        {
+          "id": "beat-2",
+          "speech": "Select the new domain context. The panel prepared by the Agent is now available here."
+        }
+      ]
+    },
+    {
+      "id": "07",
+      "title": "Verify processing",
+      "screenText": "Verify processing",
+      "speech": "Set the material segmentation parameters. The panel proposes a sequence of steps. Review and apply it, then start the calculation with the standard processing command. The mask contains three workpieces and three small offcuts. Compare the contours with the original image. The pipeline remains editable. We have checked the connection between our new panel and an actual processing result.",
+      "speechBeats": [
+        {
+          "id": "beat-1",
+          "speech": "Set the material segmentation parameters. The panel proposes a sequence of steps. Review and apply it, then start the calculation with the standard processing command."
+        },
+        {
+          "id": "beat-2",
+          "speech": "The mask contains three workpieces and three small offcuts. Compare the contours with the original image. The pipeline remains editable. We have checked the connection between our new panel and an actual processing result."
+        }
+      ]
+    },
+    {
+      "id": "08",
+      "title": "Add size selection",
+      "screenText": "Add size selection",
+      "speech": "Now add a useful tool for inspecting the result. Ask the Agent to sort objects by size and create a slider with two handles. Users can exclude objects that are too small or too large. For this scene, we also apply a saved Agent response and its changes.",
+      "speechBeats": []
+    },
+    {
+      "id": "09",
+      "title": "Sort and select a range",
+      "screenText": "Sort and select a range",
+      "speech": "Open the revised extension in a fresh process. Process the same image with the same parameters. All six contours remain in the original result. The new tool will control their selection in a separate window. Open Workpiece Sizes. The list is ordered by the larger bounding box dimension in pixels. Both slider handles support dragging and keyboard input. Raise the lower bound to exclude the small offcuts. Lower the upper bound to exclude the oversized workpiece as well. Two suitable objects remain highlighted. Reverse the sort order. Reset restores the full range, and we can then choose our bounds again. This selection uses the contours already calculated, so no new processing run is needed. Sizes must be checked again if the image scale changes.",
+      "speechBeats": [
+        {
+          "id": "beat-1",
+          "speech": "Open the revised extension in a fresh process. Process the same image with the same parameters. All six contours remain in the original result. The new tool will control their selection in a separate window."
+        },
+        {
+          "id": "beat-2",
+          "speech": "Open Workpiece Sizes. The list is ordered by the larger bounding box dimension in pixels. Both slider handles support dragging and keyboard input. Raise the lower bound to exclude the small offcuts. Lower the upper bound to exclude the oversized workpiece as well. Two suitable objects remain highlighted. Reverse the sort order. Reset restores the full range, and we can then choose our bounds again. This selection uses the contours already calculated, so no new processing run is needed. Sizes must be checked again if the image scale changes."
+        }
+      ]
+    },
+    {
+      "id": "10",
+      "title": "Return to the original example",
+      "screenText": "Return to the original example",
+      "speech": "Our extension connects a panel to a processing pipeline and adds a convenient view of its result. The existing Planar CNC Machining extension demonstrates a broader workflow involving stock, fixtures, and CNC Runtime. A useful extension can start small: describe the task, obtain code, connect it, and verify it on a concrete example.",
+      "speechBeats": []
+    }
+  ],
+  "recordedAgentDisclosure": true,
+  "sizeMetric": "max_bbox_dimension_px",
+  "originalScreenplaySha256": "b4f62a6c55689cfe3a369197cf3a29c69b830c0706a0e1e4089e181feeadc862"
+}

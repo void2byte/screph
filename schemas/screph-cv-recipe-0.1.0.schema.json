@@ -1,0 +1,195 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.dev/schemas/screph-cv-recipe-0.1.0.schema.json",
+  "title": "Screph CV recipe definition",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "recipe_id",
+    "recipe_version",
+    "title",
+    "kind",
+    "support_state",
+    "cv_modes",
+    "source_kinds",
+    "output_contract_id"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.1.0"
+    },
+    "recipe_id": {
+      "$ref": "#/$defs/id"
+    },
+    "recipe_version": {
+      "$ref": "#/$defs/semver"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "enum": [
+        "linear_pipeline",
+        "method_graph",
+        "sequence_provider",
+        "industrial_plan",
+        "uav_plan",
+        "action_cv_handoff"
+      ]
+    },
+    "support_state": {
+      "enum": [
+        "experimental",
+        "preview",
+        "supported",
+        "deprecated"
+      ]
+    },
+    "cv_modes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "general",
+          "gui_automation",
+          "industrial",
+          "uav",
+          "ground_robotics"
+        ]
+      }
+    },
+    "source_kinds": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/source_kind"
+      }
+    },
+    "output_contract_id": {
+      "$ref": "#/$defs/id"
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "step_id",
+          "step_type"
+        ],
+        "properties": {
+          "step_id": {
+            "$ref": "#/$defs/id"
+          },
+          "step_type": {
+            "$ref": "#/$defs/id"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "params": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "native_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "registry_id": {
+          "$ref": "#/$defs/id"
+        },
+        "preset_id": {
+          "$ref": "#/$defs/id"
+        },
+        "provider_id": {
+          "$ref": "#/$defs/id"
+        },
+        "spec_digest": {
+          "type": "string"
+        },
+        "spec_id": {
+          "type": "string"
+        },
+        "spec_version": {
+          "type": "string"
+        },
+        "embedded_spec": {
+          "type": "object"
+        }
+      }
+    },
+    "required_capability_ids": {
+      "$ref": "#/$defs/id_array"
+    },
+    "optional_capability_ids": {
+      "$ref": "#/$defs/id_array"
+    },
+    "data_egress": {
+      "$ref": "#/$defs/data_egress"
+    },
+    "side_effects": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "review_policy": {
+      "type": "string"
+    },
+    "tuning_support": {
+      "enum": [
+        "none",
+        "heuristic",
+        "vlm",
+        "bounded_search"
+      ]
+    },
+    "performance_evidence": {
+      "type": "object"
+    },
+    "quality_evidence": {
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._:-]*$"
+    },
+    "semver": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$"
+    },
+    "source_kind": {
+      "enum": [
+        "image",
+        "roi",
+        "image_pair",
+        "frame_range",
+        "series",
+        "action_bundle"
+      ]
+    },
+    "data_egress": {
+      "enum": [
+        "local_only",
+        "optional_network",
+        "required_network"
+      ]
+    },
+    "id_array": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/id"
+      }
+    }
+  }
+}

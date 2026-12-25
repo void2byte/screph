@@ -1,0 +1,5 @@
+# Linux desktop integrations. Keep native Windows wheels out of this profile.
+# Reuse the portable capture versions and the existing Arduino HID dependency.
+mss==9.0.1; sys_platform == "linux"
+psutil==7.2.2; sys_platform == "linux"
+hidapi==0.15.0; sys_platform == "linux"

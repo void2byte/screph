@@ -1,0 +1,78 @@
+{
+  "schema_version": "gui1-holdout-freeze.v1",
+  "frozen_at_utc": "2026-10-08T04:09:57.009750+00:00",
+  "status": "frozen_before_holdout_creation_not_evaluated",
+  "policy": {
+    "method": "ccoeff_normed",
+    "threshold": 0.9,
+    "scales": [
+      0.5,
+      0.75,
+      1.0,
+      1.25,
+      1.5,
+      1.75,
+      2.0
+    ],
+    "use_edges": false,
+    "max_peaks": 4096,
+    "max_group_comparisons": 100000,
+    "max_evidence_bytes": 4194304,
+    "version": "gui-unique-template-policy.v1"
+  },
+  "numerical_contract": {
+    "source_conversion": "gray_bgra_to_bgr",
+    "resize": "INTER_AREA",
+    "mask_resize": "INTER_NEAREST",
+    "canny": [
+      50,
+      150
+    ],
+    "peaks": "3x3_max_8_connected_plateau",
+    "plateau_span_px": 2,
+    "group_center_distance_px": 2,
+    "group_minimum_iou": 0.85,
+    "group_membership": "cross_scale_pairwise_clique",
+    "coordinates": "source_array_physical_px_xyxy_half_open"
+  },
+  "admission": {
+    "max_source_pixels": 2073600,
+    "max_template_pixels": 2073600,
+    "min_original_template_side_px": 8,
+    "min_active_template_pixels": 64,
+    "min_rms_spatial_contrast_uint8": 1,
+    "max_effective_scales": 15,
+    "max_peaks": 4096,
+    "max_group_comparisons": 100000,
+    "max_evidence_bytes": 4194304
+  },
+  "producer_version": "gui-template-peaks.v1",
+  "source_sha256": {
+    "vision/cv_algorithms/gui_features.py": "91697d4766ee51f4c27aa794c760670806755d9f431cdecfe14b7daf5d9014b3",
+    "vision/cv_algorithms/template_target.py": "ae914bb22d27aa8e41d74aca36ddafc2760d5898915e2ab9fc90b50987aec052",
+    "vision/cv_algorithms/template_target_contracts.py": "3759f78ce7e3eecc483ddf94a2bef054fa0dd4fce24a800ea927aad372dbb42b",
+    "tests/fixtures/gui_template_target/generate.py": "c3793c3b9a3540751b63ec0e64a2648b79007a097745aa3ec6356702909285a9",
+    "tests/fixtures/gui_template_target/benchmark.py": "23d5c3df6c0e641ca6d4dff54a161b184c4358e060ac47d69a83a5891b45cfdb"
+  },
+  "gates": {
+    "false_unique_max_among_24_negatives": 0,
+    "correct_unique_min_of_12": 11,
+    "correct_no_match_min_of_12": 11,
+    "correct_ambiguous_min_of_12": 11,
+    "positive_iou_min": 0.8,
+    "positive_center_error_px_max": 2,
+    "positive_loss_max_vs_baseline": 1
+  },
+  "family_split": {
+    "dev": [
+      "ticket_mark",
+      "branch_switch"
+    ],
+    "holdout": [
+      "ribbon_chip",
+      "split_badge"
+    ]
+  },
+  "evaluation": "prohibited_until_separate_approval_after_fixture_review",
+  "freeze_content_sha256": "44cf70f9ebaeed611aa79b1ba24069a1feeb1d395a27314254c529d1331963d2"
+}

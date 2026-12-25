@@ -1,0 +1,58 @@
+# Installed and run on Linux as they are, also from a Windows checkout.
+/screph_input/linux_access/** text eol=lf
+
+# Byte identities belong to the manifests/serializers, not checkout line endings.
+# -text disables EOL conversion only; text diff/merge remain available.
+/screen_selector/cv/demo_assets/licenses/CC0-1.0.txt -text
+/screen_selector/cv/demo_assets/licenses/scikit-image-LICENSE.txt -text
+/third_party/icon_motion/itshover-LICENSE.txt -text
+/third_party/icon_motion/pqoqubbw-LICENSE.txt -text
+/third_party/icon_motion/shiny-controls-LICENSE.txt -text
+/llm/_vendor/openai_agents_usage/usage.py -text
+/llm/_vendor/openai_agents_usage/LICENSE -text
+
+# Builtin instruction package inventories use SHA-256 of exact delivered bytes.
+/runtime/agent_skills/builtin/** -text
+# Synthetic CNC inputs and the exported CV example carry exact-byte manifests.
+/cnc_runtime/assets/** -text whitespace=trailing-space,space-before-tab,cr-at-eol
+# Generated example files preserve exporter bytes covered by their manifest.
+/cnc_runtime/assets/examples/screph-generated/** whitespace=trailing-space,space-before-tab,cr-at-eol,-blank-at-eof
+# This source-delivered license preserves the root LICENSE bytes, including CRLF.
+/runtime/agent_skills/builtin/ros2-codegen/assets/COPYING.txt whitespace=trailing-space,space-before-tab,cr-at-eol
+
+# Frozen CV quality inputs: raw digests and canonical JSON bytes (including LF).
+/tests/cv_fixtures/quality_synthetic/manifest.json -text
+/application_test_lab/fixtures/canvas_project/** -text
+# Recorded agent answers: the manifests beside them hold SHA-256 and byte sizes.
+/application_test_lab/fixtures/recorded_agent/*.json text eol=lf
+# Copied byte for byte into every generated CV package, whose digests the saved
+# Canvas example records.
+/screen_selector/cv/code_export/portable_runtime.py text eol=lf
+/screen_selector/cv/code_export/portable_trace.py text eol=lf
+/application_test_lab/narration_manifest.json -text
+/application_test_lab/narration_delivery.json -text
+/application_test_lab/narration_manifest.en-US.json -text
+/application_test_lab/narration_delivery.en-US.json -text
+
+# Frozen film scripts, recorded agent responses and evidence use raw-byte hashes.
+# Their original LF/CRLF endings must survive without changing the manifests.
+/experiments/intro_film/**/*.json -text whitespace=trailing-space,space-before-tab,cr-at-eol
+/experiments/intro_film/verification/** -text whitespace=trailing-space,space-before-tab,cr-at-eol
+/experiments/plugin_authoring_film/screenplay.json -text whitespace=trailing-space,space-before-tab,cr-at-eol
+/experiments/plugin_authoring_film/screenplay.ru.md -text whitespace=trailing-space,space-before-tab,cr-at-eol
+/experiments/ros_film/screenplay.json -text whitespace=trailing-space,space-before-tab,cr-at-eol
+/tests/cv_fixtures/quality_synthetic/corpus.json -text
+/tests/cv_fixtures/quality_synthetic/cases/*/source.json -text
+/tests/cv_fixtures/quality_synthetic/cases/*/ground_truth.json -text
+/tests/cv_fixtures/quality_synthetic_pinhole/manifest.json -text
+/tests/cv_fixtures/quality_synthetic_pinhole/corpus.json -text
+/tests/cv_fixtures/quality_synthetic_pinhole/cases/*/source.json -text
+/tests/cv_fixtures/quality_synthetic_pinhole/cases/*/ground_truth.json -text
+/tests/cv_fixtures/quality_synthetic_scene_boundary/manifest.json -text
+/tests/cv_fixtures/quality_synthetic_scene_boundary/corpus.json -text
+/tests/cv_fixtures/quality_synthetic_scene_boundary/cases/*/source.json -text
+/tests/cv_fixtures/quality_synthetic_scene_boundary/cases/*/ground_truth.json -text
+
+# Only this frozen review SVG currently agrees with its raw-byte manifest.
+# Other baseline SVGs already have blob/manifest drift; do not rewrite them here.
+/tools/ui_asset_review/baseline/assets/icons/universal_mode.svg -text

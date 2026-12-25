@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.plugin.authoring",
+  "name": "screph-plugin-authoring",
+  "title": "Screph user plugins",
+  "description": "Create Screph user plugins with the common program CDK without application source code: domain interface, markup and CV, external package, verification and explicit connection. Propose a plugin for a repeatable domain process with its own controls, presets or scenarios; use when asked to extend Screph and to prepare a UI subtask in Screph Code.",
+  "version": "0.1.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "general",
+    "gui_automation",
+    "industrial",
+    "uav",
+    "ground_robotics"
+  ],
+  "stages": [
+    "code_authoring"
+  ],
+  "agents": [
+    "assistant",
+    "code"
+  ],
+  "files": {
+    "assets/UI_TASK.md.txt": "4cb8709950d31ec44761e1b11a33bfcd0d2028e3d9652d47c6429d9d430a4bb2",
+    "references/cdk-workflow.md": "f0edfbab456a5de3e1d9a554910273d09904836f05aba10aa8b396a61a96333a",
+    "references/package-and-verification.md": "42f37bab2eda4ac6d9d7a08014f5ef3b00789df685601a46d2a1712bc90d171a",
+    "references/ui-task.md": "2fa3888928b467fc9adf4b04201a9745f971a984609deca9fb3b7f558c0c7ec4",
+    "SKILL.md": "94752421a2cd8bb4ba0f19bc5a6feb27180b01301b471db7727482c122ac57c8"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.uav.frame-quality-keyframes",
+  "name": "uav-frame-quality-keyframes",
+  "title": "Frame quality and selection",
+  "description": "Check frame sharpness and exposure, select keyframes and separate image quality from suitability for navigation.",
+  "version": "0.2.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "uav"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring"
+  ],
+  "agents": [
+    "assistant"
+  ],
+  "files": {
+    "references/marker-evidence.md": "3d9118cde98885ff077199bbdcfc06ffa58de2c8d449ce299e0c3c6518a678c8",
+    "references/recipe.md": "3e8b07ca686ea2019c35b47769d1c054685353278291d398a8b5e354293e095e",
+    "SKILL.md": "ddf49df69ba3b6ca790f0fdf0f7201e5d06d3091bfde19edf543739cbb3076a7"
+  }
+}

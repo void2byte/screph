@@ -1,0 +1,178 @@
+{
+  "id": "selector",
+  "title": "Selector: canonical markup through an owner port",
+  "owners": [
+    "screen_selector.selector",
+    "visual_authoring",
+    "mode_plugins"
+  ],
+  "summary": "Scoped source pixels, region proposals and finite query/preview/apply commands of the current Selector. Canonical mutations/history stay with the owner.",
+  "operations": [
+    {
+      "id": "selector.commands",
+      "status": "host_port",
+      "scope": "active_plugin_owner",
+      "thread": "gui",
+      "effects": [
+        "read_structural_markup",
+        "issue_one_use_preview",
+        "explicit_canonical_command",
+        "owner_undo_except_selection"
+      ],
+      "signature": "describe(); snapshot(); query(filters); read_query_page(query_ref, offset=0); inspect_objects(arguments); prepare(query_ref, operation, arguments); apply(token); discard(token)",
+      "access": "host.service('selector.commands')",
+      "description": "Detached structural reads and reviewed select/visibility/lock/rename/delete/area/grid commands of the existing ElementCommand owner. Full forms and the argument table: selector.md.",
+      "constraints": [
+        "The same service instance, Canvas/DataManager/project ID/history generation and query source/markup/history revision.",
+        "describe returns query/inspect schemas. Query max5000, page50, previews32.",
+        "Apply is only an explicit reviewed action; arguments are stored inside the preview, and the caller does not substitute them at Apply.",
+        "A busy CV blocks writing. Results are detached; an old/replayed/stale token is rejected.",
+        "No arbitrary setters, raw project JSON, Save/export/run."
+      ]
+    },
+    {
+      "id": "selector.authoring_capture",
+      "status": "host_port",
+      "scope": "active_plugin_and_project",
+      "thread": "gui",
+      "effects": [
+        "copy_canonical_source_pixels",
+        "issue_scoped_snapshot_token"
+      ],
+      "signature": "capture() -> dict; is_current(snapshot_id: str) -> bool",
+      "access": "host.service('selector.authoring') -> SelectorAuthoringPort",
+      "description": "Returns snapshot_id/project_id, width/height, source/sha256, a detached read-only image, coordinates and current markup catalogs.",
+      "constraints": [
+        "Keep the same service instance until apply/discard.",
+        "image is the original source uint8 BGR array; the other fields are JSON metadata.",
+        "A snapshot grants no authority to change markup or to use an arbitrary preview as the canonical source.",
+        "is_current checks the source/project/revision/context but does not replace the owner check at Apply."
+      ]
+    },
+    {
+      "id": "selector.region_proposal",
+      "status": "host_port",
+      "scope": "active_plugin_snapshot",
+      "thread": "gui",
+      "effects": [
+        "validate_region_draft",
+        "issue_one_use_preview_token"
+      ],
+      "signature": "preview_regions(snapshot_id: str, regions: list[dict]) -> dict",
+      "access": "host.service('selector.authoring').preview_regions",
+      "description": "The owner checks geometry/purpose/markup_type and returns a preview token and normalized areas. Markup does not change until an explicit Apply.",
+      "constraints": [
+        "1..100 areas; name up to 160, class_label up to 80, markup_type up to 80 characters.",
+        "purpose: element/selection_area/dataset_area; shape: rect/ellipse/polygon.",
+        "Rect/ellipse use box=[x,y,width,height] in source_image_px; polygon uses points with up to 256 pairs.",
+        "The plugin must show the preview to a person; the token scope is the same service instance and the original snapshot."
+      ]
+    },
+    {
+      "id": "selector.apply_regions",
+      "status": "host_port",
+      "scope": "reviewed_preview_token",
+      "thread": "gui",
+      "effects": [
+        "mutate_canonical_markup",
+        "create_single_undoable_owner_transaction",
+        "possible_dataset_import"
+      ],
+      "signature": "apply_regions(token: str) -> dict; discard(token: str) -> None",
+      "access": "host.service('selector.authoring').apply_regions / discard",
+      "description": "An explicit Apply command accepts a one-time validated draft. The receipt reports created_ids/count/image_id/undo_available/dataset_imported.",
+      "constraints": [
+        "Source/project/markup/context revisions are checked again.",
+        "A stale/used token is not re-executed; a context change does not transfer authority.",
+        "The dataset effect depends on purpose and owner validation; preview/import of materials must not be considered an already performed dataset Apply.",
+        "Do not write Canvas objects directly or edit canonical JSON next to the open project."
+      ]
+    },
+    {
+      "id": "selector.generic_image_snapshot",
+      "status": "host_port",
+      "scope": "active_cv_material",
+      "thread": "gui",
+      "effects": [
+        "copy_selected_cv_input_pixels"
+      ],
+      "signature": "image_snapshot() -> ImageSnapshot",
+      "access": "ExtensionHost.image_snapshot()",
+      "description": "The extension port returns a detached selected ROI or the full input with source_ref/source_revision/rect.",
+      "constraints": [
+        "This is a CV input snapshot, not a universal permission for canonical mutation.",
+        "ImageSnapshot.image is BGR/gray; rect and source lineage are preserved.",
+        "For canonical region authoring use SelectorAuthoringPort.capture rather than assigning snapshot authority manually."
+      ]
+    },
+    {
+      "id": "selector.geometry_library",
+      "status": "public_python",
+      "scope": "owner_neutral_geometry",
+      "thread": "caller",
+      "effects": [
+        "compute_geometry"
+      ],
+      "signature": "GeometryBounds",
+      "access": "from visual_authoring import GeometryBounds",
+      "description": "A neutral geometry value library; does not control the current project, UI or persistence.",
+      "constraints": [
+        "A Qt-free primitive is not a service for changing Selector state."
+      ]
+    },
+    {
+      "id": "selector.internal_selector_services",
+      "status": "owner_spi",
+      "scope": "canonical_editor_state",
+      "thread": "gui_with_owned_workers",
+      "effects": [
+        "mutate_markup",
+        "undo_redo",
+        "save_project",
+        "publish_source"
+      ],
+      "signature": "Internal SPI; no external callable contract is published",
+      "access": "There is no general external access to MainWindow/DataManager/canvas/controller/UndoService.",
+      "description": "Detailed areas, relations, selection hierarchy, durable history and Save are handled by the current internal application/domain services.",
+      "constraints": [
+        "Do not treat the existence of a Python class as a supported external extension point.",
+        "Separate Canonical Source/SourcePublication revisions and source pixels are not replaced by a PNG byte digest.",
+        "New markup methods must get a narrow owner port with validation/review/Undo, not private editor access."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "selector.general_selector_commands",
+      "required_contract": "Additional owner commands for arbitrary properties/relations/hierarchy and general history navigation. Finite select/visibility/lock/rename/delete/area/grid are already provided by selector.commands.",
+      "acceptance": "Each mutation has preview/validation where needed, one writer and an undoable transaction; a plugin does not import private editor services."
+    },
+    {
+      "id": "selector.project_save_owner_port",
+      "required_contract": "A separate public Save/output command contract with canonical_written, output/handoff receipts and an async lifecycle.",
+      "acceptance": "A source-free consumer distinguishes canonical commit, derived export and run; partial success does not mask the saved canonical revision."
+    }
+  ],
+  "python_exports": [
+    {
+      "module": "mode_plugins.api",
+      "selector": [
+        "SelectorAuthoringPort",
+        "ImageSnapshot"
+      ],
+      "audience": "external"
+    },
+    {
+      "module": "visual_authoring",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "screen_selector.selector.plugin_ports",
+      "selector": [
+        "SelectorCommandsPort"
+      ],
+      "audience": "external"
+    }
+  ]
+}

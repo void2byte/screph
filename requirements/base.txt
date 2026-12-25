@@ -1,0 +1,27 @@
+# Core desktop/runtime dependencies shared by the public Screph app.
+PySide6==6.6.3.1
+numpy==1.26.4
+# Runtime frame checksums in capture, run history and the Workbench.
+xxhash>=3.6.0
+Pillow==12.3.0
+matplotlib==3.8.2
+networkx==3.6.1
+pyqtgraph
+requests==2.33.0
+httpx>=0.27.0
+defusedxml>=0.7.1
+cryptography>=3.4.8
+keyring>=23.0.0
+authlib>=1.2.0
+pathspec
+toml==0.10.2
+srt>=3.5.0
+pydub==0.25.1
+packaging==24.2
+av>=10.0.0
+# Direct dependency of project-schema and agent fact validation.
+# Match the existing full-runtime pin; do not rely on an optional LLM SDK.
+jsonschema==4.23.0
+# Assistant answer streaming is imported by the settings composition.
+# Match the existing full-runtime pin without installing an LLM/agent stack.
+pydantic-core==2.46.5

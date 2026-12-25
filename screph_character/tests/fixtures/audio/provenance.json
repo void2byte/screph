@@ -1,0 +1,11 @@
+{
+  "origin": "Procedural sine waves authored for Screph tests; no speech or third-party audio",
+  "format": "mp3",
+  "sample_rate": 24000,
+  "channels": 1,
+  "duration_seconds": 6,
+  "encoder": "ffmpeg version 7.1-essentials_build-www.gyan.dev Copyright (c) 2000-2024 the FFmpeg developers",
+  "pcm_sha256": "b2e86c296ba66bec3162bc64dbcb1cbda21d41b3a8ea56ac47cc8bb539d90b37",
+  "sha256": "f784f6f4d415b2f519e51c713661d14765917f91ce53605123fb0a66040dc362",
+  "bytes": 48384
+}

@@ -1,0 +1,31 @@
+# Screph Code stack. Installed in addition to requirements.txt.
+pywinpty==3.0.5; sys_platform == "win32"
+langgraph>=0.2.0
+Markdown>=3.5
+Pygments>=2.17
+unidiff>=0.7.5
+
+# Embedded OpenHands SDK + tools runtime shared by Agent and Screph Code.
+openhands-sdk==1.47.0
+openhands-tools==1.47.0
+agent-client-protocol==0.10.1
+deprecation>=2.1.0
+browser-use==0.13.10
+fakeredis[lua]==2.36.1
+fastmcp==4.0.3
+fastmcp-slim==4.0.3
+lupa==2.8
+openai==2.26.0
+portalocker==3.2.0
+redis==8.0.0
+python-frontmatter>=1.1.0
+python-json-logger>=3.3.0
+python-lsp-server[flake8,yapf]==1.15.0
+tenacity>=9.1.2
+# OpenHands SDK 1.47 requires lmnr >=0.7.60,<0.8.
+lmnr==0.7.62
+bashlex>=0.18
+binaryornot>=0.4.4
+cachetools
+libtmux>=0.53.0
+func-timeout>=4.3.5

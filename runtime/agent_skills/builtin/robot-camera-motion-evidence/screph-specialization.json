@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.robot.camera-motion-evidence",
+  "name": "robot-camera-motion-evidence",
+  "title": "Camera motion: image evidence",
+  "description": "Analyze interframe motion of a recorded image through LK, backward check and RANSAC; separate the pixel transform from pose and robot motion.",
+  "version": "0.2.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "ground_robotics"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring"
+  ],
+  "agents": [
+    "assistant"
+  ],
+  "files": {
+    "references/camera-motion.md": "cbfc662fdcfa1f0d168761503366ea01b4cc5a3e7cd09596e949f12bd493f0e6",
+    "references/registration-evidence.md": "4f7dd2fc4f7b16aac7ecc6571603d3fafa6df2351470c8d6f07ba010b85f0d31",
+    "SKILL.md": "dca7c5c7149ff5060a2250fb850cd508d18b305edfa28a6bf18c7b01f88f022a"
+  }
+}

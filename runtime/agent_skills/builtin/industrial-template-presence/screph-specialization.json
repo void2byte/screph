@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.industrial.template-presence",
+  "name": "industrial-template-presence",
+  "title": "Part presence by template",
+  "description": "Check for the presence of a characteristic fragment of the reference, the match coordinates and ambiguity.",
+  "version": "0.2.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "industrial"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring"
+  ],
+  "agents": [
+    "assistant"
+  ],
+  "files": {
+    "references/mark-observation.md": "7aae5c80eb8a59c5322eb4a30a2c90f02fc09ce7d15d2d31e8156be774feca69",
+    "references/recipe.md": "641fe97317289bba94fb803ec6a245f678aa5ad9941e5b727dc3ba389faa8456",
+    "SKILL.md": "bdf2a939cc89c5480da2086083d6c9c92915cf1a876517b24593f3ad31956084"
+  }
+}

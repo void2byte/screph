@@ -1,0 +1,430 @@
+{
+  "project": {
+    "$schema": "https://screph.local/schemas/screph-project-1.0.0.schema.json",
+    "json_role": "canonical_project",
+    "schema_version": "1.0.0",
+    "canonical_profile": "screph.canonical-json.v1",
+    "project_id": "project:learning-fixture",
+    "project_revision": 1,
+    "previous_project_digest": null,
+    "artifact_root": "artifacts",
+    "modules": [
+      {
+        "module_id": "datasets.catalog",
+        "module_contract_version": "1.0.0",
+        "owner_id": "learning_data",
+        "artifact_ref": "datasets/catalog.json",
+        "content_sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "materiality": "material"
+      },
+      {
+        "module_id": "experiments.catalog",
+        "module_contract_version": "1.0.0",
+        "owner_id": "training_experiments",
+        "artifact_ref": "experiments/catalog.json",
+        "content_sha256": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+        "materiality": "material"
+      }
+    ],
+    "created_at": "2026-08-23T10:00:00Z",
+    "updated_at": "2026-08-23T10:00:00Z"
+  },
+  "actor_human": {
+    "$schema": "https://screph.local/schemas/screph-project-actor-1.0.0.schema.json",
+    "json_role": "project_actor",
+    "schema_version": "1.0.0",
+    "canonical_profile": "screph.canonical-json.v1",
+    "project_id": "project:learning-fixture",
+    "actor_id": "actor:human:local",
+    "actor_kind": "human",
+    "display_name": "Local annotator",
+    "provenance_ref": null,
+    "revision": 1,
+    "created_at": "2026-08-23T10:00:00Z",
+    "updated_at": "2026-08-23T10:00:00Z"
+  },
+  "actor_agent": {
+    "$schema": "https://screph.local/schemas/screph-project-actor-1.0.0.schema.json",
+    "json_role": "project_actor",
+    "schema_version": "1.0.0",
+    "canonical_profile": "screph.canonical-json.v1",
+    "project_id": "project:learning-fixture",
+    "actor_id": "actor:agent:fixture",
+    "actor_kind": "agent",
+    "display_name": "Fixture agent",
+    "provenance_ref": "agent:fixture-v1",
+    "revision": 1,
+    "created_at": "2026-08-23T10:00:00Z",
+    "updated_at": "2026-08-23T10:00:00Z"
+  },
+  "annotation_revision": {
+    "$schema": "https://screph.local/schemas/screph-dataset-annotation-1.0.0.schema.json",
+    "json_role": "dataset_annotation_revision",
+    "schema_version": "1.0.0",
+    "canonical_profile": "screph.canonical-json.v1",
+    "document_id": "annotation:sample-001",
+    "dataset_id": "dataset:fixture",
+    "sample_id": "sample:001",
+    "revision": 1,
+    "parent_revision_ref": null,
+    "parent_revision_digest": null,
+    "ontology_revision_ref": "datasets/fixture/ontology/revision-1.json",
+    "ontology_revision_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+    "task_ref": "detection.axis_aligned_boxes.v1",
+    "source_media_sha256": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+    "source_size_px": {
+      "w": 640,
+      "h": 480
+    },
+    "scene_disposition": "annotated",
+    "document_state": "approved",
+    "annotations": [
+      {
+        "object_id": "object:001",
+        "class_ref": "class:cat",
+        "kind": "geometry",
+        "geometry": {
+          "schema_version": "screph.geometry.v1",
+          "type": "rect",
+          "space": "source_image_px",
+          "units": "px",
+          "origin": "top_left",
+          "bbox": {
+            "x": 20.0,
+            "y": 30.0,
+            "w": 100.0,
+            "h": 80.0
+          },
+          "closed": true,
+          "geometry_revision": 0,
+          "source": {
+            "revision": "media:1",
+            "content_sha256": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+            "size_px": {
+              "w": 640,
+              "h": 480
+            }
+          }
+        },
+        "attributes": {},
+        "provenance": {
+          "source_kind": "human",
+          "actor_ref": "actor:human:local",
+          "source_ref": null,
+          "created_at": "2026-08-23T10:05:00Z"
+        },
+        "reviewer_refs": [
+          "actor:reviewer:local"
+        ],
+        "source_proposal_ref": null,
+        "source_track_ref": null
+      }
+    ],
+    "author_actor_ref": "actor:human:local",
+    "review_actor_refs": [
+      "actor:reviewer:local"
+    ],
+    "transaction": {
+      "transaction_id": "transaction:annotation-001",
+      "command_id": "command:create-box-001",
+      "source_kind": "human",
+      "source_ref": null
+    },
+    "created_at": "2026-08-23T10:05:00Z"
+  },
+  "annotation_head": {
+    "$schema": "https://screph.local/schemas/screph-dataset-annotation-head-1.0.0.schema.json",
+    "json_role": "dataset_annotation_head",
+    "schema_version": "1.0.0",
+    "canonical_profile": "screph.canonical-json.v1",
+    "document_id": "annotation:sample-001",
+    "dataset_id": "dataset:fixture",
+    "sample_id": "sample:001",
+    "head_revision": 1,
+    "revision_ref": "datasets/fixture/annotations/sample-001/revision-1.json",
+    "revision_digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+    "previous_head_digest": null,
+    "ontology_revision_ref": "datasets/fixture/ontology/revision-1.json",
+    "ontology_revision_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+    "transaction_id": "transaction:annotation-001",
+    "updated_at": "2026-08-23T10:05:00Z"
+  },
+  "dataset_catalog": {
+    "$schema": "https://screph.local/schemas/screph-dataset-catalog-1.0.0.schema.json",
+    "json_role": "dataset_catalog",
+    "schema_version": "1.0.0",
+    "canonical_profile": "screph.canonical-json.v1",
+    "catalog_id": "catalog:datasets",
+    "project_id": "project:learning-fixture",
+    "revision": 1,
+    "parent_catalog_ref": null,
+    "parent_catalog_digest": null,
+    "datasets": [
+      {
+        "dataset_id": "dataset:fixture",
+        "title": "Fixture detection dataset",
+        "task_ref": "detection.axis_aligned_boxes.v1",
+        "state": "active",
+        "dataset_root_ref": "datasets/fixture/root.json",
+        "dataset_root_digest": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+        "draft_head_ref": "datasets/fixture/draft-head.json",
+        "draft_head_digest": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+        "latest_version_ref": "datasets/fixture/versions/version-001/manifest.json",
+        "latest_version_digest": "sha256:8888888888888888888888888888888888888888888888888888888888888888",
+        "sample_count": 1,
+        "updated_at": "2026-08-23T10:10:00Z"
+      }
+    ],
+    "created_at": "2026-08-23T10:10:00Z"
+  },
+  "dataset_version": {
+    "$schema": "https://screph.local/schemas/screph-dataset-version-1.0.0.schema.json",
+    "json_role": "dataset_version",
+    "schema_version": "1.0.0",
+    "canonical_profile": "screph.canonical-json.v1",
+    "version_id": "dataset-version:001",
+    "draft_snapshot_ref": "datasets/fixture/versions/version-001/draft-snapshot.sqlite3",
+    "draft_snapshot_digest": "sha256:1212121212121212121212121212121212121212121212121212121212121212",
+    "dataset_id": "dataset:fixture",
+    "task_ref": "detection.axis_aligned_boxes.v1",
+    "ontology_ref": "datasets/fixture/ontology/revision-1.json",
+    "ontology_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+    "sample_index_ref": "datasets/fixture/versions/version-001/sample-index.json",
+    "sample_index_digest": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+    "annotation_index_ref": "datasets/fixture/versions/version-001/annotation-index.json",
+    "annotation_index_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "media_manifest_ref": "datasets/fixture/versions/version-001/media-manifest.json",
+    "media_manifest_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "split_ref": "datasets/fixture/versions/version-001/split.json",
+    "split_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "dataset_card_ref": "datasets/fixture/versions/version-001/dataset-card.json",
+    "dataset_card_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "quality_report_ref": "datasets/fixture/versions/version-001/quality-report.json",
+    "quality_report_digest": "sha256:abababababababababababababababababababababababababababababababab",
+    "acknowledged_warning_refs": [],
+    "source_provenance_ref": "datasets/fixture/versions/version-001/source-provenance.json",
+    "source_provenance_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "materialized_transforms": [],
+    "media_ownership": "dataset_owned",
+    "sample_count": 1,
+    "approved_sample_count": 1,
+    "test_policy": "locked",
+    "input_sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "contract_versions": {
+      "dataset_version": "1.0.0",
+      "annotation_revision": "1.0.0",
+      "geometry": "screph.geometry.v1"
+    },
+    "created_by_actor_ref": "actor:human:local",
+    "created_at": "2026-08-23T10:10:00Z"
+  },
+  "experiment_catalog": {
+    "$schema": "https://screph.local/schemas/screph-experiment-catalog-1.0.0.schema.json",
+    "json_role": "experiment_catalog",
+    "schema_version": "1.0.0",
+    "canonical_profile": "screph.canonical-json.v1",
+    "catalog_id": "catalog:experiments",
+    "project_id": "project:learning-fixture",
+    "revision": 1,
+    "parent_catalog_ref": null,
+    "parent_catalog_digest": null,
+    "runs": [],
+    "evaluations": [],
+    "models": [],
+    "active_models": [],
+    "created_at": "2026-08-23T10:10:00Z"
+  },
+  "experiment_spec": {
+    "$schema": "https://screph.local/schemas/screph-experiment-spec-1.0.0.schema.json",
+    "json_role": "training_experiment_spec",
+    "schema_version": "1.0.0",
+    "canonical_profile": "screph.canonical-json.v1",
+    "experiment_id": "experiment:fixture",
+    "run_id": "run:fixture-001",
+    "task_ref": "detection.axis_aligned_boxes.v1",
+    "dataset_version_ref": "datasets/fixture/versions/version-001/manifest.json",
+    "dataset_version_digest": "sha256:8888888888888888888888888888888888888888888888888888888888888888",
+    "training_data_view": {
+      "materialization_ref": "experiments/run-fixture/data/train-validation-view.json",
+      "materialization_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "split_assignment_ref": "datasets/fixture/splits/split-001.json",
+      "split_assignment_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "allowed_split_roles": [
+        "train",
+        "validation"
+      ],
+      "test_access": "denied"
+    },
+    "base_model": {
+      "model_ref": "model:yolo-fixture",
+      "model_revision": "release-1",
+      "source_ref": "model-source:screph-release-catalog",
+      "artifact_ref": "models/base/yolo-fixture.pt",
+      "content_sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "license_evidence": {
+        "architecture": {
+          "evidence_ref": "licenses/evidence/yolo-fixture-architecture.json",
+          "evidence_sha256": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+          "subject_kind": "model_architecture",
+          "subject_ref": "model:yolo-fixture",
+          "subject_revision": "release-1",
+          "evidence_source_ref": "license-source:ultralytics-v8.1.2",
+          "scopes": [
+            "study",
+            "trained_output_terms",
+            "use"
+          ]
+        },
+        "weights": {
+          "evidence_ref": "licenses/evidence/yolo-fixture-weights.json",
+          "evidence_sha256": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+          "subject_kind": "model_weights",
+          "subject_ref": "model:yolo-fixture",
+          "subject_revision": "release-1",
+          "evidence_source_ref": "license-source:screph-model-catalog",
+          "scopes": [
+            "trained_output_terms",
+            "use"
+          ]
+        }
+      },
+      "trust_state": "verified_release"
+    },
+    "backend": {
+      "backend_ref": "backend:ultralytics",
+      "backend_version": "8.1.2",
+      "runtime_profile_ref": "runtime:training-cuda",
+      "runtime_profile_artifact_ref": "runtime/profiles/training-cuda.json",
+      "runtime_profile_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "license_evidence": {
+        "backend_code": {
+          "evidence_ref": "licenses/evidence/ultralytics-8.1.2-code.json",
+          "evidence_sha256": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+          "subject_kind": "backend_code",
+          "subject_ref": "backend:ultralytics",
+          "subject_revision": "8.1.2",
+          "evidence_source_ref": "license-source:ultralytics-v8.1.2",
+          "scopes": [
+            "modify",
+            "runtime_distribution",
+            "source_distribution",
+            "study",
+            "use"
+          ]
+        },
+        "runtime_distribution": {
+          "evidence_ref": "licenses/evidence/training-runtime-ultralytics.json",
+          "evidence_sha256": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+          "subject_kind": "runtime_distribution",
+          "subject_ref": "runtime:training-cuda",
+          "subject_revision": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "evidence_source_ref": "sbom:training-runtime-ultralytics",
+          "scopes": [
+            "runtime_distribution",
+            "use"
+          ]
+        }
+      }
+    },
+    "recipe": {
+      "recipe_ref": "recipe:balanced-detection",
+      "recipe_version": "1.0.0",
+      "image_size_px": 640,
+      "batch_policy": {
+        "kind": "fixed",
+        "batch_size": 8
+      },
+      "epochs": 10,
+      "patience_epochs": 3,
+      "optimizer": "adamw",
+      "initial_learning_rate": 0.001,
+      "deterministic": true,
+      "augmentation_recipe_ref": "augmentation:basic-detection",
+      "augmentation_recipe_digest": "sha256:1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
+      "checkpoint_interval_epochs": 1,
+      "evaluation_interval_epochs": 1
+    },
+    "evaluator": {
+      "evaluator_ref": "evaluator:screph-detection",
+      "evaluator_version": "1.0.0",
+      "metric_protocol_ref": "metrics:detection-primary",
+      "metric_protocol_version": "1.0.0",
+      "primary_metric_ref": "metric:map50-95",
+      "primary_metric_direction": "maximize",
+      "evaluation_purpose": "candidate_selection",
+      "allowed_split_roles": [
+        "validation"
+      ]
+    },
+    "resource_limits": {
+      "device_policy": "cuda",
+      "max_wall_seconds": 86400,
+      "max_disk_bytes": 10737418240,
+      "data_worker_count": 4
+    },
+    "output_policy": {
+      "keep_best_checkpoints": 2,
+      "keep_last_checkpoint": true,
+      "export_variants": [
+        "native"
+      ]
+    },
+    "effective_output_disposition": {
+      "disposition_ref": "licenses/dispositions/run-fixture-preflight.json",
+      "disposition_digest": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+      "decision": "project_local_only",
+      "policy_ref": "license-policy:screph-training-v1",
+      "policy_revision": "1.0.0"
+    },
+    "seed": 42,
+    "created_by_actor_ref": "actor:human:local",
+    "created_at": "2026-08-23T10:15:00Z"
+  },
+  "run_command": {
+    "$schema": "https://screph.local/schemas/screph-experiment-run-command-1.0.0.schema.json",
+    "json_role": "training_run_command",
+    "schema_version": "1.0.0",
+    "canonical_profile": "screph.canonical-json.v1",
+    "command_id": "command:cancel-001",
+    "run_id": "run:fixture-001",
+    "attempt_id": "attempt:fixture-001",
+    "sequence": 1,
+    "expected_run_revision": 4,
+    "expected_lease_nonce": "lease:fixture-001",
+    "command_type": "cancel",
+    "payload": {
+      "kind": "cancel",
+      "reason": "user_requested"
+    },
+    "requested_by_actor_ref": "actor:human:local",
+    "correlation_id": "correlation:cancel-001",
+    "created_at": "2026-08-23T10:20:00Z"
+  },
+  "run_event": {
+    "$schema": "https://screph.local/schemas/screph-experiment-run-event-2.0.0.schema.json",
+    "json_role": "training_run_event",
+    "schema_version": "2.0.0",
+    "canonical_profile": "screph.canonical-json.v1",
+    "event_id": "event:attempt-started-001",
+    "run_id": "run:fixture-001",
+    "attempt_id": "attempt:fixture-001",
+    "lease_nonce": "lease:fixture-001",
+    "sequence": 1,
+    "run_revision": 4,
+    "event_type": "attempt_started",
+    "payload": {
+      "kind": "attempt_started",
+      "process_identity": {
+        "platform": "windows",
+        "birth": {
+          "pid": 4321,
+          "process_create_time": 1787479200.125
+        },
+        "launch_nonce": "launch:fixture-001",
+        "attempt_id": "attempt:fixture-001",
+        "supervisor_version": "1.0.0"
+      }
+    },
+    "occurred_at": "2026-08-23T10:20:01Z"
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "assets": {
+    "ffmpeg.video.win64.essentials": {
+      "component_id": "video.runtime",
+      "filename": "ffmpeg-release-essentials.zip",
+      "sha256": "ea42558764c0e8ef6cca44ebabdd8bc239a88f43437213fb7bb9572fe39dbc7e",
+      "size_bytes": 31229889
+    },
+    "tesseract.ocr.tessdata.eng.fast": {
+      "component_id": "ocr.runtime",
+      "filename": "eng.traineddata",
+      "sha256": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2",
+      "size_bytes": 4113088
+    },
+    "tesseract.ocr.tessdata.rus.fast": {
+      "component_id": "ocr.runtime",
+      "filename": "rus.traineddata",
+      "sha256": "e16e5e036cce1d9ec2b00063cf8b54472625b9e14d893a169e2b0dedeb4df225",
+      "size_bytes": 3861738
+    },
+    "tesseract.ocr.win64.portable": {
+      "component_id": "ocr.runtime",
+      "filename": "tesseract-ocr-w64-5.5.0.20241111-portable.zip",
+      "sha256": "ad3bbeb3571fe11cde5780a3ea1a1da0233c2b25626ef3c8dfa18da51399ad74",
+      "size_bytes": 31665033
+    },
+    "vosk.model.small.ru.0.22": {
+      "component_id": "voice.local",
+      "filename": "vosk-model-small-ru-0.22.zip",
+      "sha256": "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4",
+      "size_bytes": 46236750
+    },
+    "rapidocr.PP-OCRv6_det_tiny": {
+      "filename": "PP-OCRv6_det_tiny.onnx",
+      "sha256": "f42c0fbd294d95eac1a550e131b277dac97462c8025fa4b6c3cec1b7894bd3d5",
+      "size_bytes": 1829618,
+      "component_id": "ocr.neural.runtime"
+    },
+    "rapidocr.PP-OCRv6_rec_tiny": {
+      "filename": "PP-OCRv6_rec_tiny.onnx",
+      "sha256": "e16e242de5937ad92609223f19bc2aff3727ee40b095f996907c24749bad251b",
+      "size_bytes": 4489813,
+      "component_id": "ocr.neural.runtime"
+    },
+    "rapidocr.PP-OCRv6_det_small": {
+      "filename": "PP-OCRv6_det_small.onnx",
+      "sha256": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f",
+      "size_bytes": 9929594,
+      "component_id": "ocr.neural.runtime"
+    },
+    "rapidocr.PP-OCRv6_rec_small": {
+      "filename": "PP-OCRv6_rec_small.onnx",
+      "sha256": "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884",
+      "size_bytes": 21234383,
+      "component_id": "ocr.neural.runtime"
+    },
+    "rapidocr.ch_PP-OCRv5_det_mobile": {
+      "filename": "ch_PP-OCRv5_det_mobile.onnx",
+      "sha256": "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae",
+      "size_bytes": 4819576,
+      "component_id": "ocr.neural.runtime"
+    },
+    "rapidocr.cyrillic_PP-OCRv5_rec_mobile": {
+      "filename": "cyrillic_PP-OCRv5_rec_mobile.onnx",
+      "sha256": "90f761b4bfcce0c8c561c0cb5c887b0971d3ec01c32164bdf7374a35b0982711",
+      "size_bytes": 8074092,
+      "component_id": "ocr.neural.runtime"
+    }
+  },
+  "schema_version": 1
+}

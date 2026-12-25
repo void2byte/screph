@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""One active computation plus one newest-frame slot; caller owns publication."""
+from concurrent.futures import ThreadPoolExecutor
+import threading
+
+
+class LatestFrameProcessor:
+    def __init__(self, function):
+        self._function = function
+        self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cv-frame")
+        self._future = None
+        self._active = None
+        self._pending = None
+        self._enabled = True
+        self._generation = 0
+        self._lock = threading.RLock()
+        self.received = self.dropped = self.completed = 0
+
+    def submit(self, frame):
+        with self._lock:
+            self.received += 1
+            if not self._enabled:
+                return
+            if self._pending is not None:
+                self.dropped += 1
+            self._pending = (self._generation, frame)
+            self._start()
+
+    def _start(self):
+        if self._enabled and self._future is None and self._pending is not None:
+            self._active, self._pending = self._pending, None
+            self._future = self._pool.submit(self._function, self._active[1])
+
+    def poll(self):
+        with self._lock:
+            if self._future is None or not self._future.done():
+                return None
+            generation, frame = self._active
+            try:
+                result, error = self._future.result(), None
+            except Exception as exc:
+                result, error = None, str(exc)[:1000]
+            self._future = self._active = None
+            self.completed += 1
+            self._start()
+            return (frame, result, error) if self._enabled and generation == self._generation else None
+
+    def stop(self):
+        with self._lock:
+            self._enabled = False
+            self._generation += 1
+            self._pending = None
+
+    def close(self):
+        self.stop()
+        # CPU operations are not interruptible: retain ownership until completion.
+        self._pool.shutdown(wait=True, cancel_futures=True)

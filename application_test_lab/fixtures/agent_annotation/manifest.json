@@ -1,0 +1,97 @@
+{
+  "format": "screph.agent-annotation-demo.v1",
+  "retrieved_on": "2026-09-20",
+  "classes": [
+    "человек",
+    "велосипед"
+  ],
+  "notes": "Licensed demonstration photographs; not COCO samples or independent detector evaluation data. Reference boxes are coarse test expectations, never supplied to the model.",
+  "images": [
+    {
+      "file": "bicycle-1.jpg",
+      "title": "africa0703-0906a",
+      "author": "Dave Proffer",
+      "license": "CC-BY-2.0",
+      "license_url": "https://creativecommons.org/licenses/by/2.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Africa0703-0906a_-_Flickr_-_Dave_Proffer.jpg",
+      "author_url": "https://www.flickr.com/photos/deepphoto/464023626/",
+      "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/Africa0703-0906a_-_Flickr_-_Dave_Proffer.jpg/960px-Africa0703-0906a_-_Flickr_-_Dave_Proffer.jpg",
+      "changes": "Wikimedia Commons 960px thumbnail; no local image changes.",
+      "sha256": "c7e12970277521d6ac771a1e1bb578945f677a285c7e99d14f78d4fb6d3dab68",
+      "width": 960,
+      "height": 643,
+      "expected_objects": [
+        {
+          "class": "человек",
+          "bounds": [
+            438,
+            130,
+            597,
+            621
+          ]
+        },
+        {
+          "class": "велосипед",
+          "bounds": [
+            246,
+            287,
+            728,
+            643
+          ]
+        }
+      ]
+    },
+    {
+      "file": "bicycle-2.jpg",
+      "title": "africa0703-0905a",
+      "author": "Dave Proffer",
+      "license": "CC-BY-2.0",
+      "license_url": "https://creativecommons.org/licenses/by/2.0/",
+      "source_url": "https://commons.wikimedia.org/wiki/File:Africa0703-0905a_-_Flickr_-_Dave_Proffer.jpg",
+      "author_url": "https://www.flickr.com/photos/deepphoto/464022852/",
+      "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ad/Africa0703-0905a_-_Flickr_-_Dave_Proffer.jpg/960px-Africa0703-0905a_-_Flickr_-_Dave_Proffer.jpg",
+      "changes": "Wikimedia Commons 960px thumbnail; no local image changes.",
+      "sha256": "14bc95f915cfdc503f9bab38db75d698be0698baecea2b07708ad8c12af023c5",
+      "width": 960,
+      "height": 643,
+      "expected_objects": [
+        {
+          "class": "человек",
+          "bounds": [
+            144,
+            150,
+            373,
+            639
+          ]
+        },
+        {
+          "class": "человек",
+          "bounds": [
+            650,
+            20,
+            940,
+            643
+          ]
+        },
+        {
+          "class": "велосипед",
+          "bounds": [
+            0,
+            306,
+            177,
+            643
+          ]
+        },
+        {
+          "class": "велосипед",
+          "bounds": [
+            494,
+            279,
+            864,
+            643
+          ]
+        }
+      ]
+    }
+  ]
+}

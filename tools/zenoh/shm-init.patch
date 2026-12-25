@@ -1,0 +1,24 @@
+diff --git a/io/zenoh-transport/src/common/shm/shm_context.rs b/io/zenoh-transport/src/common/shm/shm_context.rs
+--- a/io/zenoh-transport/src/common/shm/shm_context.rs
++++ b/io/zenoh-transport/src/common/shm/shm_context.rs
+@@ -74,2 +74,3 @@
+ pub struct ShmContext {
++    pub(crate) init_on_connect: bool,
+     pub(crate) shm_reader: ShmReader,
+@@ -121,2 +122,3 @@
+         Ok(Some(Self {
++            init_on_connect: matches!(cfg.mode(), zenoh_config::ShmInitMode::Init),
+             shm_provider,
+diff --git a/io/zenoh-transport/src/unicast/manager.rs b/io/zenoh-transport/src/unicast/manager.rs
+--- a/io/zenoh-transport/src/unicast/manager.rs
++++ b/io/zenoh-transport/src/unicast/manager.rs
+@@ -667,2 +667,9 @@
+                 let shm_provider = if shm_config.supports_protocol(POSIX_PROTOCOL_ID) {
++                    // Start Zenoh's own lazy allocation during SHM negotiation.
++                    // Never wait on it or change the per-message transport choice.
++                    if context.init_on_connect {
++                        if let Some(provider) = &context.shm_provider {
++                            let _ = provider.try_get_provider();
++                        }
++                    }
+                     context.shm_provider.clone()

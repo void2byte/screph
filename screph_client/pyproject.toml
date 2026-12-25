@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "screph-client"
+version = "0.1.0"
+description = "Client of Screph's LAN recognition server: saved markup bindings, explicit CV methods, template matching and text on pixels captured without Screph"
+requires-python = ">=3.11"
+license = "AGPL-3.0-only"
+dependencies = ["numpy>=1.26"]
+
+[project.optional-dependencies]
+zstd = ["zstandard>=0.22"]
+
+[tool.setuptools]
+packages = ["screph_client"]
+package-dir = { "screph_client" = "." }
+include-package-data = false

@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.project-workflow",
+  "name": "screph-project-workflow",
+  "title": "Screph projects",
+  "description": "Create, open, save and edit the structure of projects through Screph owners, including from an external MCP client without source code.",
+  "version": "1.43.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "general",
+    "gui_automation",
+    "industrial",
+    "uav",
+    "ground_robotics"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring",
+    "code_authoring"
+  ],
+  "agents": [
+    "assistant",
+    "code"
+  ],
+  "files": {
+    "references/direct-action-exploration.md": "fda4737e1f3d6cebaf02859d9d8c011e351371136a41195132ee2851cec81cb8",
+    "references/project-operations.md": "ed5c3f67ab500d9f50d577a885a1d985a7c4b9d0563dcef08bcd3dc9d2e7b842",
+    "references/version-control.md": "a9cdcae4e58aa0a5b75ae8cacd5b5942599a756396fe8175be1e18d5fe1a5129",
+    "SKILL.md": "a8aa0362277acff2192167c557f6e55f8b6a8d842eb58033757b84c3ec302025"
+  }
+}

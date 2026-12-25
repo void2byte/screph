@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-agent-current-2.0.0.schema.json",
+  "title": "Screph Current Agent Generation Pointer",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "json_role",
+    "schema_version",
+    "project_id",
+    "generation_id",
+    "manifest_ref",
+    "manifest_sha256_bytes",
+    "canonical_sha256_bytes",
+    "published_at"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://screph.local/schemas/screph-agent-current-2.0.0.schema.json"
+    },
+    "json_role": { "const": "agent_generation_pointer" },
+    "schema_version": { "const": "2.0.0" },
+    "project_id": { "type": "string", "format": "uuid" },
+    "generation_id": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "manifest_ref": {
+      "type": "string",
+      "pattern": "^generations/[0-9A-HJKMNP-TV-Z]{26}/manifest\\.json$"
+    },
+    "manifest_sha256_bytes": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "canonical_sha256_bytes": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "published_at": { "type": "string", "format": "date-time" }
+  }
+}

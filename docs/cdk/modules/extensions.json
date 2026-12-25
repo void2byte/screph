@@ -1,0 +1,376 @@
+{
+  "id": "extensions",
+  "title": "Application extensions and lifecycle",
+  "owners": [
+    "application_plugins",
+    "mode_plugins",
+    "runtime.qt_jobs",
+    "ui_common"
+  ],
+  "summary": "A single catalog of user Python plugins, a source-free CDK and scoped application/Code/workspace/mode contributions with finite owner services and lifecycle.",
+  "operations": [
+    {
+      "id": "extensions.descriptor",
+      "status": "public_python",
+      "scope": "installed Python package",
+      "thread": "discovery/startup; passive",
+      "effects": [
+        "declare_mode_context",
+        "declare_processing_policy"
+      ],
+      "signature": "PluginSpec(id: str, mode: str, title: str, context: str='default', ..., install: Callable[[ExtensionHost], PluginHandle] | None=None)",
+      "access": "from mode_plugins.api import API_VERSION, PluginSpec, PluginHandle, ProcessingPolicy; from mode_plugins.platforms import PlatformSpec",
+      "description": "A passive descriptor of the current mode/subcontext, API_VERSION=1. It is not a global application plugin descriptor.",
+      "inputs": {
+        "engine_domains": [
+          "general",
+          "gui_automation",
+          "industrial",
+          "uav",
+          "ground_robotics"
+        ],
+        "identity": "id/context: [a-z][a-z0-9_.-]{0,127}",
+        "policy": "allowed_steps: None | frozenset[str]; hidden_surfaces: frozenset[str]; allow_temporal_structure: bool"
+      },
+      "outputs": {
+        "descriptor": "PluginSpec; key=(mode,context)"
+      },
+      "constraints": [
+        "The factory does not open devices, does not start threads/models/network and does not change settings.",
+        "context=default defines a domain; other contexts add a submode of an existing domain.",
+        "Duplicate id or mode/context, unknown domain and API version are rejected.",
+        "The cv_profile, selector_profile, agent_provider and temporal_providers fields are present in the Python type, but their built-in composition contracts are not published for an external author; leave them empty without a separate owner contract.",
+        "PlatformSpec.project_consumer is limited to internal/screph_cv/screph_automate/pyautogui/ros2; custom is reserved. Choosing a target does not start execution."
+      ]
+    },
+    {
+      "id": "extensions.discovery",
+      "status": "public_python",
+      "scope": "application startup; installed interpreter environment",
+      "thread": "discovery/startup; passive",
+      "effects": [
+        "load_installed_descriptor"
+      ],
+      "signature": "[project.entry-points.\"screph.mode_plugins\"] <name> = \"package.module:plugin\"; plugin() -> PluginSpec",
+      "access": "Installed Python distribution entry point screph.mode_plugins; installation applies on next application start.",
+      "description": "An additional discovery path for Python distributions; the main user path is a local manifest through the extension manager.",
+      "outputs": {
+        "failure": "unavailable descriptor/error; saved unavailable context identity retained"
+      },
+      "constraints": [
+        "Do not replace an unknown saved context with a broad default and do not extend the whitelist.",
+        "Availability of a context does not confirm that its external environment is ready.",
+        "Live unload/hot reload are not promised; remove/update the package between runs.",
+        "A Python plugin is trusted code, not a sandbox.",
+        "Loading external Python in the frozen application is not separately qualified; the presence of an entry point in the dev environment does not prove it."
+      ]
+    },
+    {
+      "id": "extensions.host_ui",
+      "status": "host_port",
+      "scope": "one mounted mode/context contribution in one CV panel",
+      "thread": "GUI",
+      "effects": [
+        "mount_plugin_widget",
+        "mount_plugin_action",
+        "apply_reversible_visibility_overlay"
+      ],
+      "signature": "host.add_widget(widget, *, slot='cv.workspace'); host.add_action(action, *, slot='shell.file'); host.describe() -> dict; host.require_active() -> None",
+      "access": "ExtensionHost passed to PluginSpec.install(host); from mode_plugins.api import ExtensionHost",
+      "description": "A plugin creates ordinary QWidget/QAction objects; the host mounts them only into published slots. parent serves Qt ownership and is not the application API.",
+      "inputs": {
+        "widget_slots": [
+          "cv.header",
+          "cv.workspace"
+        ],
+        "action_slots": [
+          "shell.file"
+        ],
+        "surfaces": "Read host.describe().hidden_surfaces and available_block_surfaces; do not invent IDs."
+      },
+      "outputs": {
+        "describe": "Detached current contract, supported slots/services and available CV block surfaces."
+      },
+      "constraints": [
+        "Set up the UI passively; a user action starts the computation.",
+        "Do not use parent/private fields/findChild to control the Screph interface.",
+        "An invisible contribution is disabled; the old host rejects actions of a disabled/removed context.",
+        "allowed_steps of the parent/context are intersected; hidden_surfaces are united. UI hiding does not replace run/export admission.",
+        "Hiding a CV block keeps independent owner availability and the user's open/collapsed/hidden. An arbitrary dock or widget cannot be hidden.",
+        "A new QWidget/QAction must have its own translation and LanguageChange handling."
+      ]
+    },
+    {
+      "id": "extensions.host_inputs_services",
+      "status": "host_port",
+      "scope": "active mode/context and current project/owner",
+      "thread": "GUI",
+      "effects": [
+        "read_detached_image",
+        "obtain_scoped_owner_port"
+      ],
+      "signature": "host.image_snapshot() -> ImageSnapshot; host.service(name: str) -> object",
+      "access": "ExtensionHost passed by Screph; service names selector.authoring, cv.authoring, cv.results, project.target",
+      "description": "ImageSnapshot contains a detached read-only BGR/gray image, source_ref, source_revision and rect. The image may be the selected ROI; this is not the full canonical source.",
+      "outputs": {
+        "services": [
+          "selector.authoring",
+          "cv.authoring",
+          "cv.results",
+          "project.target"
+        ]
+      },
+      "constraints": [
+        "Obtain the full canonical source for markup through selector.authoring.capture().image; ROI-local coordinates must not be passed off as source_image_px of the full frame.",
+        "Keep the service instance between preview and apply/discard: one-time tokens belong to the instance.",
+        "The port checks the activity of the context, the owner, project identity and the revisions relevant to its operation; after a context change, obtain a new port.",
+        "A service listed in the general description does not guarantee that its owner is present in a particular panel.",
+        "industrial.program is a specialized bridge of the built-in composition, not a general external CDK port."
+      ]
+    },
+    {
+      "id": "extensions.lifecycle",
+      "status": "host_port",
+      "scope": "one plugin installation and its owned jobs",
+      "thread": "GUI; workers via published job controller",
+      "effects": [
+        "register_cleanup",
+        "block_context_transition",
+        "request_owned_job_stop"
+      ],
+      "signature": "host.own_lifecycle(handle: PluginHandle); PluginHandle(refresh=..., transition_blocker=..., shutdown=...)",
+      "access": "from application_plugins.api import PluginHandle; from mode_plugins.jobs import QtJobController, JobRequest, CancellationToken, JobResult",
+      "description": "Cleanup is registered before a potentially partial install. Re-entry uses the saved UI and draft; hide does not end the worker.",
+      "inputs": {
+        "refresh": "Callable[[], None], passive",
+        "transition_blocker": "Callable[[], str | None]",
+        "shutdown": "Callable[[], None], idempotent"
+      },
+      "constraints": [
+        "shutdown requests Stop for its own jobs and retains resources until drain; it does not stop someone else's Agent/Code/process.",
+        "Long-running work goes through QtJobController.start(operation, execute, context_revision=..., timeout_seconds=...), without QWidget/QPixmap in the worker.",
+        "QtJobController.cancel() is a request; is_running stays True until actual drain.",
+        "A late result checks the source/context generation before publication.",
+        "Install/refresh do not introduce a second scheduler or canonical store.",
+        "Code, workspace and the extensions window hold the PluginHandle until drain through the common QtPluginHost; each owner is responsible for its own close barrier.",
+        "On a partial install the UI is hidden/disabled and ports are revoked before Stop; after drain, cleanup completes even with the host open. An unknown Stop/drain and unfinished cleanup block close admission.",
+        "Register an early own_lifecycle before the first action that could leave resources behind on an exception. Drain reads the exact stopped instance."
+      ]
+    },
+    {
+      "id": "extensions.application_host",
+      "status": "host_port",
+      "scope": "one_mounted_application_code_or_explicit_workspace_contribution",
+      "thread": "startup for passive declarations; GUI for mounted UI",
+      "effects": [
+        "mount_plugin_widget",
+        "mount_plugin_action",
+        "apply_reversible_visibility_overlay"
+      ],
+      "signature": "PluginContribution(id, title, install, hidden_surfaces=frozenset(), translation_context=\"ApplicationPlugins\", api_version=1); ContributionHost.describe(); add_widget(widget, *, slot); add_action(action, *, slot); service(name); require_active(); own_lifecycle(handle)",
+      "access": "from application_plugins.api import API_VERSION, PluginContribution, PluginHandle, ContributionHost; manifest entry_points.application/code/workspace factories return PluginContribution",
+      "description": "The common ContributionHost issues finite slots/services of a specific owner. Application is the Extensions dialog, Code is the Code workspace, workspace is Selector/Capture/CV/Learning/Agent/Runtime.",
+      "constraints": [
+        "Read host.describe() of the current window before using slots/services/surfaces; parent is only the Qt owner, not a private API of the program.",
+        "Register own_lifecycle before a partial install. On error the host revokes the port, requests Stop and retains resources until drain.",
+        "Code checks closing/busy state and the workspace generation; specific services are described in code.json.",
+        "Arbitrary elements cannot be hidden through the QWidget tree. hidden_surfaces accepts only keys from the current describe().",
+        "On close, ports are revoked before jobs are stopped. Close is not considered complete until transition_blocker is gone.",
+        "The application workspace belongs to the Extensions dialog; workspace.panel may be an owner-approved dock/tab/layout. settings.main and arbitrary docks outside slots are not provided.",
+        "Current manifest host kinds: mode, code, application, workspace. The owner determines workspace_kind; settings.main is closed.",
+        "ui.workspace is issued to Code/workspace hosts when listed in describe(); the application dialog does not issue it. The mode ExtensionHost has a separate policy/service contract."
+      ],
+      "inputs": {
+        "application_widget_slots": [
+          "application.workspace"
+        ],
+        "application_action_slots": [
+          "application.menu"
+        ],
+        "code_widget_slots": [
+          "code.sidebar",
+          "code.panel"
+        ],
+        "code_action_slots": [
+          "code.menu"
+        ]
+      }
+    },
+    {
+      "id": "extensions.personal_catalog",
+      "status": "public_python",
+      "scope": "per-user config and external plugin folders",
+      "thread": "metadata discovery; GUI explicitly connects trusted local code",
+      "effects": [
+        "connect_trusted_local_plugin",
+        "enable_disable_for_next_start",
+        "disconnect_plugin_without_deleting_sources"
+      ],
+      "signature": "screph-plugin.json: {format:\"screph.plugin.v1\", id, title, api_version:1, entry_points:{mode?:\"pkg.module:factory\", code?:\"pkg.module:factory\", application?:\"pkg.module:factory\", workspace?:\"pkg.module:factory\"}}",
+      "access": "The Extensions… menu → Connect folder; manifest schema schemas/screph-user-plugin-1.0.0.schema.json",
+      "description": "The manager reads the manifest without importing. Explicit connection trusts the Python code; source files stay outside the core Git and are not copied into the installation.",
+      "constraints": [
+        "Loading is only from an explicitly connected local root; no pip, network or global modification of sys.path.",
+        "Relative imports link the files of the package. Absolute imports are allowed for published Screph APIs and installed dependencies.",
+        "Duplicate identity, escapes outside root and links to arbitrary source files are rejected.",
+        "Catalog changes apply after a restart; live unload/reload are not promised.",
+        "SCREPH_CONFIG_DIR isolates test settings; a finished frozen build requires separate qualification.",
+        "Current manifest host kinds: mode, code, application, workspace. The owner determines workspace_kind; settings.main is closed."
+      ]
+    },
+    {
+      "id": "extensions.authoring",
+      "status": "public_python",
+      "scope": "new personal plugin project and a new Code task draft",
+      "thread": "prepare_authoring/authoring_draft/export_for_agent in worker; open_authoring_draft on GUI thread",
+      "effects": [
+        "create_personal_plugin_project",
+        "export_verified_cdk",
+        "stage_code_task"
+      ],
+      "signature": "prepare_authoring(*, plugin_id, title, objective, host=\"code\") -> receipt; authoring_draft(path) -> {path,message}; open_authoring_draft(draft, *, settings_manager=None) -> {opened, task_submitted:false}; export_for_agent(destination) -> receipt",
+      "access": "from application_plugins.authoring import prepare_authoring, authoring_draft, open_authoring_draft; from application_plugins.cdk import export_for_agent",
+      "description": "The main scenario of creation through the Agent: a separate personal project, manifest, scaffold, AGENTS.md, UI_TASK.md and a reviewed CDK; the task opens in Screph Code.",
+      "outputs": {
+        "prepared": "{path, state:\"prepared\", code_task:\"UI_TASK.md\", cdk_root, connected:false}"
+      },
+      "constraints": [
+        "Does not modify the core checkout and does not overwrite an existing project.",
+        "Opening Code keeps the selected backend/model/permission. The presence of a task does not send a turn and does not connect the plugin.",
+        "The Agent first maps effects to operation IDs and completes the application in a separate workspace; the user connects the finished folder through the manager.",
+        "The CDK is exported from the shipped verified resource; access to Screph source code is not needed.",
+        "Current manifest host kinds: mode, code, application, workspace. The owner determines workspace_kind; settings.main is closed."
+      ]
+    },
+    {
+      "id": "extensions.manager",
+      "status": "public_python",
+      "scope": "current QApplication and explicitly supplied settings owner",
+      "thread": "gui",
+      "effects": [
+        "open_plugin_manager"
+      ],
+      "signature": "open_plugin_manager(parent=None, *, settings_manager=None) -> PluginManagerDialog",
+      "access": "from application_plugins.launcher import open_plugin_manager",
+      "description": "Opens a single retained non-modal window for managing personal plugins.",
+      "constraints": [
+        "The GUI thread of the current QApplication is required; the UI owner passes its settings_manager.",
+        "Opening the manager by itself does not create, connect or start a new task."
+      ]
+    },
+    {
+      "id": "extensions.workspace_host",
+      "status": "host_port",
+      "scope": "one_explicit_workspace_instance",
+      "thread": "gui",
+      "effects": [
+        "contribute_workspace_ui"
+      ],
+      "signature": "PluginContribution(id,title,install,hidden_surfaces=frozenset()); install(host)->PluginHandle",
+      "access": "manifest.entry_points.workspace; from application_plugins.api import PluginContribution, PluginHandle",
+      "description": "A common connection of workspaces without the plugin importing domain owners. Code and mode keep their specialized entry points.",
+      "constraints": [
+        "Use host.describe for slots/services/surfaces and workspace_kind.",
+        "Services are issued anew on each service(name) call; keep one instance between preview/apply/status.",
+        "An old service does not come back to life after a project/session change; obtain a new one from the active host.",
+        "Data and permissions are listed in DATA_ACCESS_MAP.json of the common CDK."
+      ]
+    },
+    {
+      "id": "extensions.runtime_diagnostics",
+      "status": "public_python",
+      "scope": "bounded metadata of registered live hosts in this process; observation only",
+      "thread": "gui",
+      "effects": [],
+      "signature": "runtime_diagnostics() -> list[dict]",
+      "access": "from application_plugins import runtime_diagnostics",
+      "description": "The last safe error of each plugin in each live host; does not trigger discovery, factory, owner actions or restart.",
+      "inputs": {
+        "type": "object",
+        "maxProperties": 0
+      },
+      "outputs": {
+        "$ref": "https://screph.com/schemas/screph-plugin-diagnostics-1.0.0.schema.json"
+      },
+      "constraints": [
+        "GUI thread of the current QApplication; a worker receives plugin_diagnostics_requires_gui_thread.",
+        "host_kind application/code/workspace/mode; workspace_kind and instance_id distinguish owners and windows.",
+        "Only plugin_id, host_kind, workspace_kind, instance_id, stage, error_type, error_code. No exception text/traceback, paths, documents, credentials or owner references.",
+        "Up to 1024 records in lexicographic order of plugin_id/host_kind/workspace_kind/instance_id/stage; this is a bounded error snapshot, not a full health report.",
+        "A record is replaced by the next error of the plugin; removed and fully drained hosts are skipped. An empty list does not prove successful loading or qualification.",
+        "The call does not issue a host/service/lease. The manifest/discovery catalog has separate diagnostics in the extension manager."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "extensions.external_qualification",
+      "required_contract": "A qualified way of loading an external distribution in a specific frozen runtime and a documented API version.",
+      "acceptance": "A clean installed build discovers/rejects a package by the real manifest/API version; a missing package keeps the unavailable identity; the check is not replaced by a dev import."
+    },
+    {
+      "id": "extensions.internal_provider_fields",
+      "required_contract": "Separate owner contracts for external CV/temporal/Agent provider contributions, if their publication is implemented.",
+      "acceptance": "A provider is added through a published host operation without importing internal owners, preserving policy/admission, source revisions and cleanup."
+    },
+    {
+      "id": "extensions.offline_validation",
+      "required_contract": "A standalone validator of a personal package from the CDK with JSON findings and a fake-host set.",
+      "acceptance": "Works without source code and without importing the plugin under check; distinguishes static, simulated and live results; a stale/revoke/cancel fixture is available to the author."
+    },
+    {
+      "id": "extensions.workspace_targeting",
+      "required_contract": "A declarative filter of workspace_kind and slot/service requirements before the check of host-specific hidden_surfaces.",
+      "acceptance": "One package defines different Capture/Code/CV contributions; inapplicable contributions are explicitly skipped, a missing required port is explicitly unavailable; install is not called before admission."
+    }
+  ],
+  "python_exports": [
+    {
+      "module": "mode_plugins.api",
+      "selector": [
+        "API_VERSION",
+        "ProcessingPolicy",
+        "ImageSnapshot",
+        "PluginHandle",
+        "ExtensionHost",
+        "ProjectTargetPort",
+        "SelectorAuthoringPort",
+        "CVAuthoringPort",
+        "PluginSpec"
+      ],
+      "audience": "external"
+    },
+    {
+      "module": "mode_plugins.platforms",
+      "selector": [
+        "PlatformSpec"
+      ],
+      "audience": "external"
+    },
+    {
+      "module": "mode_plugins.jobs",
+      "selector": "__all__",
+      "audience": "external"
+    },
+    {
+      "module": "application_plugins.api",
+      "selector": "__all__",
+      "audience": "external"
+    },
+    {
+      "module": "application_plugins.cdk",
+      "selector": "__all__",
+      "audience": "external"
+    },
+    {
+      "module": "application_plugins.authoring",
+      "selector": "__all__",
+      "audience": "external"
+    },
+    {
+      "module": "application_plugins.launcher",
+      "selector": "__all__",
+      "audience": "external"
+    }
+  ]
+}

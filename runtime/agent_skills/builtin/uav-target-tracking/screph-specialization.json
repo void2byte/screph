@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.uav.target-tracking",
+  "name": "uav-target-tracking",
+  "title": "Tracking of visual observations",
+  "description": "Track visual reference points and regions across a sequence, check for loss of observation and do not confuse a track with object recognition.",
+  "version": "0.2.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "uav"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring"
+  ],
+  "agents": [
+    "assistant"
+  ],
+  "files": {
+    "references/recipe.md": "d6a6e0f9cc68be8b7205e41de87fd3b3760be6a9dad1d1204f21304ab119b735",
+    "SKILL.md": "2aefe11c00425d109e2a3d265e48cb596edfe00ba848843d8904e84b35b554fb"
+  }
+}

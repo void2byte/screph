@@ -1,0 +1,1 @@
+{"angle_deg":0.0,"case_ref":"affine-holdout-partial-occlusion-7321","fixture_kind":"holdout_partial_occlusion","generator_ref":"tests.cv_fixtures.affine_sequences.v1","json_role":"screph_cv_quality_synthetic_source_case","model":"translation","scale":1.0,"schema_version":1,"seed":7321,"shear_x":0.0,"size":[128,96],"tx":8.0,"ty":-5.0}

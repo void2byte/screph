@@ -1,0 +1,286 @@
+{
+  "id": "vision",
+  "title": "CV: authoring, execution and extension of operations",
+  "owners": [
+    "screen_selector.cv",
+    "vision",
+    "mode_plugins"
+  ],
+  "summary": "The external authoring port changes a linear draft through the CV owner. A finite program executes saved bindings through Automation Runtime. Registries of ordinary methods, temporal providers and timeline handlers exist, but not all of them have an external discovery/registration boundary.",
+  "operations": [
+    {
+      "id": "vision.authoring_catalog",
+      "status": "host_port",
+      "scope": "active_plugin_cv_mode",
+      "thread": "gui",
+      "effects": [
+        "read_effective_catalog",
+        "read_current_draft"
+      ],
+      "signature": "catalog() -> tuple[dict, ...]; pipeline() -> dict",
+      "access": "host.service('cv.authoring') -> CVAuthoringPort",
+      "description": "The catalog contains step_type/title/parameters of the current mode; parameters and limits are taken from the real CV owner.",
+      "constraints": [
+        "Presence in the catalog does not qualify a model, device or installed runtime.",
+        "ProcessingPolicy intersects parent/context restrictions; UI hiding does not permit a forbidden run.",
+        "Operation, step, workflow, run and result are different entities."
+      ]
+    },
+    {
+      "id": "vision.authoring_apply_publish",
+      "status": "host_port",
+      "scope": "active_linear_draft",
+      "thread": "gui",
+      "effects": [
+        "validate_pipeline",
+        "change_linear_draft",
+        "activate_linear_processing_mode",
+        "optional_write_named_pipeline"
+      ],
+      "signature": "preview_pipeline(payload: dict) -> dict; apply_pipeline(token: str) -> dict; publish_pipeline(name: str, *, overwrite=False) -> dict; discard(token: str) -> None",
+      "access": "host.service('cv.authoring')",
+      "description": "Compact input: {'steps':[{'id','type','enabled','params'}], 'metadata':{...}} or an owner serialized pipeline. Apply activates pipeline_linear and returns executed:false.",
+      "constraints": [
+        "The preview token is single-use and service-scoped; project/editor/spec/revision/authority generation are checked before Apply.",
+        "Run/Apply of computations remains a separate owner UI command.",
+        "Stored PipelineSpec: JSON role cv_linear_pipeline_spec, schema_version_semver0.2.0, format version2, spec_id/spec_kind and semantic/layout revision.",
+        "This port does not add new step types or an arbitrary graph executor."
+      ]
+    },
+    {
+      "id": "vision.published_results",
+      "status": "host_port",
+      "scope": "active_current_cv_publication",
+      "thread": "gui",
+      "effects": [
+        "read_detached_input_image",
+        "read_published_contours_and_provenance"
+      ],
+      "signature": "snapshot() -> dict; is_current(snapshot_id: str) -> bool",
+      "access": "host.service('cv.results') -> CVResultsPort",
+      "description": "The detached exact input ROI image, contours/bbox in base_roi_px and job/result/input/source/recipe/project revisions; without Run and mutation.",
+      "constraints": [
+        "Only the final successful owner publication; mere completion of a worker does not give access.",
+        "Busy, disposed, unmount, owner change or stale input/context/project/configuration give explicit errors.",
+        "24 million pixels, 4096 contours, 262144 points before/after mapping, 512 KiB of provenance metadata; without truncation or substitution of the input.",
+        "Image is a separate read-only copy of uint8 BGR/gray/BGRA; bbox uses the OpenCV pixel boundingRect; selection belongs to the plugin."
+      ]
+    },
+    {
+      "id": "vision.saved_execution_facade",
+      "status": "public_python",
+      "scope": "saved_subject_or_frozen_sequence",
+      "thread": "caller_and_owner_workers",
+      "effects": [
+        "read_saved_assets",
+        "execute_cv",
+        "optional_write_replay_results"
+      ],
+      "signature": "evaluate_project_cv(...); replay_project_cv_sequence(...); match_template_image(...)",
+      "access": "from automation_runtime import evaluate_project_cv, replay_project_cv_sequence, match_template_image",
+      "description": "The public execution boundary for finite code; details and DTOs are described in the automation module.",
+      "constraints": [
+        "No mutation of canonical markup and no input actuation.",
+        "Do not call the private panel apply_handler or last_* state as a runtime API.",
+        "Source/ROI/spatial mapping, method revision and implementation provenance are stored separately."
+      ]
+    },
+    {
+      "id": "vision.python_operation_contract",
+      "status": "public_python",
+      "scope": "published_programmable_operation",
+      "thread": "selected_python_worker",
+      "effects": [
+        "validate_and_publish_user_source",
+        "explicit_execute_in_subprocess"
+      ],
+      "signature": "process(inputs) -> dict; python_code_authoring_contract(params) -> dict",
+      "access": "In the CV editor it is the python_code operation; library helper: screen_selector.cv.programmable.contracts.python_code_authoring_contract",
+      "description": "Your own processing of supplied data is already supported through published Python source with OperationContract version1.",
+      "constraints": [
+        "Exactly one sync def process(inputs), without decorators, context, varargs or extra parameters; source up to 65536 UTF-8 bytes.",
+        "The returned dict has exactly the declared output keys; only an input may be optional.",
+        "Kinds: image/mask/contours/detections/elements/text/values; one port of each kind.",
+        "image is uint8 HxW/HxWx(1,3,4), usually BGR; mask is uint8 HxW; a raster keeps spatial dimensions/mapping.",
+        "Geometry is returned in the working pixel space; values are bounded plain finite data, including null/false/0, without an implicit CVValuePayload wrapper.",
+        "Publication fixes source_digest/contract_digest/revision but does not grant trust.",
+        "Run requires explicit permission, the selected Python and timeout/memory/cancel; imports are performed explicitly from the selected environment.",
+        "No SDK/helpers/context are injected into the worker; a generated program does not get host UI authority through it."
+      ]
+    },
+    {
+      "id": "vision.method_registry",
+      "status": "owner_spi",
+      "scope": "startup_method_composition",
+      "thread": "composition_before_execution",
+      "effects": [
+        "register_builtin_method_descriptors",
+        "configure_catalog"
+      ],
+      "signature": "Internal SPI; no external callable contract is published",
+      "access": "There is no public external method-pack entry point or host registration service.",
+      "description": "The internal MethodRegistry links BaseCVMethod, typed descriptors/ports, schema and the finite mode catalog.",
+      "constraints": [
+        "The existing register_method is not a promise of an external discovery boundary.",
+        "The CVFrame/CVResult/CVExecutionContext types include the Qt preview and owner spatial state; do not declare the whole internal stack a stable external ABI.",
+        "A new method must describe data kinds, spatial effect, resources, headless/presentation eligibility and failure semantics."
+      ]
+    },
+    {
+      "id": "vision.temporal_provider_contribution",
+      "status": "owner_spi",
+      "scope": "mode_default_provider_composition",
+      "thread": "sequential_owned_temporal_runner",
+      "effects": [
+        "construct_processor_factories",
+        "execute_temporal_processing"
+      ],
+      "signature": "Internal SPI; no external callable contract is published",
+      "access": "The PluginSpec.temporal_providers field exists; the current composition calls only default-context contributions.",
+      "description": "The internal Descriptor/Registry/Processor contracts support typed capability, params, output schema and execution provenance.",
+      "constraints": [
+        "External submode contexts are currently not called: General enumerates the default modes, a domain selects the default spec.",
+        "Do not promise external registration of a temporal provider merely because the PluginSpec field exists.",
+        "Processor lifecycle: open/process/flush/reset/close, finite budget/cancel and stateless/stateful capabilities.",
+        "Decoded input keeps SourceFrameRef, timestamps/gaps; the source_image_px seed and explicit transforms are not replaced by the preview scale."
+      ]
+    },
+    {
+      "id": "vision.timeline_handlers",
+      "status": "owner_spi",
+      "scope": "timeline_owner_host",
+      "thread": "owner_gui_and_processing",
+      "effects": [
+        "register_track_provider",
+        "handle_timeline_events"
+      ],
+      "signature": "Internal SPI; no external callable contract is published",
+      "access": "The internal TimelinePluginHost has activate/register_track_provider; there is no external host.service/entry point.",
+      "description": "The existing TimelinePluginHost belongs to the timeline widget and already activates BuiltinTimelinePlugin. The Sequence presentation adapter connects its lanes through register_timeline_plugin/unregister_timeline_plugin of the existing host, without duplicating the track layer.",
+      "constraints": [
+        "Direct host construction does not connect a plugin to the timeline of the current application.",
+        "Owner activation/deactivation and unregister are needed, not a bypass of the private track registry.",
+        "The widget seam serves internal presentation adapters; its existence does not publish an external package entry point or a host.service for an arbitrary plugin."
+      ]
+    },
+    {
+      "id": "vision.timeline_plugin_registration",
+      "status": "owner_spi",
+      "scope": "existing_timeline_plugin_host",
+      "thread": "owner_caller_without_thread_marshalling",
+      "effects": [
+        "register_track_providers",
+        "replace_owner_plugin",
+        "remove_track_providers"
+      ],
+      "signature": "Internal SPI: TimelinePlugin.plugin_id; register(track_registry); unregister(track_registry); TimelinePluginHost.activate(plugin); deactivate(plugin_id)",
+      "access": "An internal timeline composition and presentation-adapter seam; there is no external discovery or scoped application host service.",
+      "description": "TimelinePlugin is the existing runtime-checkable protocol. When activate is called with the same plugin_id, the host first unregisters/deactivates the former plugin, then calls register/on_activate of the new one and adds it to TimelinePluginRegistry.",
+      "constraints": [
+        "TimelinePluginRegistry.add/remove/values keeps process-local instances by plugin_id; this is not installed-package discovery.",
+        "Registry.add itself replaces the value by ID; the consistent lifecycle sequence is performed by Host.activate, not by editing the registry directly.",
+        "The Host also has register_track_provider/unregister_track_provider and build_slices(context, provider_filter=...). For several providers with a lifecycle, a plugin is used.",
+        "Activate/deactivate are executed synchronously; no separate scheduler, locks or transaction rollback on a plugin error are provided here.",
+        "Registration changes provider lanes/slices, not the ownership of a Capture source or canonical markup.",
+        "Neither creating your own Host nor importing the protocol connects an external package to the timeline of the running Screph."
+      ]
+    },
+    {
+      "id": "vision.timeline_plugin_lifecycle_events",
+      "status": "owner_spi",
+      "scope": "active_owner_timeline_plugins",
+      "thread": "synchronous_host_caller",
+      "effects": [
+        "notify_plugin_activation",
+        "notify_plugin_deactivation",
+        "dispatch_timeline_event"
+      ],
+      "signature": "Internal SPI: TimelineLifecyclePlugin.on_activate(context)/on_deactivate(); TimelineEventAwarePlugin.on_event(event, context); TimelinePluginHost.dispatch_event(event)",
+      "access": "The existing TimelinePluginHost, owned by the timeline widget; there is no external event subscription service.",
+      "description": "Optional runtime-checkable protocols separate lifecycle from event reception. TimelinePluginContext contains host_widget, metrics_source, settings and runtime_state; TimelinePluginEvent contains name and payload.",
+      "constraints": [
+        "The Host calls on_activate after register and on_deactivate after unregister; when an ID is replaced, the lifecycle of the former instance is completed first.",
+        "dispatch_event calls on_event only on current EventAware plugins; there is no separate queued/thread-safe delivery or exception isolation here.",
+        "set_context/update_runtime_state/update_settings belong to the host and update its process-local context.",
+        "The widget forms a TimelinePluginEvent from its state changes; a context with host_widget/settings is not a portable remote DTO or a blanket permission to change them.",
+        "A presentation adapter must unregister the plugin and disconnect its own signals on unbind/error; the existing Sequence adapter uses this path."
+      ]
+    },
+    {
+      "id": "vision.inspection_plugin_registry",
+      "status": "owner_spi",
+      "scope": "selector_owned_evidence_inspection",
+      "thread": "synchronous_composition_and_inspection_caller",
+      "effects": [
+        "register_inspection_callback",
+        "read_capability_descriptors"
+      ],
+      "signature": "Internal SPI: InspectionPluginRegistry.register(descriptor, inspector); descriptors(capability=None); has_plugin(plugin_id)",
+      "access": "The Selector shell composition creates and fills the registry; there is no external entry point or host.service for registration.",
+      "description": "The existing Qt-free registry links an InspectionPluginDescriptor with a callable inspector. Selector already registers the Canvas presentation, registration, stabilization and component evidence inspectors for the Evidence Console.",
+      "constraints": [
+        "The descriptor contains plugin_id, label, capabilities and schema_version=1.",
+        "InspectionCapability: pixel_sample, histogram, clipping, comparison, provenance, registration, stabilization, components.",
+        "register rejects a duplicate plugin_id and a non-callable inspector; descriptors can filter by capability.",
+        "The registry does not discover Python packages, does not create a worker and does not isolate the callback; the Inspector implementation remains the responsibility of the internal owner.",
+        "The existence of an importable registry does not mean external authority to add to the registry of the active window through the private MainWindow."
+      ]
+    },
+    {
+      "id": "vision.inspection_dispatch",
+      "status": "owner_spi",
+      "scope": "exact_presentation_revision_evidence",
+      "thread": "synchronous_evidence_refresh_caller",
+      "effects": [
+        "inspect_supplied_owner_presentation",
+        "compute_derived_evidence"
+      ],
+      "signature": "Internal SPI: InspectionPluginRegistry.inspect(plugin_id, request); InspectionRequest; InspectionReport.to_dict()",
+      "access": "Evidence Console refresh calls the owner registry for the selected presentation and, if needed, the peer; there is no external inspect service.",
+      "description": "inspect passes the InspectionRequest to the selected callable and returns its result; an unknown ID gives KeyError. The request fixes presentation_id/source_revision/context_revision, levels, an optional point and peer_presentation_id.",
+      "constraints": [
+        "Sample levels distinguish raw/material/display; point refers to the requested layer, not automatically to desktop coordinates.",
+        "InspectionReport contains plugin_id/presentation_id, summary, diagnostics, provenance, samples, histograms and clipped; to_dict creates a JSON-like projection.",
+        "The existing Canvas adapter rejects a mismatched source/context revision as stale and reports unavailable inputs; the registry itself adds no such guards.",
+        "Evidence refresh obtains the current revisions of the main/peer presentation; applying an overlay or a canonical result remains a separate owner command.",
+        "inspect is synchronous, returns the callable result and does not intercept its errors as a universal fallback; it grants no input/project-mutation permission."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "vision.external_cv_method_packs",
+      "required_contract": "A public method/provider descriptor DTO, finite external registration/discovery and a lifecycle with policy/availability/export guards.",
+      "acceptance": "An external package adds a step without changing the core and without private imports; duplicate/unavailable/mode/presentation/spatial contract are checked by a single owner."
+    },
+    {
+      "id": "vision.external_temporal_submode_hook",
+      "required_contract": "A context-aware contribution contract for external temporal providers and source-free capability/output DTOs.",
+      "acceptance": "The selected external context gets a registry hook exactly within its scope; an unavailable contribution does not widen the policy and is not replaced by another implementation."
+    },
+    {
+      "id": "vision.external_timeline_handler_port",
+      "required_contract": "A public timeline extension service with a leased host lifecycle and bounded event/track DTOs.",
+      "acceptance": "An external handler is registered/unregistered through the existing owner, has no private state access and does not remain active after Stop/unload."
+    }
+  ],
+  "python_exports": [
+    {
+      "module": "mode_plugins.api",
+      "selector": [
+        "CVAuthoringPort",
+        "CVResultsPort"
+      ],
+      "audience": "external"
+    },
+    {
+      "module": "screen_selector.cv.programmable.contracts",
+      "selector": [
+        "OperationPort",
+        "OperationContract",
+        "python_code_authoring_contract"
+      ],
+      "audience": "library_only"
+    }
+  ]
+}

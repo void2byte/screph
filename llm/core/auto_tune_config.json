@@ -1,0 +1,88 @@
+{
+  "mode": "heuristic",
+  "heuristics": {
+    "Edges": {
+      "enabled": true,
+      "confidence_threshold": 0.5,
+      "weight": 1.0,
+      "custom_params": {}
+    },
+    "Color": {
+      "enabled": true,
+      "confidence_threshold": 0.5,
+      "weight": 1.0,
+      "custom_params": {}
+    },
+    "Color-KMeans": {
+      "enabled": true,
+      "confidence_threshold": 0.5,
+      "weight": 1.0,
+      "custom_params": {}
+    },
+    "Seg-GrabCut": {
+      "enabled": true,
+      "confidence_threshold": 0.5,
+      "weight": 0.8,
+      "custom_params": {}
+    },
+    "Seg-Watershed": {
+      "enabled": true,
+      "confidence_threshold": 0.5,
+      "weight": 0.7,
+      "custom_params": {}
+    },
+    "Hough-Lines": {
+      "enabled": true,
+      "confidence_threshold": 0.5,
+      "weight": 0.9,
+      "custom_params": {}
+    },
+    "Hough-Circles": {
+      "enabled": true,
+      "confidence_threshold": 0.5,
+      "weight": 0.9,
+      "custom_params": {}
+    },
+    "MSER": {
+      "enabled": true,
+      "confidence_threshold": 0.5,
+      "weight": 0.6,
+      "custom_params": {}
+    },
+    "Connected-Components": {
+      "enabled": true,
+      "confidence_threshold": 0.5,
+      "weight": 0.7,
+      "custom_params": {}
+    },
+    "Contours": {
+      "enabled": true,
+      "confidence_threshold": 0.5,
+      "weight": 0.8,
+      "custom_params": {}
+    },
+    "Text / OCR": {
+      "enabled": true,
+      "confidence_threshold": 0.5,
+      "weight": 0.7,
+      "custom_params": {}
+    }
+  },
+  "llm": {
+    "enabled": false,
+    "provider": "local",
+    "model": "qwen3-coder:480b-cloud",
+    "max_tokens": null,
+    "temperature": null,
+    "use_global_generation_params": false,
+    "timeout": 30.0,
+    "base_url": "http://localhost:11434/v1",
+    "cache_results": true,
+    "retry_count": 0
+  },
+  "analyze_histogram": true,
+  "analyze_colors": true,
+  "analyze_edges": true,
+  "analyze_texture": false,
+  "max_analysis_size": 512
+}

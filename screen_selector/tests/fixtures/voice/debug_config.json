@@ -1,0 +1,18 @@
+{
+  "debug_mode": true,
+  "log_level": "DEBUG",
+  "window_management": {
+    "auto_close_delay_ms": 200,
+    "force_finalize_on_select": false,
+    "show_debug_overlays": true
+  },
+  "voice_input": {
+    "recognition_timeout_ms": 5000,
+    "min_audio_duration_ms": 500,
+    "error_logging": true
+  },
+  "ui_events": {
+    "log_widget_visibility": true,
+    "log_signal_emissions": true
+  }
+}

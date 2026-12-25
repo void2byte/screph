@@ -1,0 +1,5 @@
+# Common Screph LLM runtime.
+litellm==1.100.1
+# Application tools for native agent backends (official MCP SDK + ASGI host).
+mcp==2.1.1
+uvicorn>=0.38.0,<1

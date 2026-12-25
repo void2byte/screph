@@ -1,0 +1,10 @@
+(VISUAL DEMO ONLY - unchanged 260 x 40 contour initially crosses top clamp)
+G21 G90 G17 G91.1
+G0 X-130 Y28 Z5
+G1 Z-1 F300
+G1 X130 Y28
+G1 X130 Y68
+G1 X-130 Y68
+G1 X-130 Y28
+G0 Z5
+M2

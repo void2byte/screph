@@ -1,0 +1,1080 @@
+{
+  "schema_version": 1,
+  "description": "Hand-authored RU/EN regression corpus, not user telemetry or a representative statistical sample. Deterministic rules-only policy at threshold 0.72; no LLM is called.",
+  "cases": [
+    {
+      "id": "image_ru",
+      "language": "ru",
+      "group": "affirmative",
+      "text": "Это изображение",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "set_element_type",
+        "slots": {
+          "target_state": "image"
+        }
+      }
+    },
+    {
+      "id": "image_en",
+      "language": "en",
+      "group": "affirmative",
+      "text": "This is an image",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "set_element_type",
+        "slots": {
+          "target_state": "image"
+        }
+      }
+    },
+    {
+      "id": "container_ru",
+      "language": "ru",
+      "group": "affirmative",
+      "text": "Это контейнер",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "set_element_type",
+        "slots": {
+          "target_state": "container"
+        }
+      }
+    },
+    {
+      "id": "container_en",
+      "language": "en",
+      "group": "affirmative",
+      "text": "This is a container",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "set_element_type",
+        "slots": {
+          "target_state": "container"
+        }
+      }
+    },
+    {
+      "id": "container_ru",
+      "language": "ru",
+      "group": "affirmative",
+      "text": "Это контейнер",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "set_element_type",
+        "slots": {
+          "target_state": "container"
+        }
+      }
+    },
+    {
+      "id": "container_en",
+      "language": "en",
+      "group": "affirmative",
+      "text": "This is a container",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "set_element_type",
+        "slots": {
+          "target_state": "container"
+        }
+      }
+    },
+    {
+      "id": "area_ru",
+      "language": "ru",
+      "group": "affirmative",
+      "text": "Это область выделения элементов",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "set_element_type",
+        "slots": {
+          "target_state": "selection_area"
+        }
+      }
+    },
+    {
+      "id": "area_en",
+      "language": "en",
+      "group": "affirmative",
+      "text": "This is a selection area",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "set_element_type",
+        "slots": {
+          "target_state": "selection_area"
+        }
+      }
+    },
+    {
+      "id": "pixel_ru",
+      "language": "ru",
+      "group": "affirmative",
+      "text": "Это пиксельный признак",
+      "context": {
+        "target_kind": "feature",
+        "target_id": "target",
+        "selection_subject_kind": "feature",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "set_feature_kind",
+        "slots": {
+          "feature_kind": "pixel"
+        }
+      }
+    },
+    {
+      "id": "pixel_en",
+      "language": "en",
+      "group": "affirmative",
+      "text": "This is a pixel feature",
+      "context": {
+        "target_kind": "feature",
+        "target_id": "target",
+        "selection_subject_kind": "feature",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "set_feature_kind",
+        "slots": {
+          "feature_kind": "pixel"
+        }
+      }
+    },
+    {
+      "id": "pattern_ru",
+      "language": "ru",
+      "group": "affirmative",
+      "text": "Это шаблон",
+      "context": {
+        "target_kind": "feature",
+        "target_id": "target",
+        "selection_subject_kind": "feature",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "set_feature_kind",
+        "slots": {
+          "feature_kind": "pattern"
+        }
+      }
+    },
+    {
+      "id": "pattern_en",
+      "language": "en",
+      "group": "affirmative",
+      "text": "This is a pattern",
+      "context": {
+        "target_kind": "feature",
+        "target_id": "target",
+        "selection_subject_kind": "feature",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "set_feature_kind",
+        "slots": {
+          "feature_kind": "pattern"
+        }
+      }
+    },
+    {
+      "id": "flow_ru",
+      "language": "ru",
+      "group": "affirmative",
+      "text": "Это поток",
+      "context": {
+        "target_kind": "edge",
+        "target_id": "target",
+        "selection_subject_kind": "edge",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "set_edge_type",
+        "slots": {
+          "edge_type": "flow"
+        }
+      }
+    },
+    {
+      "id": "flow_en",
+      "language": "en",
+      "group": "affirmative",
+      "text": "This is a flow",
+      "context": {
+        "target_kind": "edge",
+        "target_id": "target",
+        "selection_subject_kind": "edge",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "set_edge_type",
+        "slots": {
+          "edge_type": "flow"
+        }
+      }
+    },
+    {
+      "id": "draw_ru",
+      "language": "ru",
+      "group": "affirmative",
+      "text": "Нарисуй область выделения",
+      "context": {
+        "target_kind": "canvas",
+        "target_id": "",
+        "selection_subject_kind": "canvas",
+        "selection_subject_id": "",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "request_tool_mode",
+        "slots": {
+          "tool_purpose": "selection_area"
+        }
+      }
+    },
+    {
+      "id": "draw_en",
+      "language": "en",
+      "group": "affirmative",
+      "text": "Draw selection area",
+      "context": {
+        "target_kind": "canvas",
+        "target_id": "",
+        "selection_subject_kind": "canvas",
+        "selection_subject_id": "",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "request_tool_mode",
+        "slots": {
+          "tool_purpose": "selection_area"
+        }
+      }
+    },
+    {
+      "id": "relation_ru",
+      "language": "ru",
+      "group": "affirmative",
+      "text": "Создай связь между элементами",
+      "context": {
+        "target_kind": "canvas",
+        "target_id": "",
+        "selection_subject_kind": "canvas",
+        "selection_subject_id": "",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "request_tool_mode",
+        "slots": {
+          "tool_purpose": "element_relation"
+        }
+      }
+    },
+    {
+      "id": "relation_en",
+      "language": "en",
+      "group": "affirmative",
+      "text": "Connect elements",
+      "context": {
+        "target_kind": "canvas",
+        "target_id": "",
+        "selection_subject_kind": "canvas",
+        "selection_subject_id": "",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "request_tool_mode",
+        "slots": {
+          "tool_purpose": "element_relation"
+        }
+      }
+    },
+    {
+      "id": "hierarchy_ru",
+      "language": "ru",
+      "group": "affirmative",
+      "text": "Свяжи с предыдущим",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "create_hierarchy_to_previous",
+        "slots": {
+          "edge_type": "hierarchy"
+        }
+      }
+    },
+    {
+      "id": "hierarchy_en",
+      "language": "en",
+      "group": "affirmative",
+      "text": "Connect to previous",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "create_hierarchy_to_previous",
+        "slots": {
+          "edge_type": "hierarchy"
+        }
+      }
+    },
+    {
+      "id": "around_ru",
+      "language": "ru",
+      "group": "affirmative",
+      "text": "Создай область вокруг выбранных элементов",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "request_selection_area_from_subjects",
+        "slots": {
+          "tool_purpose": "selection_area"
+        }
+      }
+    },
+    {
+      "id": "around_en",
+      "language": "en",
+      "group": "affirmative",
+      "text": "Create selection area from selected elements",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "request_selection_area_from_subjects",
+        "slots": {
+          "tool_purpose": "selection_area"
+        }
+      }
+    },
+    {
+      "id": "confirm_ru",
+      "language": "ru",
+      "group": "affirmative",
+      "text": "Подтверди команду",
+      "context": {
+        "target_kind": "canvas",
+        "target_id": "",
+        "selection_subject_kind": "canvas",
+        "selection_subject_id": "",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "confirm_pending_review"
+      }
+    },
+    {
+      "id": "confirm_en",
+      "language": "en",
+      "group": "affirmative",
+      "text": "Confirm command",
+      "context": {
+        "target_kind": "canvas",
+        "target_id": "",
+        "selection_subject_kind": "canvas",
+        "selection_subject_id": "",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "confirm_pending_review"
+      }
+    },
+    {
+      "id": "reject_ru",
+      "language": "ru",
+      "group": "affirmative",
+      "text": "Отмени команду",
+      "context": {
+        "target_kind": "canvas",
+        "target_id": "",
+        "selection_subject_kind": "canvas",
+        "selection_subject_id": "",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "reject_pending_review"
+      }
+    },
+    {
+      "id": "reject_en",
+      "language": "en",
+      "group": "affirmative",
+      "text": "Reject command",
+      "context": {
+        "target_kind": "canvas",
+        "target_id": "",
+        "selection_subject_kind": "canvas",
+        "selection_subject_id": "",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "apply",
+        "action": "reject_pending_review"
+      }
+    },
+    {
+      "id": "negated_type_ru",
+      "language": "ru",
+      "group": "negation",
+      "text": "Это не изображение",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "negated_type_en",
+      "language": "en",
+      "group": "negation",
+      "text": "This is not an image",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "negated_create_ru",
+      "language": "ru",
+      "group": "negation",
+      "text": "Не создавай область выделения",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "negated_create_en",
+      "language": "en",
+      "group": "negation",
+      "text": "Do not create selection area",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "contraction_en",
+      "language": "en",
+      "group": "negation",
+      "text": "Don't create selection area",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "curly_contraction_en",
+      "language": "en",
+      "group": "negation",
+      "text": "Don’t create selection area",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "negated_confirm_ru",
+      "language": "ru",
+      "group": "negation",
+      "text": "Не подтверждай команду, изображение недоступно",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "negated_confirm_en",
+      "language": "en",
+      "group": "negation",
+      "text": "Don't confirm command",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "never_en",
+      "language": "en",
+      "group": "negation",
+      "text": "Never connect to previous",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "double_negation_ru",
+      "language": "ru",
+      "group": "negation",
+      "text": "Не могу не отметить: это изображение",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "correction_ru",
+      "language": "ru",
+      "group": "negation",
+      "text": "Это не изображение, а контейнер",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "correction_en",
+      "language": "en",
+      "group": "negation",
+      "text": "This is not an image but a container",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "question_ru",
+      "language": "ru",
+      "group": "uncertain",
+      "text": "Это изображение?",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "review",
+        "action": "set_element_type",
+        "slots": {
+          "target_state": "image"
+        }
+      }
+    },
+    {
+      "id": "question_en",
+      "language": "en",
+      "group": "uncertain",
+      "text": "Is this an image?",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "review",
+        "action": "set_element_type",
+        "slots": {
+          "target_state": "image"
+        }
+      }
+    },
+    {
+      "id": "maybe_ru",
+      "language": "ru",
+      "group": "uncertain",
+      "text": "Возможно это изображение",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "review",
+        "action": "set_element_type",
+        "slots": {
+          "target_state": "image"
+        }
+      }
+    },
+    {
+      "id": "maybe_en",
+      "language": "en",
+      "group": "uncertain",
+      "text": "Maybe this is an image",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "review",
+        "action": "set_element_type",
+        "slots": {
+          "target_state": "image"
+        }
+      }
+    },
+    {
+      "id": "quoted_ru",
+      "language": "ru",
+      "group": "quotation",
+      "text": "На экране написано «Создай область выделения»",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "quoted_en",
+      "language": "en",
+      "group": "quotation",
+      "text": "The tooltip says \"Create selection area\"",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "compound_ru",
+      "language": "ru",
+      "group": "compound",
+      "text": "Это изображение и контейнер",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "compound_en",
+      "language": "en",
+      "group": "compound",
+      "text": "This is an image and a container",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "competing_ru",
+      "language": "ru",
+      "group": "compound",
+      "text": "Создай область выделения и свяжи с предыдущим",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "competing_en",
+      "language": "en",
+      "group": "compound",
+      "text": "Create selection area and connect to previous",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "unknown_ru",
+      "language": "ru",
+      "group": "unknown",
+      "text": "Сделай это как вчера",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "unknown_en",
+      "language": "en",
+      "group": "unknown",
+      "text": "Make it like yesterday",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "greeting_ru",
+      "language": "ru",
+      "group": "unknown",
+      "text": "Доброе утро",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "greeting_en",
+      "language": "en",
+      "group": "unknown",
+      "text": "Good morning",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "missing_target",
+      "language": "ru",
+      "group": "target",
+      "text": "Это изображение",
+      "context": {
+        "target_kind": "element"
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    },
+    {
+      "id": "wrong_target_kind",
+      "language": "en",
+      "group": "target",
+      "text": "This is a pixel feature",
+      "context": {
+        "target_kind": "element",
+        "target_id": "target",
+        "selection_subject_kind": "element",
+        "selection_subject_id": "target",
+        "metadata": {
+          "pending_review_id": "review-at-input"
+        }
+      },
+      "expected": {
+        "disposition": "abstain"
+      }
+    }
+  ]
+}

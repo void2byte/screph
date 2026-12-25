@@ -1,0 +1,87 @@
+{
+  "ui_behavior": {
+    "auto_hide_on_focus_loss": true,
+    "description": "Автоматически скрывать виджет голосовой аннотации при потере фокуса"
+  },
+  "recording": {
+    "auto_start_on_show": false,
+    "description": "Автоматически начинать запись при отображении виджета"
+  },
+  "display": {
+    "show_animation": true,
+    "fade_duration_ms": 300,
+    "description": "Настройки анимации отображения виджета"
+  },
+  "voice_recognition": {
+    "recognizer_type": "vosk",
+    "openai": {
+      "model": "whisper-1",
+      "mode": "batch",
+      "realtime_model": "gpt-live-transcribe",
+      "realtime_delay": "high",
+      "realtime_languages": [
+        "ru"
+      ],
+      "realtime_prompt": "",
+      "realtime_keywords": [],
+      "realtime_final_review": "suspicious",
+      "realtime_final_model": "gpt-transcribe",
+      "language": "auto",
+      "use_separate_key": false,
+      "voice_api_key_override": "",
+      "provider_api_key": "",
+      "api_base": "",
+      "api_version": "",
+      "custom_llm_provider": "",
+      "max_retries": 0,
+      "max_duration": 300
+    },
+    "google": {
+      "google_credentials_path": "",
+      "language": "ru-RU",
+      "model": "default",
+      "sample_rate": 16000,
+      "mode": "streaming",
+      "use_backend": false,
+      "max_duration": 300
+    },
+    "yandex": {
+      "model": "general",
+      "language": "ru-RU",
+      "use_backend": false,
+      "mode": "sdk",
+      "language_code": "ru-RU",
+      "audio_format": "lpcm",
+      "sample_rate_hertz": 16000,
+      "auth_method": "api",
+      "api_key": "",
+      "iam_token": "",
+      "folder_id": "",
+      "max_duration": 300
+    },
+    "vosk": {
+      "model_path": "model/vosk-model-small-ru-0.22",
+      "language": "ru",
+      "sample_rate": 16000,
+      "mode": "streaming",
+      "punctuation_enabled": false,
+      "punctuation_model_path": "",
+      "max_duration": 300
+    },
+    "backend": {
+      "api_url": "http://127.0.0.1:8000/api/v1/inference/speech/"
+    },
+    "streaming": {
+      "target_chunk_ms": 400,
+      "limit_enabled": true,
+      "max_session_seconds": 300,
+      "auto_reload_enabled": true,
+      "soft_session_seconds": 290
+    }
+  },
+  "voice_annotation": {
+    "auto_recognition": true,
+    "audio_quality": "medium",
+    "anchor": "cursor"
+  }
+}

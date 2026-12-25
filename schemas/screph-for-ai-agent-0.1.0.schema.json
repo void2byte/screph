@@ -1,0 +1,287 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-for-ai-agent-0.1.0.schema.json",
+  "title": "Screph For AI Agent Export",
+  "type": "object",
+  "required": [
+    "$schema",
+    "json_role",
+    "schema_version",
+    "source_project",
+    "project_documents"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://screph.local/schemas/screph-for-ai-agent-0.1.0.schema.json"
+    },
+    "json_role": {
+      "const": "for_ai_agent"
+    },
+    "schema_version": {
+      "const": "0.1.0"
+    },
+    "producer": {
+      "type": "string"
+    },
+    "created_at": {
+      "type": "string"
+    },
+    "source_project": {
+      "type": "object",
+      "required": ["ref", "sha256", "json_role", "schema_version"],
+      "properties": {
+        "ref": { "type": "string" },
+        "sha256": { "type": "string" },
+        "json_role": { "const": "canonical_project" },
+        "schema_version": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "project_documents": {
+      "type": "object",
+      "required": ["canonical_project_ref"],
+      "properties": {
+        "canonical_project_ref": { "type": "string" },
+        "artifact_root": { "type": "string" },
+        "cv_result_manifest_path": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "export_profile": {
+      "type": "object"
+    },
+    "project_info": {
+      "type": "object"
+    },
+    "coordinate_contract": {
+      "$ref": "#/$defs/coordinate_contract"
+    },
+    "context": {
+      "type": "object"
+    },
+    "capture_context": {
+      "type": "object"
+    },
+    "source_images": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "elements": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/element" }
+    },
+    "relations": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/relation" }
+    },
+    "image_features": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "feature_issues": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/feature_issue" }
+    },
+    "feature_issue_summary": {
+      "type": "object",
+      "properties": {
+        "status": { "enum": ["ok", "warning", "error"] },
+        "feature_count": { "type": "integer", "minimum": 0 },
+        "issue_count": { "type": "integer", "minimum": 0 },
+        "error_count": { "type": "integer", "minimum": 0 },
+        "warning_count": { "type": "integer", "minimum": 0 },
+        "affected_feature_count": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "feature_matches": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "feature_operation_history": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "$ref": "#/$defs/feature_operation_history_entry" }
+    },
+    "cv": {
+      "type": "object",
+      "properties": {
+        "manifest_path": { "type": "string" },
+        "manifest_json_role": { "type": "string" },
+        "schema_version": {},
+        "schema_version_semver": { "type": "string" },
+        "selections": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "runs": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "metadata": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "assets": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "tree_modules": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "authoring_context": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "feature_operation_history_entry": {
+      "type": "object",
+      "required": [
+        "operation",
+        "subject_kind",
+        "subject_id",
+        "ok",
+        "status",
+        "recorded_at"
+      ],
+      "properties": {
+        "operation": { "type": "string", "minLength": 1 },
+        "subject_kind": {
+          "type": "string",
+          "enum": ["feature", "feature_match"]
+        },
+        "subject_id": { "type": "string" },
+        "ok": { "type": "boolean" },
+        "status": {
+          "type": "string",
+          "enum": ["ok", "blocked", "partial", "failed"]
+        },
+        "removed_relation_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "removed_match_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "error": { "type": "string" },
+        "recorded_at": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "coordinate_contract": {
+      "type": "object",
+      "required": ["space", "units", "origin"],
+      "properties": {
+        "space": { "type": "string" },
+        "units": { "type": "string" },
+        "origin": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "element": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "uuid_val": { "type": "string" },
+        "display_id": {},
+        "name": { "type": "string" },
+        "element_type": { "type": "string" },
+        "bounding_box": { "type": "object" },
+        "description_human": { "type": "string" },
+        "parent_id": {},
+        "children_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "image_series": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/image_series_entry" }
+        },
+        "image_feature_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "cv_run_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "additionalProperties": true
+    },
+    "image_series_entry": {
+      "type": "object",
+      "properties": {
+        "image_path": { "type": "string" },
+        "annotation": { "type": "string" },
+        "region_id": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "cv_metadata_path": { "type": "string" },
+        "cv_run_id": { "type": "string" },
+        "output_kind": { "type": "string" },
+        "assets": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "output_assets": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "output_asset_refs": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "annotation_target_id": { "type": "string" },
+        "annotation_state": { "type": "string" },
+        "annotation_origin": { "type": "string" },
+        "annotation_needs_review": { "type": "boolean" },
+        "annotation_request_action": { "type": "string" },
+        "annotation_request_target_kind": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "relation": {
+      "type": "object",
+      "required": [
+        "id",
+        "source",
+        "target",
+        "relation_type"
+      ],
+      "properties": {
+        "id": { "type": "string" },
+        "source": { "$ref": "#/$defs/edge_endpoint" },
+        "target": { "$ref": "#/$defs/edge_endpoint" },
+        "relation_type": { "type": "string" },
+        "description": { "type": "string" },
+        "properties": { "type": "object" },
+        "derived_index": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "edge_endpoint": {
+      "type": "object",
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": { "enum": ["element", "feature"] },
+        "id": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "feature_issue": {
+      "type": "object",
+      "required": ["severity", "code", "feature_id"],
+      "properties": {
+        "severity": { "enum": ["error", "warning"] },
+        "code": { "type": "string", "minLength": 1 },
+        "details": { "type": "string" },
+        "feature_id": { "type": "string" },
+        "related_subject_kind": { "type": "string" },
+        "related_subject_id": { "type": "string" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,187 @@
+{
+  "id": "privacy",
+  "title": "Data, privacy and feedback",
+  "owners": [
+    "data_privacy_center",
+    "feedback",
+    "auth.chat",
+    "gui.feedback"
+  ],
+  "summary": "Owner inventory/cleanup and a separate lifecycle of draft, media approval, immutable submission and delivery receipt.",
+  "operations": [
+    {
+      "id": "privacy.inventory",
+      "status": "public_python",
+      "scope": "explicit_data_provider_registry",
+      "thread": "worker",
+      "effects": [
+        "bounded_filesystem_inventory"
+      ],
+      "signature": "DataPrivacyService.inventory(...); policies(); policy_for_area(area_id)",
+      "access": "from data_privacy_center import DataPrivacyService, DataProviderRegistry",
+      "description": "Performs a bounded inventory of the declared surfaces with incomplete/error/cancelled outcomes.",
+      "constraints": [
+        "An inventory gives no deletion authority and does not read the contents of inventory-only native histories.",
+        "The owner limits the budget and reparse/symlink traversal; there is no arbitrary filesystem fallback."
+      ]
+    },
+    {
+      "id": "privacy.cleanup",
+      "status": "public_python",
+      "scope": "exact_owner_cleanup_plan",
+      "thread": "worker",
+      "effects": [
+        "owner_controlled_deletion",
+        "receipt_write"
+      ],
+      "signature": "DataPrivacyService.preview_cleanup(...); execute_cleanup(plan: CleanupPlan) -> CleanupReceipt",
+      "access": "from data_privacy_center import DataPrivacyService, CleanupPlan, CleanupReceipt",
+      "description": "Passes the owner-generated preview unchanged to the cleanup owner.",
+      "constraints": [
+        "The service checks owner/area/policy identity; the owner checks expiry, generation, digest and active leases.",
+        "inventory_only does not get a deletion fallback.",
+        "A failure to write the receipt after deletion does not mean a rollback."
+      ]
+    },
+    {
+      "id": "privacy.register_provider",
+      "status": "owner_spi",
+      "scope": "one_registry_composition",
+      "thread": "composition_before_inventory",
+      "effects": [
+        "register_data_descriptors"
+      ],
+      "signature": "DataProviderRegistry.register(provider: DataInventoryProvider); validate()",
+      "access": "DataInventoryProvider and DataCleanupProvider in data_privacy_center.contracts; there is no live host registration",
+      "description": "A provider declares descriptors()/inventory(); cleanup separately declares preview_cleanup()/execute_cleanup().",
+      "constraints": [
+        "Area/provider IDs and coverage keys are unique; the parent area exists.",
+        "The default composition is finite; your own registry does not change the live data center."
+      ]
+    },
+    {
+      "id": "feedback.draft",
+      "status": "public_python",
+      "scope": "one_explicit_feedback_draft",
+      "thread": "caller_or_owner_thread",
+      "effects": [
+        "local_draft_mutation",
+        "optional_local_export"
+      ],
+      "signature": "FeedbackDraft; FeedbackStore.save(draft); FeedbackStore.load(); export_context(envelope, path)",
+      "access": "from feedback import FeedbackDraft, FeedbackStore, export_context",
+      "description": "Stores local observations, text and a single delivery projection.",
+      "constraints": [
+        "Draft, media/code approval and frozen submission are distinct.",
+        "Removing a link excludes it from delivery but does not delete the blob.",
+        "An observation keeps native identity/revision; refresh revokes media approval."
+      ]
+    },
+    {
+      "id": "feedback.delivery_contract",
+      "status": "public_python",
+      "scope": "one_frozen_submission_and_recipient_scope",
+      "thread": "worker",
+      "effects": [
+        "validate_submission_and_receipt"
+      ],
+      "signature": "Submission; validate_wire(value, support=None); validate_receipt(result, wire)",
+      "access": "from feedback.submission import Submission, validate_wire, validate_receipt",
+      "description": "Checks the bounded immutable support wire and receipt without credentials in the document.",
+      "constraints": [
+        "A retry keeps the exact bytes, idempotency key and recipient scope.",
+        "Restoring pending does not permit automatic sending.",
+        "The raw draft context does not replace delivery_context/delivery_media."
+      ]
+    },
+    {
+      "id": "support.send",
+      "status": "public_python",
+      "scope": "explicit_authorized_support_session",
+      "thread": "worker",
+      "effects": [
+        "network_delivery"
+      ],
+      "signature": "SupportChatHttpClient.submit_context(auth_context, submission); send_message(...); close()",
+      "access": "from auth.chat.api import SupportChatHttpClient; network action only through the support owner with an explicit instruction",
+      "description": "The existing HTTP/helper boundary of support.",
+      "constraints": [
+        "Helper protocol screph-support-chat.v1; typed errors and capability negotiation are mandatory.",
+        "The CDK does not issue auth_context, a bearer or the right to send a message.",
+        "Do not replace a refusal of the context endpoint with the old text/image delivery."
+      ]
+    },
+    {
+      "id": "feedback.reviewed_agent_context",
+      "status": "public_python",
+      "scope": "one frozen reviewed draft and one new Screph Code task",
+      "thread": "freeze GUI; publish/read worker; handoff GUI",
+      "effects": [
+        "write_approved_local_context_package"
+      ],
+      "signature": "FrozenTaskContext.from_draft(draft); publish_for_task(*, root=None, media_store=None, checkpoint=...) -> PreparedTaskContext; prepare_context_task(receipt) -> PreparedTaskContext; prepared.values() -> (receipt, payload, image_paths)",
+      "access": "from feedback.agent_context import FrozenTaskContext, PreparedTaskContext, prepare_context_task, read_context_package",
+      "description": "One picker, FeedbackDraft, a projection of selected fields, links in the text and approved media for support, agents and Screph Code. This package is only for a new Screph Code task; a support session is created when Support is selected.",
+      "outputs": {
+        "receipt": "{path,document_sha256,draft_id,revision,media_count}",
+        "packet": "{format:\"screph.reviewed-ui-context.v1\",draft_id,revision,text,context,media}"
+      },
+      "constraints": [
+        "Only delivery_context and delivery_media are exported, not raw captured observations and not the supporting image_file_path.",
+        "JSON is written last; PNG only under a hash-derived name, and size, hash and privacy policy are checked again.",
+        "Before staging, check draft_id/revision. Editing, changing the recipient or the task type, cancelling or closing the window revoke a late result.",
+        "A global search for the last Code workspace is forbidden.",
+        "A new task receives frozen evidence and the regular image consent. A UI snapshot is not considered a Canvas frame or the current state of the selected object.",
+        "Text and media are opened for viewing; handoff does not send a turn and does not clear the draft.",
+        "PreparedTaskContext contains immutable bytes/tuple. The worker checks files/PNG, the GUI checks only the consistency of the in-memory DTO; long reads and decoding are not performed in a GUI callback. Before dispatch, expected_sha256 of the original approved bytes is checked again."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "privacy.external_data_surface",
+      "required_contract": "A host-issued port for an external data area and owner cleanup.",
+      "acceptance": "Coverage, budgets, lease-aware plan, receipt persistence and revocation are verified."
+    },
+    {
+      "id": "feedback.external_observation",
+      "required_contract": "A scoped provider SPI for external observations with a closed metadata policy and media/code approval.",
+      "acceptance": "No generic QObject introspection or paths/secrets; stale identity and exact recipient/retry are protected."
+    }
+  ],
+  "python_exports": [
+    {
+      "module": "data_privacy_center",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "feedback",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "feedback.submission",
+      "selector": [
+        "Submission",
+        "validate_wire",
+        "validate_receipt"
+      ],
+      "audience": "library_only"
+    },
+    {
+      "module": "auth.chat.ipc_protocol",
+      "selector": [
+        "SupportChatRequest",
+        "SupportChatResponse",
+        "SupportChatProtocolError"
+      ],
+      "audience": "library_only"
+    },
+    {
+      "module": "feedback.agent_context",
+      "selector": "__all__",
+      "audience": "external"
+    }
+  ]
+}

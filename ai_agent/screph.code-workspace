@@ -1,0 +1,46 @@
+{
+	"folders": [
+		{
+			"name": "screph",
+			"path": ".."
+		}
+	],
+	"settings": {
+		"python.defaultInterpreterPath": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+		"python.terminal.activateEnvironment": true,
+		"terminal.integrated.env.windows": {
+			"VIRTUAL_ENV": "${workspaceFolder}\\.venv",
+			"VIRTUAL_ENV_PROMPT": ".venv",
+			"PATH": "${workspaceFolder}\\.venv\\Scripts;${env:PATH}"
+		},
+		"python-envs.pythonProjects": [
+			{
+				"path": "ide_interaction/codegen",
+				"envManager": "ms-python.python:venv",
+				"packageManager": "ms-python.python:pip"
+			},
+			{
+				"path": "ide_interaction/codex_vscode",
+				"envManager": "ms-python.python:venv",
+				"packageManager": "ms-python.python:pip"
+			},
+			{
+				"path": "WebSite",
+				"envManager": "ms-python.python:venv",
+				"packageManager": "ms-python.python:pip"
+			},
+			{
+				"path": "automation_runtime/manager_gui/gui_automation/InputEmulationLibrary",
+				"envManager": "ms-python.python:venv",
+				"packageManager": "ms-python.python:pip"
+			}
+		],
+		"workbench.colorCustomizations": {
+			"titleBar.activeBackground": "#efc035",
+			"titleBar.border": "#efc035",
+			"titleBar.activeForeground": "#080602",
+			"titleBar.inactiveBackground": "#f1c953",
+			"titleBar.inactiveForeground": "#2d2b28"
+		}
+	}
+}

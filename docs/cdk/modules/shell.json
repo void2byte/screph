@@ -1,0 +1,235 @@
+{
+  "id": "shell",
+  "title": "Windows, menus, panels and navigation",
+  "owners": [
+    "gui",
+    "screen_selector.selector.ui.shell",
+    "ui_common",
+    "application_plugins",
+    "ide_interaction.codegen"
+  ],
+  "summary": "External application/Code/workspace/mode contributions, a finite UI metadata/action port and leased navigation. Owners publish slots/surfaces/services; the main settings/account root is protected.",
+  "operations": [
+    {
+      "id": "shell.mode_contribution_slots",
+      "status": "host_port",
+      "scope": "active mode/context of a CV panel",
+      "thread": "GUI",
+      "effects": [
+        "mount_QWidget",
+        "mount_QAction"
+      ],
+      "signature": "ExtensionHost.add_widget(widget, *, slot='cv.workspace'); add_action(action, *, slot='shell.file')",
+      "access": "Host supplied to installed mode plugin; widget slots cv.header/cv.workspace, action slot shell.file.",
+      "description": "Slots of the specialized mode host. shell.file is a File menu item of a specific Selector window; application/Code/workspace have separate published contribution slots.",
+      "constraints": [
+        "Own widgets/actions are mounted through slots; restrictions on built-in mode surfaces are set by ProcessingPolicy according to the published catalog.",
+        "Do not use the Qt parent to obtain private fields or actions of the shell.",
+        "This mode host does not issue generic docks/toolbars/settings pages; workspace hosts publish their own finite slots separately.",
+        "Hide and closing a contribution are not equivalent to Stop and cleanup of a background operation."
+      ]
+    },
+    {
+      "id": "shell.selector_composition",
+      "status": "owner_spi",
+      "scope": "one Selector main window",
+      "thread": "GUI composition",
+      "effects": [
+        "construct_builtin_menus",
+        "construct_builtin_docks",
+        "wire_owner_actions"
+      ],
+      "signature": "MenuBuilder.build(mw); MenuBuilder.retranslate(mw); DockBuilder.build(mw)",
+      "access": "Internal MenuBuilder/DockBuilder are not passed to an external package. The Selector workspace publishes separate contribution slots and ui.workspace without access to the builders.",
+      "description": "Selector owns the File/Edit/View menus, the Tools/Info/Capture and Action CV review docks and the mounting of the Capture/CV/Features/Image Inspector/Sequence surfaces.",
+      "constraints": [
+        "Titles, QWidget objectName and private attributes are not extension slot IDs.",
+        "Passing MainWindow/MenuBuilder/DockBuilder directly to an external plugin is not published.",
+        "Project changes call owner commands and history, not a QAction with the same text.",
+        "Authoring, the working tab and ProgramMode are independent axes."
+      ]
+    },
+    {
+      "id": "shell.settings_pages",
+      "status": "owner_spi",
+      "scope": "one settings main window",
+      "thread": "GUI; factories lazy",
+      "effects": [
+        "create_builtin_settings_page",
+        "connect_page_to_existing_settings_owner"
+      ],
+      "signature": "gui.main_window.MainWindow._build_page_specs(); _ensure_page_widget(page_idx); _connect_page_signals(attr, widget)",
+      "access": "Internal settings-window composition; these underscore methods are not callable from an external CDK plugin.",
+      "description": "Navigation and lazy factories are listed in a finite list. After creation, the current owner config/apply/retranslate and Agent page bindings are connected.",
+      "constraints": [
+        "BaseTab load_config/get_config/retranslate_ui do not register a page in the application.",
+        "A third-party page does not appear by writing a setting key.",
+        "The page ordinal number and the Russian title are not stable external identifiers.",
+        "_page_specs, _page_widgets or QAction must not be changed through monkey patching."
+      ]
+    },
+    {
+      "id": "shell.application_surface_registry",
+      "status": "owner_spi",
+      "scope": "application; windows sharing the same settings-manager identity",
+      "thread": "GUI",
+      "effects": [
+        "register_explicit_window_reference",
+        "resolve_live_owner"
+      ],
+      "signature": "ApplicationSurfaceRegistry.register(kind, owner, settings_manager) -> str; surfaces(settings_manager) -> tuple; resolve(surface_ref, settings_manager) -> ApplicationSurface; unregister(surface_ref)",
+      "access": "ui_common.application_surfaces owner mechanism; not exported to external runtime plugins by this CDK.",
+      "description": "Explicit registration of known settings/selector windows issues an ephemeral surface_ref. The registry uses weak Qt owner refs, excludes closing/destroyed owners and does no ambient widget discovery.",
+      "outputs": {
+        "surface_ref": "32-character opaque hex reference valid only while that registered owner exists"
+      },
+      "constraints": [
+        "Do not persist an ephemeral surface_ref as a durable project/window identity.",
+        "A reference to a window does not permit its domain actions.",
+        "Registering a window does not give it a new settings store and does not merge chat permissions.",
+        "Someone else's window must not be obtained through QApplication.topLevelWidgets instead of owner registration."
+      ]
+    },
+    {
+      "id": "shell.leased_navigation",
+      "status": "leased_transport",
+      "scope": "GUI-issued Agent turn lease and currently connected windows",
+      "thread": "transport worker marshalled through existing GUI dispatcher",
+      "effects": [
+        "list_registered_windows",
+        "show_raise_activate_requested_window"
+      ],
+      "signature": "application.list_surfaces({}); application.open_surface({surface_ref: str})",
+      "access": "Within an existing authorized application-tool lease: read screph_catalog, then screph_call(name='application.list_surfaces'|'application.open_surface', arguments=...). No ambient external endpoint is published.",
+      "description": "The list contains surface_ref/kind/title/visible/minimized. Opening uses the exact current reference and the regular preview/apply navigation. It does not perform a domain action.",
+      "constraints": [
+        "Use the exact schema of the current screph_catalog; availability depends on the connected owners and the turn permissions.",
+        "The lease is revocable; the window may disappear between catalog and call.",
+        "The CDK contains no endpoint/token and does not issue a new lease to the external plugin itself.",
+        "Opening/activating a window is not permission for CV, input, Save or running a program."
+      ]
+    },
+    {
+      "id": "shell.layout_ownership",
+      "status": "owner_spi",
+      "scope": "one Selector window and machine-local UI state",
+      "thread": "GUI; persistence through local-state owner",
+      "effects": [
+        "restore_window_layout",
+        "persist_user_window_layout"
+      ],
+      "signature": "Selector local-state owner and Qt window-state composition; no external callable is published.",
+      "access": "Geometry/docking and layout saving remain internal. Published visibility/title overlays are available through ui.workspace of the current Code/workspace host; the mode policy remains a separate boundary.",
+      "description": "Tools/Info/Capture dock geometry and the Qt layout belong to the local-state owner. A temporary policy must not overwrite the saved visibility/layout.",
+      "constraints": [
+        "Distinguish the user's hidden/collapsed/open, owner availability and a temporary extension overlay.",
+        "Do not serialize a temporarily hidden layout in place of the user's.",
+        "An unavailable owner is not forcibly restored with show().",
+        "A hidden panel may own an active job: hiding does not close the job."
+      ]
+    },
+    {
+      "id": "shell.shutdown",
+      "status": "owner_spi",
+      "scope": "application Quit and window-owned retained resources",
+      "thread": "GUI; callbacks nonblocking",
+      "effects": [
+        "admit_application_quit",
+        "retain_cleanup_resource",
+        "observe_owned_active_tasks"
+      ],
+      "signature": "ApplicationShutdownBarrier.retain(resource, *, request_stop, is_stopped); release(resource); watch_tasks(owner, describe_active, *, window=None)",
+      "access": "The existing application shutdown owner is not issued as a ContributionHost service; each host uses its own owner close barrier.",
+      "description": "The common barrier keeps the Qt event loop until cleanup. The domain owner requests Stop and proves completion; the barrier does not wait for native I/O in a GUI callback.",
+      "constraints": [
+        "Do not create a second global shutdown coordinator.",
+        "request_stop/is_stopped must return quickly and perform no blocking I/O.",
+        "Hide/Close/Stop/Quit have different effects.",
+        "All kinds of contributions own only their own PluginHandle/jobs; the CDK gives no direct registration in the global shutdown barrier."
+      ]
+    },
+    {
+      "id": "shell.application_and_code_contributions",
+      "status": "host_port",
+      "scope": "one application manager dialog or Code window",
+      "thread": "GUI",
+      "effects": [
+        "mount_owned_QWidget",
+        "mount_owned_QAction",
+        "apply_declared_visibility_overlay"
+      ],
+      "signature": "ContributionHost.add_widget(widget, *, slot); add_action(action, *, slot); describe()",
+      "access": "application_plugins.api; manifest entry_points.application/code factories",
+      "description": "Common user contributions are mounted by the window owner. application.workspace/menu are tabs and menus of the Extensions window; code.sidebar/panel/menu are Screph Code surfaces.",
+      "constraints": [
+        "Obtain current slots, services and permitted hidden_surfaces through host.describe().",
+        "Temporary hiding does not rewrite the user's settings.",
+        "workspace.panel mounts an owner-approved dock/layout/tab in a published workspace; changing the main settings/account root and arbitrary docks outside slots are not provided.",
+        "The order and indices of Qt tabs are not a contract.",
+        "The host revokes operations before Stop and removes a contribution only after drain."
+      ]
+    },
+    {
+      "id": "shell.workspace_contributions",
+      "status": "host_port",
+      "scope": "explicit_owner_workspace_except_settings_main",
+      "thread": "gui",
+      "effects": [
+        "mount_owned_widgets_actions"
+      ],
+      "signature": "manifest.entry_points.workspace -> PluginContribution; host.describe(); add_widget(widget,slot='workspace.panel'|'workspace.toolbar'); add_action(action,slot='workspace.menu'|'workspace.toolbar')",
+      "access": "ContributionHost issued by Selector/Capture/CV/Learning/Agent/Runtime owners; Code keeps its code host",
+      "description": "The owner explicitly registers its workspace. Only the slots of the current describe are available; some owners have no menu slot.",
+      "constraints": [
+        "The settings/account window settings.main is protected before the factory is called.",
+        "host.parent is needed only as a Qt parent; QObject scan/private fields are not part of the contract.",
+        "One workspace entry is called for different owners; check workspace_kind and return an empty PluginHandle for areas you do not need.",
+        "Stop/drain and revocation of services precede dismantling; a missing plugin does not create an execution queue."
+      ]
+    },
+    {
+      "id": "shell.workspace_presentation",
+      "status": "host_port",
+      "scope": "one_live_code_or_workspace_contribution_ui_lease",
+      "thread": "gui",
+      "effects": [
+        "read_ui_catalog",
+        "change_presentation",
+        "invoke_published_owner_action"
+      ],
+      "signature": "host.service('ui.workspace').catalog(); set_surface(surface_id,*,expected_revision,visible=None,title=None); reset_surface(surface_id,*,expected_revision); invoke_action(action_id,*,expected_revision)",
+      "access": "ContributionHost.service('ui.workspace')",
+      "description": "A finite catalog of UI metadata of the current Code/workspace and direct revision-bound visibility/title overlays. invoke_action calls a published owner command with its effects; the application dialog and mode ExtensionHost do not issue this service.",
+      "constraints": [
+        "Use only host.service('ui.workspace') and an ID from the catalog; an active host lease and the GUI thread are mandatory.",
+        "visible accepts bool; title is non-empty text of up to 160 and only if title_editable. Each write/invoke requires the current exact revision, there is no preview token.",
+        "Visibility overlays intersect with owner policy and other leases; visible=True does not reveal owner-hidden UI. On conflicting titles, the order of lease registration with the host is used.",
+        "The catalog contains instance_id/workspace_kind/revision and detached metadata; a missing ID/stale revision is rejected.",
+        "invoke_action checks enabled and visible; effect/readiness/permission remain with the owner. An invoked receipt does not prove completion and does not create a canonical Undo.",
+        "Cleanup removes only its own lease overlay, preserving owner/user state. It does not roll back domain actions already called.",
+        "No arbitrary QWidget/findChild/setProperty/invoke, raw UI text tree, credentials or access to settings.main."
+      ],
+      "outputs": {
+        "catalog": {
+          "workspace_kind": "str",
+          "instance_id": "opaque str",
+          "revision": "int",
+          "surfaces": "list[{id,title,visible,enabled,title_editable}]",
+          "actions": "list[{id,title,enabled,visible}]"
+        },
+        "set_surface_and_reset": "fresh catalog dict",
+        "invoke_action": "{invoked:true,revision:int}"
+      }
+    }
+  ],
+  "gaps": [],
+  "python_exports": [
+    {
+      "module": "application_plugins.workspace_ui",
+      "selector": [
+        "WorkspaceUiPort"
+      ],
+      "audience": "external"
+    }
+  ]
+}

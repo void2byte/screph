@@ -1,0 +1,12 @@
+{
+  "name": "openai-agents",
+  "version": "0.22.3",
+  "license": "MIT",
+  "review_date": "2026-09-20",
+  "wheel_sha256": "41dec9e2e703db32a627bf0290f3721a6ca37405603a8cb654213356dbb8ee9d",
+  "source_url": "https://github.com/openai/openai-agents-python/blob/v0.22.3/src/agents/usage.py",
+  "files": {
+    "usage.py": "23dcffed45dd4678932c200ec9662aa0fc1824472798ada11478b60e9eaecb1b",
+    "LICENSE": "13df7812ca53ecaae1cb4a868844bb598373047ae1d580e4debfbef1dd5b6915"
+  }
+}

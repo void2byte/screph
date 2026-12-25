@@ -1,0 +1,54 @@
+--- a/src/bytes.rs
++++ b/src/bytes.rs
+@@ -37,7 +37,9 @@
+         if let Ok(bytes) = obj.downcast::<PyByteArray>() {
+             Ok(Self(bytes.to_vec().into()))
+         } else if let Ok(bytes) = obj.downcast::<PyBytes>() {
+-            Ok(Self(bytes.as_bytes().into()))
++            // Retain immutable Python storage through asynchronous transmission.
++            let owner = pyo3::pybacked::PyBackedBytes::from(bytes.clone());
++            Ok(Self(::bytes::Bytes::from_owner(owner).into()))
+         } else if let Ok(string) = obj.downcast::<PyString>() {
+             Ok(Self(string.to_string().into()))
+         } else {
+@@ -56,6 +58,40 @@
+         }
+     }
+ 
++    // Each exported view owns a reference to its immutable ZBytes (including
++    // a negotiated SHM lease). No raw address escapes without a strong owner.
++    unsafe fn __getbuffer__(
++        slf: Bound<'_, Self>,
++        view: *mut pyo3::ffi::Py_buffer,
++        flags: std::os::raw::c_int,
++    ) -> PyResult<()> {
++        let py = slf.py();
++        let data = slf.borrow();
++        let mut slices = data.0.slices();
++        let first = slices.next().unwrap_or_default();
++        let rc = if slices.next().is_none() {
++            let n = isize::try_from(first.len())?;
++            // SAFETY: PyBuffer_FillInfo increments slf's refcount, rejects
++            // writable requests and exports a flat byte array. ZBytes has
++            // no mutation API. PyBuffer_Release drops the exporter's ref.
++            unsafe {
++                pyo3::ffi::PyBuffer_FillInfo(
++                    view, slf.as_ptr(), first.as_ptr().cast_mut().cast(), n, 1, flags,
++                )
++            }
++        } else {
++            // Fragmented network messages have no single address. Read them
++            // exactly once into the final contiguous Python buffer.
++            let joined = data.to_bytes(py)?;
++            // SAFETY: a successful export holds its own reference to joined.
++            unsafe { pyo3::ffi::PyObject_GetBuffer(joined.as_ptr(), view, flags) }
++        };
++        if rc < 0 {
++            return Err(PyErr::fetch(py));
++        }
++        Ok(())
++    }
++
+     fn to_bytes<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+         // Not using `ZBytes::to_bytes`
+         PyBytes::new_with(py, self.0.len(), |bytes| {

@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "screph-process"
+version = "0.1.0"
+description = "Qt-free process ownership for Screph: platform detection, bounded pipe transports, Windows job objects, Linux sessions"
+requires-python = ">=3.11"
+license = "AGPL-3.0-only"
+dependencies = []
+
+[tool.setuptools]
+packages = ["screph_process"]
+package-dir = { "screph_process" = "." }
+include-package-data = false

@@ -1,0 +1,4 @@
+# Lets an ordinary user create Screph's virtual keyboard and mouse (screph_input, backend "uinput").
+# uaccess: whoever is logged in at the computer's own screen. Group: programs that run without
+# such a session. Only /dev/uinput is opened; reading real keyboards (/dev/input) is not.
+KERNEL=="uinput", SUBSYSTEM=="misc", MODE="0660", GROUP="uinput", TAG+="uaccess", OPTIONS+="static_node=uinput"

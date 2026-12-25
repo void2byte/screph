@@ -1,0 +1,177 @@
+{
+  "id": "capture",
+  "title": "Capture: sources, frames and temporal identity",
+  "owners": [
+    "screen_selector.capture"
+  ],
+  "summary": "Capture owns acquisition, frames and temporal identity; the scoped capture.workspace provides metadata and reviewed timeline selection RW without acquisition/pixel authority.",
+  "operations": [
+    {
+      "id": "capture.workspace",
+      "status": "host_port",
+      "scope": "active_plugin_owner",
+      "thread": "gui",
+      "effects": [
+        "read_capture_metadata",
+        "issue_one_use_preview",
+        "write_timeline_selection"
+      ],
+      "signature": "describe(); snapshot(); preview_selection(payload, *, expected_revision: str); apply_selection(token); discard(token)",
+      "access": "host.service('capture.workspace')",
+      "description": "Metadata of source/timeline, frame count/FPS and intervals with labels/tags/note. Existing Timeline owner setter; receipt changed/revision/selection/undo_available:false.",
+      "constraints": [
+        "GUI active mount; the instance is tied to the exact controller/frame manager/timeline ID/source generation.",
+        "Payload schema via describe: 0..128 nonoverlapping in-bounds inclusive intervals, distinct IDs, bounded label/tags/note.",
+        "Preview compares source/frame count/selection digest. Apply checks the revision and the owner timeline guard again.",
+        "Recording/pause/live/import/cut/cleanup/active gesture block writing.",
+        "No raw pixels/source paths, acquisition start/stop, frame deletion or arbitrary import/export.",
+        "Owner persistence/history do not turn undo_available:false into a promise of Undo for any Capture host."
+      ]
+    },
+    {
+      "id": "capture.widget_component",
+      "status": "public_python",
+      "scope": "standalone_qt_component",
+      "thread": "gui",
+      "effects": [
+        "create_widgets",
+        "own_capture_jobs",
+        "read_and_write_recordings"
+      ],
+      "signature": "ScreenCaptureWidget(translation_manager, parent=None, *, ...)",
+      "access": "from screen_selector.capture import ScreenCaptureWidget",
+      "description": "The public widget of the module. The start/stop/pause/resume_recording, go_to_frame, frame getters, media import, PNG export and cleanup methods act on its own owner.",
+      "constraints": [
+        "This is a library component, not permission to obtain the live Capture of the current host through a singleton.",
+        "Do not call Qt widget methods from a worker.",
+        "start_recording/start_live_source have real acquisition effects; import/export/clear are not read-only either.",
+        "cleanup is mandatory; using the component does not qualify the installed packaged backend."
+      ]
+    },
+    {
+      "id": "capture.runtime_source_injection",
+      "status": "public_python",
+      "scope": "final_program_capture",
+      "thread": "session_serialized",
+      "effects": [
+        "capture_from_explicit_source",
+        "own_source_cleanup"
+      ],
+      "signature": "GuiAutomationSession(frame_source, ...); GuiBotController(..., screen_capture=source)",
+      "access": "from automation_runtime import ScreenCaptureProtocol, GuiAutomationSession, GuiBotController",
+      "description": "A program may implement capture_screen_numpy/capture_screen/close and pass the source to the session/controller owner.",
+      "constraints": [
+        "RGB contract and region left,top,right,bottom.",
+        "No source type is added to the Capture GUI automatically.",
+        "Cancel must interrupt acquisition within bounded time; do not replace a stopped source with a new one."
+      ]
+    },
+    {
+      "id": "capture.native_window_provider",
+      "status": "owner_spi",
+      "scope": "internal_provider_composition",
+      "thread": "single_owner_worker",
+      "effects": [
+        "observe_native_windows",
+        "capture_native_pixels",
+        "own_native_resources"
+      ],
+      "signature": "Internal SPI; no external callable contract is published",
+      "access": "No external discovery/access. Internal injection of provider_factory belongs to the Capture composition.",
+      "description": "WindowProvider/WindowCaptureSession is the existing SPI for an inert factory, open, enumerate/foreground/resolve/capture/suspend/close and finite request tickets.",
+      "constraints": [
+        "Provider operations are executed by a single worker with a timeout and a cancellation predicate.",
+        "WindowReference(provider,authority,token,native_id) does not create a new live claim after serialization.",
+        "WindowInfo contains the physical rect and geometry revision; WindowFrame links metadata with owned BGRA8+stride pixels.",
+        "Native captured_at_ns keeps the acquisition clock; sequence/response time do not make reused pixels fresh.",
+        "close with literal True confirms native drain; a timeout/error does not permit a new provider automatically."
+      ]
+    },
+    {
+      "id": "capture.frozen_temporal_source",
+      "status": "owner_spi",
+      "scope": "capture_to_cv_frozen_inputs",
+      "thread": "worker_decode_with_owner_revision_guards",
+      "effects": [
+        "freeze_source_catalog",
+        "read_and_verify_source_assets",
+        "decode_selected_frames"
+      ],
+      "signature": "Internal SPI; no external callable contract is published",
+      "access": "There is no separate external host service. CaptureTemporalSourceService is passed to internal consumers through an owner port.",
+      "description": "revision_snapshot/freeze_range/create_reader/freeze_replay_sources separate the metadata snapshot, frozen identity and verified inputs.",
+      "constraints": [
+        "SourceFrameRef: asset_id/asset_revision_id + ordinal or pts_ns/duration_ns/member_revision_id.",
+        "TimelinePlacement separately links timeline_id/revision/clip_id/frame index with a source ref.",
+        "TemporalInputSnapshot contains finite contiguous sequence entries.",
+        "DecodedFramePacket explicitly stores color_space, timestamp_quality, gap and source_generation.",
+        "Reader open/read_next/close gets no authority to change the timeline or canonical markup."
+      ]
+    },
+    {
+      "id": "capture.source_and_timeline_formats",
+      "status": "owner_spi",
+      "scope": "durable_capture_artifacts",
+      "thread": "owner_reader_writer",
+      "effects": [
+        "read_and_write_capture_metadata"
+      ],
+      "signature": "Internal SPI; no external callable contract is published",
+      "access": "The Capture owner publishes and reads the formats; a source-free CDK may ship format descriptions, not a way around the writer.",
+      "description": "MediaSourceSpec describes image_file/video_file/image_folder, exact asset/clip identity, fingerprint and timing. A project-local timeline uses version3.",
+      "constraints": [
+        "Checking source_paths does not install an arbitrary source provider.",
+        "A verified source fingerprint does not equal live readiness.",
+        "A frame-bound Image Series belongs to Selector; Capture provides frames and identity, not a separate markup writer."
+      ]
+    },
+    {
+      "id": "capture.timeline_and_action_sequence",
+      "status": "owner_spi",
+      "scope": "capture_timeline_and_recorded_actions",
+      "thread": "gui_owner_with_bounded_recording_and_export_workers",
+      "effects": [
+        "record_input_observations",
+        "write_frame_series_and_event_indexes",
+        "read_timeline_selection",
+        "export_recorded_context"
+      ],
+      "signature": "Internal SPI; no external callable contract is published",
+      "access": "Its own ScreenCaptureWidget; capture.workspace provides only metadata/selection of the current workspace, without action recording.",
+      "description": "A Capture-owned action sequence links action_events.jsonl, action_frame_index.jsonl, the before/action/after frames and the permitted automation context. Timeline selection and playback belong to the same owner.",
+      "constraints": [
+        "Recording observes the user's actions; it is not replay/input by a program.",
+        "Screen point, frame pixels and timeline index require an explicit transform/SourceFrameRef, not matching numbers.",
+        "Action CV is derived recognition/review; only a separate reviewed project import changes canonical markup.",
+        "Additional UIA context/export depends on explicit privacy settings; raw logs do not permit restoring hidden labels.",
+        "A RAM-only frame must be exported the regular way before a durable consumer; a late result after cancel/source replacement is rejected."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "capture.capture_source_plugins",
+      "required_contract": "A public source descriptor/factory/discovery/host service with capabilities, timing, pixel formats, acquisition lifecycle and bounded cancellation.",
+      "acceptance": "An external source is visible in Capture through the owner, frozen/live provenance stays exact, stop/replacement discards a late result and proves resource drain."
+    },
+    {
+      "id": "capture.capture_frozen_read_service",
+      "required_contract": "A versioned source-free port for frozen metadata/reader/resolver DTOs without access to FrameManager.",
+      "acceptance": "The consumer receives only a consistent bounded snapshot and permitted pixels, checks revision and gaps; there is no private singleton access."
+    }
+  ],
+  "python_exports": [
+    {
+      "module": "screen_selector.capture",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "screen_selector.capture.plugin_ports",
+      "selector": [
+        "CaptureWorkspacePort"
+      ],
+      "audience": "external"
+    }
+  ]
+}

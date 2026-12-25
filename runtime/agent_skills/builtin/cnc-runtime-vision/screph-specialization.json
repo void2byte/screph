@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.cnc.runtime.vision",
+  "name": "cnc-runtime-vision",
+  "title": "Processing for CNC Runtime",
+  "description": "Set up frame processing for CNC Runtime — areas of the table, several workpieces, fixtures and exclusion zones; prepare compatible named results and executable processing. Use when preparing recognition for flat CNC machining.",
+  "version": "0.1.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "industrial"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring",
+    "code_authoring"
+  ],
+  "agents": [
+    "assistant",
+    "code"
+  ],
+  "files": {
+    "references/processing-contract.md": "736e90682ee7034150630b8a6e8bdf9e846788c7b6744aa91a55aeae09472f0e",
+    "SKILL.md": "2225f5b2b802113e611e16219410d52e6c66ff85bd625362795204488096c669"
+  }
+}

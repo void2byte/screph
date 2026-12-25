@@ -1,0 +1,51 @@
+"""Original offline example; one row per predeclared decision unit."""
+from math import isfinite
+
+
+def assert_disjoint(development, holdout):
+    """Rows are (group_id, content_hash); grouping is supplied, never inferred."""
+    sets = []
+    for rows in (development, holdout):
+        groups, hashes = set(), set()
+        for group, digest in rows:
+            if not isinstance(group, str) or not group.strip():
+                raise ValueError("missing physical group")
+            if not isinstance(digest, str) or not digest.strip():
+                raise ValueError("missing content hash")
+            groups.add(group)
+            hashes.add(digest)
+        if not groups:
+            raise ValueError("empty split")
+        sets.append((groups, hashes))
+    if sets[0][0] & sets[1][0] or sets[0][1] & sets[1][1]:
+        raise ValueError("holdout leakage")
+
+
+def fixed_threshold_report(rows, *, threshold):
+    """Rows: (case_id, truth_defective: bool|None, score: float|None)."""
+    if isinstance(threshold, bool) or not isfinite(threshold):
+        raise ValueError("invalid frozen threshold")
+    counts = dict(tp=0, fp=0, tn=0, fn=0, unobserved=0, unknown_truth=0)
+    seen = set()
+    for case_id, truth, score in rows:
+        if not isinstance(case_id, str) or not case_id or case_id in seen:
+            raise ValueError("missing or repeated case identity")
+        seen.add(case_id)
+        if truth is not None and type(truth) is not bool:
+            raise ValueError("truth must be bool or None")
+        if score is not None and (isinstance(score, bool) or not isfinite(score)):
+            raise ValueError("non-finite or non-numeric score")
+        if truth is None:
+            counts["unknown_truth"] += 1
+        elif score is None:
+            counts["unobserved"] += 1
+        else:
+            predicted = score >= threshold
+            counts[("tp" if truth else "fp") if predicted else ("fn" if truth else "tn")] += 1
+    def ratio(numerator, denominator):
+        return numerator / denominator if denominator else None
+    evaluated = sum(counts[k] for k in ("tp", "fp", "tn", "fn"))
+    return {**counts, "assigned": len(seen), "evaluated": evaluated,
+            "coverage": ratio(evaluated, len(seen)),
+            "false_accept": ratio(counts["fn"], counts["tp"] + counts["fn"]),
+            "false_reject": ratio(counts["fp"], counts["tn"] + counts["fp"])}

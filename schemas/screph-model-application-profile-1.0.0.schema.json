@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-model-application-profile-1.0.0.schema.json",
+  "title": "Screph Model Application Profile 1.0.0",
+  "type": "object",
+  "required": [
+    "format", "model_id", "task_ref", "model_manifest_ref",
+    "model_manifest_digest", "revision", "previous_profile_digest",
+    "include_in_final_program", "model_description", "program_role",
+    "input_source", "output_usage", "uncertainty_policy",
+    "execution_constraints", "agent_notes", "updated_by_actor_ref", "updated_at"
+  ],
+  "properties": {
+    "format": { "const": "screph.model-application-profile.v1" },
+    "model_id": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id" },
+    "task_ref": {
+      "enum": [
+        "classification.single_label.v1",
+        "detection.axis_aligned_boxes.v1",
+        "segmentation.instance_masks.v1"
+      ]
+    },
+    "model_manifest_ref": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref" },
+    "model_manifest_digest": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest" },
+    "revision": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/revision" },
+    "previous_profile_digest": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/nullable_digest" },
+    "include_in_final_program": { "type": "boolean" },
+    "model_description": { "type": "string", "maxLength": 4000 },
+    "program_role": { "type": "string", "maxLength": 4000 },
+    "input_source": { "type": "string", "maxLength": 4000 },
+    "output_usage": { "type": "string", "maxLength": 4000 },
+    "uncertainty_policy": { "type": "string", "maxLength": 4000 },
+    "execution_constraints": { "type": "string", "maxLength": 4000 },
+    "agent_notes": { "type": "string", "maxLength": 8000 },
+    "updated_by_actor_ref": { "type": "string", "minLength": 1, "maxLength": 512 },
+    "updated_at": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/timestamp" }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": { "properties": { "include_in_final_program": { "const": true } }, "required": ["include_in_final_program"] },
+      "then": {
+        "properties": {
+          "input_source": { "minLength": 1 },
+          "output_usage": { "minLength": 1 }
+        }
+      }
+    }
+  ]
+}

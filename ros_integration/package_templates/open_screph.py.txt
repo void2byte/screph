@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Launch the installed application in its own environment, never in ROS Python."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+
+
+def read_profile(path):
+    with Path(path).open("rb") as stream:
+        raw = stream.read(65537)
+    if len(raw) > 65536:
+        raise ValueError("Author launch profile exceeds size limit")
+    value = json.loads(raw)
+    if (not isinstance(value, dict) or set(value) != {"schema", "executable", "arguments"}
+            or value["schema"] != "screph.ros.author-launch.v1"):
+        raise ValueError("Invalid author launch profile")
+    executable, arguments = value["executable"], value["arguments"]
+    if not isinstance(executable, str) or not executable or len(executable) > 4096:
+        raise ValueError("An explicit Screph executable is required")
+    if (not isinstance(arguments, list) or len(arguments) > 32
+            or any(not isinstance(arg, str) or len(arg) > 4096 for arg in arguments)
+            or sum(len(arg.encode("utf-8")) for arg in arguments) > 16384
+            or any(char in part for part in [executable, *arguments] for char in "\x00\r\n")):
+        raise ValueError("Invalid Screph argv")
+    return [executable, *arguments]
+
+
+def main(args=None):
+    parser = argparse.ArgumentParser(description="Open the installed Screph authoring application")
+    parser.add_argument("--profile", required=True, help="Local screph.ros.author-launch.v1 JSON")
+    options = parser.parse_args(args)
+    command = read_profile(options.profile)
+    environment = os.environ.copy()
+    for key in ("PYTHONPATH", "PYTHONHOME", "QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH"):
+        environment.pop(key, None)
+    # Keep the ROS tool responsible for its launched process and return its exit code.
+    return subprocess.call(command, shell=False, env=environment)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

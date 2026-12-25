@@ -1,0 +1,227 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-agent-document-archive-2.0.0.schema.json",
+  "title": "Screph typed project document archive",
+  "type": "object",
+  "required": [
+    "$schema",
+    "json_role",
+    "schema_version",
+    "projection_id",
+    "created_at",
+    "canonical_sha256_bytes",
+    "profile_sha256_bytes",
+    "agent_context",
+    "source_documents",
+    "metrics",
+    "archive_policy"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://screph.local/schemas/screph-agent-document-archive-2.0.0.schema.json"
+    },
+    "json_role": {
+      "const": "agent_document_archive_manifest"
+    },
+    "schema_version": {
+      "const": "2.0.0"
+    },
+    "projection_id": {
+      "type": "string",
+      "pattern": "^projection_[0-9a-f]{24}$"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "canonical_sha256_bytes": {
+      "$ref": "#/$defs/digest"
+    },
+    "profile_sha256_bytes": {
+      "$ref": "#/$defs/digest"
+    },
+    "agent_context": {
+      "$ref": "#/$defs/file_descriptor"
+    },
+    "source_documents": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 641,
+      "items": {
+        "$ref": "#/$defs/source_document"
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "required": [
+        "canonical_size_bytes",
+        "archived_source_size_bytes",
+        "agent_context_size_bytes",
+        "canonical_reduction_bytes",
+        "agent_context_to_canonical_ratio",
+        "omitted_section_count",
+        "truncated_field_count",
+        "unavailable_source_document_count"
+      ],
+      "properties": {
+        "canonical_size_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "archived_source_size_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "agent_context_size_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "canonical_reduction_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "agent_context_to_canonical_ratio": {
+          "type": "number",
+          "minimum": 0
+        },
+        "omitted_section_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "truncated_field_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unavailable_source_document_count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "archive_policy": {
+      "type": "object",
+      "required": [
+        "canonical_exact_bytes",
+        "referenced_json_exact_bytes",
+        "content_addressed",
+        "cv_code_exact_bytes"
+      ],
+      "properties": {
+        "canonical_exact_bytes": {
+          "const": true
+        },
+        "referenced_json_exact_bytes": {
+          "type": "boolean"
+        },
+        "content_addressed": {
+          "const": true
+        },
+        "cv_code_exact_bytes": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "project_ref": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?![A-Za-z]:)(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+    },
+    "file_descriptor": {
+      "type": "object",
+      "required": [
+        "ref",
+        "sha256_bytes",
+        "size_bytes"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/project_ref"
+        },
+        "sha256_bytes": {
+          "$ref": "#/$defs/digest"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8388608
+        }
+      },
+      "additionalProperties": false
+    },
+    "source_document": {
+      "type": "object",
+      "required": [
+        "source_id",
+        "roles",
+        "json_role",
+        "original_ref",
+        "original_refs",
+        "archive_ref",
+        "sha256_bytes",
+        "size_bytes",
+        "media_type",
+        "required_for_cv_code"
+      ],
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "pattern": "^source_[0-9a-f]{24}$"
+        },
+        "roles": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "json_role": {
+          "type": "string"
+        },
+        "original_ref": {
+          "$ref": "#/$defs/project_ref"
+        },
+        "original_refs": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/project_ref"
+          }
+        },
+        "archive_ref": {
+          "$ref": "#/$defs/project_ref"
+        },
+        "sha256_bytes": {
+          "$ref": "#/$defs/digest"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 67108864
+        },
+        "media_type": {
+          "enum": [
+            "application/json",
+            "text/x-python",
+            "text/plain"
+          ]
+        },
+        "required_for_cv_code": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

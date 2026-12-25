@@ -1,0 +1,37 @@
+# Plugin UI
+
+## Result
+
+User scenario:
+External package folder:
+CDK artifact, versions and SHA-256:
+Write scope:
+
+## Contract
+
+Operation IDs and statuses:
+Surfaces/slots/services actually available:
+UI ↔ domain model, serializable DTO:
+Source, project/source identity and revisions:
+Pixels, ROI, color order, coordinate origin/scale:
+Owners of settings, local state, project and secrets:
+
+## Behaviour
+
+Empty/ready/busy/stale/unavailable/error/terminal states:
+Preview and explicit Apply; what is replaced:
+Cancel, re-entry, partial install and shutdown/drain:
+Hiding existing blocks and restoring their state:
+Translations, resize, keyboard navigation and accessibility:
+
+## Acceptance
+
+Standalone and Qt checks:
+Stale project/source/revision and token reuse:
+Undo and preservation of the user's state:
+Connection through the actual manager and separate live qualification:
+Remaining gaps and extension-requirements:
+
+Starting a subtask: use only the existing Screph Code tool
+and the current permissions/budget. If the tool is missing, the UI is done as a stage
+of the current task. This file does not create an agent session by itself.

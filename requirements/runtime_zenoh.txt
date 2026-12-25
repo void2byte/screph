@@ -1,0 +1,6 @@
+# Private Runtime transport and frame codecs for the development node kits.
+# Build the private wheel with tools/zenoh/build.py and pass its directory to pip --find-links.
+eclipse-zenoh==1.10.2+screph.4
+numpy==1.26.4
+xxhash==3.8.1
+zstandard==0.25.0

@@ -1,0 +1,432 @@
+{
+  "review_date": "2026-09-17",
+  "revisions": {
+    "pqoqubbw/icons": "072c38b1b04ea738d90a084485ccaad4b890ddca",
+    "itshover/itshover": "65862bd1d31cbb438ee379c328bd13ddc6c319b3",
+    "shinyorg/controls": "63f4d591ee02dc89cd495e597b42a92d7dbc0e4f"
+  },
+  "upstream_notice_paths": {
+    "pqoqubbw/icons": [],
+    "itshover/itshover": [],
+    "shinyorg/controls": []
+  },
+  "files": [
+    {
+      "repository": "itshover/itshover",
+      "path": "LICENSE",
+      "url": "https://raw.githubusercontent.com/itshover/itshover/65862bd1d31cbb438ee379c328bd13ddc6c319b3/LICENSE",
+      "sha256": "eb10cf9a74f47aa160e7fe2848529d985003c5f2310cb1c2769b0d81f027c6a5",
+      "bytes": 9686
+    },
+    {
+      "repository": "itshover/itshover",
+      "path": "icons/book-icon.tsx",
+      "url": "https://raw.githubusercontent.com/itshover/itshover/65862bd1d31cbb438ee379c328bd13ddc6c319b3/icons/book-icon.tsx",
+      "sha256": "fd1abf3d60c40d4a3aaef47b99d8dec341e5b4f727ba73a9aa4dce6a1a7f4883",
+      "bytes": 2921
+    },
+    {
+      "repository": "itshover/itshover",
+      "path": "icons/brain-circuit-icon.tsx",
+      "url": "https://raw.githubusercontent.com/itshover/itshover/65862bd1d31cbb438ee379c328bd13ddc6c319b3/icons/brain-circuit-icon.tsx",
+      "sha256": "137598b5e67a4b8a70357886b8460fcabe3e579032e0850d5203f2d798d129d1",
+      "bytes": 3886
+    },
+    {
+      "repository": "itshover/itshover",
+      "path": "icons/code-xml-icon.tsx",
+      "url": "https://raw.githubusercontent.com/itshover/itshover/65862bd1d31cbb438ee379c328bd13ddc6c319b3/icons/code-xml-icon.tsx",
+      "sha256": "15771891f683c0f8825b9808732c737872d15ace0cad56b3378fc67a6705d4ea",
+      "bytes": 2093
+    },
+    {
+      "repository": "itshover/itshover",
+      "path": "icons/download-icon.tsx",
+      "url": "https://raw.githubusercontent.com/itshover/itshover/65862bd1d31cbb438ee379c328bd13ddc6c319b3/icons/download-icon.tsx",
+      "sha256": "5207571f507a6de1da4b0411554822558181c5e2d797eb62cb94d93bdc6ed6e4",
+      "bytes": 2974
+    },
+    {
+      "repository": "itshover/itshover",
+      "path": "icons/focus-icon.tsx",
+      "url": "https://raw.githubusercontent.com/itshover/itshover/65862bd1d31cbb438ee379c328bd13ddc6c319b3/icons/focus-icon.tsx",
+      "sha256": "5557529787a1a84b48eac5aca37b41397477418139687a43c8af188c91a76143",
+      "bytes": 1881
+    },
+    {
+      "repository": "itshover/itshover",
+      "path": "icons/gear-icon.tsx",
+      "url": "https://raw.githubusercontent.com/itshover/itshover/65862bd1d31cbb438ee379c328bd13ddc6c319b3/icons/gear-icon.tsx",
+      "sha256": "2c13eba8046f8532d60c1070d0bd2a671ce8b7e06529be84e0ce42d0885be4b4",
+      "bytes": 2728
+    },
+    {
+      "repository": "itshover/itshover",
+      "path": "icons/link-icon.tsx",
+      "url": "https://raw.githubusercontent.com/itshover/itshover/65862bd1d31cbb438ee379c328bd13ddc6c319b3/icons/link-icon.tsx",
+      "sha256": "6b483e0e82ba6132bf0f181ef7320450c1cb90bfe9a91bd2060f16d3a46907d2",
+      "bytes": 2286
+    },
+    {
+      "repository": "itshover/itshover",
+      "path": "icons/lock-icon.tsx",
+      "url": "https://raw.githubusercontent.com/itshover/itshover/65862bd1d31cbb438ee379c328bd13ddc6c319b3/icons/lock-icon.tsx",
+      "sha256": "c2ed8c3420988d528946e9ea271b0c6df68190cea8a1fdb19c7682579ffa44f5",
+      "bytes": 2004
+    },
+    {
+      "repository": "itshover/itshover",
+      "path": "icons/magnifier-icon.tsx",
+      "url": "https://raw.githubusercontent.com/itshover/itshover/65862bd1d31cbb438ee379c328bd13ddc6c319b3/icons/magnifier-icon.tsx",
+      "sha256": "b717afcd2da771d78b3a46cd3da4367a8fee1028539a1fb03f608aa9827467bb",
+      "bytes": 2107
+    },
+    {
+      "repository": "itshover/itshover",
+      "path": "icons/refresh-icon.tsx",
+      "url": "https://raw.githubusercontent.com/itshover/itshover/65862bd1d31cbb438ee379c328bd13ddc6c319b3/icons/refresh-icon.tsx",
+      "sha256": "d7da3b2bdc35544610bc1a3f3abbdf1d2e5194093efb95eb7949b5394c78861e",
+      "bytes": 1710
+    },
+    {
+      "repository": "itshover/itshover",
+      "path": "icons/save-icon.tsx",
+      "url": "https://raw.githubusercontent.com/itshover/itshover/65862bd1d31cbb438ee379c328bd13ddc6c319b3/icons/save-icon.tsx",
+      "sha256": "11e96a3c07ce8720b3a84767f44c3b3a8bfd0e41742ff5f21c4c04c4a81ed854",
+      "bytes": 2070
+    },
+    {
+      "repository": "itshover/itshover",
+      "path": "icons/send-icon.tsx",
+      "url": "https://raw.githubusercontent.com/itshover/itshover/65862bd1d31cbb438ee379c328bd13ddc6c319b3/icons/send-icon.tsx",
+      "sha256": "86d3516f6e0b41399706e6efb15ebf3a97dcd5ddce524b9cc26da857db3bf947",
+      "bytes": 2047
+    },
+    {
+      "repository": "itshover/itshover",
+      "path": "icons/trash-icon.tsx",
+      "url": "https://raw.githubusercontent.com/itshover/itshover/65862bd1d31cbb438ee379c328bd13ddc6c319b3/icons/trash-icon.tsx",
+      "sha256": "765e8c47e2f8e17b700bdd78ed31ff9db1d2d2305ebd395817849d7e7ff2e5c3",
+      "bytes": 3788
+    },
+    {
+      "repository": "itshover/itshover",
+      "path": "icons/unlink-icon.tsx",
+      "url": "https://raw.githubusercontent.com/itshover/itshover/65862bd1d31cbb438ee379c328bd13ddc6c319b3/icons/unlink-icon.tsx",
+      "sha256": "9ec1076131d8a72f8e440677f46156a6df7c93833d61e9e62e061f619cf5e5c3",
+      "bytes": 3021
+    },
+    {
+      "repository": "itshover/itshover",
+      "path": "icons/volume-2-icon.tsx",
+      "url": "https://raw.githubusercontent.com/itshover/itshover/65862bd1d31cbb438ee379c328bd13ddc6c319b3/icons/volume-2-icon.tsx",
+      "sha256": "0a45c84c2634bcc5bec06e2611746003f05badfa72e001d7320231ebe7054232",
+      "bytes": 2354
+    },
+    {
+      "repository": "itshover/itshover",
+      "path": "icons/wifi-icon.tsx",
+      "url": "https://raw.githubusercontent.com/itshover/itshover/65862bd1d31cbb438ee379c328bd13ddc6c319b3/icons/wifi-icon.tsx",
+      "sha256": "e8f33a673daa1ffe92935bce1e336272e4fe3c0b9c6591affcecb86a64991ea5",
+      "bytes": 2141
+    },
+    {
+      "repository": "pqoqubbw/icons",
+      "path": "LICENSE",
+      "url": "https://raw.githubusercontent.com/pqoqubbw/icons/072c38b1b04ea738d90a084485ccaad4b890ddca/LICENSE",
+      "sha256": "b77c01c81935b05f8f5ec43652cd6a29675e1b1b7505ac66cd9ac1f4ef4ac3ef",
+      "bytes": 1070
+    },
+    {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/audio-lines.tsx",
+      "url": "https://raw.githubusercontent.com/pqoqubbw/icons/072c38b1b04ea738d90a084485ccaad4b890ddca/icons/audio-lines.tsx",
+      "sha256": "112d8e18cffef410c40028fa7cb7bdeda2cbe8bde96975e1e1df953bd4cb5ee1",
+      "bytes": 3661
+    },
+    {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/mic.tsx",
+      "url": "https://raw.githubusercontent.com/pqoqubbw/icons/072c38b1b04ea738d90a084485ccaad4b890ddca/icons/mic.tsx",
+      "sha256": "1af4cb97ea6e144d2b22257ebec960f3e157497712236f2caf85de154917d6f4",
+      "bytes": 2476
+    },
+    {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/bell.tsx",
+      "url": "https://raw.githubusercontent.com/pqoqubbw/icons/072c38b1b04ea738d90a084485ccaad4b890ddca/icons/bell.tsx",
+      "sha256": "94759eaa75ea50c86273b46d4bf6a0e1512bac3023c35046a923eb214970d7c5",
+      "bytes": 2386
+    },
+    {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/check.tsx",
+      "url": "https://raw.githubusercontent.com/pqoqubbw/icons/072c38b1b04ea738d90a084485ccaad4b890ddca/icons/check.tsx",
+      "sha256": "59fb298bbff88ab0900d718ec16ee4da46489ad2f75289d59ff2bcb28b7e79bf",
+      "bytes": 2510
+    },
+    {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/circle-help.tsx",
+      "url": "https://raw.githubusercontent.com/pqoqubbw/icons/072c38b1b04ea738d90a084485ccaad4b890ddca/icons/circle-help.tsx",
+      "sha256": "47e7d6e920f31689c9f2a7c16f39f876ef066f0941f89e0a884f9841dfb7884e",
+      "bytes": 2502
+    },
+    {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/copy.tsx",
+      "url": "https://raw.githubusercontent.com/pqoqubbw/icons/072c38b1b04ea738d90a084485ccaad4b890ddca/icons/copy.tsx",
+      "sha256": "8854d8eac44a73c18c3af656348f9a4f6c0920499cbba63c33288047cf54c052",
+      "bytes": 2782
+    },
+    {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/eye.tsx",
+      "url": "https://raw.githubusercontent.com/pqoqubbw/icons/072c38b1b04ea738d90a084485ccaad4b890ddca/icons/eye.tsx",
+      "sha256": "5e2e042da88b97d1499b0a7180a568514220f2cadddffb24ecadd935fa11324e",
+      "bytes": 2723
+    },
+    {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/hourglass.tsx",
+      "url": "https://raw.githubusercontent.com/pqoqubbw/icons/072c38b1b04ea738d90a084485ccaad4b890ddca/icons/hourglass.tsx",
+      "sha256": "d4a997ca14a137bc6c86e7332ac39725251836b0c1f320346b8bf7e5be99773e",
+      "bytes": 2740
+    },
+    {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/keyboard.tsx",
+      "url": "https://raw.githubusercontent.com/pqoqubbw/icons/072c38b1b04ea738d90a084485ccaad4b890ddca/icons/keyboard.tsx",
+      "sha256": "43265f3c41789e412b8102f7fc3c673a40462d80a880ec2a2799206eb6de1fab",
+      "bytes": 3278
+    },
+    {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/layout-grid.tsx",
+      "url": "https://raw.githubusercontent.com/pqoqubbw/icons/072c38b1b04ea738d90a084485ccaad4b890ddca/icons/layout-grid.tsx",
+      "sha256": "11acfb3ab8abe7d47369d9c2bad6ffa97bcd0d2ed0cd2515a5d00c346bbad7e7",
+      "bytes": 3957
+    },
+    {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/pause.tsx",
+      "url": "https://raw.githubusercontent.com/pqoqubbw/icons/072c38b1b04ea738d90a084485ccaad4b890ddca/icons/pause.tsx",
+      "sha256": "36b5a1fc3ddabd4a76a1c8a67f8c4b07a71184c60f80a4da2a6218db9889b99a",
+      "bytes": 2903
+    },
+    {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/pen-tool.tsx",
+      "url": "https://raw.githubusercontent.com/pqoqubbw/icons/072c38b1b04ea738d90a084485ccaad4b890ddca/icons/pen-tool.tsx",
+      "sha256": "10dfc6c68032bf4555b16780704eb789bc16d39a229788c883dbd289cb0842ef",
+      "bytes": 3051
+    },
+    {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/play.tsx",
+      "url": "https://raw.githubusercontent.com/pqoqubbw/icons/072c38b1b04ea738d90a084485ccaad4b890ddca/icons/play.tsx",
+      "sha256": "76a7e3834f3a1b4db62548fb479fe068b8b58ec71b0c7197c0c17025251a9ef4",
+      "bytes": 2415
+    },
+    {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/scan-text.tsx",
+      "url": "https://raw.githubusercontent.com/pqoqubbw/icons/072c38b1b04ea738d90a084485ccaad4b890ddca/icons/scan-text.tsx",
+      "sha256": "47e6aa30a97a94aebc0ffd44b3f2cd09632ab6260dc39e159347165405a1ce4d",
+      "bytes": 3760
+    },
+    {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/sliders-horizontal.tsx",
+      "url": "https://raw.githubusercontent.com/pqoqubbw/icons/072c38b1b04ea738d90a084485ccaad4b890ddca/icons/sliders-horizontal.tsx",
+      "sha256": "ee29c0f32d5f0f5b15d6a75d388ef8d2a465f88ab69128a77061e14f1357965b",
+      "bytes": 5208
+    },
+    {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/timer.tsx",
+      "url": "https://raw.githubusercontent.com/pqoqubbw/icons/072c38b1b04ea738d90a084485ccaad4b890ddca/icons/timer.tsx",
+      "sha256": "59c5d5abd43962ffc45021c2b87fb9985ff2bd98983978b226f63f1ca0dbcb72",
+      "bytes": 3006
+    },
+    {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/workflow.tsx",
+      "url": "https://raw.githubusercontent.com/pqoqubbw/icons/072c38b1b04ea738d90a084485ccaad4b890ddca/icons/workflow.tsx",
+      "sha256": "568ea9a5c149353e574f7872a697163c34bc7bb858c85885e40841b3728f29eb",
+      "bytes": 2966
+    },
+    {
+      "repository": "shinyorg/controls",
+      "path": "LICENSE",
+      "url": "https://raw.githubusercontent.com/shinyorg/controls/63f4d591ee02dc89cd495e597b42a92d7dbc0e4f/LICENSE",
+      "sha256": "305c4ddb4b874bda1ad0a7c14e20bc426a8163b7f221842a67025f5a1eca686f",
+      "bytes": 1070
+    },
+    {
+      "repository": "shinyorg/controls",
+      "path": "src/Shiny.Controls.MotionIcons.Shared/Library/BuiltInIcons.Media.cs",
+      "url": "https://raw.githubusercontent.com/shinyorg/controls/63f4d591ee02dc89cd495e597b42a92d7dbc0e4f/src/Shiny.Controls.MotionIcons.Shared/Library/BuiltInIcons.Media.cs",
+      "sha256": "8ead15831111922757b8bdaeadef4d4c5b430cf94992bb578c757a3be527f04c",
+      "bytes": 10377
+    }
+  ],
+  "glyphs": {
+    "training": {
+      "repository": "itshover/itshover",
+      "path": "icons/brain-circuit-icon.tsx"
+    },
+    "dependencies": {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/workflow.tsx"
+    },
+    "hierarchy": {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/workflow.tsx"
+    },
+    "eye": {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/eye.tsx"
+    },
+    "vision": {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/eye.tsx"
+    },
+    "keyboard": {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/keyboard.tsx"
+    },
+    "mic": {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/mic.tsx",
+      "additional_paths": [
+        "icons/audio-lines.tsx"
+      ],
+      "adaptation": "finite 24px hover/click choreography for Screph"
+    },
+    "copy": {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/copy.tsx"
+    },
+    "sliders": {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/sliders-horizontal.tsx"
+    },
+    "bell": {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/bell.tsx"
+    },
+    "question": {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/circle-help.tsx"
+    },
+    "check": {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/check.tsx"
+    },
+    "voice_settings": {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/audio-lines.tsx"
+    },
+    "log": {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/scan-text.tsx"
+    },
+    "grid": {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/layout-grid.tsx"
+    },
+    "play": {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/play.tsx"
+    },
+    "pause": {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/pause.tsx"
+    },
+    "timer": {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/timer.tsx"
+    },
+    "wait": {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/hourglass.tsx"
+    },
+    "edit": {
+      "repository": "pqoqubbw/icons",
+      "path": "icons/pen-tool.tsx"
+    },
+    "trash": {
+      "repository": "itshover/itshover",
+      "path": "icons/trash-icon.tsx"
+    },
+    "settings": {
+      "repository": "itshover/itshover",
+      "path": "icons/gear-icon.tsx"
+    },
+    "lock": {
+      "repository": "itshover/itshover",
+      "path": "icons/lock-icon.tsx"
+    },
+    "unlock": {
+      "repository": "itshover/itshover",
+      "path": "icons/lock-icon.tsx"
+    },
+    "send": {
+      "repository": "itshover/itshover",
+      "path": "icons/send-icon.tsx"
+    },
+    "export": {
+      "repository": "itshover/itshover",
+      "path": "icons/download-icon.tsx"
+    },
+    "code": {
+      "repository": "itshover/itshover",
+      "path": "icons/code-xml-icon.tsx"
+    },
+    "book": {
+      "repository": "itshover/itshover",
+      "path": "icons/book-icon.tsx"
+    },
+    "save": {
+      "repository": "itshover/itshover",
+      "path": "icons/save-icon.tsx"
+    },
+    "volume": {
+      "repository": "itshover/itshover",
+      "path": "icons/volume-2-icon.tsx"
+    },
+    "broadcast": {
+      "repository": "itshover/itshover",
+      "path": "icons/wifi-icon.tsx"
+    },
+    "detect": {
+      "repository": "itshover/itshover",
+      "path": "icons/focus-icon.tsx"
+    },
+    "selector": {
+      "repository": "itshover/itshover",
+      "path": "icons/focus-icon.tsx"
+    },
+    "fit": {
+      "repository": "itshover/itshover",
+      "path": "icons/focus-icon.tsx"
+    },
+    "magnifier": {
+      "repository": "itshover/itshover",
+      "path": "icons/magnifier-icon.tsx"
+    },
+    "link": {
+      "repository": "itshover/itshover",
+      "path": "icons/link-icon.tsx"
+    },
+    "unlink": {
+      "repository": "itshover/itshover",
+      "path": "icons/unlink-icon.tsx"
+    },
+    "refresh": {
+      "repository": "itshover/itshover",
+      "path": "icons/refresh-icon.tsx"
+    }
+  }
+}

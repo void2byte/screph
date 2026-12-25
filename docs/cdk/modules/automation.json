@@ -1,0 +1,355 @@
+{
+  "id": "automation",
+  "title": "Screph automation libraries, application programs and input",
+  "owners": [
+    "automation_runtime",
+    "runtime.workbench"
+  ],
+  "summary": "A public library for finite programs: supplied images, saved CV bindings, project validation, capture session ownership, the user's input backend and result verification. Import and preparation of materials do not start input.",
+  "operations": [
+    {
+      "id": "automation.match_template_image",
+      "status": "public_python",
+      "scope": "supplied_pixels",
+      "thread": "caller",
+      "effects": [
+        "cpu_processing"
+      ],
+      "signature": "match_template_image(image, template, *, threshold=0.92, top_k=20, nms_iou=0.25) -> dict",
+      "access": "from automation_runtime import match_template_image",
+      "description": "Passive search with an existing CV algorithm. Result: matches with rect=[x,y,width,height] and score, plus best_score.",
+      "constraints": [
+        "Inputs are non-empty uint8 grayscale/BGR numpy arrays; fixed 1:1 scale.",
+        "Coordinates are local to the supplied image; with an ROI, the consumer adds the offset.",
+        "threshold/nms_iou are finite in [0,1], top_k is an integer 1..500; checking uniqueness requires top_k>=2.",
+        "No capture, target binding or input."
+      ]
+    },
+    {
+      "id": "automation.validate_project",
+      "status": "public_python",
+      "scope": "saved_project",
+      "thread": "caller",
+      "effects": [
+        "read_files"
+      ],
+      "signature": "validate_project(json_path) -> tuple[bool, list[str]]",
+      "access": "from automation_runtime import validate_project",
+      "description": "Offline validation of the current canonical GUI project, coordinates and assets. Structured path: read_gui_project_document(path) and validate_gui_project_document(document).",
+      "constraints": [
+        "Validation does not select a live window and does not prove device readiness.",
+        "DTO: GuiProjectDocument, GuiProjectValidationReport, GuiProjectIssue, GuiTemplateAsset.",
+        "Report.errors/warnings/ok/require_valid keep the distinction between an error and a warning."
+      ]
+    },
+    {
+      "id": "automation.window_binding",
+      "status": "public_python",
+      "scope": "live_window",
+      "thread": "program_main_thread_outside_active_qt_callback",
+      "effects": [
+        "show_window_picker",
+        "observe_native_window",
+        "own_capture_resources"
+      ],
+      "signature": "open_project_window_binding(json_path) -> context manager",
+      "access": "from automation_runtime import open_project_window_binding, retry_project_window_cleanup",
+      "description": "When a window project is run, a person selects a fresh native claim. Saved hints do not restore window authority. The owner releases the context or reports a retained unfinished cleanup.",
+      "constraints": [
+        "A window target requires an explicit selection; monitor/region do not get this claim.",
+        "current_window() resolves the same window again, checking availability and geometry.",
+        "The synchronous facade must not be called from an active Qt callback.",
+        "After a cleanup error, do not create a replacement provider until drain is confirmed.",
+        "The returned binding has no separately documented public import class; the internal type is not declared a CDK facade."
+      ]
+    },
+    {
+      "id": "automation.capture_session",
+      "status": "public_python",
+      "scope": "owned_frame_source",
+      "thread": "serialized_capture_with_cancellation_monitor",
+      "effects": [
+        "capture_from_supplied_source",
+        "own_resources",
+        "start_optional_cancellation_monitor"
+      ],
+      "signature": "GuiAutomationSession(frame_source, *, session_id=None, owns_source=True, cancellation_probe=None, on_cancel=None, cancellation_poll_interval=0.05)",
+      "access": "from automation_runtime import GuiAutomationSession, GuiFramePacket, ScreenCaptureProtocol",
+      "description": "Owner that advances the source: capture_frame(), wait(), cancel(), close(), raise_if_cancelled(). You may pass your own implementation of the public ScreenCaptureProtocol.",
+      "constraints": [
+        "capture_screen_numpy(region=None) returns an RGB array or None; region is left,top,right,bottom.",
+        "GuiFramePacket contains frame_id/session_id/sequence/captured_at_ns/image/region/source_position; image is an immutable owned copy.",
+        "The session packet timestamp is the time the owner received it, not a replacement for the native acquisition timestamp.",
+        "The source must support bounded cooperative shutdown; owns_source determines ownership.",
+        "There is no global registry for installing a third-party Capture source into the application."
+      ]
+    },
+    {
+      "id": "automation.controller_and_project_load",
+      "status": "public_python",
+      "scope": "owned_controller_or_process_default",
+      "thread": "program_worker",
+      "effects": [
+        "read_project_assets",
+        "resolve_live_target_on_load",
+        "own_capture_and_input_resources"
+      ],
+      "signature": "GuiBotController(..., *, screen_capture=None, actuator=None); load_project(json_path, threshold=None, *, window_binding=None)",
+      "access": "from automation_runtime import GuiBotController, load_project, load_project_elements, close_default_controller",
+      "description": "The controller provides capture_frame/find/wait and the associated session; the project materializes a GuiElement with the source and the current desktop geometry.",
+      "constraints": [
+        "screen_capture uses the public RGB protocol, CV pixel helpers use BGR/gray; the consumer performs the conversion.",
+        "load_project uses a process-global default controller; independent concurrent tasks must own separate controller/session instances.",
+        "GuiElement.area/center and bounding_box may require a fresh window binding resolution.",
+        "Close only the resources that belong to the operation; do not substitute another window for a missing target."
+      ]
+    },
+    {
+      "id": "automation.selected_input",
+      "status": "public_python",
+      "scope": "selected_input_backend",
+      "thread": "serialized_input_operation_lock",
+      "effects": [
+        "open_selected_device",
+        "move_pointer",
+        "keyboard_mouse_input",
+        "release_held_input"
+      ],
+      "signature": "create_gui_actuator(config=None); actuator.click_area(area, *, before_dispatch=None, ...); click_in_area(..., *, before_dispatch=None)",
+      "access": "from automation_runtime import create_gui_actuator, preflight_gui_actuation, click_in_area, close_input",
+      "description": "The user selects backend/device in settings. ActuationMode distinguishes disabled/record/live; live requires an explicit permission configuration. Passive preflight creates no input events.",
+      "constraints": [
+        "Common input functions: click_in_area, move_to_area, move_to, get_cursor_position, move_relative, type_text, press_key, press_hotkey, scroll, drag_from_to.",
+        "Physical input coordinates are screen physical pixels. The program projects source/ROI pixels beforehand.",
+        "The owner fixes settings for the whole input operation, including preflight and device initialization.",
+        "Do not create a backend-specific wrapper and do not substitute another transport for an unavailable setting.",
+        "before_dispatch is a synchronous Callable[[],None]; it is checked under the operation lock after preparation before move and after move/pause before each mouse_down.",
+        "A guard exception stops the dispatch with regular cleanup; OS-level atomicity of the focus check and the physical press is not guaranteed.",
+        "Record does not prove that real input was sent or confirmed."
+      ]
+    },
+    {
+      "id": "automation.verified_action",
+      "status": "public_python",
+      "scope": "single_input_action_and_postcondition",
+      "thread": "owned_controller_operation",
+      "effects": [
+        "possible_input",
+        "capture_observations"
+      ],
+      "signature": "run_verified_action(bot, action, postcondition=None, *, timeout=5.0, interval=0.1) -> ActionResult",
+      "access": "from automation_runtime import run_verified_action, ActionResult, ActionStatus",
+      "description": "Sends the action once, then performs a bounded check of the observable postcondition. bool(ActionResult) is true only for confirmed.",
+      "constraints": [
+        "There is no automatic repeat of input after a missed ACK or a transport exception.",
+        "Status: sent, confirmed, unconfirmed, not_performed, recorded, cancelled, unknown.",
+        "Timeout/interval are validated; the postcondition belongs to the program, and dispatch alone does not confirm success."
+      ]
+    },
+    {
+      "id": "automation.evaluate_project_cv",
+      "status": "public_python",
+      "scope": "saved_cv_binding_on_supplied_frame",
+      "thread": "caller_with_optional_worker_execution",
+      "effects": [
+        "read_files",
+        "cpu_processing",
+        "optional_explicit_python_subprocess"
+      ],
+      "signature": "evaluate_project_cv(project_path, subject_id, frame, *, checkpoint=None, allow_custom_execution=False, python_executable=None) -> ProjectCVObservation",
+      "access": "from automation_runtime import evaluate_project_cv, ProjectCVObservation, ProjectCVError",
+      "description": "Executes a saved CV binding of an element on a new supplied frame without changing the canonical data and without input.",
+      "constraints": [
+        "frame is a uint8 BGR/gray array or an image path; the owner validates the saved subject/binding/source provenance.",
+        "Observation keeps status/issues/code_failures, detections/source_regions/text, project/binding/frame hashes and the coordinate contract.",
+        "Raw detections keep the owner space; source_regions are provided only with a proven spatial mapping.",
+        "Python steps require allow_custom_execution and the exact selected python_executable; persisted trust alone does not permit replay."
+      ]
+    },
+    {
+      "id": "automation.replay_project_cv_sequence",
+      "status": "public_python",
+      "scope": "frozen_offline_recipe",
+      "thread": "owned_temporal_execution",
+      "effects": [
+        "read_verified_frozen_assets",
+        "cpu_processing",
+        "write_result_store"
+      ],
+      "signature": "replay_project_cv_sequence(manifest_path, *, result_store, cancellation=None) -> TemporalReplayReceipt",
+      "access": "from automation_runtime import replay_project_cv_sequence",
+      "description": "Repeats an owner-published frozen offline sequence with a new processor state. The receipt contains status/run IDs and hashes of recipe/source catalog/compiled plan.",
+      "constraints": [
+        "The manifest, source catalog, files, recipe and implementation provenance are checked.",
+        "Do not restore missing frozen inputs from the mutable current source.",
+        "Do not apply stride/direction again: replay uses effective entries.",
+        "Does not support an arbitrary live/captured/video artifact as a saved replay without a qualified writer.",
+        "No QApplication or input actuation; the result is written explicitly to result_store."
+      ]
+    },
+    {
+      "id": "automation.gui_events",
+      "status": "public_python",
+      "scope": "runtime_telemetry",
+      "thread": "operation_ordered",
+      "effects": [
+        "serialize_event_metadata"
+      ],
+      "signature": "GuiRuntimeEventEnvelope; GUI_EVENT_VERSION = 1",
+      "access": "from automation_runtime import GuiRuntimeEventEnvelope, GuiRuntimeEventError, GUI_EVENT_VERSION",
+      "description": "A versioned envelope of execution events; identity, order and failure data are preserved between consumers.",
+      "constraints": [
+        "Telemetry does not replace a postcondition.",
+        "Do not include arbitrary screen content, credentials or secrets in an event."
+      ]
+    },
+    {
+      "id": "automation.runtime_control_library",
+      "status": "public_python",
+      "scope": "in_process_control_attachment",
+      "thread": "client_lock_with_ordered_callbacks",
+      "effects": [
+        "attach_to_explicit_backend",
+        "subscribe_to_state_events",
+        "submit_owner_capabilities"
+      ],
+      "signature": "InProcessRuntimeControlClient(backend, *, close_backend=False)",
+      "access": "from runtime.control import InProcessRuntimeControlClient, RuntimeControlClient, RuntimeControlBackend",
+      "description": "The Qt-free library control-plane client owns attachment/subscriptions and checks ordered events. It does not own the target execution itself.",
+      "constraints": [
+        "CORE_CONTRACT_VERSION0.1; DTO: RuntimeTargetDescriptor, ControlCapabilityDescriptor, RuntimeSessionRef, RuntimeStateSnapshot, ControlCommandEnvelope, ControlAck, RuntimeControlEvent.",
+        "The client does not grant capabilities/permissions and does not override owner state.",
+        "Handling of stale revision, target identity and event sequence is mandatory; detach and close end only one's own ownership.",
+        "This is an in-process library, not remote RPC and not an external service locator of the current application."
+      ]
+    },
+    {
+      "id": "automation.automation_manager_launch",
+      "status": "owner_spi",
+      "scope": "first_party_gui_script_launcher",
+      "thread": "qt_owner_and_child_process_workers",
+      "effects": [
+        "launch_script_process",
+        "stop_owned_process",
+        "probe_launch_readiness",
+        "observe_runtime_events"
+      ],
+      "signature": "Internal SPI; no external callable contract is published",
+      "access": "There is no common external CDK launch service. Automation Manager uses a GUI-owned backend through the execution control client port.",
+      "description": "The Manager starts a ready script and shows the execution. Its start/stop/readiness go through exact owner capabilities and launch admission.",
+      "constraints": [
+        "GUI target: screph.gui_automation.script version1.0; capability version0.1; state gui.automation.manager.state/0.5; launch readiness gui.automation.launch_readiness/0.2.",
+        "Readiness does not install a driver, does not run code and does not confirm a gameplay result.",
+        "Start and Stop apply to the process that belongs to the owner; stop/close must account for process cleanup.",
+        "An external plugin does not import the private Manager window/runner to bypass admission."
+      ]
+    },
+    {
+      "id": "automation.runtime_workbench_library",
+      "status": "public_python",
+      "scope": "explicitly_composed_workbench_instance",
+      "thread": "qt_free_controller_with_owned_backend_workers",
+      "effects": [
+        "describe_targets",
+        "open_explicit_target",
+        "attach_inspection_channels"
+      ],
+      "signature": "RuntimeTargetCatalog(providers); RunInspectionController(...); RuntimeOpenRequest; RunInspectionTargetDescriptor",
+      "access": "from runtime.workbench import RuntimeTargetCatalog, RunInspectionController, RuntimeOpenRequest, RunInspectionTargetDescriptor",
+      "description": "The library contracts/catalog/controller of run and verify have version1.0. A caller may compose its own instance; this does not connect a provider to the open Screph.",
+      "constraints": [
+        "The catalog is a closed first-party composition: there is no discovery/fallback.",
+        "Exact provider_id/target_id/target_version and readiness are checked before open.",
+        "Risk classes read_only/compute/gui_actuation/physical_control are not automatic permission for an effect.",
+        "The target handle owns the lifecycle; the inspection channel does not become a second execution/store owner."
+      ]
+    },
+    {
+      "id": "automation.runtime_workbench_host",
+      "status": "host_port",
+      "scope": "active_plugin_exact_attached_runtime_session",
+      "thread": "gui",
+      "effects": [
+        "read_session_metadata",
+        "read_published_actions",
+        "explicit_owner_action"
+      ],
+      "signature": "describe(); snapshot(); actions(); submit_action(action_id, payload, *, expected_revision:int)",
+      "access": "host.service('runtime.workspace')",
+      "description": "Metadata of an already attached session and a finite action capability/schema catalog; explicit exact-revision submit through the existing run and verify controller and its client.",
+      "constraints": [
+        "Active mount and exact target_instance_id/session_id; detach/rebind disallows the old instance.",
+        "The payload is a finite JSON object <=65536 bytes and the exact published capability schema/version.",
+        "Controller reads backend current revision and rejects mismatch; backend CAS remains authoritative.",
+        "Receipt command_id/correlation_id/status/revision/owner_result_ref; an ACK does not prove terminal completion of the work.",
+        "No open/register target, raw inspection/state payload or implicit input/process authority; unmount does not stop someone else's work.",
+        "Snapshot state is a finite status projection state token<=80, running/cleanup_complete/preview_only bool; the catalog has at most 128 actions. Raw provider state is not passed."
+      ]
+    },
+    {
+      "id": "automation.windows_ui_observation",
+      "status": "public_python",
+      "scope": "explicit_read_only_windows_ui_query",
+      "thread": "bounded_helper_process",
+      "effects": [
+        "inspect_windows_ui_tree",
+        "find_or_wait_for_locator"
+      ],
+      "signature": "WindowsUiClient.find(locator, *, timeout=3.0, cancel=None); inspect_tree(...); wait_for(...)",
+      "access": "from automation_runtime.windows_ui import WindowsUiClient, UiLocator, UiSelector, FindResult",
+      "description": "An optional Qt-free API for bounded UIA reading for finite programs; import does not start the helper.",
+      "constraints": [
+        "matched/not_found/ambiguous/incomplete/unavailable/timeout/cancelled results are explicitly distinguished; incomplete does not prove uniqueness.",
+        "UiLocator schema screph.windows-ui-locator.v1 contains descriptive selectors without PID/HWND authority.",
+        "The UIA helper does not perform Invoke/SetValue, does not generate mouse/keyboard input and does not choose an input backend.",
+        "Physical input after observation still uses the user-selected library and a postcondition."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "automation.external_input_backend_registration",
+      "required_contract": "A separate owner-approved contract for installing a new input backend, capabilities/readiness/device configuration/cancellation and qualification.",
+      "acceptance": "An external backend is discovered by a finite catalog without private imports; an unavailable selection blocks execution, and existing backends are not substituted."
+    },
+    {
+      "id": "automation.runtime_semver_and_environment",
+      "required_contract": "A single runtime/CDK compatibility marker and a description of the compatible environment without source code.",
+      "acceptance": "Before effects, the program checks the required versions and availability of the public API; a missing API reports an error without source checkout fallback."
+    },
+    {
+      "id": "automation.external_runtime_target_registration",
+      "required_contract": "A public host-bound Workbench target registration/open port with exact provider versions, capabilities/risk, inspection and cleanup receipts.",
+      "acceptance": "An external target is discovered without private Manager/Workbench imports and is started only by an explicit command after owner admission; Stop proves drain."
+    }
+  ],
+  "python_exports": [
+    {
+      "module": "automation_runtime",
+      "selector": "_EXPORTS",
+      "audience": "external"
+    },
+    {
+      "module": "runtime.control",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "runtime.workbench",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "automation_runtime.windows_ui",
+      "selector": "__all__",
+      "audience": "external"
+    },
+    {
+      "module": "runtime.workbench.plugin_ports",
+      "selector": [
+        "RuntimeWorkspacePort"
+      ],
+      "audience": "external"
+    }
+  ]
+}

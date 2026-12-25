@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-image-model-deployment-index-1.0.0.schema.json",
+  "title": "Screph Image Model Deployment Index 1.0.0",
+  "type": "object",
+  "required": ["format", "project_id", "model_count", "models"],
+  "properties": {
+    "format": { "const": "screph.image-model-deployment-index.v1" },
+    "project_id": { "type": "string", "format": "uuid" },
+    "model_count": { "type": "integer", "minimum": 1, "maximum": 3 },
+    "models": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/model" }
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "model_count": { "const": 1 },
+        "models": { "minItems": 1, "maxItems": 1 }
+      }
+    },
+    {
+      "properties": {
+        "model_count": { "const": 2 },
+        "models": { "minItems": 2, "maxItems": 2 }
+      }
+    },
+    {
+      "properties": {
+        "model_count": { "const": 3 },
+        "models": { "minItems": 3, "maxItems": 3 }
+      }
+    }
+  ],
+  "$defs": {
+    "task": {
+      "enum": [
+        "classification.single_label.v1",
+        "detection.axis_aligned_boxes.v1",
+        "segmentation.instance_masks.v1"
+      ]
+    },
+    "application": {
+      "type": "object",
+      "required": [
+        "revision", "model_description", "program_role", "input_source",
+        "output_usage", "uncertainty_policy", "execution_constraints", "agent_notes"
+      ],
+      "properties": {
+        "revision": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/revision" },
+        "model_description": { "type": "string", "maxLength": 4000 },
+        "program_role": { "type": "string", "maxLength": 4000 },
+        "input_source": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "output_usage": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "uncertainty_policy": { "type": "string", "maxLength": 4000 },
+        "execution_constraints": { "type": "string", "maxLength": 4000 },
+        "agent_notes": { "type": "string", "maxLength": 8000 }
+      },
+      "additionalProperties": false
+    },
+    "model": {
+      "type": "object",
+      "required": [
+        "model_id", "name", "task_ref", "evaluation_status",
+        "application_profile_ref", "application_profile_digest", "application",
+        "deployment_ref", "deployment_digest", "checkpoint_ref", "checkpoint_digest"
+      ],
+      "properties": {
+        "model_id": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "task_ref": { "$ref": "#/$defs/task" },
+        "evaluation_status": { "enum": ["final_test_completed", "validation_only_prototype"] },
+        "application_profile_ref": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref" },
+        "application_profile_digest": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest" },
+        "application": { "$ref": "#/$defs/application" },
+        "deployment_ref": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref" },
+        "deployment_digest": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest" },
+        "checkpoint_ref": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref" },
+        "checkpoint_digest": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

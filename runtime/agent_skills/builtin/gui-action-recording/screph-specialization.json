@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.gui.action-recording",
+  "name": "gui-action-recording",
+  "title": "Recordings of user actions",
+  "description": "Record a person's actions in a program window with pictures, locally or on another computer; add the recording to the timeline as a described clip or call the recorder from an application program.",
+  "version": "0.1.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "gui_automation"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring",
+    "code_authoring"
+  ],
+  "agents": [
+    "assistant",
+    "code"
+  ],
+  "files": {
+    "SKILL.md": "b8666f7dd0efb51e9d2099b1e4e040db74284061792260b7b5af6169bf5fb345"
+  }
+}

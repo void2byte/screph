@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.camera.spec-research",
+  "name": "camera-spec-research",
+  "title": "Camera and lens information",
+  "description": "Identify the camera and lens model from a description, marking or photograph, find and cross-check datasheet data and factory profiles. Use when preparing camera calibration; distinguish model characteristics from measured parameters of the specific unit.",
+  "version": "0.2.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "general",
+    "industrial",
+    "uav",
+    "ground_robotics"
+  ],
+  "stages": [
+    "image_analysis"
+  ],
+  "agents": [
+    "assistant"
+  ],
+  "files": {
+    "references/fact-card.md": "a7cdd3bdcf276a69db94205e47ff851ee245c6a1d8f59b8a7181950fafb6c7c5",
+    "SKILL.md": "4d6c9a685c1183b38236e96292b6dfc874f375b82480b5c9948eebff887dbf36"
+  }
+}

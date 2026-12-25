@@ -1,0 +1,355 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-experiment-run-event-2.0.0.schema.json",
+  "title": "Screph Training Run Event 2.0.0",
+  "type": "object",
+  "required": [
+    "$schema",
+    "json_role",
+    "schema_version",
+    "canonical_profile",
+    "event_id",
+    "run_id",
+    "attempt_id",
+    "lease_nonce",
+    "sequence",
+    "run_revision",
+    "event_type",
+    "payload",
+    "occurred_at"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://screph.local/schemas/screph-experiment-run-event-2.0.0.schema.json"
+    },
+    "json_role": { "const": "training_run_event" },
+    "schema_version": { "const": "2.0.0" },
+    "canonical_profile": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/canonical_profile"
+    },
+    "event_id": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "run_id": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "attempt_id": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "lease_nonce": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "sequence": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/revision"
+    },
+    "run_revision": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/revision"
+    },
+    "event_type": {
+      "enum": [
+        "attempt_started",
+        "phase_changed",
+        "execution_cleanup_pending",
+        "progress_reported",
+        "metric_reported",
+        "checkpoint_published",
+        "command_acknowledged",
+        "run_completed",
+        "run_failed",
+        "run_cancelled",
+        "run_interrupted"
+      ]
+    },
+    "payload": { "$ref": "#/$defs/event_payload" },
+    "occurred_at": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/timestamp"
+    }
+  },
+  "allOf": [
+    { "$ref": "#/$defs/event_payload_matches_type" }
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "phase": {
+      "enum": [
+        "preflight",
+        "queued",
+        "preparing",
+        "training",
+        "validating",
+        "evaluating",
+        "exporting",
+        "cancelling"
+      ]
+    },
+    "windows_process_birth": {
+      "type": "object",
+      "required": ["pid", "process_create_time"],
+      "properties": {
+        "pid": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "process_create_time": { "type": "number", "exclusiveMinimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "linux_process_birth": {
+      "type": "object",
+      "required": ["pid", "start_ticks", "machine_id", "boot_id", "pid_namespace_inode"],
+      "properties": {
+        "pid": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "start_ticks": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 },
+        "pid_namespace_inode": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 },
+        "machine_id": { "type": "string", "pattern": "^[0-9a-f]{32}$", "not": { "const": "00000000000000000000000000000000" } },
+        "boot_id": { "type": "string", "pattern": "^[0-9a-f]{32}$", "not": { "const": "00000000000000000000000000000000" } }
+      },
+      "additionalProperties": false
+    },
+    "process_identity": {
+      "type": "object",
+      "required": ["platform", "birth", "launch_nonce", "attempt_id", "supervisor_version"],
+      "properties": {
+        "platform": { "enum": ["windows", "linux"] },
+        "birth": { "type": "object" },
+        "launch_nonce": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "attempt_id": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "supervisor_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        { "properties": { "platform": { "const": "windows" }, "birth": { "$ref": "#/$defs/windows_process_birth" } } },
+        { "properties": { "platform": { "const": "linux" }, "birth": { "$ref": "#/$defs/linux_process_birth" } } }
+      ]
+    },
+    "attempt_started_payload": {
+      "type": "object",
+      "required": ["kind", "process_identity"],
+      "properties": {
+        "kind": { "const": "attempt_started" },
+        "process_identity": { "$ref": "#/$defs/process_identity" }
+      },
+      "additionalProperties": false
+    },
+    "phase_changed_payload": {
+      "type": "object",
+      "required": ["kind", "previous_phase", "current_phase"],
+      "properties": {
+        "kind": { "const": "phase_changed" },
+        "previous_phase": {
+          "oneOf": [{ "$ref": "#/$defs/phase" }, { "type": "null" }]
+        },
+        "current_phase": { "$ref": "#/$defs/phase" }
+      },
+      "additionalProperties": false
+    },
+    "progress_payload": {
+      "type": "object",
+      "required": ["kind", "phase", "completed_units", "total_units", "unit", "eta_seconds"],
+      "properties": {
+        "kind": { "const": "progress_reported" },
+        "phase": { "$ref": "#/$defs/phase" },
+        "completed_units": { "type": "integer", "minimum": 0, "maximum": 9223372036854775807 },
+        "total_units": {
+          "oneOf": [
+            { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 },
+            { "type": "null" }
+          ]
+        },
+        "unit": { "enum": ["epoch", "batch", "sample", "step"] },
+        "eta_seconds": {
+          "oneOf": [
+            { "type": "number", "minimum": 0 },
+            { "type": "null" }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "metric_payload": {
+      "type": "object",
+      "required": ["kind", "metric_ref", "metric_version", "scope", "step", "value"],
+      "properties": {
+        "kind": { "const": "metric_reported" },
+        "metric_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "metric_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "scope": { "enum": ["training", "validation", "diagnostic"] },
+        "step": { "type": "integer", "minimum": 0, "maximum": 9223372036854775807 },
+        "value": { "type": "number" }
+      },
+      "additionalProperties": false
+    },
+    "checkpoint_payload": {
+      "type": "object",
+      "required": ["kind", "checkpoint_kind", "artifact_ref", "content_sha256", "epoch"],
+      "properties": {
+        "kind": { "const": "checkpoint_published" },
+        "checkpoint_kind": { "const": "last" },
+        "artifact_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+        },
+        "content_sha256": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+        },
+        "epoch": { "type": "integer", "minimum": 0, "maximum": 1000000 }
+      },
+      "additionalProperties": false
+    },
+    "command_ack_payload": {
+      "type": "object",
+      "required": ["kind", "command_id", "command_sequence", "command_state", "failure_code"],
+      "properties": {
+        "kind": { "const": "command_acknowledged" },
+        "command_id": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "command_sequence": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/revision"
+        },
+        "command_state": { "enum": ["accepted", "applied"] },
+        "failure_code": { "type": "null" }
+      },
+      "additionalProperties": false
+    },
+    "completed_payload": {
+      "type": "object",
+      "required": ["kind", "output_manifest_ref", "output_manifest_digest"],
+      "properties": {
+        "kind": { "const": "run_completed" },
+        "output_manifest_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+        },
+        "output_manifest_digest": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+        }
+      },
+      "additionalProperties": false
+    },
+    "failed_payload": {
+      "type": "object",
+      "required": ["kind", "failure_code", "diagnostic_ref", "diagnostic_digest"],
+      "properties": {
+        "kind": { "const": "run_failed" },
+        "failure_code": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "diagnostic_ref": {
+          "oneOf": [
+            { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref" },
+            { "type": "null" }
+          ]
+        },
+        "diagnostic_digest": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/nullable_digest"
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "diagnostic_ref": { "type": "null" },
+            "diagnostic_digest": { "type": "null" }
+          }
+        },
+        {
+          "properties": {
+            "diagnostic_ref": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref" },
+            "diagnostic_digest": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest" }
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "cancelled_payload": {
+      "type": "object",
+      "required": ["kind", "command_id"],
+      "properties": {
+        "kind": { "const": "run_cancelled" },
+        "command_id": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        }
+      },
+      "additionalProperties": false
+    },
+    "interrupted_payload": {
+      "type": "object",
+      "required": ["kind", "reason", "last_checkpoint_ref", "last_checkpoint_digest"],
+      "properties": {
+        "kind": { "const": "run_interrupted" },
+        "reason": { "enum": ["lease_expired", "process_missing", "supervisor_unreachable"] },
+        "last_checkpoint_ref": {
+          "oneOf": [
+            { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref" },
+            { "type": "null" }
+          ]
+        },
+        "last_checkpoint_digest": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/nullable_digest"
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "last_checkpoint_ref": { "type": "null" },
+            "last_checkpoint_digest": { "type": "null" }
+          }
+        },
+        {
+          "properties": {
+            "last_checkpoint_ref": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref" },
+            "last_checkpoint_digest": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest" }
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "execution_cleanup_pending_payload": {
+      "type": "object",
+      "required": ["kind", "reasons"],
+      "properties": {
+        "kind": { "const": "execution_cleanup_pending" },
+        "reasons": {
+          "type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true,
+          "items": { "enum": ["tree_pending", "reader_pending", "stdio_pending", "stdio_close_unconfirmed"] }
+        }
+      },
+      "additionalProperties": false
+    },
+    "event_payload": {
+      "oneOf": [
+        { "$ref": "#/$defs/attempt_started_payload" },
+        { "$ref": "#/$defs/phase_changed_payload" },
+        { "$ref": "#/$defs/execution_cleanup_pending_payload" },
+        { "$ref": "#/$defs/progress_payload" },
+        { "$ref": "#/$defs/metric_payload" },
+        { "$ref": "#/$defs/checkpoint_payload" },
+        { "$ref": "#/$defs/command_ack_payload" },
+        { "$ref": "#/$defs/completed_payload" },
+        { "$ref": "#/$defs/failed_payload" },
+        { "$ref": "#/$defs/cancelled_payload" },
+        { "$ref": "#/$defs/interrupted_payload" }
+      ]
+    },
+    "event_payload_matches_type": {
+      "allOf": [
+        { "if": { "properties": { "event_type": { "const": "attempt_started" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/attempt_started_payload" } } } },
+        { "if": { "properties": { "event_type": { "const": "phase_changed" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/phase_changed_payload" } } } },
+        { "if": { "properties": { "event_type": { "const": "execution_cleanup_pending" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/execution_cleanup_pending_payload" } } } },
+        { "if": { "properties": { "event_type": { "const": "progress_reported" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/progress_payload" } } } },
+        { "if": { "properties": { "event_type": { "const": "metric_reported" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/metric_payload" } } } },
+        { "if": { "properties": { "event_type": { "const": "checkpoint_published" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/checkpoint_payload" } } } },
+        { "if": { "properties": { "event_type": { "const": "command_acknowledged" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/command_ack_payload" } } } },
+        { "if": { "properties": { "event_type": { "const": "run_completed" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/completed_payload" } } } },
+        { "if": { "properties": { "event_type": { "const": "run_failed" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/failed_payload" } } } },
+        { "if": { "properties": { "event_type": { "const": "run_cancelled" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/cancelled_payload" } } } },
+        { "if": { "properties": { "event_type": { "const": "run_interrupted" } } }, "then": { "properties": { "payload": { "$ref": "#/$defs/interrupted_payload" } } } }
+      ]
+    }
+  }
+}

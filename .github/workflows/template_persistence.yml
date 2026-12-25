@@ -1,0 +1,78 @@
+name: Template Persistence Checks
+
+on:
+  pull_request:
+    paths:
+      - 'vision/recognition.py'
+      - 'vision/screen_capture.py'
+      - 'vision/image_processing.py'
+      - 'tests/test_template_recognizer_atomic_write.py'
+      - 'requirements/base.txt'
+      - 'requirements/cv.txt'
+      - 'requirements/dev.txt'
+      - '.github/workflows/template_persistence.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+
+env:
+  PYTHONNOUSERSITE: '1'
+  PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+
+jobs:
+  atomic-write:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Create isolated environment
+        run: |
+          python -m venv "$env:RUNNER_TEMP/template-persistence-venv"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $python = Join-Path $env:RUNNER_TEMP 'template-persistence-venv/Scripts/python.exe'
+          "TEST_PYTHON=$python" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Install only the recognizer dependencies from existing declarations
+        run: |
+          @'
+          from pathlib import Path
+          import re
+          import subprocess
+          import sys
+
+          assert sys.prefix != sys.base_prefix
+          selected = []
+          owners = {
+              "requirements/base.txt": ("numpy", "Pillow"),
+              "requirements/cv.txt": ("opencv-python",),
+              "requirements/dev.txt": ("pytest",),
+          }
+          for path, names in owners.items():
+              lines = Path(path).read_text(encoding="utf-8").splitlines()
+              for name in names:
+                  matches = [line.strip() for line in lines
+                             if re.match(re.escape(name) + r"\s*[<>=!~]", line.strip())]
+                  assert len(matches) == 1, (path, name, matches)
+                  selected.append(matches[0])
+          print("Selected existing declarations:", selected, flush=True)
+          subprocess.run([sys.executable, "-m", "pip", "install", *selected], check=True)
+          '@ | & $env:TEST_PYTHON -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $env:TEST_PYTHON -m pip check
+      - name: Verify real class persistence without screen capture
+        run: |
+          git rev-parse HEAD
+          git status --short
+          & $env:TEST_PYTHON -c "import sys, platform, cv2, numpy, PIL; print(sys.version); print(platform.platform()); print('OpenCV', cv2.__version__, 'NumPy', numpy.__version__, 'Pillow', PIL.__version__)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $env:TEST_PYTHON -m pytest tests/test_template_recognizer_atomic_write.py -q `
+            --junitxml="$env:RUNNER_TEMP/template-persistence.xml"

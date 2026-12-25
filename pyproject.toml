@@ -1,6 +1,9 @@
 [build-system]
 requires = ["setuptools>=77.0.3"]
-build-backend = "setuptools.build_meta"
+# The packaged builds run a setup.py with their own build_py/sdist filters, and
+# only the legacy backend executes it. The open source copy has no setup.py and
+# does not need one: `pip install -e .` uses the metadata of this file.
+build-backend = "setuptools.build_meta:__legacy__"
 
 [project]
 name = "Screph"
@@ -26,22 +29,154 @@ Repository = "https://github.com/void2byte/screph"
 
 [project.scripts]
 Screph = "main:main"
+ScrephProjectLockProbe = "project_core.lock_probe_helper:main"
 
 [tool.setuptools]
 include-package-data = true
-py-modules = ["screph_version"]
+py-modules = [
+  "main",
+  "logging_config",
+  "secrets_config",
+  "translation_manager",
+  "pro_agent_main",
+  "screph_version",
+]
 
 [tool.setuptools.packages.find]
-exclude = ["tests", "tests.*"]
+namespaces = false
+exclude = [
+  "tests",
+  "tests.*",
+  "ops_center",
+  "ops_center.*",
+  "ScrephData",
+  "ScrephData.*",
+  "build",
+  "build.*",
+  "dist",
+  "dist.*",
+  "llm.tests",
+  "llm.tests.*",
+  "runtime.tests",
+  "runtime.tests.*",
+  "i18n.tools",
+  "i18n.tools.*",
+]
 
 [tool.setuptools.package-data]
+"ros_integration" = ["node_input.py"]
+"ros_integration.bridge" = ["assets/*.py.txt"]
+"ros_integration.package_templates" = ["*.py.txt"]
+"screph_character" = ["assets/website-logo-animated.svg", "THIRD_PARTY_NOTICES.md", "scripts/*.json"]
+"llm._vendor.openai_agents_usage" = ["LICENSE", "README.md", "provenance.json"]
+"application_test_lab" = [
+  "distribution.json",
+  "narration_delivery.json",
+  "narration_manifest.json",
+  "narration_delivery.en-US.json",
+  "narration_manifest.en-US.json",
+  "narration_texts/en-US.json",
+  "narration_texts/zh-CN.json",
+  "assets/*.md",
+  "assets/cv_workflow_runner.py",
+  "fixtures/agent_annotation/**/*",
+  "fixtures/canvas_project/**/*",
+  "fixtures/temporal_car/**/*",
+  "fixtures/sequence_scenes/**/*",
+  "fixtures/narration/NOTICE.md",
+  "guided_tour/scenario.ru.json",
+  "guided_tour/detector.py",
+]
+"assets" = [
+  "*.ico",
+  "*.svg",
+  "icons/*.png",
+  "icons/*.svg",
+  "icons/api_key/*.svg",
+  "icons/api_key/NOTICE.txt",
+  "guides/code_tools/*.md",
+]
+"screph_input" = [
+  "MouseMoveData.xml",
+  "arduino/*.hex",
+  "arduino/avrdude/avrdude.conf",
+  "arduino/avrdude/avrdude.exe",
+]
 "vision.vision_modules" = ["recognition/models/*.pt"]
+"vision" = ["config/cv_presets.json"]
+"vision.cv_algorithms" = ["OMNIPARSER.md"]
+"selection_semantics" = ["*.json"]
+"i18n" = ["*.qm"]
+"gui" = ["cv_settings_tab/*.py"]
+"learning_workspace" = [
+  "demo_assets/flowers_mini/*.json",
+  "demo_assets/flowers_mini/*.md",
+  "demo_assets/flowers_mini/LICENSE",
+  "demo_assets/flowers_mini/images/*.jpg",
+]
+"runtime" = ["docs/documentation_cache.json"]
+"runtime.agent_skills" = ["builtin/catalog.json", "builtin/*/*.json", "builtin/*/*.md", "builtin/*/references/*.md", "builtin/*/references/*.txt", "builtin/*/assets/*.txt"]
+"schemas" = ["*.json"]
+"ide_interaction.codegen" = [
+  "editor_host/monaco_assets/**/*",
+  "terminal/terminal_assets/**/*",
+  "agent_assets/**/*",
+]
+"ide_interaction.codex_vscode" = [
+  "codex_vscode_bridge_extension/package.json",
+  "codex_vscode_bridge_extension/out/*",
+]
+"ide_interaction.pearai" = [
+  "screph_bridge_extension/package.json",
+  "screph_bridge_extension/out/*",
+]
+"screph_input.windows_native" = [
+  "native_driver/faker_input/*.msi",
+  "native_driver/faker_input/LICENSE",
+  "native_driver/faker_input/README.md",
+]
+
+[tool.pytest.ini_options]
+cache_dir = ".tmp/pytest_cache"
+python_files = ["test_*.py"]
+testpaths = [
+  "tests",
+  "screen_selector/tests",
+  "screph_character/tests",
+  "vision/tests",
+  "voice_control/core/tests",
+  "voice_control/recognizers/tests",
+  "ide_interaction/codegen",
+]
+norecursedirs = [
+  ".git",
+  ".mypy_cache",
+  ".pytest_cache",
+  ".python",
+  ".ruff_cache",
+  ".tmp",
+  ".venv",
+  "build",
+  "dist",
+  "htmlcov",
+  "installer",
+  "main.build",
+  "main.dist",
+  "main.onefile-build",
+  "vendor",
+  "pytest_tmp_*",
+  "codex_tmp_*",
+  "tmp_pytests*",
+  "codex-tmp-*",
+  "WebSite/src/machina_attachments",
+]
 
 [tool.setuptools.dynamic]
 version = { attr = "screph_version.__version__" }
 dependencies = { file = [
   "requirements/base.txt",
   "requirements/windows.txt",
+  "requirements/linux.txt",
   "requirements/cv.txt",
   "requirements/voice_local.txt",
   "requirements/voice_cloud.txt",
@@ -50,5 +185,7 @@ dependencies = { file = [
 
 [tool.setuptools.dynamic.optional-dependencies]
 dev = { file = ["requirements/dev.txt"] }
+# Tools of the packaged builds. The open source copy has no build.txt: setuptools
+# only warns about the missing file, and the extra stays empty.
 build = { file = ["requirements/build.txt"] }
 private-codegen = { file = ["requirements/private_codegen.txt"] }

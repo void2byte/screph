@@ -1,0 +1,12 @@
+{
+  "format": "screph.plugin.v1",
+  "id": "lab.conformance",
+  "title": "Проверка публичных интерфейсов",
+  "api_version": 1,
+  "entry_points": {
+    "application": "conformance_plugin.application:plugin",
+    "code": "conformance_plugin.code:plugin",
+    "mode": "conformance_plugin.mode:plugin",
+    "workspace": "conformance_plugin.workspace:plugin"
+  }
+}

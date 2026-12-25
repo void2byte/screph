@@ -1,0 +1,32 @@
+"""Original decision example; inert skill text, not a decoder or Screph API.
+
+All candidates must be distinct valid symbol observations from one frozen ROI.
+Same bytes in two symbols must remain two candidates. Provider adaptation,
+geometry, completeness, presence evidence and provenance are caller obligations.
+"""
+
+
+def classify_mark(*, presence, decoding, candidates, expected):
+    if presence not in ("present", "absent", "unknown"):
+        raise ValueError("presence must be explicit evidence, not decoder emptiness")
+    if decoding not in ("complete", "timeout", "error", "unknown"):
+        raise ValueError("unknown decoder completion must stay unknown")
+    if not isinstance(expected, bytes) or not expected:
+        raise ValueError("expected must be a nonempty exact byte identifier")
+    if not isinstance(candidates, (list, tuple)) or any(
+        not isinstance(value, bytes) for value in candidates
+    ):
+        raise ValueError("candidates must be raw byte payloads of distinct symbols")
+    if presence == "absent" and candidates:
+        return "inconsistent_evidence"
+    if decoding == "error":
+        return "decoder_error"
+    if decoding == "timeout":
+        return "unobserved_timeout"
+    if decoding == "unknown":
+        return "decoder_unobserved"
+    if len(candidates) > 1:
+        return "ambiguous"
+    if candidates:
+        return "matched" if candidates[0] == expected else "wrong_payload"
+    return {"present": "unreadable", "absent": "no_mark", "unknown": "unknown"}[presence]

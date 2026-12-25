@@ -1,0 +1,346 @@
+{
+  "id": "agent",
+  "title": "LLM and Agent",
+  "owners": [
+    "llm",
+    "ai_agent",
+    "runtime.agent_hosts",
+    "runtime.agent_skills",
+    "feedback"
+  ],
+  "summary": "One Agent with program/code task types; LLM calls, task-scoped skills, preparation of plugins and reviewed UI context. A library export grants no live authority.",
+  "operations": [
+    {
+      "id": "agent.plugin_vision_advice",
+      "status": "host_port",
+      "scope": "active_cv_plugin_explicit_image_study",
+      "thread": "gui_session_then_worker",
+      "effects": ["read_cv_role_selection", "bounded_model_request_with_images"],
+      "signature": "selection() -> dict; open_session(*, expected_selection, image_root, allow_images, max_calls=10, timeout_seconds=120, expires_seconds=3600) -> VisionAdviceSession; session.advise(*, system_prompt, user_prompt, images, cancel_requested=...) -> dict; session.close()",
+      "access": "host.service('llm.vision_advice') in CV workspace",
+      "description": "An explicitly started plugin image-advice experiment through the shared LLM runtime. The session has no live Agent/CV mutation authority.",
+      "constraints": [
+        "GUI Start fixes the selected profile/model of the CV role and the consent to transfer images; install/refresh are passive.",
+        "No more than 100 attempts per session, up to four PNG/JPEG files in the given root, up to 16 MiB in total, exact SHA256 and temporary copies.",
+        "No provider fallback, tool passthrough or hidden retries. image_sent=true is required.",
+        "Stop/host revoke cancel the request and reject a late response. The plugin keeps the QtJobController until drain.",
+        "A model response is an untrusted proposal, not human annotation or confirmation of quality."
+      ]
+    },
+    {
+      "id": "agent.catalog",
+      "status": "leased_transport",
+      "scope": "current_agent_turn",
+      "thread": "transport_worker",
+      "effects": [
+        "read_catalog"
+      ],
+      "signature": "screph_catalog({})",
+      "access": "MCP tool screph_catalog through the current lease issued by the host",
+      "description": "Returns the current tools and exact argument schemas.",
+      "constraints": [
+        "The catalog may change when competence changes.",
+        "The CDK does not pass an endpoint, a bearer or access to someone else's lease.",
+        "Stop, close and waiting for review end access."
+      ]
+    },
+    {
+      "id": "agent.call",
+      "status": "leased_transport",
+      "scope": "current_agent_turn",
+      "thread": "transport_worker_then_owner",
+      "effects": [
+        "owner_declared_effects"
+      ],
+      "signature": "screph_call({name: string, arguments: object})",
+      "access": "MCP tool screph_call; name only from a fresh screph_catalog",
+      "description": "Calls an owner tool through ApplicationMcpServer with redaction, policy, source/revision and cancellation guards.",
+      "constraints": [
+        "prepare_for_confirmation creates a proposal for the regular review and does not apply it.",
+        "execute_on_user_request permits playback only on an explicit request.",
+        "AgentApplicationToolService does not apply a proposal and suspends the turn after the first proposal.",
+        "A tool name from history is not a permission."
+      ]
+    },
+    {
+      "id": "agent.skills",
+      "status": "leased_transport",
+      "scope": "current_agent_turn",
+      "thread": "transport_worker",
+      "effects": [
+        "read_skill_text"
+      ],
+      "signature": "screph_skills({command: list|read, skill_ref?: string, relative_path?: string})",
+      "access": "MCP tool screph_skills through the current lease",
+      "description": "Reads the SKILL.md and supporting text permitted to the current turn.",
+      "constraints": [
+        "skill_ref is opaque and valid in the current turn.",
+        "A skill grants no tools, rights, installation or code execution."
+      ]
+    },
+    {
+      "id": "llm.invoke",
+      "status": "public_python",
+      "scope": "caller_owned_profile_service",
+      "thread": "worker_or_async",
+      "effects": [
+        "network_request",
+        "usage_metadata_write"
+      ],
+      "signature": "invoke_llm(request: LLMInvokeRequest, *, profile_service: LLMProfileService) -> LLMInvokeResponse",
+      "access": "from llm.core import invoke_llm, LLMInvokeRequest, LLMInvokeResponse",
+      "description": "Runs a request through the injected profile service; LLMRuntimeRouter provides invoke and ainvoke.",
+      "constraints": [
+        "Fix role/profile/model and cancellation before the call.",
+        "Data and images require consent; an error does not permit fallback.",
+        "Import grants no authority over the profiles of a live application.",
+        "Secret getters do not become agent tools."
+      ]
+    },
+    {
+      "id": "llm.connections",
+      "status": "public_python",
+      "scope": "caller_owned_services",
+      "thread": "worker_for_explicit_refresh",
+      "effects": [
+        "read_profile_metadata",
+        "network_on_explicit_refresh"
+      ],
+      "signature": "LLMConnectionService.list_definitions(*, include_advanced=False); get_state(connection_id); list_available_models(*, role, include_advanced=False); refresh_models(connection_id)",
+      "access": "from llm.core import LLMConnectionService, LLMProfileService",
+      "description": "Serves a finite catalog of connections and selected role/model metadata.",
+      "constraints": [
+        "A custom OpenAI-compatible endpoint uses the existing adapter.",
+        "Refreshing models may access the network; save/login/secret access require a separate owner action."
+      ]
+    },
+    {
+      "id": "agent.compose_actions",
+      "status": "owner_spi",
+      "scope": "caller_owned_agent_composition",
+      "thread": "owner_thread",
+      "effects": [
+        "register_action_spec",
+        "inject_adapter"
+      ],
+      "signature": "AgentActionRegistry.register(spec); AgentActionRouter(registry=..., adapters=..., policy=...); AIAgentRuntime(action_registry=..., action_router=..., ...)",
+      "access": "Only explicit composition by the owner; there is no live plugin-host service",
+      "description": "Injects ActionSpec and preview/apply/revert adapters into a specific runtime.",
+      "constraints": [
+        "It is not a registration of an extension in the running global Agent.",
+        "The backend catalog is finite; the AgentBackend protocol creates no external discovery.",
+        "Model/history JSON creates no live grant."
+      ]
+    },
+    {
+      "id": "agent.task_profile",
+      "status": "public_python",
+      "scope": "caller_owned_skill_library",
+      "thread": "caller_metadata_then_existing_discovery_worker",
+      "effects": [
+        "read_task_filtered_knowledge"
+      ],
+      "signature": "SkillLibrary(settings_manager, project_path='', backend='codex', *, agent='assistant', program_mode=None, task_kind=None); list_skills(force_reload=True); prepare_turn(text, selected_paths=(), should_stop=None)",
+      "access": "from runtime.agent_skills import SkillLibrary, SkillTurn, TaskKind, task_kind_for_agent, skill_agent_for_task, task_kind_for_competence",
+      "description": "TaskKind(program/code) selects the existing knowledge admission profile. Internal transport role, provider, model, permissions and conversation are unchanged.",
+      "inputs": {
+        "task_kind": [
+          "program",
+          "code"
+        ],
+        "default_agent_policy": "specialized"
+      },
+      "outputs": {
+        "list_skills": [
+          "skills",
+          "errors",
+          "roots",
+          "source",
+          "agent",
+          "program_mode",
+          "task_kind",
+          "task_profile_policy",
+          "can_create"
+        ]
+      },
+      "constraints": [
+        "Metadata agents assistant/code map to user task types \"Work in the main interface\"/\"Code work\".",
+        "Default specialized filters model catalog/list/read/explicit mentions/native attachments through existing apply_access. UI list_skills also includes disabled rows for configuration.",
+        "Explicit shared (including previously persisted value) means \"All skills\" and is reported as an unfiltered task profile; individual/mode/source/native rules retain existing precedence.",
+        "A skill supplies instructions, not additional tools or authority. Task/profile/account/project/policy changes revoke the current skill turn.",
+        "An injected library instance does not attach to an ambient application runtime."
+      ]
+    },
+    {
+      "id": "agent.plugin_authoring",
+      "status": "leased_transport",
+      "scope": "current_authorized_application_task",
+      "thread": "GUI_admission_and_scoped_handoff; filesystem_work_on_existing_Qt_worker",
+      "effects": [
+        "prepare_external_plugin_workspace",
+        "deliver_verified_cdk",
+        "open_codegen_draft"
+      ],
+      "signature": "plugins.prepare_authoring({plugin_id: string, title: string, objective: string, host?: 'mode'|'code'|'application'}); plugins.authoring_status({operation_ref: string})",
+      "access": "Read current screph_catalog for competence application; invoke through screph_call(name='plugins.prepare_authoring', arguments=...). No ambient external lease is provided.",
+      "description": "Accept asynchronous external package/CDK preparation; the exact originating live task may finish its already approved Code draft handoff. Status itself is read-only.",
+      "inputs": {
+        "plugin_id": {
+          "pattern": "^[a-z][a-z0-9_.-]{0,127}$"
+        },
+        "title": {
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "objective": {
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "host": {
+          "enum": [
+            "mode",
+            "code",
+            "application"
+          ],
+          "default": "code"
+        },
+        "additionalProperties": false
+      },
+      "outputs": {
+        "acceptance": "APPLIED means accepted, with state=pending and operation_ref; it does not mean completed or opened",
+        "operation_ref": "opaque 32 lowercase hexadecimal characters; correlation, not GUI authority",
+        "state": "pending|prepared|completed|failed|cancelled",
+        "prepared": "owner receipt with path/state/code_task/cdk_root",
+        "code": "owner open receipt",
+        "error_code": "bounded host code, empty on success",
+        "task_submitted": false,
+        "connected": false
+      },
+      "constraints": [
+        "A proactive suggestion alone has no effects; an explicit implementation request is needed.",
+        "Preview is passive; application requires current task authority and exact one-use preview. Stop, owner change and argument change revoke the proposal.",
+        "The owner chooses the external root and bundled CDK. Model paths, shell commands and arbitrary code are not arguments.",
+        "Uses existing QtJobController for prepare_authoring plus authoring_draft on a worker. The originating task waiter alone may call open_authoring_draft on GUI with its settings manager; no new scheduler, paid turn or permission source.",
+        "plugins.authoring_status accepts only operation_ref and reads memory within the original context. Status and operation_ref do not grant or consume a GUI continuation.",
+        "One nonserializable continuation is claimed by the exact originating task/request; current task/grant, session/project/context, opt-in and owner identity must remain valid. Stop, replacement or revocation prevent UI opening after worker completion.",
+        "Cancellation preserves a created package receipt after drain. History approval without the originating live task may prepare files but cannot borrow another task's continuation.",
+        "Success requires opened=True and task_submitted=False. A partial Code-open failure retains the prepared receipt without automatic retry.",
+        "Connection is a separate user action in Plugin Manager and requires restart; preparation never activates unknown Python."
+      ]
+    },
+    {
+      "id": "agent.reviewed_ui_context_prepare",
+      "status": "public_python",
+      "scope": "explicit_reviewed_context_package",
+      "thread": "worker",
+      "effects": [
+        "read_verified_context_package",
+        "optional_publish_frozen_context_package"
+      ],
+      "signature": "prepare_context_task(receipt) -> PreparedTaskContext; FrozenTaskContext.publish_for_task(*, root=None, media_store=None, checkpoint=...) -> PreparedTaskContext",
+      "access": "from feedback.agent_context import PreparedTaskContext, prepare_context_task, FrozenTaskContext",
+      "description": "Read/verify frozen context and approved PNGs before the GUI callback; publish_for_task combines immutable publication and worker verification.",
+      "inputs": {
+        "receipt_fields": [
+          "path",
+          "document_sha256",
+          "draft_id",
+          "revision",
+          "media_count"
+        ],
+        "packet_format": "screph.reviewed-ui-context.v1"
+      },
+      "outputs": {
+        "PreparedTaskContext": [
+          "receipt_json: bytes",
+          "document: bytes",
+          "image_paths: tuple[str, ...]"
+        ],
+        "memory_access": [
+          "values() -> (receipt, payload, image_paths)",
+          "receipt -> detached dict",
+          "payload -> detached dict"
+        ]
+      },
+      "constraints": [
+        "A composition owner issues receipt paths; model text and raw draft data do not grant file authority.",
+        "Worker verifies exact document bytes/hash, all identity/count fields, fixed media paths and approved PNG descriptors.",
+        "PreparedTaskContext is frozen; constructor/values check document digest, identity/count and path correspondence without filesystem reads.",
+        "It is a data value, not a live permission capability or proof that files cannot change afterward.",
+        "Existing image/artifact consent, expected_sha256 verification at dispatch and task cancellation remain mandatory.",
+        "Feedback remains Qt-free; caller dispatches filesystem/PNG work through its existing worker, without a second scheduler."
+      ]
+    },
+    {
+      "id": "agent.workspace_draft",
+      "status": "host_port",
+      "scope": "one_agent_window_context_and_session",
+      "thread": "gui",
+      "effects": [
+        "read_task_metadata",
+        "append_task_draft"
+      ],
+      "signature": "host.service('agent.workspace').snapshot(); stage_task(message,*,expected_draft_revision) -> {task_submitted:false,task_kind:'program',draft_revision,requested_sha256,draft_sha256,editor_normalized}",
+      "access": "workspace contribution where workspace_kind='agent'",
+      "description": "Metadata of the Work in the main interface task and appending to its draft without calling a model.",
+      "constraints": [
+        "Snapshot: workspace_id,session_id,generation,task_id,task_kind,phase,draft_revision,draft_chars,max_draft_chars,busy.",
+        "Does not disclose history, system prompts, accounts or provider secrets.",
+        "Changing the session/context or closing revokes the old port; busy forbids changes.",
+        "stage_task keeps the current text and adds a message; the common Code/Agent limit is 1 Mi characters (1048576), including the previous text and the separator. Exceeding it is rejected without truncation; task_submitted=false.",
+        "Qt may normalize CRLF and paragraph separators. The receipt contains editor_normalized, requested_sha256 of the whole requested draft and draft_sha256 of the actual composer after the addition.",
+        "Packets of selected UI still pass review by the Feedback owner; raw plugin JSON does not replace PreparedTaskContext."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "agent.external_contribution",
+      "required_contract": "A versioned host-issued port for external ActionSpec/adapter with an owner lease and revocation.",
+      "acceptance": "Admission, finite schemas, policy/revision guards, unregister, Stop and absence of private runtime access are verified."
+    },
+    {
+      "id": "llm.external_provider",
+      "required_contract": "An external provider/backend SPI for a new engine.",
+      "acceptance": "Passive factory, account/endpoint scope, cancellation, usage and absence of fallback are verified."
+    }
+  ],
+  "python_exports": [
+    {
+      "module": "llm.core",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "ai_agent",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "ai_agent.tools.mcp_server",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "runtime.agent_skills",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "feedback.agent_context",
+      "selector": [
+        "PreparedTaskContext",
+        "prepare_context_task",
+        "FrozenTaskContext"
+      ],
+      "audience": "library_only"
+    },
+    {
+      "module": "ai_agent.ui.plugin_ports",
+      "selector": [
+        "AgentWorkspacePort"
+      ],
+      "audience": "external"
+    }
+  ]
+}

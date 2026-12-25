@@ -1,0 +1,183 @@
+{
+  "id": "project",
+  "title": "Projects, artifacts and target environment",
+  "owners": [
+    "project_core",
+    "schemas",
+    "screen_selector.selector.persistence",
+    "mode_plugins"
+  ],
+  "summary": "The current canonical Selector JSON0.3.0 and the foundation envelope1.0.0 are different formats. An external plugin selects a project target through a scoped owner port; library storage/contracts give no right to bypass the open Selector writer.",
+  "operations": [
+    {
+      "id": "project.current_selector_schema",
+      "status": "public_python",
+      "scope": "saved_selector_project",
+      "thread": "caller",
+      "effects": [
+        "read_schema_resources",
+        "validate_json"
+      ],
+      "signature": "validate_canonical_project_schema(payload, ...) -> list[str]; canonical_project_schema_validator(schema_version='0.3.0')",
+      "access": "schemas.project_validation",
+      "description": "The current production reader uses canonical_project schema0.3.0 with URI https://screph.local/schemas/screph-project-0.3.0.schema.json.",
+      "constraints": [
+        "Draft2020-12 schema files and local referenced resources must be shipped consistently.",
+        "Structure validation does not perform Save, does not resolve a live target and does not confirm all external assets.",
+        "Do not replace the current format with the foundation v1 envelope and do not declare two parallel readers of the current project."
+      ]
+    },
+    {
+      "id": "project.project_target",
+      "status": "host_port",
+      "scope": "active_plugin_project",
+      "thread": "gui",
+      "effects": [
+        "read_target_metadata",
+        "change_project_target",
+        "prepare_derived_output",
+        "open_code_workspace"
+      ],
+      "signature": "location(); project_identity(); current(); describe(); select(selection); prepare(); open_code(); open_package(path)",
+      "access": "host.service('project.target') -> ProjectTargetPort",
+      "description": "Selection/preparation/Code use an owner-bound target. The PlatformSpec catalog belongs to the plugin; the target is saved together with the project.",
+      "constraints": [
+        "Project identity is mandatory; a draft/prepared result is invalidated on a change of project/target/source.",
+        "prepare/open_package relate to preparation/delivery and do not give an input/SDK/hardware launch.",
+        "An unavailable target is kept as unavailable and is not replaced with a default.",
+        "A file export receipt does not prove runtime execution; a plugin's own sidecar does not become a canonical writer."
+      ]
+    },
+    {
+      "id": "project.artifact_paths_and_hashes",
+      "status": "public_python",
+      "scope": "library_artifact_documents",
+      "thread": "caller",
+      "effects": [
+        "validate_refs",
+        "read_files",
+        "calculate_digests"
+      ],
+      "signature": "validate_artifact_ref(value); resolve_artifact_ref(root, ref, ...); canonical_json_bytes(value); canonical_json_digest(value)",
+      "access": "from project_core import ArtifactRef, ProjectPathService, validate_artifact_ref, resolve_artifact_ref, canonical_json_bytes, canonical_json_digest",
+      "description": "A Qt-free toolkit for bounded canonical JSON, safe artifact refs, casefold uniqueness and SHA-256.",
+      "constraints": [
+        "Paths are relative to a verified artifact root; containment/link/casefold guards cannot be disabled.",
+        "Encoded hash, decoded pixels and SourcePublication identity are different checks.",
+        "The library API does not grant permission to change the currently open project."
+      ]
+    },
+    {
+      "id": "project.artifact_storage_and_locks",
+      "status": "public_python",
+      "scope": "library_owned_storage_root",
+      "thread": "owner_thread_with_explicit_locks",
+      "effects": [
+        "write_owned_files",
+        "acquire_locks",
+        "atomic_publish_and_verify"
+      ],
+      "signature": "ArtifactStore(root); AtomicFileStore(root); ProjectWriterLock(...); export_frozen_project_snapshot(destination_directory, *, project_id, module_freezers, ...)",
+      "access": "from project_core import ArtifactStore, AtomicFileStore, ProjectWriterLock, export_frozen_project_snapshot",
+      "description": "Common bounded storage/atomic publication/locking and frozen snapshot interfaces are available to library consumers.",
+      "constraints": [
+        "The project/module writer remains the only owner of its artifacts; do not overwrite the canonical Selector from an external plugin.",
+        "Publication uses staged writes/read-back/hash/lock and distinguishes conflict/rollback/root/source changed.",
+        "The frozen snapshot callback returns a ProjectModuleSnapshotContribution with owner/module/version/artifact hash; an arbitrary callback is not registered as a runtime module of the current Selector.",
+        "Destination and resource ownership are explicit; cleanup/error do not mask partial effects."
+      ]
+    },
+    {
+      "id": "project.foundation_v1_envelope",
+      "status": "public_python",
+      "scope": "foundation_contract_and_frozen_snapshot",
+      "thread": "caller",
+      "effects": [
+        "validate_foundation_artifacts"
+      ],
+      "signature": "ProjectEnvelope.from_mapping(...); ProjectModuleRegistration; contract_schema_errors(resource_name, payload)",
+      "access": "from project_core import ProjectEnvelope, ProjectModuleRegistration; schemas.contract_validation",
+      "description": "The foundation root envelope schema1.0.0 contains project_id/revision/previous digest/artifact root and exact module registrations.",
+      "constraints": [
+        "This is the accepted foundation/frozen snapshot contract, not the production canonical Selector0.3 reader.",
+        "The consumer defines the list of supported material modules and exact module contract versions.",
+        "Project/module/actor identity, revisions, hashes and material/derived are explicitly distinguished."
+      ]
+    },
+    {
+      "id": "project.canonical_save_and_tree_modules",
+      "status": "owner_spi",
+      "scope": "open_selector_canonical_project",
+      "thread": "gui_owner_with_save_workers",
+      "effects": [
+        "save_canonical_project",
+        "write_derived_modules",
+        "publish_source_history",
+        "prepare_code_handoff"
+      ],
+      "signature": "Internal SPI; no external callable contract is published",
+      "access": "The current public plugin API has no common Save/Load/CRUD module registration port.",
+      "description": "Selector persistence owns canonical serialization, the existing export of a compact subtree into a tree module, source publication, history and output adapters. A tree module is a derived document and generated helper, not an installed plugin or a ProjectModuleRegistration of the foundation envelope.",
+      "constraints": [
+        "tree_module_registry must not be treated as an extension registry of arbitrary runtime modules.",
+        "After the canonical commit, derived export/Handoff may complete separately; the receipt must preserve partial success.",
+        "A change of source/pixels/revision revokes prepared bindings; identical image identity (SHA-256 of normalized pixels, ADR-050) does not by itself transfer authority.",
+        "The existing TreeModuleBuilder selects the hierarchy descendants of the root element, their owned features and internal relations; external relations are kept as boundary refs.",
+        "The writer creates artifact_root/modules/<slug>/module.json, <ClassName>.py and README. The json_role=tree_module format uses schema0.1.0; it is not a new canonical project.",
+        "The generated helper reads module.json and returns elements/relations/boundary_relations; it does not run CV/input and does not load an application plugin. The helper belongs to the generator and is recreated on export.",
+        "The default asset_mode=refs_only keeps references. self_contained copies the selected assets into module/assets and records module_asset_ref/SHA256; project-relative refs and provenance are stored explicitly.",
+        "The registry stores root_element_id, module/class refs, source_project_sha256 and source_tree_hash. The freshness validator compares the hash of the current subtree: fresh/stale separately from missing_file/invalid_json/schema_invalid/orphaned.",
+        "Fresh confirms that the saved slice matches the current subtree, not live readiness or registration of an executable extension; diagnostics do not restore missing modules and do not change canonical data from module.json."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "project.public_project_session_commands",
+      "required_contract": "A scoped project session port: open/save/reload/close, revision preconditions, locks, async receipts and partial commit semantics.",
+      "acceptance": "An external consumer runs commands through a single canonical owner without a private DataManager and without dual readers; the result explicitly distinguishes commit/export/handoff."
+    },
+    {
+      "id": "project.external_project_modules",
+      "required_contract": "A versioned owner-approved registration contract for an external durable module with readers/writers/migrations/unknown-module retention.",
+      "acceptance": "An external module is installed without editing the core; exact versions, materiality, artifact hashes and unavailable states are checked on Save/Load."
+    }
+  ],
+  "python_exports": [
+    {
+      "module": "mode_plugins.api",
+      "selector": [
+        "ProjectTargetPort"
+      ],
+      "audience": "external"
+    },
+    {
+      "module": "project_core",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "schemas.project_validation",
+      "selector": [
+        "CANONICAL_PROJECT_JSON_ROLE",
+        "CANONICAL_PROJECT_SCHEMA_VERSION",
+        "CANONICAL_PROJECT_SCHEMA_URI",
+        "CANONICAL_PROJECT_SCHEMA_RESOURCE",
+        "canonical_project_schema_validator",
+        "validate_canonical_project_schema"
+      ],
+      "audience": "library_only"
+    },
+    {
+      "module": "schemas.contract_validation",
+      "selector": [
+        "CONTRACT_SCHEMA_RESOURCES",
+        "load_contract_schema",
+        "contract_schema_registry",
+        "contract_schema_validator",
+        "contract_schema_errors"
+      ],
+      "audience": "library_only"
+    }
+  ]
+}

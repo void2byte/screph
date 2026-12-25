@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.uav.camera-stabilization",
+  "name": "uav-camera-stabilization",
+  "title": "Camera motion stabilization",
+  "description": "Estimate interframe motion with LK/RANSAC, stabilize the image and preserve the valid overlap and original coordinates.",
+  "version": "0.2.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "uav"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring"
+  ],
+  "agents": [
+    "assistant"
+  ],
+  "files": {
+    "references/motion-validity.md": "598fce0e3e4e13ca4a898454766dec2b7e8576a4efd52b24d273ed4d11b74acf",
+    "references/recipe.md": "925cefe0a1cd34b1f8e297169aa3527734eb5f21ab134dae2885c0298d025cf6",
+    "SKILL.md": "131ac2b58d4439f27370a55237d054ecca40543d58f81e345cf3b973dc2604cc"
+  }
+}

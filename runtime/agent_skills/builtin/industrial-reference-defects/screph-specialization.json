@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.industrial.reference-defects",
+  "name": "industrial-reference-defects",
+  "title": "Deviations from the reference",
+  "description": "Align the current frame with the reference, limit the overlap and measure the change mask with an independent oracle.",
+  "version": "0.2.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "industrial"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring"
+  ],
+  "agents": [
+    "assistant"
+  ],
+  "files": {
+    "references/holdout.md": "b8d9eebf21c6c8917b10175bbaf8d6f4d801655484daf654ea166b41b31700fa",
+    "references/recipe.md": "cd1ac7872f89b0f8666b4c7d3134a9f0a0fb43a3875abd86c497b517a85e26f7",
+    "SKILL.md": "da23fcd0098a7ccf21e6a4b0616cad4b83cf5bb9511514cb2f056e10bbbff6e9"
+  }
+}

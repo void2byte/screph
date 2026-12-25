@@ -1,0 +1,204 @@
+"""Application tool → reviewed child → saved answer; no provider calls."""
+from dataclasses import replace
+from threading import Thread
+from types import SimpleNamespace
+
+import pytest
+
+from ai_agent.chat.contracts import AgentChatResult
+from ai_agent.chat.tool_dispatcher import AgentToolDispatcher
+from ai_agent.chat.workspace_state import AgentWorkspaceStateStore
+from ai_agent.chat.workspace_store import AgentWorkspaceStore
+from ai_agent.contracts import ActionStatus
+from ai_agent.ui.chat_execution import AgentChatExecution
+from ai_agent.ui.workspace import AgentWorkspaceWindow
+from tests.test_ai_agent_element_commands import commands
+
+
+@pytest.fixture
+def chats(commands, tmp_path, qtbot, monkeypatch):
+    from ai_agent.conversations.coordination import conversation_coordinator
+    commands.settings.set_setting("ai_agent.agent.default_backend", "custom")
+    commands.settings.set_setting("ai_agent.agent.execution_surface", "embedded")
+    started = []
+    monkeypatch.setattr(AgentChatExecution, "start", lambda self, request, context: started.append((self.parent(), request)))
+    window = AgentWorkspaceWindow(runtime=commands.runtime, context=commands.context,
+        store=AgentWorkspaceStore(sessions_root=tmp_path / "sessions", mirror_project_history=False),
+        state_store=AgentWorkspaceStateStore(tmp_path / "ui.json"))
+    qtbot.addWidget(window)
+    window.views.task_mode_combo.setCurrentIndex(window.views.task_mode_combo.findData("manual"))
+    window.submit_task_text("Delegate an independent analysis, then read its saved result.")
+    assert started and started[0][0] is window
+    service = conversation_coordinator()
+    yield SimpleNamespace(window=window, started=started, service=service, qtbot=qtbot)
+    for child, _request in reversed(started):
+        child.stop_task()
+        child.close()
+        service.unregister(child)
+
+
+def _tools(window):
+    session = window.runtime.create_tool_session(window._task_state.request, window.context)
+    result = session.invoke("agent.use_competence", {"competence": "application"})
+    assert result.payload["status"] == "applied"
+    return session
+
+
+def _review_spawn(chats):
+    return _review_task(chats, "agent.subagents.spawn", {
+        "message": "Inspect this project and report your findings.", "label": "Independent check"})
+
+
+def _review_task(chats, kind, arguments):
+    window = chats.window
+    tools = _tools(window)
+    result = tools.invoke(kind, arguments)
+    assert result.payload["status"] == "preview", result.payload
+    assert len(chats.started) == 1  # Preview does not start a model.
+    request = window._task_state.request
+    window._on_chat_worker_result(AgentChatResult(request.request_id, request.session_id,
+        status="awaiting_confirmation", answer="Prepared an independent task.", proposed_actions=result.proposed_actions,
+        diagnostics={"code": "agent.tool_action_prepared"}))
+    record = next(row for row in window.store.load_resolved_actions() if row["action_kind"] == kind)
+    receipt = window._approve_action_record(record)
+    assert receipt.status == ActionStatus.APPLIED, receipt
+    assert window._task_state.decisions[-1]["output"]["operation_id"] == receipt.output_payload["operation_id"]
+    chats.qtbot.waitUntil(lambda: any(owner is not window for owner, _ in chats.started))
+    # The real next model turn starts after the queued review continuation.
+    chats.qtbot.waitUntil(lambda: sum(owner is window for owner, _ in chats.started) == 2)
+    return dict(receipt.output_payload)
+
+
+def test_reviewed_tool_spawn_has_independent_history_and_returns_saved_answer(chats):
+    from ai_agent.conversations.store import ConversationStore
+    window = chats.window
+    parent_store = window.store
+    receipt = _review_spawn(chats)
+    child, request = next((owner, req) for owner, req in chats.started if owner is not window)
+    assert child.store.session_id == receipt["session_id"] != parent_store.session_id
+    assert child.store.sessions_root == parent_store.paths.session_dir / "subagents"
+    assert receipt["session_id"] not in {row["session_id"] for row in window.conversations.rows()}
+    assert window.store is parent_store
+    assert child.runtime is not window.runtime
+    assert child.runtime.action_router.adapters["selector_commands"] is not window.runtime.action_router.adapters["selector_commands"]
+    assert ConversationStore(child.store).read()["backend_id"] == ConversationStore(parent_store).read()["backend_id"]
+    assert request.invocation_context["policy_gates"]["enforce_allowed_actions"]
+    child._on_chat_worker_result(AgentChatResult(request.request_id, request.session_id,
+        status="completed", answer="The independent check is complete."))
+    tools = _tools(window)
+    reply = tools.invoke("agent.chats.status", {"operation_id": receipt["operation_id"]})
+    assert reply.payload["status"] == "applied", reply.payload
+    assert reply.payload["output"]["state"] == "completed"
+    assert "independent check" in reply.payload["output"]["answer"]
+    read = tools.invoke("agent.chats.read", {"session_id": child.store.session_id})
+    assert "The independent check is complete." in str(read.payload["output"])
+    assert any(row["role"] == "assistant" and row["content"] == "The independent check is complete."
+               for row in child.store.load_messages())
+    assert not any(row["content"] == "The independent check is complete." for row in parent_store.load_messages())
+
+
+def test_wait_keeps_gui_responsive_while_child_returns_result(chats):
+    receipt = _review_spawn(chats)
+    child, request = next((owner, req) for owner, req in chats.started if owner is not chats.window)
+    dispatcher = AgentToolDispatcher(_tools(chats.window))
+    results = []
+    thread = Thread(target=lambda: results.append(dispatcher.invoke("agent.chats.wait",
+        {"operation_id": receipt["operation_id"], "timeout_seconds": 1})))
+    thread.start()
+    try:
+        chats.qtbot.waitUntil(lambda: bool(dispatcher.session._pending_chat_waits) or bool(results))
+        assert not results, results
+        # The GUI can deliver a child result while the model thread awaits it.
+        child._on_chat_worker_result(AgentChatResult(request.request_id, request.session_id,
+            status="completed", answer="Finished while the parent waited."))
+        chats.qtbot.waitUntil(lambda: bool(results))
+        assert results[0].payload["output"]["state"] == "completed"
+        assert not results[0].payload["output"]["timed_out"]
+    finally:
+        dispatcher.cancel()
+        thread.join(2)
+    assert not thread.is_alive()
+
+
+def test_foreign_or_fabricated_origin_cannot_read_or_submit(chats):
+    window = chats.window
+    request = replace(window._task_state.request, request_id="fabricated-turn")
+    session = window.runtime.create_tool_session(request, window.context)
+    session.invoke("agent.use_competence", {"competence": "application"})
+    result = session.invoke("agent.chats.list", {})
+    assert result.payload["status"] == "blocked"
+    assert len(chats.started) == 1
+
+
+def test_send_to_existing_chat_preserves_model_draft_and_returns_its_answer(chats, tmp_path):
+    from ai_agent.runtime import AIAgentRuntime
+    from ai_agent.conversations.store import ConversationStore
+    parent = chats.window
+    runtime = AIAgentRuntime(settings_manager=parent.runtime.settings_manager)
+    runtime.attach("selector_canvas", parent.runtime.action_router.adapters["selector_commands"].canvas)
+    target = AgentWorkspaceWindow(runtime=runtime, context=parent.context,
+        store=AgentWorkspaceStore(sessions_root=parent.store.sessions_root, mirror_project_history=False),
+        state_store=AgentWorkspaceStateStore(tmp_path / "target-ui.json"))
+    chats.qtbot.addWidget(target)
+    target.views.task_edit.setPlainText("My unsent draft")
+    ConversationStore(target.store).select("custom", "target-model", profile_id="target-profile")
+    binding = ConversationStore(target.store).read()
+    store = target.store
+    available = _tools(parent).invoke("agent.chats.list", {})
+    assert target.store.session_id in {row["session_id"] for row in available.payload["output"]["chats"]}
+    receipt = _review_task(chats, "agent.chats.send", {
+        "session_id": target.store.session_id, "message": "Check this project and reply."})
+    assert target.store is store
+    assert ConversationStore(store).read() == binding
+    assert target.views.task_edit.toPlainText() == "My unsent draft"
+    assert not chats.service.subagents(parent)
+    request = target._task_state.request
+    target._on_chat_worker_result(AgentChatResult(request.request_id, request.session_id,
+        status="completed", answer="Existing chat checked the project."))
+    result = _tools(parent).invoke("agent.chats.status", {"operation_id": receipt["operation_id"]})
+    assert result.payload["status"] == "applied", result.payload
+    assert result.payload["output"]["answer"] == "Existing chat checked the project."
+    assert not getattr(target, "_coordination_managed", False)
+    assert target.views.task_edit.toPlainText() == "My unsent draft"
+
+
+def test_child_review_changes_owner_and_parent_reads_result_without_stale_authority(chats):
+    receipt = _review_spawn(chats)
+    parent_tools = _tools(chats.window)
+    child, request = next((owner, req) for owner, req in chats.started if owner is not chats.window)
+    canvas = child.runtime.action_router.adapters["selector_commands"].canvas
+    original = canvas.elements_cache["2"].name
+    tools = _tools(child)
+    tools.invoke("agent.use_competence", {"competence": "canvas"})
+    query = tools.invoke("canvas.query_elements", {
+        "conditions": [{"metric": "diagonal", "operator": "lt", "value": 6}]})
+    proposal = tools.invoke("canvas.rename_elements", {
+        "query_ref": query.payload["output"]["query_ref"], "mode": "prefix", "text": "Checked "})
+    assert proposal.payload["status"] == "preview", proposal.payload
+    child._on_chat_worker_result(AgentChatResult(request.request_id, request.session_id,
+        status="awaiting_confirmation", answer="Prepared a rename.", proposed_actions=proposal.proposed_actions,
+        diagnostics={"code": "agent.tool_action_prepared"}))
+    assert canvas.elements_cache["2"].name == original
+    assert chats.window.subagents.detail._child is child
+    record = next(row for row in child.store.load_resolved_actions() if row["action_kind"] == "canvas.rename_elements")
+    applied = child._approve_action_record(record)
+    assert applied.status == ActionStatus.APPLIED, applied
+    assert canvas.elements_cache["2"].name == "Checked " + original
+    chats.qtbot.waitUntil(lambda: sum(owner is child for owner, _ in chats.started) == 2)
+    current = child._task_state.request
+    fresh = _tools(child)
+    fresh.invoke("agent.use_competence", {"competence": "canvas"})
+    readback = fresh.invoke("canvas.query_elements", {})
+    assert any(row["id"] == "2" and row["name"] == "Checked " + original
+               for row in readback.payload["output"]["elements"])
+    child._on_chat_worker_result(AgentChatResult(current.request_id, current.session_id,
+        status="completed", answer="Verified: " + canvas.elements_cache["2"].name))
+    result = parent_tools.invoke("agent.chats.status", {"operation_id": receipt["operation_id"]})
+    assert result.payload["status"] == "applied", result.payload
+    assert result.payload["output"]["terminal"]
+    assert result.payload["output"]["answer"] == "Verified: Checked " + original
+    # A different source/project cannot inherit that in-flight reader.
+    history = canvas.main_window_logic.project_undo_service
+    history.reset_for_document(history.project_generation + 1, initially_clean=True)
+    rejected = parent_tools.invoke("agent.chats.status", {"operation_id": receipt["operation_id"]})
+    assert rejected.payload["status"] == "blocked", rejected.payload

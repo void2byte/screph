@@ -1,0 +1,51 @@
+{
+  "profile": "screph.canonical-json.v1",
+  "vectors": [
+    {
+      "id": "unicode_controls_and_empty_collection",
+      "value": {
+        "z": "é",
+        "a": "line\n\t\"\\",
+        "empty": []
+      },
+      "expected_text": "{\"a\":\"line\\n\\t\\\"\\\\\",\"empty\":[],\"z\":\"é\"}",
+      "expected_sha256": "sha256:aad47e1a515dea1c23cd2cd82a6f84189a5d52a31752738e34518690854db302"
+    },
+    {
+      "id": "finite_numbers_and_signed_limits",
+      "value": {
+        "negative_zero": -0.0,
+        "one": 1.0,
+        "fraction": 1.25,
+        "max_integer": 9223372036854775807,
+        "min_integer": -9223372036854775808
+      },
+      "expected_text": "{\"fraction\":1.25,\"max_integer\":9223372036854775807,\"min_integer\":-9223372036854775808,\"negative_zero\":-0.0,\"one\":1.0}",
+      "expected_sha256": "sha256:2d2187e74f80e9e608b7474b0979ad8394c3522b7da12b24580b4b453dcda6de"
+    },
+    {
+      "id": "nested_key_order",
+      "value": {
+        "outer": {
+          "b": false,
+          "a": null
+        },
+        "list": [
+          {},
+          []
+        ]
+      },
+      "expected_text": "{\"list\":[{},[]],\"outer\":{\"a\":null,\"b\":false}}",
+      "expected_sha256": "sha256:ce11b204f7d8d5cfe27f68ea8f48229fb77bf3e6ca98a84e640c9c6f5320a2dc"
+    }
+  ],
+  "required_rejections": [
+    "nan",
+    "positive_infinity",
+    "negative_infinity",
+    "non_string_key",
+    "tuple",
+    "signed_integer_overflow",
+    "cycle"
+  ]
+}

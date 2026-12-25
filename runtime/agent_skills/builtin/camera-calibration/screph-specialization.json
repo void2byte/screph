@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.camera.calibration",
+  "name": "camera-calibration",
+  "title": "Camera calibration",
+  "description": "Help prepare, perform with the available tools and verify geometric calibration of a camera, fisheye, stereo pair, camera system, plane, hand-eye or camera with IMU. Choose data and explain quality; do not apply to click coordinates or the DPI of a graphical interface.",
+  "version": "0.3.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "general",
+    "industrial",
+    "uav",
+    "ground_robotics"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring"
+  ],
+  "agents": [
+    "assistant"
+  ],
+  "files": {
+    "references/heuristics-and-control.md": "493a7c9be17b6da63f391172ddc8dcc67a67e32e3d80ca2533900c1bbdb569ed",
+    "references/workflows-and-quality.md": "26c4cce4c4bd52464843c33781e2c9e7f176dae0e7433fa7acde4f03eb95d878",
+    "SKILL.md": "c6a5b9cf2d276d2dfc6877fabe5cb50e3ec00cccb5c2edd0a659ecceacd2782d"
+  }
+}

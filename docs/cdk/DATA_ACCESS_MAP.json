@@ -1,0 +1,750 @@
+{
+  "format": "screph.cdk.data-access-map.v1",
+  "api_version": 1,
+  "discovery": "Host ports: host.describe(); host.service(name); service.describe() where published. Standalone read-only APIs and delivered artifacts have their explicit access entry.",
+  "rules": [
+    "Host ports are available only when listed by this host. No singleton, widget or private controller discovery.",
+    "GUI owner ports run on GUI thread and recheck the mount lease on every call.",
+    "Reviewed writes require the same service instance and exact owner identity/revision. Preview tokens are single use and finite.",
+    "No arbitrary project JSON, settings patch, raw database or filesystem authority is granted.",
+    "Protected main settings/account UI roots and confidential data are separate boundaries. Trusted Python plugins are not an OS sandbox.",
+    "ui.workspace presentation writes use exact catalog revision without preview token; invoke_action may have domain effects and requires explicit intent plus owner admission."
+  ],
+  "services": [
+    {
+      "id": "llm.vision_advice",
+      "status": "host_port",
+      "access": "read_write",
+      "module": "modules/agent.md",
+      "scope": "explicit CV plugin image study; no live Agent task authority",
+      "identity": ["host-issued contribution lease", "expected_selection", "image_root", "image_sha256"],
+      "operations": [
+        {"id": "selection", "access": "read_only", "signature": "selection() -> {profile_id,label,model_id}", "preconditions": ["active GUI host lease", "configured CV role"]},
+        {"id": "open_session", "access": "read_write", "signature": "open_session(*, expected_selection, image_root, allow_images, max_calls=10, timeout_seconds=120, expires_seconds=3600)", "preconditions": ["explicit Start and image consent", "exact CV role selection", "finite call/time limits"]},
+        {"id": "advise", "access": "read_write", "signature": "session.advise(*, system_prompt, user_prompt, images, cancel_requested=...) -> dict", "preconditions": ["worker with retained caller job", "session active and not busy", "exact image hashes within frozen root", "at most four PNG/JPEG images and 16 MiB", "no tools, fallback or hidden retry"]},
+        {"id": "close", "access": "read_write", "signature": "session.close()", "preconditions": ["revokes this session; caller retains job until drain"]}
+      ],
+      "excluded": ["credentials and endpoints", "live Agent tools and permissions", "CV draft mutation", "canonical Learning labels or training", "automatic request during install or refresh"]
+    },
+    {
+      "id": "ui.workspace",
+      "status": "host_port",
+      "access": "read_write",
+      "module": "modules/shell.md",
+      "scope": "one current Code/workspace host and this contribution lease; not application dialog, mode ExtensionHost or settings.main",
+      "identity": [
+        "instance_id",
+        "workspace_kind",
+        "revision",
+        "host-issued contribution lease"
+      ],
+      "operations": [
+        {
+          "id": "catalog",
+          "access": "read_only",
+          "signature": "catalog() -> {workspace_kind,instance_id,revision,surfaces,actions}",
+          "preconditions": [
+            "active GUI host lease",
+            "detached finite UI metadata only",
+            "surface:{id,title,visible,enabled,title_editable}; action:{id,title,enabled,visible}"
+          ]
+        },
+        {
+          "id": "set_surface",
+          "access": "read_write",
+          "signature": "set_surface(surface_id, *, expected_revision, visible=None, title=None) -> catalog",
+          "preconditions": [
+            "exact current catalog revision",
+            "surface ID published by this host",
+            "visible bool; nonblank title<=160 only when title_editable",
+            "own reversible lease overlay; owner policy/user state and other overlays remain authoritative"
+          ]
+        },
+        {
+          "id": "reset_surface",
+          "access": "read_write",
+          "signature": "reset_surface(surface_id, *, expected_revision) -> catalog",
+          "preconditions": [
+            "active GUI host lease",
+            "exact current catalog revision and existing surface ID",
+            "remove only this contribution overlay; no domain mutation rollback"
+          ]
+        },
+        {
+          "id": "invoke_action",
+          "access": "execute",
+          "signature": "invoke_action(action_id, *, expected_revision) -> {invoked:true,revision}",
+          "preconditions": [
+            "explicit user intent for actual owner effect",
+            "exact current catalog revision",
+            "published action currently enabled and visible",
+            "owner admission remains authoritative; invoked means dispatch only, not task completion"
+          ]
+        }
+      ],
+      "excluded": [
+        "arbitrary QWidget/QAction refs or tree scan",
+        "generic setProperty or method invocation",
+        "main settings/account root changes",
+        "credentials/raw UI text inventory",
+        "implicit canonical Undo or rollback of invoked actions",
+        "cancellation of unrelated owner work on unmount"
+      ]
+    },
+    {
+      "id": "selector.commands",
+      "status": "host_port",
+      "access": "read_write",
+      "module": "modules/selector.md",
+      "scope": "active plugin and exact Selector project/generation",
+      "identity": [
+        "owner_id",
+        "project_id",
+        "project_generation",
+        "revision",
+        "source_revision"
+      ],
+      "operations": [
+        {
+          "id": "snapshot",
+          "access": "read_only",
+          "signature": "snapshot() -> dict",
+          "preconditions": [
+            "active mount",
+            "same project"
+          ]
+        },
+        {
+          "id": "query",
+          "access": "read_only",
+          "signature": "query(filters); read_query_page(query_ref, offset=0); inspect_objects(arguments)",
+          "preconditions": [
+            "finite schema",
+            "same query revision for pages"
+          ]
+        },
+        {
+          "id": "prepare",
+          "access": "read_only",
+          "signature": "prepare(query_ref, operation, arguments) -> dict with token",
+          "preconditions": [
+            "current query",
+            "owner not busy",
+            "operation in select/visibility/lock/rename/delete/area/grid"
+          ]
+        },
+        {
+          "id": "apply",
+          "access": "read_write",
+          "signature": "apply(token) -> dict; discard(token) -> None",
+          "preconditions": [
+            "explicit reviewed Apply",
+            "same one-use token and owner revision",
+            "owner validation and Undo transaction"
+          ]
+        }
+      ],
+      "excluded": [
+        "arbitrary object setters",
+        "project JSON writer",
+        "general Save/export",
+        "arbitrary relation editor"
+      ]
+    },
+    {
+      "id": "selector.authoring",
+      "status": "host_port",
+      "access": "read_write",
+      "module": "modules/selector.md",
+      "scope": "active plugin, canonical full image and exact project/source/markup",
+      "identity": [
+        "snapshot_id",
+        "project_id",
+        "source",
+        "sha256"
+      ],
+      "operations": [
+        {
+          "id": "capture",
+          "access": "read_only",
+          "signature": "capture() -> dict; is_current(snapshot_id) -> bool",
+          "preconditions": [
+            "active owner context",
+            "canonical source available"
+          ]
+        },
+        {
+          "id": "regions",
+          "access": "read_write",
+          "signature": "preview_regions(snapshot_id, regions); apply_regions(token); discard(token)",
+          "preconditions": [
+            "source_image_px",
+            "validated catalog/geometry",
+            "explicit reviewed one-use Apply",
+            "unchanged source/project/markup",
+            "owner single Undo"
+          ]
+        }
+      ],
+      "excluded": [
+        "arbitrary source replacement",
+        "unreviewed markup changes"
+      ]
+    },
+    {
+      "id": "cv.authoring",
+      "status": "host_port",
+      "access": "read_write",
+      "module": "modules/vision.md",
+      "scope": "active mode/context pipeline draft",
+      "identity": [
+        "owner context",
+        "pipeline revision"
+      ],
+      "operations": [
+        {
+          "id": "read",
+          "access": "read_only",
+          "signature": "catalog(); pipeline()",
+          "preconditions": [
+            "active context"
+          ]
+        },
+        {
+          "id": "pipeline",
+          "access": "read_write",
+          "signature": "preview_pipeline(payload); apply_pipeline(token); discard(token)",
+          "preconditions": [
+            "catalog and policy validation",
+            "unchanged draft/context",
+            "explicit one-use Apply",
+            "editable draft activation only; executed=false"
+          ]
+        }
+      ],
+      "excluded": [
+        "implicit CV execution",
+        "input actuation",
+        "model training/download"
+      ]
+    },
+    {
+      "id": "cv.results",
+      "status": "host_port",
+      "access": "read_only",
+      "module": "modules/vision.md",
+      "scope": "active CV workspace/mode, final successful current owner publication",
+      "identity": [
+        "snapshot_id",
+        "project_id",
+        "project_generation",
+        "job_id",
+        "result_id",
+        "recipe_hash",
+        "input",
+        "source",
+        "parameter_revision"
+      ],
+      "operations": [
+        {
+          "id": "snapshot",
+          "access": "read_only",
+          "signature": "snapshot() -> dict; is_current(snapshot_id: str) -> bool",
+          "preconditions": [
+            "GUI thread and active host",
+            "idle owner with successful final publication",
+            "exact project/source/ROI/material/context/configuration revisions",
+            "bounded detached image and polygons"
+          ]
+        }
+      ],
+      "excluded": [
+        "CV run or recomputation",
+        "canonical markup mutation",
+        "result filtering or saving",
+        "arbitrary files or owner references"
+      ]
+    },
+    {
+      "id": "project.target",
+      "status": "host_port",
+      "access": "read_write",
+      "module": "modules/project.md",
+      "scope": "exact owner mode/context target intent",
+      "identity": [
+        "mode",
+        "context",
+        "platform_id"
+      ],
+      "operations": [
+        {
+          "id": "current",
+          "access": "read_only",
+          "signature": "current() -> dict",
+          "preconditions": [
+            "active context"
+          ]
+        },
+        {
+          "id": "select",
+          "access": "read_write",
+          "signature": "select(selection) -> dict",
+          "preconditions": [
+            "finite owner platform catalog",
+            "owner transition not busy",
+            "explicit selection"
+          ]
+        }
+      ],
+      "excluded": [
+        "arbitrary project JSON",
+        "Save/export/run authority"
+      ]
+    },
+    {
+      "id": "capture.workspace",
+      "status": "host_port",
+      "access": "read_write",
+      "module": "modules/capture.md",
+      "scope": "exact Capture owner/source",
+      "identity": [
+        "owner_id",
+        "revision",
+        "source.timeline_id",
+        "source.timeline_revision",
+        "source.source_generation"
+      ],
+      "operations": [
+        {
+          "id": "snapshot",
+          "access": "read_only",
+          "signature": "snapshot() -> dict",
+          "preconditions": [
+            "active mount",
+            "same source generation"
+          ]
+        },
+        {
+          "id": "selection",
+          "access": "read_write",
+          "signature": "preview_selection(payload, expected_revision=...); apply_selection(token); discard(token)",
+          "preconditions": [
+            "stopped recording/live/import/cut",
+            "no active selection gesture",
+            "same exact source/selection revision",
+            "0..128 finite nonoverlapping in-bounds intervals",
+            "explicit one-use Apply"
+          ]
+        }
+      ],
+      "excluded": [
+        "raw pixels/media paths",
+        "recording/live start",
+        "frame deletion",
+        "arbitrary file import/export"
+      ]
+    },
+    {
+      "id": "learning.workspace",
+      "status": "host_port",
+      "access": "read_write",
+      "module": "modules/learning.md",
+      "scope": "exact Learning dataset and mode projection",
+      "identity": [
+        "owner_id",
+        "draft_id",
+        "revision",
+        "task_ref"
+      ],
+      "operations": [
+        {
+          "id": "read",
+          "access": "read_only",
+          "signature": "snapshot(); classes(); samples(after_ordinal=-1, limit=50, expected_revision=None)",
+          "preconditions": [
+            "active mount",
+            "same dataset",
+            "page limit 1..200",
+            "following pages require revision"
+          ]
+        },
+        {
+          "id": "workflow",
+          "access": "read_write",
+          "signature": "preview_change(operation, payload, expected_revision=...); apply_change(token); discard(token)",
+          "preconditions": [
+            "exact dataset revision and mode projection",
+            "coordinator mutation policy and training data unlocked",
+            "1..200 distinct existing sample IDs",
+            "label classification only; excluded/review all three types",
+            "explicit one-use Apply",
+            "atomic store transaction"
+          ]
+        }
+      ],
+      "excluded": [
+        "media pixels/source paths",
+        "raw SQLite",
+        "training start/stop",
+        "model promotion",
+        "arbitrary annotation replacement"
+      ]
+    },
+    {
+      "id": "runtime.workspace",
+      "status": "host_port",
+      "access": "execute",
+      "module": "modules/automation.md",
+      "scope": "exact already attached Run and inspect target/session",
+      "identity": [
+        "owner_id",
+        "session.session_id",
+        "session.target_instance_id",
+        "revision",
+        "state (finite status projection)"
+      ],
+      "operations": [
+        {
+          "id": "read",
+          "access": "read_only",
+          "signature": "snapshot(); actions()",
+          "preconditions": [
+            "active mount",
+            "same session",
+            "metadata and finite capability catalog only",
+            "state only: bounded state token and running/cleanup_complete/preview_only bool fields; max128 published actions"
+          ]
+        },
+        {
+          "id": "submit_action",
+          "access": "execute",
+          "signature": "submit_action(action_id, payload, expected_revision=...) -> ack dict",
+          "preconditions": [
+            "explicit user operation",
+            "published exact capability/version and schema",
+            "payload <=65536 JSON bytes",
+            "controller/backend exact current revision",
+            "owner availability/safety admission"
+          ]
+        }
+      ],
+      "excluded": [
+        "open/rebind target",
+        "unmount cancellation of unrelated work",
+        "arbitrary process/input",
+        "raw inspection payloads"
+      ]
+    },
+    {
+      "id": "code.workspace",
+      "status": "host_port",
+      "access": "read_write",
+      "module": "modules/code.md",
+      "scope": "exact Code workspace root/generation",
+      "identity": [
+        "workspace_id",
+        "generation"
+      ],
+      "operations": [
+        {
+          "id": "snapshot",
+          "access": "read_only",
+          "signature": "snapshot()",
+          "preconditions": [
+            "active mount",
+            "same root/generation"
+          ]
+        },
+        {
+          "id": "open_file",
+          "access": "read_write",
+          "signature": "open_file(relative_path, expected_generation=None)",
+          "preconditions": [
+            "resolved existing file within workspace",
+            "owner not busy"
+          ]
+        },
+        {
+          "id": "stage_task",
+          "access": "read_write",
+          "signature": "stage_task(message, expected_generation=None)",
+          "preconditions": [
+            "same generation",
+            "owner not busy",
+            "append existing draft",
+            "task_submitted=false"
+          ]
+        }
+      ],
+      "excluded": [
+        "global files",
+        "automatic agent Send",
+        "provider or permission changes"
+      ]
+    },
+    {
+      "id": "code.documents",
+      "status": "host_port",
+      "access": "read_write",
+      "module": "modules/code.md",
+      "scope": "open Code documents within exact workspace",
+      "identity": [
+        "workspace generation",
+        "document_id",
+        "document revision",
+        "operation_ref"
+      ],
+      "operations": [
+        {
+          "id": "read",
+          "access": "read_only",
+          "signature": "documents(); read(document_id, expected_revision=...); operation_status(operation_ref)",
+          "preconditions": [
+            "same document/workspace",
+            "acknowledged operation; pending is incomplete"
+          ]
+        },
+        {
+          "id": "write",
+          "access": "read_write",
+          "signature": "preview_replace(document_id, text, expected_revision=...); apply_replace(preview_token); save(document_id, expected_revision=...); discard_preview(preview_token); cancel(operation_ref)",
+          "preconditions": [
+            "explicit reviewed one-use replacement",
+            "exact revision and editor checkpoint",
+            "scope rechecked at dispatch",
+            "cancel only owned operation",
+            "await acknowledged terminal receipt"
+          ]
+        }
+      ],
+      "excluded": [
+        "global document registry",
+        "unacknowledged edits treated as completed",
+        "unrelated operation cancellation"
+      ]
+    },
+    {
+      "id": "agent.workspace",
+      "status": "host_port",
+      "access": "read_write",
+      "module": "modules/agent.md",
+      "scope": "exact Agent program task and conversation",
+      "identity": [
+        "workspace_id",
+        "session_id",
+        "generation",
+        "draft_revision"
+      ],
+      "operations": [
+        {
+          "id": "snapshot",
+          "access": "read_only",
+          "signature": "snapshot()",
+          "preconditions": [
+            "active mount",
+            "same task/conversation/context"
+          ]
+        },
+        {
+          "id": "stage_task",
+          "access": "read_write",
+          "signature": "stage_task(message, expected_draft_revision=...)",
+          "preconditions": [
+            "exact draft revision",
+            "not busy",
+            "append existing draft",
+            "task_submitted=false"
+          ]
+        }
+      ],
+      "excluded": [
+        "all conversation history",
+        "system prompts",
+        "automatic Send",
+        "permission/provider policy"
+      ]
+    },
+    {
+      "id": "plugin.preferences",
+      "status": "host_port",
+      "access": "read_write",
+      "module": "modules/settings.md",
+      "scope": "this manifest plugin ID only",
+      "identity": [
+        "plugin_id",
+        "revision"
+      ],
+      "operations": [
+        {
+          "id": "snapshot",
+          "access": "read_only",
+          "signature": "snapshot() -> {plugin_id, revision, values}",
+          "preconditions": [
+            "active mount"
+          ]
+        },
+        {
+          "id": "replace",
+          "access": "read_write",
+          "signature": "replace(values, expected_revision=...)",
+          "preconditions": [
+            "finite JSON <=65536 bytes",
+            "exact CAS revision",
+            "atomic persistence before receipt"
+          ]
+        }
+      ],
+      "excluded": [
+        "application settings",
+        "other plugin namespace",
+        "credentials",
+        "connection/trust preferences"
+      ]
+    },
+    {
+      "id": "settings.appearance",
+      "status": "host_port",
+      "access": "read_only",
+      "module": "modules/settings.md",
+      "scope": "configured appearance of the current host; Extensions, Selector, Capture, CV, Learning, Code and Agent compositions",
+      "identity": [
+        "language",
+        "ui.theme"
+      ],
+      "operations": [
+        {
+          "id": "snapshot",
+          "access": "read_only",
+          "signature": "describe(); snapshot() -> {access, values}",
+          "preconditions": [
+            "active mount",
+            "only language/ui.theme keys"
+          ]
+        }
+      ],
+      "excluded": [
+        "settings mutation",
+        "main window controls",
+        "provider/security/credentials"
+      ]
+    },
+    {
+      "id": "plugins.runtime_diagnostics",
+      "status": "public_python",
+      "access": "read_only",
+      "module": "modules/extensions.md",
+      "scope": "bounded last-error metadata across registered live plugin hosts in the current process; not a host service or owner locator",
+      "identity": [
+        "plugin_id",
+        "host_kind",
+        "workspace_kind",
+        "instance_id",
+        "stage"
+      ],
+      "operations": [
+        {
+          "id": "runtime_diagnostics",
+          "access": "read_only",
+          "signature": "from application_plugins import runtime_diagnostics; runtime_diagnostics() -> list[dict]",
+          "preconditions": [
+            "GUI thread of current QApplication",
+            "at most first 1024 lexically sorted detached records",
+            "finite codes and exception class only; no messages",
+            "no discovery, mutation or lifecycle authority"
+          ]
+        }
+      ],
+      "excluded": [
+        "owner/QObject/service references",
+        "exception messages and tracebacks",
+        "paths or document contents",
+        "credentials",
+        "complete history or health proof",
+        "manifest discovery errors"
+      ]
+    },
+    {
+      "id": "resources.cdk",
+      "status": "delivered_artifact",
+      "access": "read_only",
+      "module": "modules/delivery.md",
+      "scope": "delivered CDK contracts and explicitly supplied assets; not a host service",
+      "identity": [
+        "pack version",
+        "manifest integrity"
+      ],
+      "operations": [
+        {
+          "id": "read",
+          "access": "read_only",
+          "signature": "read delivered JSON/Markdown/API stubs within the pack",
+          "preconditions": [
+            "verified delivered pack",
+            "no implicit application resource locator"
+          ]
+        }
+      ],
+      "excluded": [
+        "live resource registry",
+        "private model files",
+        "arbitrary filesystem"
+      ]
+    }
+  ],
+  "unavailable": [
+    {
+      "id": "project.arbitrary_document_write",
+      "access": "unavailable",
+      "module": "modules/project.md",
+      "reason": "No general live JSON setter/Save-export host authority; canonical commands remain owner scoped."
+    },
+    {
+      "id": "capture.source_registration_and_pixels",
+      "access": "unavailable",
+      "module": "modules/capture.md",
+      "reason": "Live source registration, raw frame readers and arbitrary file I/O need separate owner contracts."
+    },
+    {
+      "id": "learning.training_and_models",
+      "access": "unavailable",
+      "module": "modules/learning.md",
+      "reason": "Dataset workflow port does not grant run, download, promotion or worker cancellation."
+    },
+    {
+      "id": "runtime.target_registration",
+      "access": "unavailable",
+      "module": "modules/automation.md",
+      "reason": "Existing target provider catalog is internal composition; current attached-session port does not register/open targets."
+    },
+    {
+      "id": "settings.global_patch",
+      "access": "unavailable",
+      "module": "modules/settings.md",
+      "reason": "No global settings patch through plugin services; only plugin-private CAS and appearance reads are published."
+    },
+    {
+      "id": "accounts.credentials_and_security",
+      "access": "protected",
+      "module": "modules/accounts.md",
+      "reason": "Secure tokens, credentials, auth sessions, billing and security/provider policy are excluded."
+    },
+    {
+      "id": "agent.raw_history_and_prompts",
+      "access": "protected",
+      "module": "modules/agent.md",
+      "reason": "Workspace metadata/draft port is not a history, prompt or permission-policy reader."
+    },
+    {
+      "id": "shell.main_settings_account_root",
+      "access": "protected",
+      "module": "modules/shell.md",
+      "reason": "Main settings/account root cannot be modified/hidden; this UI protection is independent of data confidentiality."
+    },
+    {
+      "id": "resources.arbitrary_application_files",
+      "access": "unavailable",
+      "module": "modules/delivery.md",
+      "reason": "No ambient resource, database or filesystem handle is provided by the CDK."
+    }
+  ]
+}

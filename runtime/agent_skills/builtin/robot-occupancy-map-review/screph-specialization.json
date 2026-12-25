@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.robot.occupancy-map-review",
+  "name": "robot-occupancy-map-review",
+  "title": "Occupancy map review",
+  "description": "Analyze a recorded occupancy grid: unknown values, resolution and origin, row-major coordinates, categories under resampling and the limits of conclusions about the map.",
+  "version": "0.2.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "ground_robotics"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring"
+  ],
+  "agents": [
+    "assistant"
+  ],
+  "files": {
+    "references/occupancy-review.md": "91c884a0b691fdb609b7d987dcec05c516573ef64c8463e67b027735d0906b82",
+    "references/occupancy_math.py.txt": "0cfa8f0b34bcd144db51f78d7b1dc7d5e295ba1ec2a87a87f95b17946d72ae37",
+    "references/rays-and-surfaces.md": "c365db28e15d5a40cc9537cf4a4ab4cfa581fbdf0e2889ad22c654fac1aca900",
+    "SKILL.md": "6d45f347549e2650aa14c0334d628238e660b175ebaa3c58fb46d218097ae6ec"
+  }
+}

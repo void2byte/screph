@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Несколько агентов над одним проектом</title>
+<!--
+  Only what Screph does not display itself: several agents with their own
+  instances, project clones and branches, the merge into main and its
+  consumers. Screph windows, menus and Canvas are shown in the program, never
+  drawn here (skill screph-create-manage-demonstrations).
+-->
+<style>
+:root {
+  --bg: #fbfbf9; --fg: #1f1f1d; --muted: #5f5e5a; --edge: #8f8e88; --rule: #d3d2cc;
+  --face: #ffffff; --side: #efeee9; --focus: #185fa5;
+  --req: #534ab7; --req-bg: #eeedfe; --req-ink: #3c3489;
+  --rcp: #0f6e56; --rcp-bg: #e1f5ee; --rcp-ink: #085041;
+  --data: #b06f12; --data-bg: #faeeda; --data-ink: #633806;
+  --btn: #ffffff; --btn-border: #c4c3bd; --sel: #2c2c2a; --sel-fg: #ffffff;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #1f2023; --fg: #ecebe6; --muted: #aaa9a1; --edge: #7d7c76; --rule: #45453f;
+  --face: #2a2b2f; --side: #34353a; --focus: #85b7eb;
+  --req: #afa9ec; --req-bg: #3c3489; --req-ink: #cecbf6;
+  --rcp: #5dcaa5; --rcp-bg: #085041; --rcp-ink: #9fe1cb;
+  --data: #ef9f27; --data-bg: #633806; --data-ink: #fac775;
+  --btn: #2a2b2f; --btn-border: #55554f; --sel: #ecebe6; --sel-fg: #1f2023;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1f2023; --fg: #ecebe6; --muted: #aaa9a1; --edge: #7d7c76; --rule: #45453f;
+    --face: #2a2b2f; --side: #34353a; --focus: #85b7eb;
+    --req: #afa9ec; --req-bg: #3c3489; --req-ink: #cecbf6;
+    --rcp: #5dcaa5; --rcp-bg: #085041; --rcp-ink: #9fe1cb;
+    --data: #ef9f27; --data-bg: #633806; --data-ink: #fac775;
+    --btn: #2a2b2f; --btn-border: #55554f; --sel: #ecebe6; --sel-fg: #1f2023;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); }
+body { font: 14px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; padding: 14px 18px 16px; }
+code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12.5px; overflow-wrap: anywhere; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+#mcpx { display: flex; flex-direction: column; gap: 10px; max-width: 1240px; margin: 0 auto; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.steps { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 520px; }
+.controls { display: flex; gap: 6px; flex-wrap: wrap; }
+button { font: inherit; font-size: 13px; color: var(--fg); background: var(--btn); border: 1px solid var(--btn-border);
+  border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:hover { border-color: var(--focus); }
+button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+button[aria-pressed="true"] { background: var(--sel); color: var(--sel-fg); border-color: var(--sel); }
+.stage { margin: 0; }
+#mcpx-svg { display: block; width: 100%; height: auto; max-height: 64vh; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { display: inline-block; width: 22px; height: 0; border-top: 2px solid; }
+.panel { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 6px 28px; }
+.panel h2 { font-size: 17px; font-weight: 600; margin: 0 0 4px; }
+.panel p { margin: 0; }
+.panel ul { margin: 0; padding-left: 18px; }
+.panel li { margin: 0 0 3px; }
+.detail { margin: 0; min-height: 1.5em; font-size: 13px; color: var(--muted); }
+@media (max-width: 760px) { .panel { grid-template-columns: minmax(0, 1fr); } }
+
+#mcpx-svg text { font-family: "Segoe UI", system-ui, sans-serif; }
+#mcpx-svg .t { font-size: 12px; fill: var(--fg); }
+#mcpx-svg .tb { font-size: 12px; font-weight: 600; fill: var(--fg); }
+#mcpx-svg .ts { font-size: 11px; fill: var(--muted); }
+#mcpx-svg .tsf { font-size: 11px; fill: var(--fg); }
+#mcpx-svg .mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+#mcpx-svg .head { font-size: 12px; fill: var(--muted); letter-spacing: .02em; }
+#mcpx-svg .face { fill: var(--face); stroke: var(--edge); stroke-width: 1; }
+#mcpx-svg .side { fill: var(--side); stroke: var(--edge); stroke-width: 1; }
+#mcpx-svg .bars { fill: var(--rule); }
+#mcpx-svg .link { fill: none; stroke: var(--rule); stroke-width: 1.5; }
+#mcpx-svg .obj { transition: opacity .35s ease; }
+#mcpx-svg .obj.dim { opacity: .22; }
+#mcpx-svg .obj.pick { cursor: pointer; }
+#mcpx-svg .off { display: none; }
+#mcpx-svg .tint-req { fill: var(--req-bg); stroke: var(--req); stroke-width: 1; }
+#mcpx-svg .tint-data { fill: var(--data-bg); stroke: var(--data); stroke-width: 1; }
+#mcpx-svg .ink-req { fill: var(--req-ink); }
+#mcpx-svg .ink-data { fill: var(--data-ink); }
+#mcpx-svg .flow { fill: none; stroke-width: 1.7; stroke-linecap: round; }
+#mcpx-svg .flow.req { stroke: var(--req); }
+#mcpx-svg .flow.rcp { stroke: var(--rcp); }
+#mcpx-svg .flow.data { stroke: var(--data); }
+#mcpx-svg .pk.req { fill: var(--req); }
+#mcpx-svg .pk.rcp { fill: var(--rcp); }
+#mcpx-svg .pk.data { fill: var(--data); }
+#mcpx-svg .flabel { font-size: 11px; fill: var(--fg); }
+#mcpx-svg .talk { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 4 4; }
+</style>
+</head>
+<body>
+<main id="mcpx">
+  <h1 class="sr-only" id="mcpx-summary"></h1>
+  <div class="bar">
+    <div class="steps" id="mcpx-steps"></div>
+    <div class="controls">
+      <button type="button" id="mcpx-prev"></button>
+      <button type="button" id="mcpx-next"></button>
+      <button type="button" id="mcpx-play" aria-pressed="false"></button>
+    </div>
+  </div>
+  <figure class="stage">
+    <svg id="mcpx-svg" viewBox="0 0 1080 480" role="img" aria-labelledby="mcpx-svg-title mcpx-svg-desc">
+      <title id="mcpx-svg-title"></title>
+      <desc id="mcpx-svg-desc"></desc>
+    </svg>
+  </figure>
+  <div class="legend" id="mcpx-legend"></div>
+  <section class="panel" aria-live="polite">
+    <div><h2 id="mcpx-title"></h2><p id="mcpx-lead"></p></div>
+    <ul id="mcpx-rules"></ul>
+  </section>
+  <p class="detail" id="mcpx-detail" aria-live="polite"></p>
+</main>
+<script>
+(() => {
+  'use strict';
+  const NS = 'http://www.w3.org/2000/svg';
+  const ROWS = [36, 182, 328];
+  const cy = row => ROWS[row] + 58;
+
+  const TEXT = {
+    ru: {
+      docTitle: 'Несколько агентов над одним проектом',
+      summary: 'Схема работы нескольких внешних агентов над одним проектом Screph: свои экземпляры, клоны и ветки, предварительный отчёт, слияние в main и потребители результата.',
+      heads: ['Внешние агенты', 'Подключение', 'Экземпляр Screph', 'Клон и ветка', 'Хаб проекта'],
+      agent: n => 'Агент ' + n,
+      tools: ['Claude Code', 'Codex', 'любой MCP-клиент'],
+      roles: ['разметка', 'разметка', 'слияние'],
+      instance: n => 'Screph #' + n,
+      ownSettings: n => 'настройки и автосохранение #' + n,
+      ownControl: n => 'control-dir #' + n,
+      clone: 'клон проекта',
+      hubTitle: 'общий репозиторий',
+      reportTitle: 'отчёт слияния',
+      reportLines: ['added · changed', 'renumbered · kept_ours', 'conflicts → resolve'],
+      pubTitle: 'Потребители main', pubLines: ['Screph Code', 'агентные инструменты'],
+      talk: 'переписка вне Screph',
+      flows: { save: 'save', push: 'push', fetch: 'fetch', preview: 'preview', merge: 'merge', open: 'open', publish: 'publish' },
+      legend: [['req', 'вызов MCP'], ['rcp', 'квитанция'], ['data', 'данные проекта']],
+      prev: 'Назад', next: 'Далее', play: 'Автопоказ', pause: 'Пауза',
+      sceneOf: (i, n) => 'Сцена ' + i + ' из ' + n,
+      details: {
+        agent: 'Внешний агент — MCP-клиент в своём чате: Claude Code, Codex или другой инструмент. Он работает только со своим экземпляром Screph.',
+        doc: 'connection.json в control-dir своего экземпляра: адрес брокера и токен. При нескольких экземплярах подключение выбирается по instance_id.',
+        instance: 'Отдельный процесс Screph со своим каталогом настроек и своим файлом автосохранения.',
+        clone: 'Клон хаба проекта со своей веткой. Задача открывается с output_root в клоне, и Save сохраняет проект на месте.',
+        hub: 'Общий репозиторий проекта. Агенты отправляют туда свои ветки, назначенный агент сливает их в main.',
+        report: 'preview_merge возвращает отчёт и конфликты по объектам проекта, ничего не записывая.',
+        pub: 'Потребители получают только main без .git: Screph Code и другие агентные инструменты, которые работают с проектом Screph.'
+      },
+      scenes: [
+        { pill: 'Свои экземпляры', title: 'Каждому агенту — свой экземпляр, клон и ветка',
+          lead: 'Несколько агентов работают над одним проектом параллельно. У каждого свой экземпляр Screph со своими настройками и автосохранением, свой клон проекта и своя ветка. Screph не передаёт сообщения между агентами.',
+          rules: ['Запуск: <code>ai_agent.external.control launch</code> со своими <code>--control-dir</code> и <code>--config-dir</code>',
+                  'С общим каталогом настроек экземпляры затирают автосохранение друг друга',
+                  'Подключение только по своему <code>connection.json</code>; при нескольких экземплярах — <code>--instance-id</code>',
+                  'Долгоживущий экземпляр из исходников запускать из снимка <code>git worktree</code>'] },
+        { pill: 'Работа в ветке', title: 'Сохранение в своей ветке',
+          lead: 'Задача агента открыта с output_root в его клоне, поэтому Save записывает проект прямо в клон. Изменения фиксирует команда веток проекта, затем ветка отправляется в общий репозиторий.',
+          rules: ['Клон хаба, <code>screph_app_project_vcs</code> с <code>operation=init</code> и своя ветка',
+                  'После Save — <code>operation=commit</code>, а не <code>git add -A</code>: Save меняет каталог материалов',
+                  '<code>git push</code> своей ветки остаётся командой в оболочке агента'] },
+        { pill: 'Предпросмотр', title: 'Предварительный отчёт слияния',
+          lead: 'Назначенный агент получает ветки и запрашивает предварительный отчёт. Отчёт показывает добавленные и изменённые объекты, перенумерацию и конфликты, ничего не записывая.',
+          rules: ['<code>git fetch</code>, затем <code>operation=preview_merge</code> с <code>ref</code> ветки',
+                  'Объекты сопоставляются по <code>uuid_val</code> и <code>id</code>, а не по номеру',
+                  'Разные поля одного объекта объединяются; одно поле, изменённое по-разному, — конфликт'] },
+        { pill: 'Слияние', title: 'Слияние и повторное открытие',
+          lead: 'Перед слиянием проект сохранён, задача завершена и документ освобождён. Команда веток сливает проект, конфликты решаются по объектам. Агент открывает результат заново, проверяет его и фиксирует main.',
+          rules: ['Освободить документ: <code>screph_app_new_document</code>; затем <code>operation=merge</code>',
+                  'Конфликты: <code>resolve</code> с <code>resolutions</code> или <code>abort_merge</code>',
+                  'Открыть заново: <code>screph_app_inspect_project</code> → <code>screph_app_open_document</code>; номера перечитать через <code>canvas.query_elements</code>',
+                  'Проверить, <code>operation=commit</code>, <code>git push</code> ветки main'] },
+        { pill: 'Результат', title: 'Результат для потребителей',
+          lead: 'Потребителям публикуется только main. С результатом дальше работает Screph Code или другой агентный инструмент, который обрабатывает проект Screph.',
+          rules: ['Публиковать без <code>.git</code>, <code>.gitignore</code>, <code>.gitattributes</code>',
+                  'Вложенный репозиторий скрывает файлы от Git потребителя',
+                  'Потребитель открывает тот же проект: в Screph Code, через MCP или как файлы проекта'] }
+      ]
+    },
+    en: {
+      docTitle: 'Several agents on one project',
+      summary: 'Several external agents on one Screph project: own instances, clones and branches, a merge preview, the merge into main and the consumers of the result.',
+      heads: ['External agents', 'Connection', 'Screph instance', 'Clone and branch', 'Project hub'],
+      agent: n => 'Agent ' + n,
+      tools: ['Claude Code', 'Codex', 'any MCP client'],
+      roles: ['markup', 'markup', 'merge'],
+      instance: n => 'Screph #' + n,
+      ownSettings: n => 'settings and autosave #' + n,
+      ownControl: n => 'control-dir #' + n,
+      clone: 'project clone',
+      hubTitle: 'shared repository',
+      reportTitle: 'merge report',
+      reportLines: ['added · changed', 'renumbered · kept_ours', 'conflicts → resolve'],
+      pubTitle: 'Consumers of main', pubLines: ['Screph Code', 'agent tools'],
+      talk: 'messages outside Screph',
+      flows: { save: 'save', push: 'push', fetch: 'fetch', preview: 'preview', merge: 'merge', open: 'open', publish: 'publish' },
+      legend: [['req', 'MCP call'], ['rcp', 'receipt'], ['data', 'project data']],
+      prev: 'Back', next: 'Next', play: 'Autoplay', pause: 'Pause',
+      sceneOf: (i, n) => 'Scene ' + i + ' of ' + n,
+      details: {
+        agent: 'An external agent is an MCP client in its own chat: Claude Code, Codex or another tool. It works only with its own Screph instance.',
+        doc: 'connection.json in the control-dir of its own instance: broker address and token. With several instances, choose by instance_id.',
+        instance: 'A separate Screph process with its own settings directory and its own autosave file.',
+        clone: 'A clone of the project hub with its own branch. The task opens with output_root in the clone, and Save writes the project in place.',
+        hub: 'The shared project repository. Agents push their branches; the assigned agent merges them into main.',
+        report: 'preview_merge returns the report and conflicts per project object without writing.',
+        pub: 'Consumers receive only main without .git: Screph Code and other agent tools that work with the Screph project.'
+      },
+      scenes: [
+        { pill: 'Own instances', title: 'Each agent has its own instance, clone and branch',
+          lead: 'Several agents work on one project in parallel. Each has its own Screph instance with its own settings and autosave, its own project clone and branch. Screph does not pass messages between agents.',
+          rules: ['Launch: <code>ai_agent.external.control launch</code> with its own <code>--control-dir</code> and <code>--config-dir</code>',
+                  'With a shared settings directory, instances overwrite each other’s autosave',
+                  'Connect only through your own <code>connection.json</code>; with several instances use <code>--instance-id</code>',
+                  'Run a long-lived instance from sources out of a <code>git worktree</code> snapshot'] },
+        { pill: 'Branch work', title: 'Saving in your own branch',
+          lead: 'The agent task is opened with output_root in its clone, so Save writes the project into the clone. The project branch command records the change, then the branch is pushed to the shared repository.',
+          rules: ['Clone the hub, <code>screph_app_project_vcs</code> with <code>operation=init</code>, own branch',
+                  'After Save use <code>operation=commit</code>, not <code>git add -A</code>: Save rewrites the materials folder',
+                  '<code>git push</code> of the branch stays a command in the agent shell'] },
+        { pill: 'Preview', title: 'Merge preview',
+          lead: 'The assigned agent fetches the branches and requests a preview. The report lists added and changed objects, renumbering and conflicts without writing anything.',
+          rules: ['<code>git fetch</code>, then <code>operation=preview_merge</code> with the branch <code>ref</code>',
+                  'Objects match by <code>uuid_val</code> and <code>id</code>, not by number',
+                  'Different fields of one object merge; one field changed differently is a conflict'] },
+        { pill: 'Merge', title: 'Merge and reopen',
+          lead: 'Before the merge the project is saved, the task finished and the document released. The branch command merges the project, conflicts are resolved per object. The agent reopens the result, checks it and commits main.',
+          rules: ['Release the document: <code>screph_app_new_document</code>; then <code>operation=merge</code>',
+                  'Conflicts: <code>resolve</code> with <code>resolutions</code> or <code>abort_merge</code>',
+                  'Reopen: <code>screph_app_inspect_project</code> → <code>screph_app_open_document</code>; re-read numbers with <code>canvas.query_elements</code>',
+                  'Check, <code>operation=commit</code>, <code>git push</code> main'] },
+        { pill: 'Result', title: 'Result for consumers',
+          lead: 'Only main is published to consumers. Screph Code or another agent tool that processes the Screph project continues with the result.',
+          rules: ['Publish without <code>.git</code>, <code>.gitignore</code>, <code>.gitattributes</code>',
+                  'A nested repository hides files from the consumer Git',
+                  'The consumer opens the same project: in Screph Code, through MCP or as project files'] }
+      ]
+    }
+  };
+
+  // Flow: [route, row, kind, direction(+1 forward / -1 back), label key]
+  const SCENES = [
+    { id: 'instances', active: ['a0', 'a1', 'a2', 'd0', 'd1', 'd2', 'i0', 'i1', 'i2', 'c0', 'c1', 'c2', 'talk'],
+      extra: ['talk'],
+      flows: [['chain', 0, 'req', 1], ['chain', 1, 'req', 1], ['chain', 2, 'req', 1],
+              ['chain', 0, 'rcp', -1], ['chain', 1, 'rcp', -1], ['chain', 2, 'rcp', -1]],
+      targets: ['a0', 'a1', 'd1', 'i1', 'c1'] },
+    { id: 'branch', active: ['a0', 'a1', 'i0', 'i1', 'c0', 'c1', 'hub'], extra: [],
+      flows: [['L3', 0, 'data', 1, 'save'], ['L3', 1, 'data', 1, 'save'],
+              ['M1', 0, 'data', 1, 'push'], ['M2', 1, 'data', 1, 'push']],
+      targets: ['i0', 'c0', 'c1', 'hub'] },
+    { id: 'preview', active: ['a2', 'd2', 'i2', 'c2', 'hub', 'report'], extra: ['report'],
+      flows: [['M3', 2, 'data', -1, 'fetch'], ['chain', 2, 'req', 1], ['L3', 2, 'req', 1, 'preview']],
+      targets: ['a2', 'hub', 'c2', 'report'] },
+    { id: 'merge', active: ['a2', 'd2', 'i2', 'c2', 'hub', 'report'], extra: ['report'],
+      flows: [['chain', 2, 'req', 1], ['L3', 2, 'req', 1, 'merge'], ['L3', 2, 'data', -1, 'open'],
+              ['M3', 2, 'data', 1, 'push']],
+      targets: ['i2', 'c2', 'report', 'hub'] },
+    { id: 'result', active: ['hub', 'pub', 'c2'], extra: ['pub'],
+      flows: [['P', 0, 'data', 1, 'publish']],
+      targets: ['hub', 'pub'] }
+  ];
+
+  const params = new URLSearchParams(location.search);
+  const state = { step: 0, locale: 'ru', timer: null, playing: false };
+  const svg = document.getElementById('mcpx-svg');
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function localeKey(locale) {
+    return String(locale || '').toLowerCase().startsWith('ru') ? 'ru' : 'en';
+  }
+  function T() { return TEXT[state.locale]; }
+  function el(tag, attrs, parent, text) {
+    const node = document.createElementNS(NS, tag);
+    for (const [key, value] of Object.entries(attrs || {})) node.setAttribute(key, value);
+    if (text !== undefined) node.textContent = text;
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+  function label(parent, x, y, text, cls, anchor) {
+    return el('text', { x, y, class: cls, 'text-anchor': anchor || 'middle', 'dominant-baseline': 'central' }, parent, text);
+  }
+  function group(id, parent, detail) {
+    const g = el('g', { id: 'mcpx-' + id, class: 'obj' + (detail ? ' pick' : ''), 'data-id': id }, parent);
+    if (detail) g.dataset.detail = detail;
+    return g;
+  }
+  function plate(g, x, y, w, h) {
+    el('rect', { x: x + 3, y: y + 3, width: w, height: h, rx: 6, class: 'side' }, g);
+    el('rect', { x, y, width: w, height: h, rx: 6, class: 'face' }, g);
+  }
+
+  function drawAgent(layer, row) {
+    const t = T(), y = ROWS[row] + 12, x = 12, w = 160, h = 92;
+    const g = group('a' + row, layer, 'agent');
+    plate(g, x, y, w, h);
+    label(g, x + 12, y + 16, t.agent(row + 1), 'tb', 'start');
+    label(g, x + 12, y + 36, t.tools[row], 'tsf', 'start');
+    label(g, x + 12, y + 54, t.roles[row], 'ts', 'start');
+    el('rect', { x: x + 12, y: y + 68, width: 136, height: 14, rx: 7, class: 'tint-req' }, g);
+    label(g, x + 80, y + 75, 'MCP', 'ts ink-req mono', 'middle');
+  }
+
+  function drawDoc(layer, row) {
+    const y = ROWS[row] + 26, x = 222;
+    const g = group('d' + row, layer, 'doc');
+    el('path', { d: `M${x + 3} ${y + 3} H${x + 85} L${x + 99} ${y + 17} V${y + 67} H${x + 3} Z`, class: 'side' }, g);
+    el('path', { d: `M${x} ${y} H${x + 82} L${x + 96} ${y + 14} V${y + 64} H${x} Z`, class: 'face' }, g);
+    el('path', { d: `M${x + 82} ${y} V${y + 14} H${x + 96}`, class: 'face' }, g);
+    el('rect', { x: x + 10, y: y + 12, width: 58, height: 4, rx: 2, class: 'bars' }, g);
+    el('rect', { x: x + 10, y: y + 22, width: 70, height: 4, rx: 2, class: 'bars' }, g);
+    el('circle', { cx: x + 16, cy: y + 44, r: 5, class: 'face' }, g);
+    el('path', { d: `M${x + 21} ${y + 44} H${x + 36} M${x + 32} ${y + 44} V${y + 49}`, class: 'link', style: 'stroke: var(--edge)' }, g);
+    label(g, x + 40, y + 44, 'token', 'ts mono', 'start');
+    label(g, x + 48, y + 80, 'connection.json', 'ts mono', 'middle');
+  }
+
+  function drawInstance(layer, row) {
+    const t = T(), y = ROWS[row] + 8, x = 366, w = 290, h = 100;
+    const g = group('i' + row, layer, 'instance');
+    plate(g, x, y, w, h);
+    el('path', { d: `M${x + .5} ${y + 22} V${y + 6} Q${x + .5} ${y + .5} ${x + 6} ${y + .5} H${x + w - 6} Q${x + w - .5} ${y + .5} ${x + w - .5} ${y + 6} V${y + 22} Z`, class: 'side' }, g);
+    label(g, x + 10, y + 11, t.instance(row + 1), 'tb', 'start');
+    label(g, x + 14, y + 44, t.ownControl(row + 1), 'tsf mono', 'start');
+    label(g, x + 14, y + 66, t.ownSettings(row + 1), 'tsf', 'start');
+    el('rect', { x: x + 14, y: y + 80, width: 120, height: 6, rx: 3, class: 'bars' }, g);
+  }
+
+  function drawClone(layer, row) {
+    const y0 = ROWS[row] + 22, y1 = ROWS[row] + 94, x0 = 700, x1 = 840;
+    const g = group('c' + row, layer, 'clone');
+    const folder = (dx, cls) => el('path', { d: `M${x0 + dx} ${y1 + dx} V${y0 + 4 + dx} Q${x0 + dx} ${y0 + dx} ${x0 + 4 + dx} ${y0 + dx} H${748 + dx} L${756 + dx} ${y0 + 8 + dx} H${x1 - 4 + dx} Q${x1 + dx} ${y0 + 8 + dx} ${x1 + dx} ${y0 + 12 + dx} V${y1 + dx} Z`, class: cls }, g);
+    folder(3, 'side'); folder(0, 'face');
+    label(g, 770, y0 + 26, T().clone, 't', 'middle');
+    el('rect', { x: 718, y: y0 + 38, width: 104, height: 20, rx: 10, class: 'tint-data' }, g);
+    label(g, 770, y0 + 48, row === 2 ? 'main' : 'agent-' + (row + 1), 'ts ink-data mono', 'middle');
+  }
+
+  function drawHub(layer) {
+    const t = T(), x = 884, y = 184, w = 180, h = 112;
+    const g = group('hub', layer, 'hub');
+    el('rect', { x: x + 6, y: y + 6, width: w, height: h, rx: 6, class: 'side' }, g);
+    plate(g, x, y, w, h);
+    label(g, x + w / 2, y + 16, 'main', 'tb mono', 'middle');
+    label(g, x + w / 2, y - 12, t.hubTitle, 'ts', 'middle');
+    el('path', { d: `M${x + 18} ${y + 70} H${x + w - 18}`, class: 'link', style: 'stroke: var(--edge)' }, g);
+    el('path', { d: `M${x + 56} ${y + 70} C${x + 66} ${y + 44} ${x + 104} ${y + 44} ${x + 120} ${y + 70}`, class: 'flow data' }, g);
+    el('path', { d: `M${x + 56} ${y + 70} C${x + 66} ${y + 96} ${x + 104} ${y + 96} ${x + 120} ${y + 70}`, class: 'flow data' }, g);
+    [[x + 28, y + 70], [x + 56, y + 70], [x + 120, y + 70], [x + 152, y + 70], [x + 88, y + 50], [x + 88, y + 90]]
+      .forEach(([cx0, cy0]) => el('circle', { cx: cx0, cy: cy0, r: 4, class: 'face', style: 'stroke-width:1.4' }, g));
+    label(g, x + 88, y + 36, 'agent-1', 'ts mono', 'middle');
+    label(g, x + 88, y + 104, 'agent-2', 'ts mono', 'middle');
+  }
+
+  function drawReport(layer) {
+    const t = T(), x = 884, y = 356;
+    const g = group('report', layer, 'report');
+    el('path', { d: `M${x + 3} ${y + 3} H${x + 167} L${x + 183} ${y + 19} V${y + 95} H${x + 3} Z`, class: 'side' }, g);
+    el('path', { d: `M${x} ${y} H${x + 164} L${x + 180} ${y + 16} V${y + 92} H${x} Z`, class: 'face' }, g);
+    el('path', { d: `M${x + 164} ${y} V${y + 16} H${x + 180}`, class: 'face' }, g);
+    label(g, x + 12, y + 16, t.reportTitle, 'tb', 'start');
+    t.reportLines.forEach((line, index) => label(g, x + 12, y + 38 + index * 18, line, 'tsf mono', 'start'));
+  }
+
+  function drawPub(layer) {
+    const t = T(), x = 884, y = 356;
+    const g = group('pub', layer, 'pub');
+    plate(g, x, y, 180, 92);
+    label(g, x + 12, y + 18, t.pubTitle, 'tb', 'start');
+    t.pubLines.forEach((line, index) => {
+      el('rect', { x: x + 12, y: y + 34 + index * 26, width: 156, height: 20, rx: 4, class: 'side' }, g);
+      label(g, x + 22, y + 44 + index * 26, line, 'tsf', 'start');
+    });
+  }
+
+  function drawTalk(layer) {
+    const g = group('talk', layer);
+    [[ROWS[0] + 108, ROWS[1] + 12, ROWS[1] - 9], [ROWS[1] + 108, ROWS[2] + 12, ROWS[2] - 9]].forEach(([y0, y1, ly]) => {
+      el('path', { d: `M36 ${y0 + 4} V${y1 - 4}`, class: 'talk' }, g);
+      label(g, 48, ly, T().talk, 'ts', 'start');
+    });
+  }
+
+  // Routes between object edges; each returns a forward and a reverse path.
+  function route(name, row, lane, reverse) {
+    const y = cy(row) + lane;
+    const lines = { L1: [178, 216], L2: [324, 360], chain: [178, 360], L3: [662, 694] };
+    if (lines[name]) {
+      const [a, b] = reverse ? lines[name].slice().reverse() : lines[name];
+      return `M${a} ${y} H${b}`;
+    }
+    const curves = {
+      M1: ['M846 94 C868 94 858 214 880 214', 'M880 214 C858 214 868 94 846 94'],
+      M2: ['M846 240 H880', 'M880 240 H846'],
+      M3: ['M846 386 C868 386 858 274 880 274', 'M880 274 C858 274 868 386 846 386'],
+      P: ['M974 302 V350', 'M974 350 V302']
+    };
+    return curves[name][reverse ? 1 : 0];
+  }
+  const LABEL_AT = {
+    L3: (row, lane) => [678, cy(row) + (lane > 0 ? 18 : -11), 'middle'],
+    M1: () => [856, 160, 'end'],
+    M2: () => [863, 230, 'middle'],
+    M3: () => [856, 322, 'end'],
+    P: () => [984, 326, 'start']
+  };
+
+  function drawLinks(layer) {
+    const g = el('g', { class: 'links' }, layer);
+    for (let row = 0; row < 3; row += 1) {
+      ['L1', 'L2', 'L3'].forEach(name => el('path', { d: route(name, row, 0, false), class: 'link' }, g));
+    }
+    ['M1', 'M2', 'M3', 'P'].forEach(name => el('path', { d: route(name, 0, 0, false), class: 'link' }, g));
+  }
+
+  function markers(defs) {
+    ['req', 'rcp', 'data'].forEach(kind => {
+      const marker = el('marker', { id: 'mcpx-head-' + kind, viewBox: '0 0 10 10', refX: 8, refY: 5,
+        markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse', markerUnits: 'strokeWidth' }, defs);
+      el('path', { d: 'M2 1L8 5L2 9', fill: 'none', class: 'flow ' + kind, 'stroke-linejoin': 'round' }, marker);
+    });
+  }
+
+  function drawFlows(layer, scene) {
+    const t = T(), lanes = {}, used = {};
+    scene.flows.forEach(([name, row]) => { lanes[name + row] = (lanes[name + row] || 0) + 1; });
+    scene.flows.forEach(([name, row, kind, dir, key]) => {
+      const pair = name + row;
+      used[pair] = (used[pair] || 0) + 1;
+      const lane = lanes[pair] > 1 ? (used[pair] === 1 ? -5 : 5) : 0;
+      const segments = name === 'chain' ? ['L1', 'L2'] : [name];
+      segments.forEach(segment => el('path', { d: route(segment, row, lane, dir < 0),
+        class: 'flow ' + kind, 'marker-end': `url(#mcpx-head-${kind})` }, layer));
+      if (key && LABEL_AT[name]) {
+        const [lx, ly, anchor] = LABEL_AT[name](row, lane);
+        label(layer, lx, ly, t.flows[key], 'flabel mono', anchor);
+      }
+      if (reduced) return;
+      const d = route(name, row, lane, dir < 0);
+      const duration = name === 'chain' ? 2.2 : 1.8;
+      for (let k = 0; k < 2; k += 1) {
+        const dot = el('circle', { r: 3.6, class: 'pk ' + kind, cx: 0, cy: 0 }, layer);
+        el('animateMotion', { dur: duration + 's', repeatCount: 'indefinite', path: d,
+          begin: (-k * duration / 2).toFixed(2) + 's' }, dot);
+      }
+    });
+  }
+
+  function render() {
+    const t = T(), scene = SCENES[state.step];
+    document.documentElement.lang = state.locale;
+    document.title = t.docTitle;
+    document.getElementById('mcpx-summary').textContent = t.summary;
+    Array.from(svg.children).forEach(child => {
+      if (child.tagName !== 'title' && child.tagName !== 'desc') child.remove();
+    });
+    markers(el('defs', {}, svg));
+    t.heads.forEach((text, index) => label(svg, [92, 270, 511, 770, 974][index], 16, text, 'head', 'middle'));
+    drawLinks(svg);
+    const objects = el('g', {}, svg);
+    for (let row = 0; row < 3; row += 1) {
+      drawAgent(objects, row); drawDoc(objects, row); drawInstance(objects, row); drawClone(objects, row);
+    }
+    drawHub(objects); drawReport(objects); drawPub(objects); drawTalk(objects);
+    drawFlows(el('g', { class: 'flows' }, svg), scene);
+    const active = new Set(scene.active);
+    svg.querySelectorAll('.obj').forEach(node => {
+      const id = node.dataset.id;
+      const optional = ['talk', 'report', 'pub'].includes(id);
+      node.classList.toggle('off', optional && !scene.extra.includes(id));
+      node.classList.toggle('dim', !active.has(id));
+    });
+    const text = t.scenes[state.step];
+    document.getElementById('mcpx-svg-title').textContent = text.title;
+    document.getElementById('mcpx-svg-desc').textContent = text.lead;
+    document.getElementById('mcpx-title').textContent = text.title;
+    document.getElementById('mcpx-lead').textContent = text.lead;
+    document.getElementById('mcpx-rules').innerHTML = text.rules.map(rule => '<li>' + rule + '</li>').join('');
+    renderControls();
+    document.getElementById('mcpx-detail').textContent = '';
+  }
+
+  function renderControls() {
+    const t = T();
+    const steps = document.getElementById('mcpx-steps');
+    steps.setAttribute('aria-label', t.sceneOf(state.step + 1, SCENES.length));
+    steps.innerHTML = '';
+    t.scenes.forEach((scene, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = (index + 1) + '. ' + scene.pill;
+      button.setAttribute('aria-pressed', String(index === state.step));
+      button.addEventListener('click', () => { stopPlay(); go(index); });
+      steps.appendChild(button);
+    });
+    document.getElementById('mcpx-prev').textContent = t.prev;
+    document.getElementById('mcpx-next').textContent = t.next;
+    const play = document.getElementById('mcpx-play');
+    play.textContent = state.playing ? t.pause : t.play;
+    play.setAttribute('aria-pressed', String(state.playing));
+    document.getElementById('mcpx-legend').innerHTML = t.legend.map(([kind, text]) =>
+      `<span><i style="border-color: var(--${kind})"></i>${text}</span>`).join('');
+  }
+
+  function go(index) {
+    state.step = (index + SCENES.length) % SCENES.length;
+    render();
+  }
+  function stopPlay() {
+    if (state.timer) clearInterval(state.timer);
+    state.timer = null; state.playing = false;
+  }
+  function togglePlay() {
+    if (state.playing) { stopPlay(); renderControls(); return; }
+    state.playing = true;
+    state.timer = setInterval(() => go(state.step + 1), 9000);
+    renderControls();
+  }
+
+  svg.addEventListener('click', event => {
+    const target = event.target.closest('[data-detail]');
+    if (!target) return;
+    document.getElementById('mcpx-detail').textContent = T().details[target.dataset.detail] || '';
+  });
+  document.getElementById('mcpx-prev').addEventListener('click', () => { stopPlay(); go(state.step - 1); });
+  document.getElementById('mcpx-next').addEventListener('click', () => { stopPlay(); go(state.step + 1); });
+  document.getElementById('mcpx-play').addEventListener('click', togglePlay);
+  document.addEventListener('keydown', event => {
+    if (event.target.closest && event.target.closest('button')) return;
+    if (event.key === 'ArrowRight') { stopPlay(); go(state.step + 1); }
+    if (event.key === 'ArrowLeft') { stopPlay(); go(state.step - 1); }
+  });
+
+  function rectOf(id) {
+    const node = id ? document.getElementById('mcpx-' + id) : null;
+    if (!node) return null;
+    const box = node.getBoundingClientRect();
+    return { x: Math.round(box.left), y: Math.round(box.top), width: Math.round(box.width), height: Math.round(box.height) };
+  }
+
+  // Host and film API: the Qt window and the narrated film use the same page.
+  window.mcpPractice = {
+    sceneIds: () => SCENES.map(scene => scene.id),
+    setStep(index) {
+      if (!Number.isInteger(index) || index < 0 || index >= SCENES.length) throw new RangeError('Scene index out of range');
+      stopPlay(); go(index); return state.step;
+    },
+    getStep: () => state.step,
+    setLocale(locale) { state.locale = localeKey(locale); render(); return state.locale; },
+    getLocale: () => state.locale,
+    setTheme(theme) {
+      if (theme === 'dark' || theme === 'light') document.documentElement.setAttribute('data-theme', theme);
+      else document.documentElement.removeAttribute('data-theme');
+      return document.documentElement.getAttribute('data-theme') || 'auto';
+    },
+    targets: () => SCENES[state.step].targets.slice(),
+    targetRect: id => rectOf(id || SCENES[state.step].targets[0]),
+    ready: false
+  };
+  window.filmReady = false;
+  window.setFilmStep = index => window.mcpPractice.setStep(index);
+  window.getFilmStep = () => state.step;
+  window.setFilmLocale = locale => window.mcpPractice.setLocale(locale);
+  window.getFilmLocale = () => state.locale;
+
+  state.locale = localeKey(params.get('lang') || navigator.language);
+  window.mcpPractice.setTheme(params.get('theme'));
+  const initial = Number(params.get('step'));
+  state.step = Number.isInteger(initial) && initial >= 0 && initial < SCENES.length ? initial : 0;
+  render();
+  window.mcpPractice.ready = true;
+  window.filmReady = true;
+})();
+</script>
+</body>
+</html>

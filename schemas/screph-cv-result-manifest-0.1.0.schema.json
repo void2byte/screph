@@ -1,0 +1,202 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-cv-result-manifest-0.1.0.schema.json",
+  "title": "Screph CV Result Manifest",
+  "type": "object",
+  "required": [
+    "json_role",
+    "schema_version_semver",
+    "schema_version",
+    "producer"
+  ],
+  "properties": {
+    "json_role": {
+      "const": "cv_result_manifest"
+    },
+    "schema_version_semver": {
+      "const": "0.1.0"
+    },
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "created_at": {
+      "type": "string"
+    },
+    "producer": {
+      "type": "string"
+    },
+    "artifact_root": {
+      "type": "string"
+    },
+    "selections": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/source_selection" }
+    },
+    "cv_runs": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/cv_run" }
+    },
+    "metadata": {
+      "type": "object"
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "source_selection": {
+      "type": "object",
+      "required": ["selection_id", "source_kind"],
+      "properties": {
+        "selection_id": { "type": "string" },
+        "source_kind": { "type": "string" },
+        "element_id": { "type": "string" },
+        "region_id": { "type": "string" },
+        "bbox": { "$ref": "#/$defs/bbox" },
+        "source_image_artifact_ref": { "type": "string" },
+        "coordinate_contract": { "$ref": "#/$defs/coordinate_contract" },
+        "created_at": { "type": "string" },
+        "metadata": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "cv_run": {
+      "type": "object",
+      "required": ["run_id", "selection_id", "run_kind"],
+      "properties": {
+        "run_id": { "type": "string" },
+        "selection_id": { "type": "string" },
+        "run_kind": { "type": "string" },
+        "method_key": { "type": "string" },
+        "runtime": { "type": "string" },
+        "config_snapshot_ref": { "type": "string" },
+        "execution_recipe_ref": { "type": "string" },
+        "metrics_ref": { "type": "string" },
+        "outputs": { "$ref": "#/$defs/cv_outputs" },
+        "created_at": { "type": "string" },
+        "producer_version": { "type": "string" },
+        "status": { "type": "string" },
+        "human_note": { "type": "string" },
+        "metadata": {
+          "type": "object",
+          "properties": {
+            "structured_results": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/artifact_like" }
+            },
+            "write_report": { "$ref": "#/$defs/write_report" },
+            "source_write_report": { "$ref": "#/$defs/write_report" },
+            "selected_output_modes": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "execution_recipe_hash": { "type": "string" },
+            "recipe_hash": { "type": "string" },
+            "reproducibility_status": {
+              "enum": [
+                "reproducible",
+                "reconstructed_legacy",
+                "lineage_unknown",
+                "non_reproducible"
+              ]
+            }
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "cv_outputs": {
+      "type": "object",
+      "properties": {
+        "assets": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/artifact_envelope" }
+        },
+        "primary_output_kind": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "artifact_like": {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string" },
+        "role": { "type": "string" },
+        "ref": { "type": "string" },
+        "artifact_ref": { "type": "string" },
+        "path": { "type": "string" },
+        "mime": { "type": "string" },
+        "media_type": { "type": "string" },
+        "sha256": { "type": "string" },
+        "content_hash": { "type": "string" },
+        "label": { "type": "string" },
+        "metadata": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "artifact_envelope": {
+      "allOf": [{ "$ref": "#/$defs/artifact_like" }],
+      "properties": {
+        "size_px": { "$ref": "#/$defs/size_px" },
+        "coordinate_contract": { "$ref": "#/$defs/coordinate_contract" },
+        "source": { "type": "object" },
+        "lifecycle": { "type": "object" },
+        "stale": { "type": "boolean" },
+        "stale_reason": { "type": "string" }
+      }
+    },
+    "write_report": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "enum": ["ok", "partial", "failed", "error"]
+        },
+        "artifacts_written": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "warnings": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "errors": {
+          "type": "array",
+          "items": { "type": "object" }
+        }
+      },
+      "additionalProperties": true
+    },
+    "coordinate_contract": {
+      "type": "object",
+      "required": ["space", "units", "origin"],
+      "properties": {
+        "space": { "type": "string" },
+        "units": { "type": "string" },
+        "origin": { "type": "string" },
+        "source_kind": { "type": "string" },
+        "source_image_artifact_ref": { "type": "string" },
+        "image_size_px": { "$ref": "#/$defs/size_px" }
+      },
+      "additionalProperties": true
+    },
+    "size_px": {
+      "type": "object",
+      "required": ["w", "h"],
+      "properties": {
+        "w": { "type": "integer", "minimum": 0 },
+        "h": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": true
+    },
+    "bbox": {
+      "type": "object",
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "type": "integer" },
+        "y": { "type": "integer" },
+        "w": { "type": "integer", "minimum": 0 },
+        "h": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": true
+    }
+  }
+}

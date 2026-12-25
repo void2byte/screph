@@ -1,0 +1,229 @@
+{
+  "locale": "zh-CN",
+  "source_file": "experiments/cnc_vision/module-speech.json",
+  "scope": "Only scenes matching the 49 preserved Russian clips",
+  "scenes": {
+    "module_submode": {
+      "visual": "Industrial → 平面数控加工",
+      "speech": "选择工业视觉模式，再选择“平面数控加工”子模式。",
+      "source_visual_sha256": "d20d59197f804adc480e45b0e0f9e22701a6796346ecc2de857f88c4b267f51a",
+      "source_speech_sha256": "ffff8e2cd652d17742c988b32f40eda2cea40c9fcdb0ca5ee86569a86ff59ade"
+    },
+    "module_roles": {
+      "visual": "工作台 · 毛坯 · 夹具 · 排除区域",
+      "speech": "在这里，分别设置工作台、毛坯、夹具和排除区域的处理流程。",
+      "source_visual_sha256": "582371501772a0bd9a2b8a73478e10fe29429ffa470d3a19ce143b6bd7b19a87",
+      "source_speech_sha256": "fdbc5902faf8ecc6d5549c24b65de8df9979074084fa7e634e12e43ff2d6e9c0"
+    },
+    "source": {
+      "visual": "相机图像 → 工作区域",
+      "speech": "在这张合成图像上，设置工作台的工作区域。",
+      "source_visual_sha256": "82713007d3c1332de2daa7fac213a3420cd3c058c4ab4e9d897d8116444f06f3",
+      "source_speech_sha256": "b1cc6bc6e58c8c45d882c1df1b889e0a4fd795d3748abcce05eea08c24c3356d"
+    },
+    "method_color": {
+      "visual": "选择方法：颜色",
+      "speech": "在这个示例中，通过颜色识别毛坯。",
+      "source_visual_sha256": "24c4155aee64b7b0c85a84528d34cfd2d922ddfea2d7a7032262420d3a0f8b1e",
+      "source_speech_sha256": "fd945d235b8e9bca22bd9605d00570237cdab3d35f725dedba7770ae20a13568"
+    },
+    "method_contours": {
+      "visual": "选择方法：轮廓",
+      "speech": "轮廓有助于查找物体的边界和形状。",
+      "source_visual_sha256": "e6f7ff3cf5c3ba4f9dd3490707e4c34f443d48c0e09368ea9638b3c26990283a",
+      "source_speech_sha256": "336a4be0ec50d90baae1a38acd78ef6356da63af944c2f3da52e7cc47dcc6419"
+    },
+    "method_difference": {
+      "visual": "选择方法：帧比较",
+      "speech": "与空工作台图像比较，可以提取新出现的物体。",
+      "source_visual_sha256": "e7f2fb337474d9097f2012151b69d3ba28855adbb8df12b9564a68476b7833b4",
+      "source_speech_sha256": "a6824050362ad6aacc561c5904880b41a135bf530ef567cc7ed3fde72b31eded"
+    },
+    "method_segmentation": {
+      "visual": "选择方法：分割",
+      "speech": "分割适合提取形状复杂的区域。",
+      "source_visual_sha256": "684598311498165a95969256d05958af83b02d1cd70f2a5d4519a520f569d1c0",
+      "source_speech_sha256": "27a96a259af7dca402871987782a980315e041edc689484dc0b459e5f7fba9f4"
+    },
+    "cv_work_area": {
+      "visual": "工作表面",
+      "speech": "先不限制所选区域内的颜色范围，然后运行处理。",
+      "source_visual_sha256": "8e4cb71ee5a751ca9c7b2a7998645b85d786da7c4d7026a52f3b1f16b1785d4e",
+      "source_speech_sha256": "0c1937dbea91425349f2134820efd31e797295c1a8a182d72582f57d713bea21"
+    },
+    "cv_work_area_result": {
+      "visual": "工作区域掩膜",
+      "speech": "掩膜覆盖了工作区域。要将图像坐标映射到毫米，需要进行标定。",
+      "source_visual_sha256": "83280a8508e1d8704a7641329e801c50cf6e65a9a69475f6efa2aab4765b1647",
+      "source_speech_sha256": "ec6f7a0fcc773bb4465dee7f75e63962ce69a7d40b46f589fc583e940d0e7f41"
+    },
+    "cv_stock": {
+      "visual": "通过颜色区分毛坯与工作台",
+      "speech": "设置木材的颜色范围，并用形态学滤波器处理小斑点。",
+      "source_visual_sha256": "590db266fefc9b29e520207597895af009e0b0a4e8b723ac3b3af2814d5894db",
+      "source_speech_sha256": "088b48f6b31cad6bdcc248d75879bbe297edc1ff850d544ffcb1d418f275a41f"
+    },
+    "cv_stock_result": {
+      "visual": "一张掩膜中的五块毛坯",
+      "speech": "掩膜中可以看到五块旋转的毛坯，内部颜色不同的区域仍保留为空洞。",
+      "source_visual_sha256": "08da029d85643eb5133b611c03a976f001ae71412800b77466b4e50ba8b72bd4",
+      "source_speech_sha256": "f9af1307a1a9b8abc841f31acdd4e0cde2b131c2ba6dc00e755ed014237e6f17"
+    },
+    "cv_fixture": {
+      "visual": "单独处理夹具",
+      "speech": "为蓝色夹具设置单独的颜色范围。",
+      "source_visual_sha256": "5c7abd375281c5ff1e93cdeac4de1aacb719f0681ab5270127b746aca9cae789",
+      "source_speech_sha256": "01daeb9ded451b7c05e3748b6c4e77da6fcb4924cf92a80b08c51634399745bc"
+    },
+    "cv_fixture_result": {
+      "visual": "独立的夹具掩膜",
+      "speech": "这样就得到了独立的夹具掩膜。每块毛坯上有三个夹紧件。",
+      "source_visual_sha256": "8ddd9fc34bce6cefd0de448e11c28e32625335a69198ee53a34d3f5381929476",
+      "source_speech_sha256": "a68c00d8e2980a866411df03ec86bc7ae98ee45b63f515349b99172e8f0a801c"
+    },
+    "cv_exclusion": {
+      "visual": "额外的排除区域输出",
+      "speech": "另外，为排除区域准备一个独立输出。",
+      "source_visual_sha256": "0b5d99a921ad468cde494cd25460bbe17c176511a36161e4349af9d0d3ab50b7",
+      "source_speech_sha256": "3912e4846fb777b917a352ecde1af61659ae2b7d0dc6c76346a962354dd480ef"
+    },
+    "cv_exclusion_result": {
+      "visual": "额外排除区域的空掩膜",
+      "speech": "这里的掩膜是空的。稍后会根据木材掩膜中的空洞，将木节排除。",
+      "source_visual_sha256": "50c11cf9ae53b194b38615c688df33fad1eddaab3a94b1f5b7c0ab21d4fe86b3",
+      "source_speech_sha256": "366bf2243735729cad6a94340647b9a4343bea96873015a05823097efe0391e3"
+    },
+    "cv_agent_hint": {
+      "visual": "可以让智能体完成标注",
+      "speech": "通过“处理智能体”按钮，可以让智能体提取毛坯和夹具，并配置处理方法。",
+      "source_visual_sha256": "fbf6db6856f2835e3937d5c1ac2f587b38fad6feea1ae49619d84d6e82c3e4fa",
+      "source_speech_sha256": "b86215d2eed22aadf40e4cb56ad94dc9f67195acc5890aa797ea63e1431f80c9"
+    },
+    "cv_agent_adjust": {
+      "visual": "可以继续调整智能体的结果",
+      "speech": "智能体完成后，可以直接在处理面板中检查并继续调整参数。",
+      "source_visual_sha256": "d93482db49e183355e6b5d0dcca75696fcc8f05cf1cf1533b298a97139d2a267",
+      "source_speech_sha256": "67f2010e077329d8719007798618d018195b13f87664d581609406c7a666c7c2"
+    },
+    "module_ready": {
+      "visual": "五块毛坯 · 每块一条刀具路径",
+      "speech": "CNC Runtime 执行已准备好的处理流程。将同一个原始轮廓旋转、平移到每块毛坯上。",
+      "source_visual_sha256": "66c04534d4b5ce96b52334268e7a8d7ea711ae2eee491171946ce6f6ae0df352",
+      "source_speech_sha256": "1e27b9237e02cdcf1f9b805465d42c5cb53867b0060d6ea5e6d5f1b89c3e4ee7"
+    },
+    "module_fixtures": {
+      "visual": "图像中显示夹具和避让范围",
+      "speech": "夹具周围的红色区域考虑了刀具和额外的安全间隙。",
+      "source_visual_sha256": "3cf103007762686e3e1d9646d30640f5ca50577245e634b54f9c17222442cd51",
+      "source_speech_sha256": "955a031d22ea50e9606a00e2d78100cd36f0e8675222e348201ff1d2bf684477"
+    },
+    "module_zones": {
+      "visual": "掩膜空洞 → 排除区域",
+      "speech": "启用颜色掩膜空洞提取，并设置额外的避让距离。",
+      "source_visual_sha256": "2492d962cf09e0fef8e0e2d7968da4d48236673ca2a5eb7e8fb8b1d530b78422",
+      "source_speech_sha256": "25f21f42856d35b6b966bcfbcbd6d3a56f65d89c93ee88a5bdc6af12b5f1d924"
+    },
+    "module_zones_result": {
+      "visual": "刀具路径绕开排除区域",
+      "speech": "紫色区域连同额外余量被排除。这里是包括木节在内的异色区域，在其他项目中也可以是其他物体。",
+      "source_visual_sha256": "6a1d0a384b5dd6ea7bbb30ecda6b8fcda40ac732c3fe28e324f358ca071394ad",
+      "source_speech_sha256": "3ed3397ebf8d358dae3cc399a8391cf6ccc427f01789b996c6e25d69c2b2525c"
+    },
+    "module_manual_hint": {
+      "visual": "可以手动调整位置",
+      "speech": "算法会检查允许的旋转角度。也可以手动调整位置和角度。",
+      "source_visual_sha256": "211a27061653592f9e2d243a84df38e9db4ec2fb64cfd6aeabefac7f036fe9f3",
+      "source_speech_sha256": "2b8e4d5c4a6bcb83831035dbcdd80416937990dbb24207b9d6607bb97b088437"
+    },
+    "module_inspection": {
+      "visual": "直接在 CNC Runtime 中查看处理过程",
+      "speech": "在这里，可以了解为什么会提取出这样的区域。先看原始帧。",
+      "source_visual_sha256": "be14dc3e65e45b5f62c371aac286b15b634b93a9ecec09b20eb4e9fb7df37f19",
+      "source_speech_sha256": "77311a23b21549405b8cc27835e2177b274e988e856a9630b21a51a0d721c263"
+    },
+    "module_inspection_step": {
+      "visual": "已执行的步骤及其参数",
+      "speech": "选择一个已执行的步骤，旁边会显示它的参数。",
+      "source_visual_sha256": "26ab70fd8e8b1ea0da12e70307e12e2a65108b487f93f333bcf34b3de57387be",
+      "source_speech_sha256": "eec4bfdb94784416f83a2c4aaf12483b96e8c5ab4e469bc61b300d1ce21b5bff"
+    },
+    "module_inspection_mask": {
+      "visual": "结果：毛坯掩膜",
+      "speech": "这里是同一帧的毛坯掩膜。",
+      "source_visual_sha256": "c7b963c9328772cc9daef3b0747bf33f60011fa1467fe4e0daf87f3207138379",
+      "source_speech_sha256": "eccc7daf2b7c53317bf8463204dd1fe250d0b3801021c417fdf07a14a8cca78e"
+    },
+    "module_inspection_overlay": {
+      "visual": "单独查看掩膜或叠加到图像上",
+      "speech": "关闭叠加后，就可以单独查看掩膜。",
+      "source_visual_sha256": "d1946e5bc45662318e058225f4bc2ea3195d4e031e583b8eb389e207eb20576f",
+      "source_speech_sha256": "ed54ade81310a52142577433226ac786851c51b1ee7b30bf0a3ad380ae5536b0"
+    },
+    "module_inspection_values": {
+      "visual": "处理的数值结果",
+      "speech": "除了图像，还可以查看处理的数值结果。",
+      "source_visual_sha256": "8c8a63ea2ee04f2d9ed5926787687ed22fed7f04334ed522f43a3e657ac6dd48",
+      "source_speech_sha256": "63033edbdc7db04528cda85ca1b6c0e7f3c2612eb1d59216e07a97c6b45d0688"
+    },
+    "module_inspection_edit": {
+      "visual": "打开处理编辑面板",
+      "speech": "这个按钮会打开 Screph 的完整处理面板，以便修改处理流程。",
+      "source_visual_sha256": "2f9b39f81a7e8d9b6eaa59bc2a58eac98b74aff3b60c1cf25734a63b021791c1",
+      "source_speech_sha256": "03e010506217a5de1e0c7ba2ae0352419a4d543f7e06ea6d9d38fcf962b4479d"
+    },
+    "module_playback": {
+      "visual": "预览加工走刀和转移路径",
+      "speech": "标记点显示加工走刀和毛坯之间的转移。这是预览，机床不会运动。",
+      "source_visual_sha256": "acd357b813d322f1e8a1cf390a8602ae85cb3e1e3e7c7837ff4110fc2edad9cb",
+      "source_speech_sha256": "483b32c4922a74985fbb5d3e25d18212df207b6d664114765cc3d85c55732edb"
+    },
+    "module_apply": {
+      "visual": "单击一次“应用”",
+      "speech": "检查方案，然后单击“应用”。",
+      "source_visual_sha256": "5d22350dca03a76f745df2f571256d537e34a9a1748c10b9c3ae9ec511ae0a2b",
+      "source_speech_sha256": "d21201bcdbc3b5da25594f00dd45f38ec77f72f3a117d4226491bbb2df1a7edc"
+    },
+    "module_receipt": {
+      "visual": "教学接收端已确认接收",
+      "speech": "教学接收端已确认接收所显示的文件，无需手动导出。",
+      "source_visual_sha256": "668f41ed630cbb63045d635d38fea6eeb43f46aa7e338a989c67b33134434984",
+      "source_speech_sha256": "322836c5719f8511928e70155cbfbfe66bb472ed59b0979b53fe39f94bef23da"
+    },
+    "module_setup": {
+      "visual": "提前设置相机",
+      "speech": "在工作流程设置中选择一次相机即可。",
+      "source_visual_sha256": "25676a03fa2e7e08675e9f0c0f3c97e13d2dec949226d6562799ec7a0815a0ab",
+      "source_speech_sha256": "728c5de6d8cc6d520956f9a873c009a72e74cd2e426ad9de9037e566f192661f"
+    },
+    "module_height": {
+      "visual": "毛坯高度和刀具",
+      "speech": "毛坯高度单独设置。这里还可以设置刀具半径和允许的旋转角度。",
+      "source_visual_sha256": "48a31f6b24afdd88c84c69777097583a02d713699a5601425d6d10372d70eafd",
+      "source_speech_sha256": "60292aa51ced78c42dbd913272cd2748fe877e26bece2b1518363c4b90104dc4"
+    },
+    "module_receiver": {
+      "visual": "自动传送结果",
+      "speech": "接收端和传送文件夹也需要提前设置。",
+      "source_visual_sha256": "dbc50071e787ac3eb39d6e08ab9531baf314761dd08f3cd85ce27a2d92c66d82",
+      "source_speech_sha256": "9fdba4979287d30df5df36caf685788d1fc2decdb4c2a0ac64c837c1c17f47a6"
+    },
+    "module_save_setup": {
+      "visual": "保存工作流程",
+      "speech": "这个按钮会保存设置，供以后启动时使用。",
+      "source_visual_sha256": "3300e6860bd9d9f3e0bbb786b6ec9140559f015ee94c21c2ce4683010166db4d",
+      "source_speech_sha256": "178beb6ec35b442c091d3901ef236b5e0b29259b9d2beab9fa8f43350993f3e2"
+    },
+    "module_nesting_options": {
+      "visual": "排样是可选功能",
+      "speech": "需要时可以启用排样。零件之间额外保留的连接材料宽度由用户设置。",
+      "source_visual_sha256": "102878a90a7b24872cb993accbdc86aee4c6056d3caedda95e30ff079dfca03b",
+      "source_speech_sha256": "4ecff8f1aeec67de4a56325dd6a462bce24ffbfb61035f760b222fc614efadb0"
+    },
+    "module_nesting_image": {
+      "visual": "算法计算的排样示例",
+      "speech": "这张图展示了算法计算出的轮廓、圆盘和十字形零件排样。刚才的主要流程演示了单条刀具路径的平移和旋转。",
+      "source_visual_sha256": "eab4de1e168a7bc7fb122720154a9f845edd3efc68250d8ee9519ec64ff3652d",
+      "source_speech_sha256": "7d60798532911deac9ad1cca5f608b74b2c9249eac162c2043f26df55dd6639d"
+    }
+  }
+}

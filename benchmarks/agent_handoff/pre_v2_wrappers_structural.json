@@ -1,0 +1,188 @@
+{
+  "delivery_performed": false,
+  "fixture_schema": "screph.agent_handoff_benchmark_fixtures.v1",
+  "fixtures": [
+    {
+      "fixture_id": "small",
+      "input_fingerprints": {
+        "canonical_sha256_bytes": "cba35c021ba3c840bacb162bb49fa9b5f2c0c8ecf6de18f3953eeaecafa405f9",
+        "planning_sha256_bytes": "7bd26ddc75e1a30ea384349708902d5fc58c1b7d1d7d889976d26e496925c36f",
+        "target_fingerprint": "bf28b055d5f79dbb15861f751f4b4cda6ebf2eb7bc615e1efce0ae51c17a8d1f",
+        "task_sha256_utf8": "a89c6f173c012eedd4a0753ffb9ee1caf047aaad4fb71212cc64ac0a5b40725e"
+      },
+      "variants": [
+        {
+          "achieved_evidence": [
+            "local_artifact_materialized"
+          ],
+          "measurements": {
+            "attachment_count": 2,
+            "bundle_bytes": 4309,
+            "eager_prompt_bytes": 2083,
+            "on_demand_resource_count": 0,
+            "referenced_resource_bytes": 1446,
+            "startup_resource_bytes": 1446
+          },
+          "rejection_code": "",
+          "status": "materialized",
+          "variant": "capability_snapshot"
+        },
+        {
+          "achieved_evidence": [
+            "local_artifact_materialized"
+          ],
+          "measurements": {
+            "attachment_count": 2,
+            "bundle_bytes": 1621,
+            "eager_prompt_bytes": 553,
+            "on_demand_resource_count": 0,
+            "referenced_resource_bytes": 1446,
+            "startup_resource_bytes": 1446
+          },
+          "rejection_code": "",
+          "status": "materialized",
+          "variant": "minimal"
+        },
+        {
+          "achieved_evidence": [
+            "local_artifact_materialized"
+          ],
+          "measurements": {
+            "attachment_count": 2,
+            "bundle_bytes": 10413,
+            "eager_prompt_bytes": 5008,
+            "on_demand_resource_count": 0,
+            "referenced_resource_bytes": 1446,
+            "startup_resource_bytes": 1446
+          },
+          "rejection_code": "",
+          "status": "materialized",
+          "variant": "structured_lossless"
+        }
+      ]
+    },
+    {
+      "fixture_id": "medium",
+      "input_fingerprints": {
+        "canonical_sha256_bytes": "b11fe55eb226cccbaa0f6ee1b566cb39b6e6c364709bf733043beb2858f43d96",
+        "planning_sha256_bytes": "6330475297b72d39a49eaab5b45b5c429e3f76ce5a2b5de12aedf1b23a9d5797",
+        "target_fingerprint": "bf28b055d5f79dbb15861f751f4b4cda6ebf2eb7bc615e1efce0ae51c17a8d1f",
+        "task_sha256_utf8": "b478b66663c289cf2c0bee9525419d470a974c6f3a706b35738d57772d67c99e"
+      },
+      "variants": [
+        {
+          "achieved_evidence": [
+            "local_artifact_materialized"
+          ],
+          "measurements": {
+            "attachment_count": 2,
+            "bundle_bytes": 4383,
+            "eager_prompt_bytes": 2118,
+            "on_demand_resource_count": 0,
+            "referenced_resource_bytes": 26502,
+            "startup_resource_bytes": 26502
+          },
+          "rejection_code": "",
+          "status": "materialized",
+          "variant": "capability_snapshot"
+        },
+        {
+          "achieved_evidence": [
+            "local_artifact_materialized"
+          ],
+          "measurements": {
+            "attachment_count": 2,
+            "bundle_bytes": 1647,
+            "eager_prompt_bytes": 565,
+            "on_demand_resource_count": 0,
+            "referenced_resource_bytes": 26502,
+            "startup_resource_bytes": 26502
+          },
+          "rejection_code": "",
+          "status": "materialized",
+          "variant": "minimal"
+        },
+        {
+          "achieved_evidence": [
+            "local_artifact_materialized"
+          ],
+          "measurements": {
+            "attachment_count": 2,
+            "bundle_bytes": 110254,
+            "eager_prompt_bytes": 50461,
+            "on_demand_resource_count": 0,
+            "referenced_resource_bytes": 26502,
+            "startup_resource_bytes": 26502
+          },
+          "rejection_code": "",
+          "status": "materialized",
+          "variant": "structured_lossless"
+        }
+      ]
+    },
+    {
+      "fixture_id": "visual_on_demand",
+      "input_fingerprints": {
+        "canonical_sha256_bytes": "a4cb6391d0d466a5f5d9dbf5d2fab80d318412051ffa34973a2712b92efa2fcf",
+        "planning_sha256_bytes": "f5920031cb5633904150f65cc0de1403a93ed867e71291be86565e83206b3691",
+        "target_fingerprint": "bf28b055d5f79dbb15861f751f4b4cda6ebf2eb7bc615e1efce0ae51c17a8d1f",
+        "task_sha256_utf8": "c67917e2e304e42cee590fdd2e19158f4585d6e37ab572adbaae481f96592eae"
+      },
+      "variants": [
+        {
+          "achieved_evidence": [
+            "local_artifact_materialized"
+          ],
+          "measurements": {
+            "attachment_count": 2,
+            "bundle_bytes": 6389,
+            "eager_prompt_bytes": 3006,
+            "on_demand_resource_count": 3,
+            "referenced_resource_bytes": 7507,
+            "startup_resource_bytes": 7303
+          },
+          "rejection_code": "",
+          "status": "materialized",
+          "variant": "capability_snapshot"
+        },
+        {
+          "achieved_evidence": [
+            "local_artifact_materialized"
+          ],
+          "measurements": {
+            "attachment_count": 2,
+            "bundle_bytes": 1717,
+            "eager_prompt_bytes": 590,
+            "on_demand_resource_count": 0,
+            "referenced_resource_bytes": 7303,
+            "startup_resource_bytes": 7303
+          },
+          "rejection_code": "",
+          "status": "materialized",
+          "variant": "minimal"
+        },
+        {
+          "achieved_evidence": [
+            "local_artifact_materialized"
+          ],
+          "measurements": {
+            "attachment_count": 2,
+            "bundle_bytes": 35776,
+            "eager_prompt_bytes": 16553,
+            "on_demand_resource_count": 3,
+            "referenced_resource_bytes": 7507,
+            "startup_resource_bytes": 7303
+          },
+          "rejection_code": "",
+          "status": "materialized",
+          "variant": "structured_lossless"
+        }
+      ]
+    }
+  ],
+  "outcome_baseline": {
+    "reason": "Requires isolated adapter/model runs and blind outcome evaluation; local bytes are not an outcome proxy.",
+    "status": "not_measured"
+  },
+  "schema": "screph.agent_handoff_pre_v2_wrappers_baseline.v1"
+}

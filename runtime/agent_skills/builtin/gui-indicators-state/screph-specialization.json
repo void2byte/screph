@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.gui.indicators-state",
+  "name": "gui-indicators-state",
+  "title": "Indicators and cell states",
+  "description": "Annotate on Canvas gauges, counters and cell states: stable anchors, dependent areas and changing readings with units, visibility and uncertainty.",
+  "version": "0.4.1",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "gui_automation"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring"
+  ],
+  "agents": [
+    "assistant"
+  ],
+  "files": {
+    "references/indicator-primitives.md": "5324046dbc51b5c4a1f27cc53b031cd2d391f3a7ca014853ea9b2e52f347a6e2",
+    "SKILL.md": "db2b0ad091bab24db1b431160b84eeea7508d7a974d1902de907f4b1e54ca80f"
+  }
+}

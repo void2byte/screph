@@ -1,0 +1,410 @@
+"""Standalone ROS 2 bridge source, materialized for the selected ROS Python.
+
+Only this process imports ROS. stdout is reserved for bounded JSON lines;
+native ROS and Python logging are redirected to stderr before ROS is loaded.
+"""
+
+import base64
+import binascii
+from collections import OrderedDict
+import json
+import os
+import queue
+import re
+import sys
+import threading
+
+PROTOCOL_VERSION = 1
+MAX_JSON_LINE = 24 * 1024 * 1024
+MAX_IMAGE_BYTES = 16 * 1024 * 1024
+MAX_SUBSCRIPTIONS = 4
+MAX_REQUESTS = 8
+MAX_PUBLISHERS = 16
+ENCODINGS = {"mono8": 1, "rgb8": 3, "bgr8": 3}
+
+
+class ProtocolError(Exception):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+def integer(value, name, minimum, maximum):
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise ProtocolError("invalid_argument", name + " is out of range")
+    return value
+
+
+def topic_name(value):
+    if not isinstance(value, str) or len(value) > 1024 or not re.fullmatch(
+        r"/?[A-Za-z_][A-Za-z0-9_]*(/[A-Za-z_][A-Za-z0-9_]*)*", value
+    ):
+        raise ProtocolError("invalid_argument", "Invalid ROS topic name")
+    return value
+
+
+def subscription_id(value):
+    if not isinstance(value, str) or not 1 <= len(value) <= 128:
+        raise ProtocolError("invalid_argument", "Invalid subscription_id")
+    return value
+
+
+def image_data(image):
+    """Validate layout before allocating or decoding the bounded raw pixels."""
+    if not isinstance(image, dict):
+        raise ProtocolError("invalid_image", "image must be an object")
+    try:
+        height = integer(image.get("height"), "height", 1, MAX_IMAGE_BYTES)
+        width = integer(image.get("width"), "width", 1, MAX_IMAGE_BYTES)
+        encoding = image.get("encoding")
+        if not isinstance(encoding, str) or encoding not in ENCODINGS:
+            raise ProtocolError("unsupported_encoding", "Supported encodings: mono8, rgb8, bgr8")
+        step = integer(image.get("step"), "step", width * ENCODINGS[encoding], MAX_IMAGE_BYTES)
+        integer(image.get("is_bigendian"), "is_bigendian", 0, 1)
+        if height * step > MAX_IMAGE_BYTES:
+            raise ProtocolError("image_too_large", "Decoded image exceeds 16 MiB")
+        header = image.get("header")
+        if not isinstance(header, dict):
+            raise ProtocolError("invalid_image", "image.header must be an object")
+        integer(header.get("sec"), "sec", -(2 ** 31), 2 ** 31 - 1)
+        integer(header.get("nanosec"), "nanosec", 0, 999999999)
+        frame_id = header.get("frame_id")
+        if not isinstance(frame_id, str) or len(frame_id) > 1024:
+            raise ProtocolError("invalid_image", "Invalid frame_id")
+        encoded = image.get("data_base64")
+        if not isinstance(encoded, str) or len(encoded) > 4 * ((MAX_IMAGE_BYTES + 2) // 3):
+            raise ProtocolError("image_too_large", "Encoded image exceeds limit")
+        padding = 2 if encoded.endswith("==") else 1 if encoded.endswith("=") else 0
+        if len(encoded) // 4 * 3 - padding > MAX_IMAGE_BYTES:
+            raise ProtocolError("image_too_large", "Decoded image exceeds 16 MiB")
+        try:
+            data = base64.b64decode(encoded, validate=True)
+        except (ValueError, binascii.Error):
+            raise ProtocolError("invalid_image", "Invalid base64 pixels") from None
+        if len(data) != height * step:
+            raise ProtocolError("invalid_image", "Pixel size must equal height * step")
+        return data
+    except ProtocolError:
+        raise
+
+
+def encoded_line(message):
+    data = json.dumps(message, ensure_ascii=True, allow_nan=False, separators=(",", ":")).encode("utf-8")
+    if len(data) > MAX_JSON_LINE:
+        raise ProtocolError("message_too_large", "JSON line exceeds 24 MiB")
+    return data + b"\n"
+
+
+def read_request(stream):
+    line = stream.readline(MAX_JSON_LINE + 2)
+    if not line:
+        return None
+    if len(line) > MAX_JSON_LINE + 1 or not line.endswith(b"\n"):
+        raise ProtocolError("message_too_large", "Missing newline or JSON line exceeds 24 MiB")
+    try:
+        value = json.loads(line, parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
+    except (ValueError, UnicodeError, RecursionError):
+        raise ProtocolError("invalid_json", "Request must be valid UTF-8 JSON") from None
+    if not isinstance(value, dict):
+        raise ProtocolError("invalid_request", "Request must be an object")
+    identifier = value.get("id")
+    if type(identifier) is not int or not 1 <= identifier <= 2 ** 53 - 1:
+        raise ProtocolError("invalid_request", "Request id must be a positive integer")
+    if not isinstance(value.get("op"), str) or len(value["op"]) > 64:
+        raise ProtocolError("invalid_request", "Invalid request operation")
+    if not isinstance(value.get("args"), dict):
+        raise ProtocolError("invalid_request", "Request args must be an object")
+    return value
+
+
+class Output:
+    """A bounded response queue and one newest pending image per subscription."""
+    def __init__(self, stream):
+        self.stream = stream
+        self.condition = threading.Condition()
+        self.responses = []
+        self.images = OrderedDict()
+        self.closed = False
+        self.failed = threading.Event()
+        self.thread = threading.Thread(target=self.run, name="ros-bridge-output", daemon=True)
+        self.thread.start()
+
+    def response(self, message):
+        data = encoded_line(message)
+        with self.condition:
+            while len(self.responses) >= 16 and not self.closed and not self.failed.is_set():
+                self.condition.wait(0.1)
+            if not self.closed and not self.failed.is_set():
+                self.responses.append(data)
+                self.condition.notify_all()
+
+    def image(self, identifier, message):
+        data = encoded_line(message)
+        with self.condition:
+            if self.closed or self.failed.is_set():
+                return
+            if identifier not in self.images and len(self.images) >= MAX_SUBSCRIPTIONS:
+                self.images.popitem(last=False)
+            self.images[identifier] = data
+            self.condition.notify_all()
+
+    def discard_image(self, identifier):
+        with self.condition:
+            self.images.pop(identifier, None)
+
+    def close(self):
+        with self.condition:
+            self.closed = True
+            self.images.clear()
+            self.condition.notify_all()
+        self.thread.join(1.0)
+
+    def run(self):
+        try:
+            while True:
+                with self.condition:
+                    while not self.responses and not self.images and not self.closed:
+                        self.condition.wait()
+                    if self.responses:
+                        data = self.responses.pop(0)
+                    elif self.closed:
+                        return
+                    else:
+                        _, data = self.images.popitem(last=False)
+                    self.condition.notify_all()
+                view = memoryview(data)
+                while view:
+                    written = self.stream.write(view)
+                    if not written:
+                        raise OSError("Protocol output closed")
+                    view = view[written:]
+                self.stream.flush()
+        except (OSError, ValueError):
+            self.failed.set()
+            with self.condition:
+                self.condition.notify_all()
+
+
+class Runtime:
+    def __init__(self, output):
+        self.output = output
+        self.node = None
+        self.ros = None
+        self.Image = None
+        self.String = None
+        self.sensor_qos = None
+        self.reliable_qos = None
+        self.subscriptions = {}
+        self.publishers = {}
+        self.diagnostic = ""
+        self.stopping = False
+
+    def initialize(self):
+        try:
+            import rclpy
+            from rclpy.qos import QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
+            from sensor_msgs.msg import Image
+            from std_msgs.msg import String
+            self.ros = rclpy
+            self.Image = Image
+            self.String = String
+            self.sensor_qos = qos_profile_sensor_data
+            self.reliable_qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
+            rclpy.init(args=[])
+            self.node = rclpy.create_node("screph_image_bridge_" + str(os.getpid()))
+        except Exception as exc:
+            # No traceback, environment or credential dump crosses the boundary.
+            self.diagnostic = (
+                "Selected Python cannot initialize ROS 2 (" + type(exc).__name__ + "). "
+                "Select a Python with rclpy, sensor_msgs and std_msgs, and launch Screph "
+                "from the configured ROS 2 environment."
+            )
+
+    def qos(self, args):
+        value = args.get("qos", "sensor_data")
+        if value == "sensor_data":
+            return self.sensor_qos
+        if value == "reliable":
+            return self.reliable_qos
+        raise ProtocolError("invalid_argument", "qos must be sensor_data or reliable")
+
+    def receive_image(self, identifier, message):
+        if identifier not in self.subscriptions or self.stopping:
+            return
+        # Reject sizes before copying pixels or encoding them.
+        encoding = message.encoding
+        if encoding not in ENCODINGS or message.height <= 0 or message.width <= 0:
+            return
+        if message.step < message.width * ENCODINGS[encoding]:
+            return
+        expected = message.height * message.step
+        if expected > MAX_IMAGE_BYTES or len(message.data) != expected:
+            return
+        image = {
+            "height": message.height, "width": message.width,
+            "encoding": encoding, "is_bigendian": message.is_bigendian,
+            "step": message.step,
+            "data_base64": base64.b64encode(bytes(message.data)).decode("ascii"),
+            "header": {"sec": message.header.stamp.sec,
+                       "nanosec": message.header.stamp.nanosec,
+                       "frame_id": message.header.frame_id},
+        }
+        try:
+            image_data(image)
+            self.output.image(identifier, {"event": "image", "subscription_id": identifier, "image": image})
+        except ProtocolError:
+            return
+
+    def publisher(self, topic, message_type, qos_name, qos):
+        key = (topic, message_type, qos_name)
+        if key not in self.publishers:
+            if len(self.publishers) >= MAX_PUBLISHERS:
+                raise ProtocolError("publisher_limit", "At most 16 publisher configurations are allowed")
+            self.publishers[key] = self.node.create_publisher(message_type, topic, qos)
+        return self.publishers[key]
+
+    def operation(self, op, args):
+        if op in ("hello", "status"):
+            return {"protocol_version": PROTOCOL_VERSION, "available": self.node is not None,
+                    "diagnostic": self.diagnostic, "subscriptions": list(self.subscriptions),
+                    "max_image_bytes": MAX_IMAGE_BYTES, "max_subscriptions": MAX_SUBSCRIPTIONS}
+        if op == "shutdown":
+            self.stopping = True
+            return {"stopped": True}
+        if op not in ("topics", "subscribe_image", "unsubscribe", "publish_image", "publish_text"):
+            raise ProtocolError("unknown_operation", "Unsupported operation")
+        if self.node is None:
+            raise ProtocolError("runtime_missing", self.diagnostic)
+        if op == "topics":
+            topics = self.node.get_topic_names_and_types()
+            if len(topics) > 2048:
+                raise ProtocolError("topic_limit", "ROS graph exceeds 2048 topics")
+            if any(len(name) > 1024 or len(kinds) > 8 or any(len(kind) > 256 for kind in kinds)
+                   for name, kinds in topics):
+                raise ProtocolError("topic_limit", "ROS graph metadata exceeds protocol bounds")
+            return [{"name": name, "types": kinds} for name, kinds in topics]
+        if op == "unsubscribe":
+            identifier = subscription_id(args.get("subscription_id"))
+            subscription = self.subscriptions.pop(identifier, None)
+            if subscription is not None:
+                self.node.destroy_subscription(subscription)
+            self.output.discard_image(identifier)
+            return {"subscription_id": identifier, "removed": subscription is not None}
+        topic = topic_name(args.get("topic"))
+        qos = self.qos(args)
+        if op == "subscribe_image":
+            identifier = subscription_id(args.get("subscription_id"))
+            if identifier in self.subscriptions:
+                raise ProtocolError("duplicate_subscription", "subscription_id is already active")
+            if len(self.subscriptions) >= MAX_SUBSCRIPTIONS:
+                raise ProtocolError("subscription_limit", "At most four image subscriptions are allowed")
+            subscription = self.node.create_subscription(
+                self.Image, topic, lambda message: self.receive_image(identifier, message), qos
+            )
+            self.subscriptions[identifier] = subscription
+            return {"subscription_id": identifier, "topic": topic, "qos": args.get("qos", "sensor_data")}
+        if op == "publish_image":
+            image = args.get("image")
+            data = image_data(image)
+            message = self.Image()
+            for field in ("height", "width", "encoding", "is_bigendian", "step"):
+                setattr(message, field, image[field])
+            message.data = data
+            message.header.stamp.sec = image["header"]["sec"]
+            message.header.stamp.nanosec = image["header"]["nanosec"]
+            message.header.frame_id = image["header"]["frame_id"]
+            self.publisher(topic, self.Image, args.get("qos", "sensor_data"), qos).publish(message)
+            return {"published": True, "topic": topic}
+        text = args.get("text")
+        if not isinstance(text, str) or len(text.encode("utf-8")) > 1024 * 1024:
+            raise ProtocolError("invalid_argument", "Application status text must be at most 1 MiB")
+        message = self.String()
+        message.data = text
+        self.publisher(topic, self.String, args.get("qos", "sensor_data"), qos).publish(message)
+        return {"published": True, "topic": topic}
+
+    def handle(self, request):
+        try:
+            result = self.operation(request["op"], request["args"])
+            self.output.response({"id": request["id"], "ok": True, "result": result})
+        except ProtocolError as exc:
+            self.output.response({"id": request["id"], "ok": False,
+                                  "error": {"code": exc.code, "message": str(exc)[:2048]}})
+        except Exception as exc:
+            self.output.response({"id": request["id"], "ok": False,
+                                  "error": {"code": "ros_error", "message": "ROS operation failed (" + type(exc).__name__ + ")"}})
+
+    def close(self):
+        self.stopping = True
+        if self.node is not None:
+            self.node.destroy_node()
+            self.node = None
+        if self.ros is not None:
+            try:
+                if self.ros.ok():
+                    self.ros.shutdown()
+            except Exception:
+                pass
+
+
+def input_reader(stream, requests, closed, output):
+    try:
+        while True:
+            request = read_request(stream)
+            if request is None:
+                return
+            while not closed.is_set():
+                try:
+                    requests.put(request, timeout=0.1)
+                    break
+                except queue.Full:
+                    continue
+            if closed.is_set():
+                return
+    except ProtocolError as exc:
+        output.response({"id": None, "ok": False, "error": {"code": exc.code, "message": str(exc)}})
+    except (OSError, ValueError):
+        pass
+    finally:
+        closed.set()
+
+
+def main():
+    # dup retains protocol pipe ownership even if native libraries write to fd 1.
+    protocol_stream = os.fdopen(os.dup(sys.stdout.fileno()), "wb", buffering=0)
+    os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
+    sys.stdout = sys.stderr
+    output = Output(protocol_stream)
+    runtime = Runtime(output)
+    requests = queue.Queue(maxsize=MAX_REQUESTS)
+    closed = threading.Event()
+    reader = threading.Thread(target=input_reader, args=(sys.stdin.buffer, requests, closed, output),
+                              name="ros-bridge-input", daemon=True)
+    try:
+        runtime.initialize()
+        reader.start()
+        while not runtime.stopping and not output.failed.is_set():
+            try:
+                request = requests.get(timeout=0.01)
+            except queue.Empty:
+                if closed.is_set():
+                    break
+            else:
+                runtime.handle(request)
+            if runtime.node is not None and not runtime.stopping:
+                try:
+                    runtime.ros.spin_once(runtime.node, timeout_sec=0.0)
+                except Exception:
+                    runtime.diagnostic = "ROS executor stopped; reconnect the selected ROS environment."
+                    runtime.close()
+                    break
+    finally:
+        closed.set()
+        runtime.close()
+        output.close()
+        protocol_stream.close()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

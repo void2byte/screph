@@ -1,0 +1,16 @@
+# Local development and test tooling.
+pytest>=7.0.0
+pytest-qt>=4.4.0
+pytest-cov>=4.0.0
+pytest-asyncio>=0.21.0
+pytest-timeout>=2.1.0
+pytest-xdist>=3.0.0
+black>=23.0.0
+flake8>=6.0.0
+isort>=5.12.0
+# Metadata tests import the PEP 517 backend outside build isolation.
+setuptools>=77.0.3
+
+# Protocol compilation is maintainer tooling; generated speech clients only
+# require grpcio/protobuf at runtime. Keep the compiler on the protobuf 5 line.
+grpcio-tools==1.63.2

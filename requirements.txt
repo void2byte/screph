@@ -1,6 +1,7 @@
 # Default desktop runtime for Screph community/core.
 -r requirements/base.txt
 -r requirements/windows.txt
+-r requirements/linux.txt
 -r requirements/cv.txt
 -r requirements/voice_local.txt
 -r requirements/voice_cloud.txt
@@ -8,4 +9,4 @@
 
 # Optional maintainer stacks:
 #   pip install -r requirements/dev.txt
-#   pip install -r requirements/build.txt
+#   pip install -r requirements/build.txt  (packaged builds; not in the open source copy)

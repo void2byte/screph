@@ -1,0 +1,4 @@
+The icons in this folder show the logos of Anthropic, Google Gemini, OpenAI and Yandex.
+The names and logos are trademarks of their owners and are not covered by the license of
+Screph. Screph shows them only to name the service whose API key is entered. Screph is
+not affiliated with these companies and is not endorsed by them.

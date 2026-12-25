@@ -1,0 +1,64 @@
+{
+	"folders": [
+		{
+			"name": "screph",
+			"path": "."
+		}
+	],
+	"settings": {
+		"terminal.integrated.profiles.windows": {
+			"pwsh": {
+				"path": "pwsh.exe",
+				"args": [
+					"-NoExit",
+					"-ExecutionPolicy",
+					"Bypass",
+					"-Command",
+					"& \"${workspaceFolder}\\.venv\\Scripts\\Activate.ps1\""
+				],
+				"icon": "terminal-powershell"
+			}
+		},
+		"terminal.integrated.defaultProfile.windows": "pwsh",
+		"python.defaultInterpreterPath": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+		"python.terminal.activateEnvironment": true,
+		"python.terminal.activateEnvInCurrentTerminal": true,
+		"search.exclude": {
+			"docs/_archive/**": true,
+			"docs/**/archive/**": true,
+			"docs/**/temp/**": true
+		},
+		"workbench.colorCustomizations": {
+			"titleBar.activeBackground": "#efc035",
+			"titleBar.border": "#efc035",
+			"titleBar.activeForeground": "#080602",
+			"titleBar.inactiveBackground": "#f1c953",
+			"titleBar.inactiveForeground": "#2d2b28"
+		}
+	},
+	"extensions": {
+		"recommendations": [
+			"ms-vscode.powershell",
+			"ms-python.python",
+			"ms-python.vscode-pylance"
+		]
+	},
+	"tasks": {
+		"version": "2.0.0",
+		"tasks": [
+			{
+				"label": "Screph: bootstrap clean clone",
+				"type": "process",
+				"command": "powershell.exe",
+				"args": [
+					"-NoProfile",
+					"-ExecutionPolicy",
+					"Bypass",
+					"-File",
+					"${workspaceFolder}\\scripts\\setup_project.ps1"
+				],
+				"problemMatcher": []
+			}
+		]
+	}
+}

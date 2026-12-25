@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.gui.tables-grids",
+  "name": "gui-tables-grids",
+  "title": "Tables, grids and virtual lists",
+  "description": "Annotate tables and lists on Canvas: reference features, complete column fields, dependent areas and repeating rows; define OCR binding and the dynamic structure for Code.",
+  "version": "0.4.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "gui_automation"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring"
+  ],
+  "agents": [
+    "assistant"
+  ],
+  "files": {
+    "references/table-model.md": "95b3559015337df59e18a3ac3ea1e02e06e3ebfb6d4e91f47e0d90bb3e536259",
+    "SKILL.md": "33b275dd115e0201124b2a04a31b6ddae7f3a847ee54ab61fe614fdc013a13cb",
+    "references/assignment.py.txt": "2425beef7005c3488b912bbbc4c2257f86c4d50b187ebd5f30f5c9604026fab9"
+  }
+}

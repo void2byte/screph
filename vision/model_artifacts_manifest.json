@@ -1,0 +1,187 @@
+{
+  "version": 2,
+  "capability_bindings": {
+    "mobile_sam": {
+      "catalog_state": "declared",
+      "runtime_component_id": "ml.runtime",
+      "device_policy": "runtime_auto",
+      "resolution_setting_keys": [
+        "sam.models_dir",
+        "sam.mobile.checkpoint"
+      ],
+      "resources": [
+        {
+          "resource_id": "sam.mobile.checkpoint",
+          "kind": "model_checkpoint",
+          "source_kind": "huggingface_artifact",
+          "repo_id": "dhkim2810/MobileSAM",
+          "filename": "mobile_sam.pt",
+          "verification_policy": "manifest_sha256_required"
+        }
+      ]
+    }
+  },
+  "huggingface_repositories": {
+    "dhkim2810/MobileSAM": {
+      "revision": "4e2e5245fe9dc63096d575d36e70eb39b03b3aba",
+      "artifacts": {
+        "mobile_sam.pt": {
+          "sha256": "fff57d3c6d9fb3a49fa155ac450cd4e1b34cefd3cb8704b92adc496db692cb9e",
+          "loader": "torch-checkpoint"
+        }
+      }
+    },
+    "yunyangx/EfficientSAM": {
+      "revision": "1cf49585c39567bfc49e991ab8eb31f491ad4877",
+      "artifacts": {
+        "efficient_sam_vits.pt": {
+          "sha256": "c65cb5c46cb51353f59b8cd91450f8557012f300a331dbe58cb7f5009f13449f",
+          "loader": "torch-jit"
+        }
+      }
+    },
+    "microsoft/OmniParser-v2.0": {
+      "revision": "6600256cb0f1b07651e3bc86166196307bad7e2d",
+      "artifacts": {
+        "icon_detect/train_args.yaml": {
+          "sha256": "6acc8dcdc8a38ccfafc47ccfdb0087b8545eab6f9d9a373c0504bbb5a45a0277",
+          "loader": "ultralytics-config"
+        },
+        "icon_detect/model.pt": {
+          "sha256": "c9ea7e478a1dfcd446c2ca682dff9c844b18122711fca23f5b79b1c161cd2515",
+          "loader": "ultralytics-weights"
+        },
+        "icon_detect/model.yaml": {
+          "sha256": "0edced8dfb9c619ca187cf0f84139d63b4cff9011890a9bc1e9bd6bb08f43b8a",
+          "loader": "ultralytics-config"
+        },
+        "icon_caption/config.json": {
+          "sha256": "1c3c63bb16910b8fa7f3b74fb7ae4c8ffefbe7b008847e2e0b21be6aa807593b",
+          "loader": "transformers-config"
+        },
+        "icon_caption/generation_config.json": {
+          "sha256": "a2ef03e814a7ecbf6fcfe7479afd3e7385c6800202fcede1dc1bc01849375464",
+          "loader": "transformers-config"
+        },
+        "icon_caption/model.safetensors": {
+          "sha256": "7e4768f893986d3f835533cb29d5e0298d5e7c49a240d0e5b6e0a210c3049784",
+          "loader": "transformers-safetensors"
+        }
+      }
+    },
+    "microsoft/Florence-2-base-ft": {
+      "revision": "f6c1a25888ffc1d945ee8a1a77ac833c7303d46e",
+      "artifacts": {
+        "configuration_florence2.py": {
+          "sha256": "653bafddc9651eaff1583a16db4a2bb27d33ec7d541dfab7201aaa4ecaa1cfbf",
+          "loader": "transformers-python"
+        },
+        "modeling_florence2.py": {
+          "sha256": "5bb7aa72c6ba62e96e1bbae6bc1aaf7b4e8e28cdfc62e670de3d5b67eeab1fdf",
+          "loader": "transformers-python"
+        },
+        "processing_florence2.py": {
+          "sha256": "4bd7158536cbf1c7891fc8efd94437d79fd09f07f539c7398fab8a885d7d8bca",
+          "loader": "transformers-python"
+        },
+        "preprocessor_config.json": {
+          "sha256": "2f5921bbc53c7cc04251e1027b45b1cec726276be6db23d1bb40641bfbe2cf29",
+          "loader": "transformers-config"
+        },
+        "tokenizer.json": {
+          "sha256": "847bbeab6174d66a88898f729d52fa8d355fafe1bea101cf960dd404581df70e",
+          "loader": "transformers-tokenizer"
+        }
+      }
+    }
+  },
+  "yolo_release_assets": {
+    "yolov5n": {
+      "url": "https://github.com/ultralytics/yolov5/releases/download/v7.0/yolov5n.pt",
+      "sha256": "4f180cf23ba0717ada0badd6c685026d73d48f184d00fc159c2641284b2ac0a3"
+    },
+    "yolov5s": {
+      "url": "https://github.com/ultralytics/yolov5/releases/download/v7.0/yolov5s.pt",
+      "sha256": "8b3b748c1e592ddd8868022e8732fde20025197328490623cc16c6f24d0782ee"
+    },
+    "yolov5m": {
+      "url": "https://github.com/ultralytics/yolov5/releases/download/v7.0/yolov5m.pt",
+      "sha256": "61d933360ba5a7733a36764996c800287d973889d875227f5beedd2473a97a56"
+    },
+    "yolov5l": {
+      "url": "https://github.com/ultralytics/yolov5/releases/download/v7.0/yolov5l.pt",
+      "sha256": "2f603b7354c25454d1270663a14d8ddc1eea98e5eebc1d84ce0c6e3150fa155f"
+    },
+    "yolov5x": {
+      "url": "https://github.com/ultralytics/yolov5/releases/download/v7.0/yolov5x.pt",
+      "sha256": "9f27a794fa0308e2606f90565164571d6f0a0ba18a3ce2e5e5d323b71c157859"
+    },
+    "yolov8n-seg": {
+      "url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8n-seg.pt",
+      "sha256": "a7cd8f929e1903d78a12a48efecab430209f18dc46cb96c3599a5980c63c423c"
+    },
+    "yolov8s-seg": {
+      "url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8s-seg.pt",
+      "sha256": "0bac0770b55e5eb5b76a61bc535673288dcec36c2bc0cd25ee0d584c632f3413"
+    },
+    "yolov8m-seg": {
+      "url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8m-seg.pt",
+      "sha256": "51fa7e5ef385efa6d5b1d8e31b73399be6ed5d7ca71bda4bd4b2794bb445c4f4"
+    },
+    "yolov8l-seg": {
+      "url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8l-seg.pt",
+      "sha256": "ca3ec94c445aeaf79c2b57982fb451060f18a7561e2c20b4d26bb9dc1fcabf93"
+    },
+    "yolov8x-seg": {
+      "url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8x-seg.pt",
+      "sha256": "c333d6a7aff884ec821050eacdab29871f3edd10d996cf48746a02f8e01f1b5d"
+    },
+    "yolov8n-pose": {
+      "url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8n-pose.pt",
+      "sha256": "c6fa93dd1ee4a2c18c900a45c1d864a1c6f7aba75d84f91648a30b7fb641d212"
+    },
+    "yolov8s-pose": {
+      "url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8s-pose.pt",
+      "sha256": "234314cd8baf62616791aceb9ea6ad5c19f26cf6c0d8f3a1bfce1e23b186cfb3"
+    },
+    "yolov8m-pose": {
+      "url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8m-pose.pt",
+      "sha256": "dbe539ea268db2534390942cfdf206e521f376f19e5415967a57f6a2ddfa3c90"
+    },
+    "yolov8l-pose": {
+      "url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8l-pose.pt",
+      "sha256": "4be6ab6c6eca601cb1b7356751cd93af42990abde92cab02c79652159f1dcf42"
+    },
+    "yolov8x-pose": {
+      "url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8x-pose.pt",
+      "sha256": "7a9bf952c2fc1c07d4a1da00dbb4cfab5ed71f89cbe8824d51a8f7a61cee5825"
+    },
+    "FastSAM-s": {
+      "url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/FastSAM-s.pt",
+      "sha256": "c9f78716a81c7aff0d608ccc73e1b82ab3aaad86005049f6a92106a0be6d0844"
+    },
+    "FastSAM-x": {
+      "url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/FastSAM-x.pt",
+      "sha256": "752cadc2828edb1cd4bc4f9eb587100631af06ea2108f4c9ed56df4755701e76"
+    },
+    "yolo11n-seg": {
+      "url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11n-seg.pt",
+      "sha256": "55ed65c56c91713d23e8402371c6c49a6fd84f257f7dce452e8d70e41dcbe152"
+    },
+    "yolo11s-seg": {
+      "url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11s-seg.pt",
+      "sha256": "1caa81c0195412efa411b632bcfb8c184939dddb6ae41f6a80c41b211ff257c3"
+    },
+    "yolo11m-seg": {
+      "url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11m-seg.pt",
+      "sha256": "eb9a06f63e2206c35d68d839b08c362429ebecf933ad54c1ad68b2fd001c17cf"
+    }
+  },
+  "manual_artifacts": {
+    "sam.fast_sam_s": {
+      "filename": "FastSAM-s.pt",
+      "source_url": "https://github.com/CASIA-LMC-Lab/FastSAM?tab=readme-ov-file#model-checkpoints",
+      "notes": "Automatic provisioning is disabled. Download the checkpoint manually from the official FastSAM source and place it into the SAM models directory."
+    }
+  }
+}

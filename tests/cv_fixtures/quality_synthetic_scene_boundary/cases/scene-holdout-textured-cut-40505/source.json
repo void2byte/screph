@@ -1,0 +1,1 @@
+{"case_ref":"scene-holdout-textured-cut-40505","fixture_kind":"holdout","generator_ref":"tests.cv_fixtures.scene_boundary_sequences.v1","json_role":"screph_cv_quality_synthetic_scene_boundary_source_case","scene_levels":[30,170],"schema_version":1,"seed":40505,"segment_lengths":[6,5],"size":[128,80],"texture_strength":30}

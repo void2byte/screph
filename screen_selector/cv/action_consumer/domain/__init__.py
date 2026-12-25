@@ -1,0 +1,61 @@
+"""Plain domain contracts for action-based CV labeling."""
+
+from .coordinates import (
+    CAPTURE_FRAME_PX,
+    ELEMENT_PX,
+    ROI_PX,
+    SCREEN_PX,
+    CoordinateSpace,
+    CoordinateTransform,
+    Point,
+    Rect,
+    map_point_through,
+    map_rect_through,
+)
+from .manifests import (
+    ACTION_CV_MANIFEST_ROLE,
+    ACTION_CV_SCHEMA_VERSION,
+    ActionCvArtifactLayout,
+    ActionCvSessionManifest,
+)
+from .models import (
+    ACTION_BUNDLE_ROLE,
+    ActionBundle,
+    ActionCvDiagnostic,
+    ActionCvPlan,
+    ActionCvRun,
+    ActionEvent,
+    ActionImageRef,
+    ActionLabelingJob,
+    ActionTargetCandidate,
+    ReviewDecision,
+    screen_to_capture_transform,
+)
+
+__all__ = [
+    "ACTION_BUNDLE_ROLE",
+    "ACTION_CV_MANIFEST_ROLE",
+    "ACTION_CV_SCHEMA_VERSION",
+    "CAPTURE_FRAME_PX",
+    "ELEMENT_PX",
+    "ROI_PX",
+    "SCREEN_PX",
+    "ActionBundle",
+    "ActionCvArtifactLayout",
+    "ActionCvDiagnostic",
+    "ActionCvPlan",
+    "ActionCvRun",
+    "ActionCvSessionManifest",
+    "ActionEvent",
+    "ActionImageRef",
+    "ActionLabelingJob",
+    "ActionTargetCandidate",
+    "CoordinateSpace",
+    "CoordinateTransform",
+    "Point",
+    "Rect",
+    "ReviewDecision",
+    "screen_to_capture_transform",
+    "map_point_through",
+    "map_rect_through",
+]

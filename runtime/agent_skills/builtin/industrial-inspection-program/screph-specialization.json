@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.industrial.inspection-program",
+  "name": "industrial-inspection-program",
+  "title": "Reproducible inspection program",
+  "description": "Prepare a Code program from the exact owner-published industrial recipe, keep the parameters and verify the result and failures.",
+  "version": "0.3.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "industrial"
+  ],
+  "stages": [
+    "code_authoring"
+  ],
+  "agents": [
+    "code"
+  ],
+  "files": {
+    "references/evaluation.md": "fefca65de6378240ae56562c7b27af2df28245bfe6240c69b83d060091639078",
+    "references/evaluation.py.txt": "ae48febe70dd7fde87011dc34a860e026221ea8d71c9342a34ac9055fbac1b83",
+    "references/mark-decision.md": "c7f0665cdaac29a61dda11de1b816bdf3486e333479832f4c687a250a97f6412",
+    "references/mark-decision.py.txt": "e70c076e1eb44e510d49b859c0ac8c44416a0c950f8379ecb07ed5a4590a740f",
+    "references/recipe.md": "bbb43894c24e6169953164eca17a03e26ae8d7ca40f68ef97d559bb6af5632a8",
+    "SKILL.md": "a5189c9e10e6a8247e698d12e329ed40d1baba89191fd9005f1cf2dc9f06acd0"
+  }
+}

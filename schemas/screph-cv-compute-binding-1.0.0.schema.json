@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-cv-compute-binding-1.0.0.schema.json",
+  "title": "Authored CV configuration for deferred calculation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "mode", "ui_mode", "cv_mode", "params", "pipeline", "graph", "full_image", "source_ref", "source_sha256", "presentation_id", "presentation_recipe_hash"],
+  "properties": {
+    "format": {"const": "screph.cv-compute-binding.v1"},
+    "mode": {"type": "string", "minLength": 1},
+    "ui_mode": {"enum": ["single_method", "pipeline_linear", "pipeline_graph"]},
+    "cv_mode": {"type": "string", "minLength": 1},
+    "params": {"type": "object"},
+    "pipeline": {"type": "object"},
+    "graph": {"type": "object"},
+    "full_image": {"type": "boolean"},
+    "source_ref": {"type": "string", "minLength": 1},
+    "source_sha256": {"type": "string"},
+    "presentation_id": {"type": "string"},
+    "presentation_recipe_hash": {"type": "string"}
+  },
+  "allOf": [
+    {"if": {"properties": {"ui_mode": {"const": "single_method"}}},
+     "then": {"properties": {"mode": {"not": {"const": "Pipeline"}}}},
+     "else": {"properties": {"mode": {"const": "Pipeline"}}}},
+    {"if": {"properties": {"ui_mode": {"const": "pipeline_linear"}}},
+     "then": {"properties": {"pipeline": {"minProperties": 1}}}},
+    {"if": {"properties": {"ui_mode": {"const": "pipeline_graph"}}},
+     "then": {"properties": {"graph": {"minProperties": 1}}}}
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.com/schemas/screph-user-plugin-1.0.0.schema.json",
+  "title": "Локальный пользовательский плагин Screph",
+  "type": "object",
+  "required": ["format", "id", "title", "api_version", "entry_points"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {"const": "screph.plugin.v1"},
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,127}$"},
+    "title": {"type": "string", "minLength": 1, "maxLength": 160},
+    "api_version": {"const": 1, "type": "integer"},
+    "entry_points": {
+      "type": "object", "minProperties": 1, "additionalProperties": false,
+      "properties": {
+        "mode": {"$ref": "#/$defs/entry"},
+        "code": {"$ref": "#/$defs/entry"},
+        "workspace": {"$ref": "#/$defs/entry"},
+        "application": {"$ref": "#/$defs/entry"}
+      }
+    }
+  },
+  "$defs": {
+    "entry": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$"}
+  }
+}

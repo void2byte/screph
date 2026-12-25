@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-cv-delivery-profile-1.0.0.schema.json",
+  "title": "CV project documentation delivery profile",
+  "type": "object",
+  "required": ["schema_version", "mode", "revision"],
+  "properties": {
+    "schema_version": {"const": "screph.cv_delivery_profile.v1"},
+    "mode": {"enum": ["parameters", "code"]},
+    "revision": {"type": "integer", "minimum": 0}
+  },
+  "additionalProperties": false
+}

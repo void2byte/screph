@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.uav.pair-change-regions",
+  "name": "uav-pair-change-regions",
+  "title": "Changes between two frames",
+  "description": "Compare a time-bound pair of frames, separate a change in the scene from camera shift and check the change region in the ROI.",
+  "version": "0.2.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "uav"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring"
+  ],
+  "agents": [
+    "assistant"
+  ],
+  "files": {
+    "references/recipe.md": "dab06eef2faf6818c805a39bef8d971cf412c0b16310272c4707176f7ecde884",
+    "references/registration-support.md": "978bef91c60393ffcbe8e66952a05113b07e900779fa06718b91d6cbf8222df6",
+    "SKILL.md": "800a7092c26ef71f1fcdb801e235793164397e8783619559a8abb27f44b1065c"
+  }
+}

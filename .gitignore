@@ -1,0 +1,301 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+/sync_public_repo.py
+
+# Generated public/community workspace snapshots
+public_commit_candidate/
+/.website-commit-check-*/
+
+# Local handoff copies and packaged website environments
+/Screph-website-Windows-Python-*.zip
+
+# Virtual environments
+venv/
+ENV/
+env/
+.venv/
+.venv-portable/
+.venv-linux/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*.sublime-*
+.trae/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Computer Vision Models and Data
+*.pt
+*.pth
+*.h5
+*.pb
+*.onnx
+*.tflite
+*.caffemodel
+*.weights
+*.bin
+*.mlmodel
+
+ml_models/
+
+# installer
+!version.json
+installer/
+!installer/
+installer/*
+!installer/README.md
+!installer/screph_installer.iss
+!installer/installed_layout_guard.qs
+!installer/config/
+installer/config/*
+!installer/config/config.xml
+!installer/config/installer_logging.qs
+!installer/config/custom_icon.ico
+!installer/config/custom_icon.png
+!installer/dependencies/
+!installer/dependencies/**
+!installer/packages/
+installer/packages/*
+!installer/packages/com.screph.boteye/
+installer/packages/com.screph.boteye/*
+!installer/packages/com.screph.boteye/meta/
+!installer/packages/com.screph.boteye/meta/**
+!installer/packages/com.screph.boteye.dependencies/
+installer/packages/com.screph.boteye.dependencies/*
+!installer/packages/com.screph.boteye.dependencies/meta/
+!installer/packages/com.screph.boteye.dependencies/meta/**
+main.dist/
+tools/windows/
+
+
+# Large image/video files
+*.jpg
+*.jpeg
+*.png
+*.gif
+*.bmp
+*.tif
+*.tiff
+*.mp4
+*.avi
+*.mov
+*.wmv
+!screenshots/*.png
+!examples/*.png
+!docs/images/*.png
+!docs/images/*/*.png
+!docs/images/*/*.gif
+!assets/icons/nav_*.png
+
+# Logs directory
+logs/
+
+# Generated demonstration narration and per-locale manifests.
+/application_test_lab/fixtures/narration/*
+!/application_test_lab/fixtures/narration/NOTICE.md
+
+# Local production outputs for the experimental introductory film.
+/experiments/intro_film/narration/**/*.wav
+/experiments/intro_film/narration/jobs/
+/experiments/intro_film/renders/**/*-stderr.txt
+/experiments/intro_film/renders/opening/decode-metadata.txt
+/experiments/intro_film/verification/**/*.lock
+
+# Configuration (don't commit secrets!)
+config.json
+InputEmulationLibrary/input_emulation_settings.json
+.ops_center.local.json
+ops_center/data/.ops_center.local.json
+.ops_center.json
+.env
+.env.*
+*.key
+*.pem
+secrets/
+.git-private/
+
+# Data and results
+resources/
+data/
+!ops_center/data/
+!ops_center/data/.ops_center.example.json
+ops_center/data/.ops_center_history.json
+automation_runtime/project/autosave/
+automation_runtime/project/
+*.db
+*.sqlite3
+
+# Test coverage
+.coverage
+htmlcov/
+.tox/
+.pytest_cache/
+.pytest_tmp/
+pytest_tmp_local/
+pytest_tmp_user_actions_local/
+tmp_pytests*/
+codex_pytest_tmp*/
+codex_tmp_*/
+codex-tmp-*/
+codegen-agent-core-*/
+
+# Build artifacts
+*.pyc
+*.pyo
+.build/
+build/
+dist/
+
+# Temporary files
+tmp/
+.tmp/
+.migration/
+.codex-counter-activation/
+.tmp-py/
+/.tmp-*
+/.pytest*/
+/temp/
+# Generated translation audit scratch files and catalog backups.
+/config/i18n_extracted_*.ts
+/config/i18n_audit_backup_*.ts
+/config/recent_ui_*
+/config/plugin_v*_translation_audit.json
+/config/plugin_v*_qt_standard_menu_boundary.json
+/config/v*_prompt.*.txt
+/config/rejected-v2-*
+# Local backups of Git metadata, including Explorer's numbered copies.
+/.git*.zip
+/.vosk-download-*.zip
+/nuitka-crash-report*.xml
+/test_rename2/
+/test_rmtree/
+codegen_file_explorer_tmp/
+tmp_startup_*.log
+tmp_translate_*.py
+*.tmp
+*.temp
+
+# Screph Code generated/vendor runtime payloads
+ide_interaction/codegen/vendor/OpenHands-sdk/
+ide_interaction/codegen/editor_host/monaco_assets/*
+!ide_interaction/codegen/editor_host/monaco_assets/README.md
+ide_interaction/codegen/editor_host/monaco_frontend/node_modules/
+ide_interaction/codegen/terminal/terminal_frontend/node_modules/
+ide_interaction/codex_vscode/codex_vscode_bridge_extension/node_modules/
+ide_interaction/pearai/screph_bridge_extension/node_modules/
+tools/codex-dnd-bridge/node_modules/
+.screph_openhands/
+**/.screph_openhands/
+
+
+
+.pylintrc
+.windsurfrules
+
+# Log files
+log.txt
+*.log
+*.log.*
+log_*.txt
+*_log.txt
+
+# Security reports
+bandit*.json
+
+# Dev containers
+.devcontainer/
+
+# Temporary diff file
+git_diff_files.txt
+
+ScrephData/
+.codex-terminal-logs/
+.screph-codex-session.lock
+.python/
+ops_center/artifacts/
+/codex_artifacts/
+
+# Local developer workspace (benchmarks, MCP session dumps, experiments)
+/.local/
+
+# Test temporaries not covered by generic tmp/ patterns
+/.test_temp/
+/.test_tmp/
+/.test-tmp-*/
+
+# Runtime lock files
+/.screph-runtime-locks/
+
+# Local application state and user settings
+/config/local_state/
+/config/projects/
+/config/runtime/
+/config/settings_modules/settings.json
+/config/settings_modules/settings.json.lock
+
+# Downloaded dependency wheels and lock files
+/dependencies/locks/
+/dependencies/wheelhouse/
+
+# Generated first-party branding assets used by desktop and installer.
+!/assets/app_icon_256.png
+!/assets/custom_icon.png
+!/assets/branding/*.png
+
+# Versioned fixture and installer inputs; broad media rules above are for outputs.
+!/installer/config/custom_icon.png
+!/learning_workspace/demo_assets/flowers_mini/images/*.jpg
+!/screen_selector/cv/demo_assets/images/*.png
+!/screen_selector/cv/demo_assets/images/rocket.jpg
+!/cnc_runtime/assets/table-background-synthetic.png
+!/cnc_runtime/assets/workpiece-transparent.png
+!/cnc_runtime/assets/clamp-blue-transparent.png
+!/application_test_lab/fixtures/agent_annotation/bicycle-*.jpg
+!/application_test_lab/fixtures/canvas_project/project/**/*.png
+!/application_test_lab/fixtures/sequence_scenes/frame_*.png
+!/tests/cv_fixtures/ground_rgb_roi_v1/negative.png
+!/tests/cv_fixtures/ground_rgb_roi_v1/positive.png
+!/tools/ui_asset_review/baseline/assets/icons/nav_*.png
+
+# Locks of an opened example; their names depend on the folder.
+/application_test_lab/fixtures/canvas_project/.screph-locks/
+
+# Images of the published demonstrations.
+!/application_test_lab/fixtures/applied_cv/*.png
+!/application_test_lab/fixtures/recorded_agent/inputs/daisy-000.jpg
+
+# OpenCodex integration source and pinned metadata, not downloaded runtimes.
+!/runtime/agent_hosts/opencodex/resources/
+/runtime/agent_hosts/opencodex/resources/*
+!/runtime/agent_hosts/opencodex/resources/start.ts
+!/runtime/dependencies/resources/
+/runtime/dependencies/resources/*
+!/runtime/dependencies/resources/opencodex/
+/runtime/dependencies/resources/opencodex/*
+!/runtime/dependencies/resources/opencodex/package.json
+!/runtime/dependencies/resources/opencodex/bun.lock

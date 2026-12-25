@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "screph.cdk.module-contract.v1",
+  "title": "Screph CDK owner contract",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "title", "owners", "summary", "operations", "gaps", "python_exports"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z_]*$"},
+    "title": {"type": "string", "minLength": 1},
+    "owners": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+    "summary": {"type": "string", "minLength": 1},
+    "operations": {"type": "array", "minItems": 1, "items": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "status", "scope", "thread", "effects", "signature", "access", "description", "constraints"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "status": {"enum": ["public_python", "host_port", "leased_transport", "owner_spi", "proposed"]},
+        "scope": {"type": "string", "minLength": 1},
+        "thread": {"type": "string", "minLength": 1},
+        "effects": {"type": "array", "items": {"type": "string"}},
+        "signature": {"type": "string", "minLength": 1},
+        "access": {"type": "string", "minLength": 1},
+        "description": {"type": "string", "minLength": 1},
+        "inputs": {}, "outputs": {},
+        "constraints": {"type": "array", "items": {"type": "string"}}
+      }
+    }},
+    "gaps": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "required_contract", "acceptance"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "required_contract": {"type": "string", "minLength": 1},
+        "acceptance": {"type": "string", "minLength": 1}
+      }
+    }},
+    "python_exports": {"type": "array", "items": {
+      "type": "object", "additionalProperties": false,
+      "required": ["module", "selector", "audience"],
+      "properties": {
+        "module": {"type": "string", "minLength": 1},
+        "selector": {"oneOf": [{"enum": ["__all__", "_EXPORTS"]}, {"type": "array", "minItems": 1, "items": {"type": "string"}}]},
+        "audience": {"enum": ["external", "library_only"]}
+      }
+    }}
+  }
+}

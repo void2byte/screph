@@ -1,0 +1,490 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.dev/schemas/screph-cv-recipe-0.2.0.schema.json",
+  "title": "Screph CV recipe definition",
+  "description": "Data-only native recipe reference and bounded shared parameter bindings. Cross-field and native-step checks belong to the runtime loader.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "recipe_id",
+    "recipe_version",
+    "title",
+    "kind",
+    "support_state",
+    "cv_modes",
+    "source_kinds",
+    "output_contract_id"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.2.0"
+    },
+    "recipe_id": {
+      "$ref": "#/$defs/id"
+    },
+    "recipe_version": {
+      "$ref": "#/$defs/semver"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "kind": {
+      "enum": [
+        "linear_pipeline",
+        "method_graph",
+        "sequence_provider",
+        "industrial_plan",
+        "uav_plan",
+        "action_cv_handoff"
+      ]
+    },
+    "support_state": {
+      "enum": [
+        "experimental",
+        "preview",
+        "supported",
+        "deprecated"
+      ]
+    },
+    "cv_modes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/cv_mode"
+      }
+    },
+    "source_kinds": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/source_kind"
+      }
+    },
+    "output_contract_id": {
+      "$ref": "#/$defs/id"
+    },
+    "steps": {
+      "type": "array",
+      "maxItems": 512,
+      "items": {
+        "$ref": "#/$defs/step"
+      }
+    },
+    "parameters": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/parameter"
+      }
+    },
+    "native_ref": {
+      "$ref": "#/$defs/native_ref"
+    },
+    "required_capability_ids": {
+      "$ref": "#/$defs/id_array"
+    },
+    "optional_capability_ids": {
+      "$ref": "#/$defs/id_array"
+    },
+    "data_egress": {
+      "$ref": "#/$defs/data_egress"
+    },
+    "side_effects": {
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      }
+    },
+    "review_policy": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "tuning_support": {
+      "enum": [
+        "none",
+        "heuristic",
+        "vlm",
+        "bounded_search"
+      ]
+    },
+    "performance_evidence": {
+      "$ref": "#/$defs/evidence"
+    },
+    "quality_evidence": {
+      "$ref": "#/$defs/evidence"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "linear_pipeline"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "steps"
+        ],
+        "properties": {
+          "steps": {
+            "minItems": 1
+          }
+        }
+      },
+      "else": {
+        "required": [
+          "native_ref"
+        ],
+        "properties": {
+          "native_ref": {
+            "minProperties": 1
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+      "maxLength": 160
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.:-]*$",
+      "maxLength": 128
+    },
+    "semver": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$",
+      "maxLength": 80
+    },
+    "scalar": {
+      "type": [
+        "string",
+        "number",
+        "boolean"
+      ]
+    },
+    "cv_mode": {
+      "enum": [
+        "general",
+        "gui_automation",
+        "industrial",
+        "uav",
+        "ground_robotics"
+      ]
+    },
+    "source_kind": {
+      "enum": [
+        "image",
+        "roi",
+        "image_pair",
+        "frame_range",
+        "series",
+        "action_bundle"
+      ]
+    },
+    "data_egress": {
+      "enum": [
+        "local_only",
+        "optional_network",
+        "required_network"
+      ]
+    },
+    "id_array": {
+      "type": "array",
+      "maxItems": 128,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/id"
+      }
+    },
+    "json_value": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "string",
+          "maxLength": 65536
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "$ref": "#/$defs/json_value"
+          }
+        },
+        {
+          "type": "object",
+          "maxProperties": 4096,
+          "propertyNames": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/json_value"
+          }
+        }
+      ]
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step_id",
+        "step_type"
+      ],
+      "properties": {
+        "step_id": {
+          "$ref": "#/$defs/id"
+        },
+        "step_type": {
+          "$ref": "#/$defs/id"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "params": {
+          "type": "object",
+          "maxProperties": 256,
+          "propertyNames": {
+            "$ref": "#/$defs/key"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/json_value"
+          }
+        }
+      }
+    },
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step_id",
+        "parameter"
+      ],
+      "properties": {
+        "step_id": {
+          "$ref": "#/$defs/key"
+        },
+        "parameter": {
+          "$ref": "#/$defs/key"
+        }
+      }
+    },
+    "parameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "label",
+        "kind",
+        "default",
+        "bindings"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/key"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "kind": {
+          "enum": [
+            "int",
+            "float",
+            "bool",
+            "choice"
+          ]
+        },
+        "default": {
+          "$ref": "#/$defs/scalar"
+        },
+        "bindings": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/binding"
+          }
+        },
+        "minimum": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -1000000000000,
+          "maximum": 1000000000000
+        },
+        "maximum": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -1000000000000,
+          "maximum": 1000000000000
+        },
+        "choices": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/scalar"
+          }
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "less_equal": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "$ref": "#/$defs/key"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "int"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "default": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "float"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "default": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "bool"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "default": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "choice"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "choices"
+            ],
+            "properties": {
+              "choices": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "native_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "registry_id": {
+          "$ref": "#/$defs/id"
+        },
+        "preset_id": {
+          "$ref": "#/$defs/id"
+        },
+        "provider_id": {
+          "$ref": "#/$defs/id"
+        },
+        "spec_digest": {
+          "type": "string",
+          "pattern": "^(?:sha256:)?[0-9a-f]{64}$"
+        },
+        "spec_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "spec_version": {
+          "$ref": "#/$defs/semver"
+        },
+        "embedded_spec": {
+          "type": "object",
+          "maxProperties": 256,
+          "additionalProperties": {
+            "$ref": "#/$defs/json_value"
+          }
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "maxProperties": 64,
+      "propertyNames": {
+        "type": "string",
+        "maxLength": 128
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/json_value"
+      }
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.industrial.calibration-tolerances",
+  "name": "industrial-calibration-tolerances",
+  "title": "Calibration and tolerance control",
+  "description": "Separate pixel/world measurements, fix the scale and check asymmetric tolerances without false metrological qualification.",
+  "version": "0.2.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "industrial"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring"
+  ],
+  "agents": [
+    "assistant"
+  ],
+  "files": {
+    "references/error-budget.md": "f081a7800105567befe4c58d1e5398ab62a34e4d280955f94c42a7f8d910d563",
+    "references/recipe.md": "412b771defd3256c09c5dea0528b5e411371fc0a941dceecf4c8071cc4a4b0e7",
+    "SKILL.md": "b2930c2b2b4c1760db18b70c98b05c774bc064a0ed5ad150259aca8d2c7d898e"
+  }
+}

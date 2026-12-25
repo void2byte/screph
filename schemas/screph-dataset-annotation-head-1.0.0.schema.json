@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-dataset-annotation-head-1.0.0.schema.json",
+  "title": "Screph Dataset Annotation Head 1.0.0",
+  "type": "object",
+  "required": [
+    "$schema",
+    "json_role",
+    "schema_version",
+    "canonical_profile",
+    "document_id",
+    "dataset_id",
+    "sample_id",
+    "head_revision",
+    "revision_ref",
+    "revision_digest",
+    "previous_head_digest",
+    "ontology_revision_ref",
+    "ontology_revision_digest",
+    "transaction_id",
+    "updated_at"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://screph.local/schemas/screph-dataset-annotation-head-1.0.0.schema.json"
+    },
+    "json_role": { "const": "dataset_annotation_head" },
+    "schema_version": { "const": "1.0.0" },
+    "canonical_profile": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/canonical_profile"
+    },
+    "document_id": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "dataset_id": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "sample_id": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "head_revision": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/revision"
+    },
+    "revision_ref": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+    },
+    "revision_digest": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+    },
+    "previous_head_digest": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/nullable_digest"
+    },
+    "ontology_revision_ref": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+    },
+    "ontology_revision_digest": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+    },
+    "transaction_id": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "updated_at": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/timestamp"
+    }
+  },
+  "additionalProperties": false
+}

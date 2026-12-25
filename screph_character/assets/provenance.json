@@ -1,0 +1,27 @@
+{
+  "source_url": "https://raw.githubusercontent.com/pyside/pyside-setup/6.6/examples/widgets/graphicsview/dragdroprobot/dragdroprobot.py",
+  "source_sha256": "69d15d87572d7ecb68b9d6f79a594a2df81541ea288c56b0e374ea52a2a02963",
+  "license": "BSD-3-Clause",
+  "license_url": "https://raw.githubusercontent.com/pyside/pyside-setup/6.6/LICENSES/BSD-3-Clause.txt",
+  "audio": "Three existing verified Google Vids / Nyla clips; no synthesis performed",
+  "pyside_version": "6.6.3.1",
+  "active_character": {
+    "implementation": "screph_character.brand_robot and screph_character.robot_actor; no imports of the Qt example",
+    "animated_logo_url": "https://screph.com/static/images/logo.svg",
+    "download_sha256": "1a09a4f950488273149fec5325927cfda0d57176d03cd8e53432b64574285768",
+    "logo_geometry": "Monitor only; text removed in head-logo-source.svg",
+    "morph_amplitude": 0.18,
+    "shape_scale_range": [
+      0.94,
+      1.06
+    ],
+    "source_shape_period_s": 4,
+    "source_link_period_s": 3,
+    "qt_example": "Reference only; not part of this repository, see source_url and license_url"
+  },
+  "locations": {
+    "logo": "assets/website-logo-animated.svg",
+    "head_logo": "assets/head-logo-source.svg",
+    "narration": "assets/narration/manifest.json"
+  }
+}

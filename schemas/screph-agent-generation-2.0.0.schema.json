@@ -1,0 +1,297 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-agent-generation-2.0.0.schema.json",
+  "title": "Screph Agent Generation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "json_role",
+    "schema_version",
+    "generation_id",
+    "project_id",
+    "created_at",
+    "producer",
+    "canonical",
+    "agent_index",
+    "resources",
+    "validation",
+    "project_files"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://screph.local/schemas/screph-agent-generation-2.0.0.schema.json"
+    },
+    "json_role": {
+      "const": "agent_generation"
+    },
+    "schema_version": {
+      "const": "2.0.0"
+    },
+    "generation_id": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "project_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "canonical": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "sha256_bytes",
+        "schema_version"
+      ],
+      "properties": {
+        "ref": {
+          "const": "documents/canonical.json"
+        },
+        "sha256_bytes": {
+          "$ref": "#/$defs/digest"
+        },
+        "schema_version": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "agent_index": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "sha256_bytes"
+      ],
+      "properties": {
+        "ref": {
+          "const": "documents/agent_index.json"
+        },
+        "sha256_bytes": {
+          "$ref": "#/$defs/digest"
+        }
+      }
+    },
+    "resources": {
+      "type": "array",
+      "maxItems": 1024,
+      "items": {
+        "$ref": "#/$defs/resource"
+      }
+    },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "artifact_integrity",
+        "path_containment"
+      ],
+      "properties": {
+        "schema": {
+          "const": "passed"
+        },
+        "artifact_integrity": {
+          "const": "passed"
+        },
+        "path_containment": {
+          "const": "passed"
+        }
+      }
+    },
+    "project_files": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "roots",
+        "refs",
+        "policy"
+      ],
+      "properties": {
+        "roots": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "refs": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^(canonical|res_[0-9a-f]{24})$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "root",
+              "ref"
+            ],
+            "properties": {
+              "root": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "ref": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "copy_categories"
+          ],
+          "properties": {
+            "copy_categories": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "project_document",
+                  "images",
+                  "cv_results",
+                  "cv_code",
+                  "guides",
+                  "models",
+                  "runtime",
+                  "task_context"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resource_id",
+        "kind",
+        "media_type",
+        "semantic_role",
+        "source_ref",
+        "object_ref",
+        "sha256_bytes",
+        "size_bytes",
+        "necessity",
+        "availability",
+        "representation"
+      ],
+      "properties": {
+        "resource_id": {
+          "type": "string",
+          "pattern": "^res_[0-9a-f]{24}$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "image",
+            "document",
+            "binary"
+          ]
+        },
+        "media_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "semantic_role": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_ref": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "entity_kind",
+            "entity_id"
+          ],
+          "properties": {
+            "entity_kind": {
+              "type": "string",
+              "minLength": 1
+            },
+            "entity_id": {
+              "type": "string"
+            }
+          }
+        },
+        "object_ref": {
+          "type": "string",
+          "pattern": "^objects/sha256/[0-9a-f]{2}/[0-9a-f]{64}\\.[A-Za-z0-9]+$"
+        },
+        "sha256_bytes": {
+          "$ref": "#/$defs/digest"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16777216
+        },
+        "necessity": {
+          "type": "string",
+          "enum": [
+            "required",
+            "optional"
+          ]
+        },
+        "availability": {
+          "type": "string",
+          "enum": [
+            "startup",
+            "on_demand"
+          ]
+        },
+        "representation": {
+          "type": "string",
+          "enum": [
+            "inline",
+            "reference",
+            "never_inline"
+          ]
+        },
+        "original_name": {
+          "type": "string"
+        },
+        "project_ref": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

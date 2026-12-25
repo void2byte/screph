@@ -1,0 +1,731 @@
+{
+  "title": "Introducing Screph",
+  "version": "2.5-narrative-bridge",
+  "language": "en-US",
+  "durationSeconds": 448,
+  "summary": "Screph capabilities through practical tasks: describe an automation target, prepare and check image processing, turn it into a repeatable program, and build a dataset for your own model. Actions support the story without narrating a sequence of buttons.",
+  "scenes": [
+    {
+      "id": "01",
+      "chapter": "The task we will return to",
+      "title": "One part is missing",
+      "durationSeconds": 20,
+      "screenText": "Check a set of parts",
+      "speech": "One part is missing. It is easy to spot in a single photo. With a whole folder of images, you would want a program to do the checking. Screph lets you set up a count, inspect what was included, and repeat the check across a folder. These photos will take us through that process.",
+      "visual": "In the opening window, first show the photo with a missing bushing to match the opening line. Briefly point to the empty space, then show the complete set for comparison. Use the actual photos; do not show processing results yet.",
+      "callback": "The missing-part question stays open until scene 15.",
+      "sourceRefs": [
+        "U1",
+        "E1"
+      ],
+      "cues": [
+        {
+          "atSeconds": 1,
+          "target": "Set missing one bushing",
+          "action": "Let viewers inspect the photo without the pointer."
+        },
+        {
+          "atSeconds": 8,
+          "target": "Empty space in the third photo",
+          "action": "Briefly point to it; remove the highlight before the history insert."
+        }
+      ],
+      "speechBeats": [
+        "One part is missing. It is easy to spot in a single photo. With a whole folder of images, you would want a program to do the checking. Screph lets you set up a count, inspect what was included, and repeat the check across a folder. These photos will take us through that process."
+      ]
+    },
+    {
+      "id": "02",
+      "chapter": "From movement to images",
+      "title": "Starting with interface automation",
+      "durationSeconds": 18,
+      "screenText": "Automating work in applications",
+      "speech": "Screph began with automating work in applications. I worked on mouse movement and keyboard input. Moving the pointer was only part of the task. The program also needed to find the right element in a window. Image processing became part of that work.",
+      "visual": "Actual repository history in Gource. Narration explains the workflow’s origins without reading dates or the technology stack. Do not attribute 2024 history to the 2025 tree.",
+      "callback": "Mouse control begins the story; the program will also need an image.",
+      "sourceRefs": [
+        "U1",
+        "H1"
+      ],
+      "cues": [
+        {
+          "atSeconds": 1,
+          "target": "2024 · C++ · Qt",
+          "action": "Hold the caption without listing early repositories."
+        },
+        {
+          "atSeconds": 10,
+          "target": "Pointer movement",
+          "action": "One calm path; no claim that it is indistinguishable from a person."
+        }
+      ],
+      "speechBeats": [
+        "Screph began with automating work in applications. I worked on mouse movement and keyboard input. Moving the pointer was only part of the task. The program also needed to find the right element in a window. Image processing became part of that work."
+      ]
+    },
+    {
+      "id": "03",
+      "chapter": "From movement to images",
+      "title": "Working with images",
+      "durationSeconds": 29,
+      "screenText": "Image → processing → program",
+      "speech": "Working with images proved useful beyond interfaces. Screph can find and count objects, separate them from the background, and prepare examples for model training. Once checked, the processing can be used in a program. That connects image work with automation, from a window element to a set of parts. Now let’s take a quick look at graphical interface automation in File Explorer, then return to checking the set of bushings and plates.",
+      "visual": "Actual repository history in Gource. Narration explains the workflow’s origins without reading dates or the technology stack. Do not attribute 2024 history to the 2025 tree. Complete the File Explorer bridge before showing File Explorer.",
+      "callback": "Explain the short interface detour before the image changes and promise a return to the set of parts.",
+      "sourceRefs": [
+        "U1",
+        "H2",
+        "H3",
+        "H4",
+        "H11"
+      ],
+      "cues": [
+        {
+          "atSeconds": 1,
+          "target": "Repository tree",
+          "action": "Keep the existing smooth Gource animation."
+        },
+        {
+          "atSeconds": 24,
+          "target": "Screph window",
+          "action": "Finish the File Explorer bridge over the repository tree; show Screph after narration ends and the application is ready."
+        }
+      ],
+      "speechBeats": [
+        "Working with images proved useful beyond interfaces. Screph can find and count objects, separate them from the background, and prepare examples for model training. Once checked, the processing can be used in a program. That connects image work with automation, from a window element to a set of parts. Now let’s take a quick look at graphical interface automation in File Explorer, then return to checking the set of bushings and plates."
+      ]
+    },
+    {
+      "id": "04",
+      "chapter": "From movement to images",
+      "title": "Finding the right window element",
+      "durationSeconds": 20,
+      "screenText": "Object and search area",
+      "speech": "Here is the search field in File Explorer. Move the window, and the old coordinates may no longer work. Automation needs a description of the object you want to interact with. In Screph, you can use its image and a search area.",
+      "visual": "A File Explorer screenshot on the native Canvas. Point to the search field. Do not draw a box or claim a search result in this scene.",
+      "callback": "The canvas follows from the original automation task. Describing an object will also help with parts and datasets.",
+      "sourceRefs": [
+        "H2",
+        "H3",
+        "A1",
+        "A2"
+      ],
+      "cues": [
+        {
+          "atSeconds": 2,
+          "target": "File Explorer screenshot",
+          "action": "Hold it on the canvas throughout the scene."
+        },
+        {
+          "atSeconds": 16,
+          "target": "Window element and search area",
+          "action": "Point to the search field; do not claim a completed search or a drawn box."
+        }
+      ],
+      "speechBeats": [
+        "Here is the search field in File Explorer. Move the window, and the old coordinates may no longer work. Automation needs a description of the object you want to interact with. In Screph, you can use its image and a search area."
+      ]
+    },
+    {
+      "id": "05",
+      "chapter": "An image becomes a task",
+      "title": "Action recording keeps window context",
+      "durationSeconds": 27,
+      "screenText": "Actions and window component information",
+      "speech": "An automation program needs to know what the user is working with. Screph has a mode for working with graphical interfaces. Action recording captures a sequence of interactions with a window. Windows information adds context about the components, when the application provides it. You can pass this recording to an agent as source material for an automation program.",
+      "visual": "On the File Explorer screenshot, show graphical interface automation mode (program_mode=gui_automation). Open AdvancedSettingsWindow, select source screen and strategy action_sequence in Capture settings, then point to capture_windows_ui_checkbox and the agent context handoff list. Do not apply settings, start recording, or open live File Explorer.",
+      "callback": "Move from coordinates to information about the target of an action. Prepared photos carry the film forward.",
+      "sourceRefs": [
+        "A3"
+      ],
+      "cues": [
+        {
+          "atSeconds": 2,
+          "target": "Graphical interface automation mode",
+          "action": "Show program_mode=gui_automation during beat 05a."
+        },
+        {
+          "atSeconds": 12,
+          "target": "Source and recording strategy",
+          "action": "During “Action recording,” select screen and action_sequence in Capture settings."
+        },
+        {
+          "atSeconds": 20,
+          "target": "Windows UI context and agent handoff",
+          "action": "During “Windows information,” show capture_windows_ui_checkbox and agent context handoff."
+        }
+      ],
+      "speechBeats": [
+        "An automation program needs to know what the user is working with. Screph has a mode for working with graphical interfaces.",
+        "Action recording captures a sequence of interactions with a window.",
+        "Windows information adds context about the components, when the application provides it. You can pass this recording to an agent as source material for an automation program."
+      ]
+    },
+    {
+      "id": "06",
+      "chapter": "An image becomes a task",
+      "title": "Three photos, one check",
+      "durationSeconds": 23,
+      "screenText": "Different lighting, the same counting task",
+      "speech": "We will use three photos to check the set of parts. The first has even lighting. The second is more dimly lit. In the third, the lighting changes again, and one bushing is missing. Let’s see how our settings handle these differences.",
+      "visual": "Import the three parts photos through native Capture after the File Explorer example. As each photo is named, select its timeline frame and wait for its pixels on the canvas. Restore the first frame before scene 07. These are photos, not a video.",
+      "callback": "Return to the opening photos and check how the selected approach handles variation.",
+      "sourceRefs": [
+        "H3",
+        "H4",
+        "A4",
+        "E1"
+      ],
+      "cues": [
+        {
+          "atSeconds": 1,
+          "target": "Three photos",
+          "action": "Import the images before narration."
+        },
+        {
+          "atSeconds": 5,
+          "target": "First photo",
+          "action": "During “The first,” select the first timeline frame."
+        },
+        {
+          "atSeconds": 10,
+          "target": "Second photo",
+          "action": "During “The second,” select the second frame."
+        },
+        {
+          "atSeconds": 15,
+          "target": "Third photo",
+          "action": "During “In the third,” select the third frame; restore the first before the next scene."
+        }
+      ],
+      "speechBeats": [
+        "We will use three photos to check the set of parts.",
+        "The first has even lighting.",
+        "The second is more dimly lit.",
+        "In the third, the lighting changes again, and one bushing is missing. Let’s see how our settings handle these differences."
+      ]
+    },
+    {
+      "id": "07",
+      "chapter": "An image becomes a task",
+      "title": "Choosing the area to check",
+      "durationSeconds": 18,
+      "screenText": "The parts area on the canvas",
+      "speech": "We can focus processing on the parts. Anything outside the selected area is left out of the check. Zooming in helps us place the area accurately and inspect the result.",
+      "visual": "Smoothly select the parts area, zoom in near a bushing, then restore the overview. No historical captions.",
+      "callback": "The area defines the specific part of the image used for this task.",
+      "sourceRefs": [
+        "H5",
+        "A2"
+      ],
+      "cues": [
+        {
+          "atSeconds": 2,
+          "target": "Parts area",
+          "action": "One coordinated box-and-pointer gesture."
+        },
+        {
+          "atSeconds": 11,
+          "target": "Small bushing",
+          "action": "Zoom at the pointer, hold, and restore the scale."
+        }
+      ],
+      "speechBeats": [
+        "We can focus processing on the parts. Anything outside the selected area is left out of the check. Zooming in helps us place the area accurately and inspect the result."
+      ]
+    },
+    {
+      "id": "08",
+      "chapter": "An image becomes a task",
+      "title": "Setting up area processing",
+      "durationSeconds": 13,
+      "screenText": "An operation and its parameters",
+      "speech": "Different tasks call for different processing. You may need to make edges clearer or separate an object from its background. Screph lets you adjust these operations on your own images and judge whether they suit the task.",
+      "visual": "Show the selected area’s Processing panel, operation selection, and parameters. No result has been computed yet.",
+      "callback": "Lead into comparing the source and result to make mistakes visible.",
+      "sourceRefs": [
+        "A1",
+        "A5"
+      ],
+      "cues": [
+        {
+          "atSeconds": 2,
+          "target": "Processing panel",
+          "action": "One overview of the open panel, without touring every operation and parameter."
+        }
+      ],
+      "speechBeats": [
+        "Different tasks call for different processing. You may need to make edges clearer or separate an object from its background. Screph lets you adjust these operations on your own images and judge whether they suit the task."
+      ]
+    },
+    {
+      "id": "09",
+      "chapter": "Checking what the program saw",
+      "title": "First, account for the lighting",
+      "durationSeconds": 24,
+      "screenText": "Lighting and tone · compare with the source",
+      "speech": "Lighting changes how the same part looks. Adjusting brightness, contrast, and gamma can make useful differences easier to see. Comparing with the source shows what changed. Recognition depends on preserving the edges and small details that help an algorithm distinguish objects.",
+      "visual": "Adjust brightness, contrast, and gamma in the native editor. Hold one wipe comparison with the source. Correction and segmentation are separate examples; later, Contours processes the original photo.",
+      "callback": "Image preparation and inspection address the lighting differences from scene 06.",
+      "sourceRefs": [
+        "A6"
+      ],
+      "cues": [
+        {
+          "atSeconds": 3,
+          "target": "Part boundary",
+          "action": "Show the image changing during correction."
+        },
+        {
+          "atSeconds": 12,
+          "target": "Source comparison",
+          "action": "Keep a single wipe comparison; hold the image without switching to a histogram."
+        }
+      ],
+      "speechBeats": [
+        "Lighting changes how the same part looks. Adjusting brightness, contrast, and gamma can make useful differences easier to see.",
+        "Comparing with the source shows what changed. Recognition depends on preserving the edges and small details that help an algorithm distinguish objects."
+      ]
+    },
+    {
+      "id": "10",
+      "chapter": "Checking what the program saw",
+      "title": "What segmentation gives us",
+      "durationSeconds": 26,
+      "screenText": "An object and its mask",
+      "speech": "Segmentation isolates an object. Here, GrabCut separates one bushing from the surrounding background. The resulting mask shows which pixels belong to the object. It can support further shape analysis. Checking its edge helps us see whether the algorithm included a shadow or lost part of the bushing.",
+      "visual": "Actually segment one bushing. Hold the large mask during the explanation; check the saved thumbnail without a separate hover. Counting the full set later uses the original photo.",
+      "callback": "The object from scene 07 gains a visible processing result; explain the mask through its purpose.",
+      "sourceRefs": [
+        "A7",
+        "E3"
+      ],
+      "cues": [
+        {
+          "atSeconds": 2,
+          "target": "One bushing",
+          "action": "Smoothly indicate its area."
+        },
+        {
+          "atSeconds": 11,
+          "target": "Mask",
+          "action": "Show the actual foreground and background."
+        },
+        {
+          "atSeconds": 20,
+          "target": "Edge near the shadow",
+          "action": "Hold a large, readable result with no pointer movement."
+        }
+      ],
+      "speechBeats": [
+        "Segmentation isolates an object. Here, GrabCut separates one bushing from the surrounding background.",
+        "The resulting mask shows which pixels belong to the object. It can support further shape analysis. Checking its edge helps us see whether the algorithm included a shadow or lost part of the bushing."
+      ]
+    },
+    {
+      "id": "11",
+      "chapter": "Checking what the program saw",
+      "title": "A simple approach still needs checking",
+      "durationSeconds": 20,
+      "screenText": "Which objects were counted?",
+      "speech": "To count the parts in the original photo, let’s try finding contours. The result includes both the bushings and the rectangular plates. That is not the count we need. Seeing the result makes the problem clear.",
+      "visual": "Return to the large original area. Show the actual Contours mask before circularity filtering, pointing first to a bushing and then a plate. Do not stage a failure.",
+      "callback": "The unwanted count creates a concrete question for the agent.",
+      "sourceRefs": [
+        "E1",
+        "E4"
+      ],
+      "cues": [
+        {
+          "atSeconds": 5,
+          "target": "Bushing and plate",
+          "action": "Show that both are included in the actual result."
+        },
+        {
+          "atSeconds": 14,
+          "target": "Plate",
+          "action": "Pause on the unwanted object before asking the agent."
+        }
+      ],
+      "speechBeats": [
+        "To count the parts in the original photo, let’s try finding contours.",
+        "The result includes both the bushings and the rectangular plates. That is not the count we need. Seeing the result makes the problem clear."
+      ]
+    },
+    {
+      "id": "12",
+      "chapter": "Checking what the program saw",
+      "title": "An agent’s advice on the result",
+      "durationSeconds": 34,
+      "screenText": "Exclude the unwanted plates",
+      "speech": "Let’s ask the agent about those extra objects. It has the image and the processing parameters. The agent’s replies for this film were recorded in advance; we run the processing and the program again. Here, it suggests a circularity filter. You can also delegate the whole task to an agent. It selects operations and parameters, and builds a processing sequence that you can check and edit.",
+      "visual": "Show the checked recorded agent reply about extra objects in Contours. Disclose recorded replies once in speech. Make no new model request.",
+      "callback": "The extra plates directly motivate the agent’s advice.",
+      "sourceRefs": [
+        "E4"
+      ],
+      "cues": [
+        {
+          "atSeconds": 1,
+          "target": "Checked agent reply",
+          "action": "Show the saved circularity advice without making a new request."
+        }
+      ],
+      "agentPrompts": [
+        "Why were both bushings and rectangular plates selected? Look at the image, contours, and parameters. I need the round bushings. Suggest one setting we can check; do not apply anything."
+      ],
+      "speechBeats": [
+        "Let’s ask the agent about those extra objects. It has the image and the processing parameters. The agent’s replies for this film were recorded in advance; we run the processing and the program again. Here, it suggests a circularity filter. You can also delegate the whole task to an agent. It selects operations and parameters, and builds a processing sequence that you can check and edit."
+      ]
+    },
+    {
+      "id": "13",
+      "chapter": "From settings to a program",
+      "title": "Check and save the settings",
+      "durationSeconds": 21,
+      "screenText": "Circularity 0.8 · save the project",
+      "speech": "We can check the agent’s advice on the same image. A circularity filter narrows down which contours fit our task. The plates are gone from the result, and the bushings remain. We save the checked settings in the project, ready to use again without adjusting them for every photo.",
+      "visual": "Set the native circularity control to 0.8, rerun Contours, and show the result without plates. Save the checked project through the normal action.",
+      "callback": "The checked correction becomes a saved input for the program.",
+      "sourceRefs": [
+        "E4",
+        "A9"
+      ],
+      "cues": [
+        {
+          "atSeconds": 1,
+          "target": "Circularity 0.8",
+          "action": "Change the parameter and run processing."
+        },
+        {
+          "atSeconds": 10,
+          "target": "Bushings without plates",
+          "action": "Start the second beat after the result, then save the project."
+        }
+      ],
+      "speechBeats": [
+        "We can check the agent’s advice on the same image. A circularity filter narrows down which contours fit our task.",
+        "The plates are gone from the result, and the bushings remain. We save the checked settings in the project, ready to use again without adjusting them for every photo."
+      ]
+    },
+    {
+      "id": "14",
+      "chapter": "From settings to a program",
+      "title": "Using the settings in a program",
+      "durationSeconds": 24,
+      "screenText": "Screph Code · repeat processing with a program",
+      "speech": "With many photos, we need to repeat this process automatically. The agent receives the saved project and a task to write a program that processes a folder and puts the results in a table. In Screph Code, you can inspect the program and adapt it to your task. It uses the processing settings we have already checked. Let’s run it on our three photos.",
+      "visual": "Show the exact saved agent reply and program in Screph Code. After “Let’s run it on our three photos,” actually run the checked code.",
+      "callback": "Apply the saved processing to the folder of photos from scene 06.",
+      "sourceRefs": [
+        "H7",
+        "H8",
+        "H9",
+        "A10",
+        "E5"
+      ],
+      "cues": [
+        {
+          "atSeconds": 3,
+          "target": "Program task",
+          "action": "Show the complete task meaning without reading technical conditions aloud."
+        },
+        {
+          "atSeconds": 13,
+          "target": "Source code",
+          "action": "Point to understandable inputs and outputs; allow time to inspect."
+        },
+        {
+          "atSeconds": 23,
+          "target": "Run",
+          "action": "Execute the actual checked code."
+        }
+      ],
+      "agentPrompts": [
+        "Write a small Python program to batch-check images of parts using the already saved processing workflow in a Screph project. Do not run code or install packages. Return the complete source in one python block. Use the public automation_runtime.evaluate_project_cv(project_path, subject_id, frame) for each source file; do not invent a detector, use private imports, or modify the saved project. Inputs: --project for the confirmed project path, --subject for the selected subject identifier with its checked CV binding, --input for the image folder, and --output for a separate results folder. Use the existing Screph environment, standard library, and installed Pillow; no network, training, or new dependencies. Process PNG/JPG/JPEG in stable filename order. The saved operation is Contours. For every ProjectCVObservation, check status=ok, method=Contours, and matching subject_id. Read the count from the complete owner field metrics.contours_count after saved filters. It must be a finite nonnegative integer. Do not count detections; this operation leaves them empty. source_regions is a bounded geometry overview, not a complete count. Save UTF-8 batchcounts.csv with header file,count,status; derive counts from actual results without hardcoding values or file counts. Reading or processing failures must produce an explicit status, clear message, and nonzero exit code; do not imply complete success. If metrics.contours_count is missing or invalid, or processing failed, record an error instead of a number. Do not reconstruct a count from a thumbnail or bounded geometry list. Make contact-sheet.png with source images in CSV order, proportional thumbnails, filenames, and actual count/status. Do not overwrite inputs. Empty input is an error. Add --help, explicit thumbnail sizes and column count, and a short summary. Include no GUI input and do not automatically grant custom Python execution opt-in. If the saved binding requires separate permission or does not fit the public API, explain the blocker without bypassing it. Do not trust saved code automatically or change backend settings."
+      ],
+      "speechBeats": [
+        "With many photos, we need to repeat this process automatically. The agent receives the saved project and a task to write a program that processes a folder and puts the results in a table.",
+        "In Screph Code, you can inspect the program and adapt it to your task. It uses the processing settings we have already checked. Let’s run it on our three photos."
+      ]
+    },
+    {
+      "id": "15",
+      "chapter": "From settings to a program",
+      "title": "Back to the missing part",
+      "durationSeconds": 21,
+      "screenText": "6 · 6 · 5",
+      "speech": "The program processed the three original photos and saved the counts. Alongside the table is a sheet showing the photos and their counts. Six, six, and five. The last photo really does have one bushing missing. We can check the result against the image. For this task, the shape of the parts was enough.",
+      "visual": "First show the actual CSV after successful execution. Before “Alongside the table,” import and display the program’s contact sheet. Hold it through the six/six/five explanation and the transition to training examples.",
+      "callback": "The counting task is complete. The next example begins with a new image and the ability to train your own model.",
+      "sourceRefs": [
+        "E1",
+        "E5"
+      ],
+      "cues": [
+        {
+          "atSeconds": 3,
+          "target": "Three results",
+          "action": "Hold the table without scrolling."
+        },
+        {
+          "atSeconds": 10,
+          "target": "Five and the empty space",
+          "action": "Match the last count to the photo."
+        }
+      ],
+      "speechBeats": [
+        "The program processed the three original photos and saved the counts.",
+        "Alongside the table is a sheet showing the photos and their counts. Six, six, and five. The last photo really does have one bushing missing. We can check the result against the image. For this task, the shape of the parts was enough."
+      ]
+    },
+    {
+      "id": "16",
+      "chapter": "Preparing examples for a model",
+      "title": "Your own model starts with examples",
+      "durationSeconds": 24,
+      "screenText": "Prepare a dataset for your own model",
+      "speech": "In Screph, you can also train your own model to recognize objects, with a dataset prepared on the canvas. Now let’s ask the agent to mark the bananas and the non-bananas.",
+      "visual": "Before narration, use native Capture to open the original photo of a person and bananas, without boxes. Hold it during the training and dataset explanation and the request. After the request finishes, show the recorded reply, then open its actual saved annotation.",
+      "callback": "Change the subject and move from a simple rule to training examples.",
+      "sourceRefs": [
+        "U2",
+        "E6"
+      ],
+      "cues": [
+        {
+          "atSeconds": 0,
+          "target": "Photo of a person and bananas",
+          "action": "Show the unboxed image before narration so the dataset source is clear."
+        },
+        {
+          "atSeconds": 10,
+          "target": "Bananas and person",
+          "action": "Keep the original photo visible throughout the agent request."
+        },
+        {
+          "atSeconds": 15,
+          "target": "Agent reply and boxes",
+          "action": "After the request finishes, show the saved reply and its actual annotation."
+        }
+      ],
+      "agentPrompts": [
+        "Mark the bananas and people"
+      ],
+      "speechBeats": [
+        "In Screph, you can also train your own model to recognize objects, with a dataset prepared on the canvas.",
+        "Now let’s ask the agent to mark the bananas and the non-bananas."
+      ]
+    },
+    {
+      "id": "17",
+      "chapter": "Preparing examples for a model",
+      "title": "Annotation becomes a training example",
+      "durationSeconds": 25,
+      "screenText": "Check annotation → add to the dataset",
+      "speech": "An agent can help prepare annotation for model training. A person reviews it and refines the object boundaries. Here, the box around the person needs an adjustment. We will add the checked boxes to the dataset along with the photo. These examples tell the model which objects to find and where they are. In Screph, you can prepare, save, and edit annotation in one workflow.",
+      "visual": "In a working copy, adjust the person’s box with an actual gesture. Then create an object detection dataset, add both classes, and open that same photo with boxes in the dataset. Show actual saving.",
+      "callback": "The canvas from scene 04 and editing from scene 07 gain a new role. Explain why the annotation was prepared.",
+      "sourceRefs": [
+        "H10",
+        "A11",
+        "E6",
+        "E7"
+      ],
+      "cues": [
+        {
+          "atSeconds": 2,
+          "target": "Person’s box",
+          "action": "Drag the boundary with the pointer moving alongside it."
+        },
+        {
+          "atSeconds": 15,
+          "target": "Dataset photo and classes",
+          "action": "Transfer the annotation through the native action and show both saved entries."
+        }
+      ],
+      "speechBeats": [
+        "An agent can help prepare annotation for model training. A person reviews it and refines the object boundaries. Here, the box around the person needs an adjustment.",
+        "We will add the checked boxes to the dataset along with the photo. These examples tell the model which objects to find and where they are. In Screph, you can prepare, save, and edit annotation in one workflow."
+      ]
+    },
+    {
+      "id": "18",
+      "chapter": "Preparing examples for a model",
+      "title": "From examples to your own model",
+      "durationSeconds": 28,
+      "screenText": "Dataset and training settings",
+      "speech": "An object can look different from another angle or under different lighting. When rules cannot easily describe those differences, you can train a model on examples. Screph connects dataset preparation with training setup. You need varied images and separate examples to evaluate the results. Here, we have prepared only the first example. We do not start training in this film.",
+      "visual": "Show the native dataset and training parameters. Return the pointer to model selection; do not point to an inactive start control. Do not start training or download a model.",
+      "callback": "Lighting variation returns as a reason to include diverse training examples.",
+      "sourceRefs": [
+        "H10",
+        "A12",
+        "E7"
+      ],
+      "cues": [
+        {
+          "atSeconds": 3,
+          "target": "Dataset",
+          "action": "Keep the currently prepared examples visible."
+        },
+        {
+          "atSeconds": 14,
+          "target": "Model selection and training settings",
+          "action": "Point to each; do not press start."
+        },
+        {
+          "atSeconds": 24,
+          "target": "Evaluation transition",
+          "action": "Show the evaluation area only if the actual interface provides it; invent no results."
+        }
+      ],
+      "speechBeats": [
+        "An object can look different from another angle or under different lighting. When rules cannot easily describe those differences, you can train a model on examples. Screph connects dataset preparation with training setup. You need varied images and separate examples to evaluate the results. Here, we have prepared only the first example. We do not start training in this film."
+      ]
+    },
+    {
+      "id": "19",
+      "chapter": "What the work on Screph has led to",
+      "title": "Check the saved example",
+      "durationSeconds": 17,
+      "screenText": "The photo and its checked annotation",
+      "speech": "We have reopened the saved example. The photo and boxes stay together, and the annotation can be checked and corrected. Processing follows the same principle. The person using a result should be able to understand it.",
+      "visual": "Reopen the saved dataset photo and both corrected boxes. After the panels rearrange, fit the image to the available area. Move the pointer off the objects and remove tooltips before the hold.",
+      "callback": "The conclusion rests on the displayed, saved image.",
+      "sourceRefs": [
+        "U1",
+        "A1",
+        "A8",
+        "A11"
+      ],
+      "cues": [
+        {
+          "atSeconds": 1,
+          "target": "Saved training example",
+          "action": "Open the boxed photo and fit it to the available area."
+        },
+        {
+          "atSeconds": 8,
+          "target": "Two checked boxes",
+          "action": "Move off the objects, remove hover tooltips, and hold."
+        }
+      ],
+      "speechBeats": [
+        "We have reopened the saved example. The photo and boxes stay together, and the annotation can be checked and corrected. Processing follows the same principle. The person using a result should be able to understand it."
+      ]
+    },
+    {
+      "id": "20",
+      "chapter": "What the work on Screph has led to",
+      "title": "Start with a small task of your own",
+      "durationSeconds": 16,
+      "screenText": "Screph · start with your own task",
+      "speech": "Screph brings images, processing, and code together around a practical task. One checked example can lead to a repeatable program or to preparing your own model. The documentation and short demonstrations explore the individual tools in more detail.",
+      "visual": "Hold an overview of the application and the relevant documentation entry with its linked demonstration. Keep the final photo recognizable. End without adding capabilities, promises, or a sales pitch.",
+      "callback": "Return to a small, checkable example and lead into the regular learning demonstrations.",
+      "sourceRefs": [
+        "A1",
+        "A13"
+      ],
+      "cues": [
+        {
+          "atSeconds": 3,
+          "target": "Your own images and results",
+          "action": "One stable shot with a stationary pointer."
+        },
+        {
+          "atSeconds": 15,
+          "target": "Relevant documentation and demonstration",
+          "action": "Briefly point to the entry; do not start another tour."
+        }
+      ],
+      "speechBeats": [
+        "Screph brings images, processing, and code together around a practical task. One checked example can lead to a repeatable program or to preparing your own model. The documentation and short demonstrations explore the individual tools in more detail."
+      ]
+    }
+  ],
+  "narrationProfile": "narration.en-US.json",
+  "realAgentRunsNotPerformed": false,
+  "mediaManifest": "media/machine-parts/manifest.json",
+  "agentRecordingsPrepared": true,
+  "agentWorkflow": {
+    "mode": "record-review-replay",
+    "recordBeforeFilming": true,
+    "replayNetworkRequests": false,
+    "spokenDisclosureScene": "12",
+    "repeatVisualDisclosure": false,
+    "actualApplyAndExecution": true,
+    "missingRecording": {
+      "noticeSeconds": 3,
+      "blockingDialog": false,
+      "continueAtNextStep": true,
+      "automaticModelRequest": false
+    }
+  },
+  "guiAutomationRunNotPerformed": true,
+  "partsAssetsPrepared": true,
+  "mainMedia": [
+    "media/machine-parts/parts-01.png",
+    "media/machine-parts/parts-02.png",
+    "media/machine-parts/parts-03.png"
+  ],
+  "recordingPreparationTask": {
+    "purpose": "File Explorer folder+filetype preparation before filming, outside the three on-screen agent scenes",
+    "prompt": "Prepare a File Explorer automation program with folder and filetype inputs. Current folder only, no recursion. Find current components using recorded Windows UI properties/parentchain; traverse visible rows with mousemoves/clicks through the configured backend, scroll when needed, select matchingtype, use the normal Copy as path context command, then a separate Unicode clipboard bridge. Do not use old coordinates/PID/HWND, a console, direct filesystem enumeration, Explorer search, UIA Invoke/SetValue, or three hardcoded filenames as a shortcut. Check transitions; ambiguity or an incomplete tree must block action. Account for virtualization, end of list, and repeated rows. The public WindowsUiClient currently supports only exact find/wait of one target, without children/visible-row enumeration; identify and prepare the missing integration before native recording. Acceptance requires two different folders and filetype values, one list requiring scrolling, and complete agreement of fresh clipboard paths with an independent oracle. Do not change permissions/backend or run actions now. Save exact context/code/receipt before filming.",
+    "implementationPrepared": true,
+    "nativeRunsPerformed": false,
+    "currentFolderOnly": true,
+    "includedInFilm": false,
+    "exclusionReason": "The user cancelled File Explorer automation execution; scene 05 only explains action recording and component metadata."
+  },
+  "presentation": {
+    "applicationScenes": "native_screph_demonstrations",
+    "separateApplicationInterface": false,
+    "simulatedApplicationScreens": false,
+    "experimentalCatalogOnly": true,
+    "repositoryHistory": {
+      "renderer": "external_existing_tool",
+      "realTrackedPaths": true,
+      "fileContentsTransferred": false,
+      "customRenderer": false,
+      "metadataDirectory": "history/gource",
+      "source": "fresh_full_github_mirror",
+      "sourceRef": "refs/heads/main",
+      "sourceHead": "e6e3bcc6285421fb8d66e68a1eec562b233804c0",
+      "firstDate": "2025-06-15",
+      "lastDate": "2026-09-24",
+      "lineage": "actual parent edges through the oldest reachable root; first parent on ties"
+    },
+    "openingSceneIds": [
+      "01",
+      "02",
+      "03"
+    ],
+    "preloadApplicationDuringOpening": true,
+    "openingHistorySeconds": 35
+  },
+  "fullFilmRecorded": false,
+  "editorialStatus": "revised_after_three_astra_reviews",
+  "sourcesDocument": "FILM_SOURCES.md",
+  "narrativeMode": "capabilities_demonstrated_by_tasks",
+  "previousScreenplayArchive": "verification/screenplay-v1.7.json",
+  "componentEvidence": {
+    "scope": "earlier_component_recordings_only; not screenplay 2.2"
+  },
+  "style": {
+    "audience": "end user",
+    "narration": "English Google speech; prepared audio belongs to the en-US film profile.",
+    "firstPersonScope": "author recollections supplied in conversation",
+    "banTechnicalArchitectureInSpeech": true,
+    "banExplainedJoke": true,
+    "evidenceIsNotNarration": true
+  },
+  "wordCount": 965,
+  "timing": {
+    "kind": "editorial_target_not_measured",
+    "note": "Slots include pauses and actions. Refine after narration and editing; do not speed up speech to fit a slot."
+  },
+  "source_locale": "ru-RU",
+  "source_sha256": "3f2ae2f17ddc4ec97d620b971f80479eb79d175110a9baf15c39b66e4a8965f4"
+}

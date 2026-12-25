@@ -1,0 +1,20 @@
+{
+  "name": "screph-codegen-monaco-editor",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "clean": "node ./scripts/clean-assets.mjs",
+    "build": "npm run clean && vite build",
+    "dev": "vite --host 127.0.0.1"
+  },
+  "dependencies": {
+    "monaco-editor": "^0.55.1"
+  },
+  "overrides": {
+    "dompurify": "^3.4.17"
+  },
+  "devDependencies": {
+    "vite": "^7.3.7"
+  }
+}

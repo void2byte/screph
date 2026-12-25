@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.industrial.part-counting",
+  "name": "industrial-part-counting",
+  "title": "Counting parts by mask",
+  "description": "Count separate components in a binary mask, check area and merging of adjacent parts.",
+  "version": "0.2.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "industrial"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring"
+  ],
+  "agents": [
+    "assistant"
+  ],
+  "files": {
+    "references/recipe.md": "9071884d7cd2398cd9553bee4b4b06fd3fd50192420b61880d20229cd261ede4",
+    "references/touching-instances.md": "5b47d956d9975ce53f12fdb42e718df7ec151c39f3dd6b00db4cc7e8d2c4cd42",
+    "SKILL.md": "fe9e759376330962ee8a807ec72498a8c3e9792db76122f02137601cac964a3c"
+  }
+}

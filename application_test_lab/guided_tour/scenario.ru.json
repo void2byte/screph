@@ -1,0 +1,1109 @@
+{
+  "format": "screph.guided-tour.v1",
+  "version": "1.1.0-task-specific-speech",
+  "locale": "ru_RU",
+  "base_sha": "17a4438d8497caa1113ce585daeadd74d6b78f9d",
+  "title": "От изображения к проверяемому результату",
+  "seed": 73129,
+  "scenario_id": "demo.guided-tour",
+  "chapters": [
+    {
+      "id": "orientation",
+      "title": "Задача и рабочая среда"
+    },
+    {
+      "id": "sources",
+      "title": "Источники и таймлайн"
+    },
+    {
+      "id": "authoring",
+      "title": "Объекты, признаки, связи и история"
+    },
+    {
+      "id": "vision",
+      "title": "Компьютерное зрение и проверяемые результаты"
+    },
+    {
+      "id": "learning",
+      "title": "Данные, разметка и обучение"
+    },
+    {
+      "id": "delivery",
+      "title": "Сохранение и доставка"
+    },
+    {
+      "id": "runtime",
+      "title": "Программа и проверка результата"
+    },
+    {
+      "id": "code",
+      "title": "Screph Code и агенты"
+    },
+    {
+      "id": "agent",
+      "title": "Агент"
+    },
+    {
+      "id": "voice",
+      "title": "Голос"
+    },
+    {
+      "id": "input",
+      "title": "Ввод и запись действий"
+    },
+    {
+      "id": "environment",
+      "title": "Среда, настройки, помощь и аккаунт"
+    },
+    {
+      "id": "conclusion",
+      "title": "Итог"
+    }
+  ],
+  "presets": {
+    "full": {
+      "description": "Все главы: подключённое ядро выполняется; неподключённые шаги получают blocked."
+    },
+    "website": {
+      "description": "Короткий монтаж только подключённых шагов; подготовка и пропуски времени отражаются в метаданных."
+    },
+    "chapter": {
+      "description": "Одна глава плюс транзитивная подготовка; подготовка не входит в её видео."
+    },
+    "screenshots": {
+      "description": "Те же действия и проверки; короткие выдержки, clean/annotated PNG, без фильма."
+    }
+  },
+  "gates": {
+    "capture_live_adapter": {
+      "status": "not_connected",
+      "reason": "Отдельный адаптер тура; видео/кодек либо явно выбранная камера/URL/область экрана. Никаких автоподключений.",
+      "user_reason": "Видео и запись окна рассматриваются в отдельных демонстрациях. Здесь используем три сохранённых изображения; камера и сетевой поток не подключаются."
+    },
+    "advanced_authoring_adapter": {
+      "status": "not_connected",
+      "reason": "Адаптер расширенной главы отсутствует; внешняя модель не требуется. Не скрывать этот пробел.",
+      "user_reason": "Для непрямоугольного объекта можно выбрать другую форму. Область-контейнер служит для состава объектов, а не просто для временного выбора. Этот маршрут ограничен прямоугольными элементами и признаком."
+    },
+    "pipeline_authoring_adapter": {
+      "status": "not_connected",
+      "reason": "Адаптер выполнения отсутствует; нужен доступный каталог совместимых операций, без скрытых fallback.",
+      "user_reason": "Чтобы сравнить Canny с предварительным сглаживанием, откройте демонстрацию «Чистый контур». Здесь новый расчёт схемы не запускается и промежуточные результаты не получены."
+    },
+    "ocr_model_review_adapter": {
+      "status": "not_connected",
+      "reason": "Отдельный адаптер и уже подготовленный OCR/model runtime. Скачивания и платные запросы запрещены.",
+      "user_reason": "Для чтения надписи нужен настроенный OCR, для нейросетевой операции — её модель и среда. Здесь эти операции не запускаются. Маска границ не заменяет распознанный текст или принятую разметку."
+    },
+    "training_disallowed": {
+      "status": "forbidden_by_task",
+      "reason": "Обучение запрещено этой задачей; дополнительно требуются ml.runtime, готовые веса, ресурсы и адаптер главы.",
+      "user_reason": "Перед обучением подготовьте достаточный набор проверенных примеров и зафиксируйте версию данных. Один учебный образец не проверяет качество будущей модели. Запуска обучения и его метрик здесь нет."
+    },
+    "model_delivery_adapter": {
+      "status": "not_connected",
+      "reason": "Отдельный адаптер и проверенные готовые модельные артефакты; обучение не выполняется.",
+      "user_reason": "После обучения проверьте ошибки на отдельных примерах. Выбор модели для дальнейшей работы и её включение в программу — отдельные действия. В этом маршруте обученной модели нет."
+    },
+    "code_agent_adapter": {
+      "status": "not_connected",
+      "reason": "Адаптер и подготовленный редактор/агент; внешние платные запросы запрещены.",
+      "user_reason": "В демонстрации Screph Code агент получает копию этого проекта и создаёт программу по задаче. Здесь запрос агенту не отправляется: показанный ранее код был подготовлен заранее."
+    },
+    "agent_adapter": {
+      "status": "not_connected",
+      "reason": "Отдельный адаптер; включённый агент, профиль, согласия и разрешённый бюджет. В этом задании внешние платные вызовы запрещены.",
+      "user_reason": "Агент может подготовить изменение по задаче. Перед применением нужно проверить выбранные объекты и содержание предложения. Здесь такого запроса нет; отдельная демонстрация показывает разметку двух фотографий."
+    },
+    "voice_adapter": {
+      "status": "not_connected",
+      "reason": "Адаптер, доступный speech runtime и разрешённый источник аудио; без скачивания/платных вызовов.",
+      "user_reason": "Для диктовки выберите объект, поставщика распознавания и микрофон. После записи проверьте весь текст и его привязку. В этом маршруте описания вводятся текстом, а запись звука не выполняется."
+    },
+    "physical_input_adapter": {
+      "status": "not_connected",
+      "reason": "Адаптер контролируемого target и явно выбранное готовое устройство/драйвер; установка и неконтролируемый ввод запрещены.",
+      "user_reason": "Найти кнопку, отправить нажатие и проверить изменение интерфейса — три разных действия. Этот маршрут проверяет поиск на изображениях; курсор демонстрации не выполняет ввод в других приложениях."
+    },
+    "environment_pages_adapter": {
+      "status": "not_connected",
+      "reason": "Адаптер страниц отсутствует; состояние редакции/аккаунта не обходится.",
+      "user_reason": "Для следующей задачи проверьте только нужные компоненты и подключения. Показ настройки не равен проверочному запросу. Этот маршрут не выполняет вход в аккаунт, установку или очистку данных."
+    }
+  },
+  "steps": [
+    {
+      "id": "GT-001",
+      "chapter": "orientation",
+      "action": "orient",
+      "duration_s": 16,
+      "title": "Найти деталь после перемещения",
+      "on_screen": "Задача: деталь, область поиска и три проверочных кадра.",
+      "narration": "Соберём описание поиска: где искать деталь и как она выглядит. Затем проверим программу на исходном кадре, после перемещения и без детали.",
+      "actions": [
+        "Открыть Selector штатным context.ensure_selector().",
+        "Дождаться завершения стартовых таймеров.",
+        "Показать Canvas и панели в отдельном процессе Test Lab."
+      ],
+      "expected": "Видно настоящее окно Selector с учебной плашкой; запись ещё не выдаётся за выполненную операцию.",
+      "checks": [
+        "Selector принадлежит managed Test Lab.",
+        "Canvas, CV и Capture существуют."
+      ],
+      "requires_steps": [],
+      "website_s": 6,
+      "kind": "explanation",
+      "dependency": "Установленный source-runtime Screph; разрешённая capability element-selection.",
+      "gate": null,
+      "screenshot": {
+        "name": "gt-001-orient.png",
+        "alt": "Видно настоящее окно Selector с учебной плашкой; запись ещё не выдаётся за выполненную операцию.",
+        "section": "Задача и рабочая среда"
+      },
+      "sources": [
+        "application_test_lab/context.py:30-44",
+        "application_test_lab/core_scenarios.py:46-76"
+      ],
+      "website_narration": "Поиск детали: задаём область, образец и проверку отсутствия.",
+      "success_on_screen": "Открыто рабочее окно для учебного проекта.",
+      "result_narration": ""
+    },
+    {
+      "id": "GT-010",
+      "chapter": "sources",
+      "action": "import_images",
+      "duration_s": 25,
+      "title": "Три кадра для проверки",
+      "on_screen": "Исходный кадр → перемещение → отсутствие.",
+      "narration": "Загружаем три изображения одной задачи. Первый нужен для разметки, второй проверит перенос поиска, третий — ложное совпадение, когда детали нет.",
+      "actions": [
+        "Создать три детерминированных PNG в workspace тура.",
+        "SourceController.replace_media_sources([original, shifted, absent]).",
+        "Дождаться трёх кадров и завершения импорта; go_to_frame(0); Fit image."
+      ],
+      "expected": "Исходный макет 768×512 на Canvas; в Capture доступны три кадра.",
+      "checks": [
+        "get_frame_count()==3.",
+        "is_media_update_pending==False.",
+        "Пиксели Canvas совпадают с original.png по SHA-256 RGBA."
+      ],
+      "requires_steps": [
+        "GT-001"
+      ],
+      "website_s": 8,
+      "kind": "operation",
+      "dependency": "Установленный source-runtime Screph; разрешённая capability element-selection.",
+      "gate": null,
+      "screenshot": {
+        "name": "gt-010-import-images.png",
+        "alt": "Исходный макет 768×512 на Canvas; в Capture доступны три кадра.",
+        "section": "Источники и таймлайн"
+      },
+      "sources": [
+        "application_test_lab/authoring_cycle/execution.py:49-65",
+        "docs/screen_selector/capture/README.md:48-70"
+      ],
+      "website_narration": "Загружаем исходный кадр, кадр со сдвигом и кадр без детали.",
+      "success_on_screen": "В таймлайне три кадра; на Canvas открыт исходный.",
+      "result_narration": "В таймлайне три кадра; на Canvas открыт исходный."
+    },
+    {
+      "id": "GT-012",
+      "chapter": "sources",
+      "action": "blocked",
+      "duration_s": 32,
+      "title": "Другие источники изображения",
+      "on_screen": "Живой источник в этом маршруте не запускается.",
+      "narration": "Видео и запись окна рассматриваются в отдельных демонстрациях. Здесь используем три сохранённых изображения; камера и сетевой поток не подключаются.",
+      "actions": [
+        "План: выбрать один разрешённый источник в Capture.",
+        "План: дождаться реального нового кадра, остановить источник и проверить его освобождение."
+      ],
+      "expected": "Для полной главы: обновляющиеся кадры с идентичностью источника; сейчас — blocked без подмены.",
+      "checks": [
+        "Настоящие кадры, а не заставка.",
+        "Остановка worker и отсутствие поздней публикации."
+      ],
+      "requires_steps": [
+        "GT-010"
+      ],
+      "website_s": 0,
+      "kind": "gated",
+      "dependency": "Отдельный адаптер тура; видео/кодек либо явно выбранная камера/URL/область экрана. Никаких автоподключений.",
+      "gate": "capture_live_adapter",
+      "screenshot": {
+        "name": "gt-012-blocked.png",
+        "alt": "Для полной главы: обновляющиеся кадры с идентичностью источника; сейчас — blocked без подмены.",
+        "section": "Источники и таймлайн"
+      },
+      "sources": [
+        "docs/screen_selector/capture/README.md:48-100",
+        "docs/screen_selector/capture/MODULE_MAP.md:123-158"
+      ],
+      "website_narration": "",
+      "success_on_screen": "Новый живой источник не подключён.",
+      "result_narration": ""
+    },
+    {
+      "id": "GT-020",
+      "chapter": "authoring",
+      "action": "draw_search",
+      "duration_s": 26,
+      "title": "Где искать",
+      "on_screen": "Обводим рабочую область и записываем её назначение.",
+      "narration": "Большая рамка ограничивает место поиска. В описании указываем не искать вне неё: одного изображения образца недостаточно, чтобы объяснить границы задачи.",
+      "actions": [
+        "Выбрать ToolsPanelCreationIntentCombo=element и ToolsPanelShapeButton_rect.",
+        "Нарисовать ROI (16,16)–(752,496) через CanvasScene и преобразование координат.",
+        "Вписать описание в ElementPropertiesWidget.main_annotation_edit."
+      ],
+      "expected": "На Canvas есть большая область поиска с сохранённым описанием.",
+      "checks": [
+        "Добавлен ровно один элемент.",
+        "Границы совпадают с ROI с допуском 2 px.",
+        "description_human совпадает с введённым текстом."
+      ],
+      "requires_steps": [
+        "GT-010"
+      ],
+      "website_s": 8,
+      "kind": "operation",
+      "dependency": "Установленный source-runtime Screph; разрешённая capability element-selection.",
+      "gate": null,
+      "screenshot": {
+        "name": "gt-020-draw-search.png",
+        "alt": "На Canvas есть большая область поиска с сохранённым описанием.",
+        "section": "Объекты, признаки, связи и история"
+      },
+      "sources": [
+        "application_test_lab/canvas/creation.py:13-63",
+        "application_test_lab/authoring_cycle/execution.py:69-93"
+      ],
+      "website_narration": "Обводим место поиска и сохраняем его назначение.",
+      "success_on_screen": "Создана область поиска с сохранённым описанием.",
+      "result_narration": "Создана область поиска с сохранённым описанием."
+    },
+    {
+      "id": "GT-021",
+      "chapter": "authoring",
+      "action": "draw_template",
+      "duration_s": 26,
+      "title": "Что искать",
+      "on_screen": "Отдельно выделяем образец детали.",
+      "narration": "Меньшая рамка показывает нужную деталь, а не всю сцену. В описании задаём и отрицательный случай: когда такой детали нет, программа не должна возвращать совпадение.",
+      "actions": [
+        "Тем же инструментом нарисовать ROI шаблона (236,140)–(476,332).",
+        "Записать описание: «Найти эту учебную деталь; при отсутствии не возвращать совпадение»."
+      ],
+      "expected": "Отдельная рамка шаблона и её текстовое назначение.",
+      "checks": [
+        "Новый элемент имеет ожидаемые границы и описание.",
+        "ID отличается от области поиска."
+      ],
+      "requires_steps": [
+        "GT-020"
+      ],
+      "website_s": 8,
+      "kind": "operation",
+      "dependency": "Установленный source-runtime Screph; разрешённая capability element-selection.",
+      "gate": null,
+      "screenshot": {
+        "name": "gt-021-draw-template.png",
+        "alt": "Отдельная рамка шаблона и её текстовое назначение.",
+        "section": "Объекты, признаки, связи и история"
+      },
+      "sources": [
+        "application_test_lab/authoring_cycle/execution.py:31-138"
+      ],
+      "website_narration": "Выделяем образец; при отсутствии детали совпадения быть не должно.",
+      "success_on_screen": "Образец сохранён отдельно от области поиска.",
+      "result_narration": "Образец сохранён отдельно от области поиска."
+    },
+    {
+      "id": "GT-025",
+      "chapter": "authoring",
+      "action": "draw_feature",
+      "duration_s": 24,
+      "title": "Визуальный ориентир",
+      "on_screen": "Создаём признак справа от детали.",
+      "narration": "Выбираем тип «Признак» и обводим ориентир рядом с деталью. Это самостоятельная геометрия для описания задачи, а не ещё один обычный элемент и не числовое свойство.",
+      "actions": [
+        "ToolsPanelCreationIntentCombo=feature_region; прямоугольник.",
+        "Нарисовать ROI (540,176)–(688,312)."
+      ],
+      "expected": "Рядом с шаблоном появился объект в features_map, а не новый обычный элемент.",
+      "checks": [
+        "Ровно один новый feature.",
+        "Совпадение геометрии."
+      ],
+      "requires_steps": [
+        "GT-021"
+      ],
+      "website_s": 0,
+      "kind": "operation",
+      "dependency": "Установленный source-runtime Screph; разрешённая capability element-selection.",
+      "gate": null,
+      "screenshot": {
+        "name": "gt-025-draw-feature.png",
+        "alt": "Рядом с шаблоном появился объект в features_map, а не новый обычный элемент.",
+        "section": "Объекты, признаки, связи и история"
+      },
+      "sources": [
+        "application_test_lab/canvas/creation.py:26-63",
+        "application_test_lab/canvas/scene.py:82-109"
+      ],
+      "website_narration": "",
+      "success_on_screen": "Ориентир появился в наборе признаков.",
+      "result_narration": "Ориентир появился в наборе признаков."
+    },
+    {
+      "id": "GT-026",
+      "chapter": "authoring",
+      "action": "relation",
+      "duration_s": 25,
+      "title": "Явная связь с ориентиром",
+      "on_screen": "Соединяем образец и признак.",
+      "narration": "Связываем деталь с ориентиром. Так отношение сохраняется в структуре проекта; соседство двух рамок само по себе такой связи не создаёт.",
+      "actions": [
+        "Включить universal; выбрать association через существующий владелец relation type.",
+        "Выбрать шаблон и нажать кнопку связи возле рамки; проверить relation_pending.",
+        "Навести и кликнуть по признаку."
+      ],
+      "expected": "Одна новая ассоциация между шаблоном и признаком.",
+      "checks": [
+        "Ровно одна новая edge.",
+        "source.id — шаблон; target.id — признак."
+      ],
+      "requires_steps": [
+        "GT-025"
+      ],
+      "website_s": 0,
+      "kind": "operation",
+      "dependency": "Установленный source-runtime Screph; разрешённая capability element-selection.",
+      "gate": null,
+      "screenshot": {
+        "name": "gt-026-relation.png",
+        "alt": "Одна новая ассоциация между шаблоном и признаком.",
+        "section": "Объекты, признаки, связи и история"
+      },
+      "sources": [
+        "application_test_lab/canvas/relations.py:15-34",
+        "application_test_lab/canvas/relations.py:59-75"
+      ],
+      "website_narration": "",
+      "success_on_screen": "В графе есть ассоциация детали и ориентира.",
+      "result_narration": "В графе есть ассоциация детали и ориентира."
+    },
+    {
+      "id": "GT-027",
+      "chapter": "authoring",
+      "action": "blocked",
+      "duration_s": 35,
+      "title": "Другие формы разметки",
+      "on_screen": "Полигон и область-контейнер здесь не создаются.",
+      "narration": "Для непрямоугольного объекта можно выбрать другую форму. Область-контейнер служит для состава объектов, а не просто для временного выбора. Этот маршрут ограничен прямоугольными элементами и признаком.",
+      "actions": [
+        "План: нарисовать полигон; явно назначить membership Selection Area.",
+        "План: скрыть выбранную ветку и проверить её исключение из hit-test.",
+        "План: показать масштаб/панорамирование и геометрию активного представления."
+      ],
+      "expected": "Полная глава: валидная геометрия, membership, выбор и видимость; сейчас blocked.",
+      "checks": [
+        "Различены SelectionSet, active subject и membership.",
+        "Проверена модель, не только скриншот."
+      ],
+      "requires_steps": [
+        "GT-026"
+      ],
+      "website_s": 0,
+      "kind": "gated",
+      "dependency": "Адаптер расширенной главы отсутствует; внешняя модель не требуется. Не скрывать этот пробел.",
+      "gate": "advanced_authoring_adapter",
+      "screenshot": {
+        "name": "gt-027-blocked.png",
+        "alt": "Полная глава: валидная геометрия, membership, выбор и видимость; сейчас blocked.",
+        "section": "Объекты, признаки, связи и история"
+      },
+      "sources": [
+        ".agents/skills/screph-selector-authoring/SKILL.md:31-48",
+        "application_test_lab/canvas/scene.py:136-167",
+        "application_test_lab/canvas/execution.py:80-96"
+      ],
+      "website_narration": "",
+      "success_on_screen": "Дополнительные формы в этом шаге не созданы.",
+      "result_narration": ""
+    },
+    {
+      "id": "GT-030",
+      "chapter": "vision",
+      "action": "search_cv",
+      "duration_s": 32,
+      "title": "Границы в области поиска",
+      "on_screen": "Выбираем Canny, задаём пороги и пересчитываем область.",
+      "narration": "Настраиваем Canny для большой области. Маска должна показать границу детали, но может включать и другие перепады яркости. Сравним её с исходником, прежде чем использовать в поиске.",
+      "actions": [
+        "Выбрать область поиска на Canvas.",
+        "CV mode=single_method, method=Edges; threshold1=45, threshold2=135, blur=3.",
+        "Нажать apply_now_btn; дождаться publication.accepted и нового run_id в image_series элемента."
+      ],
+      "expected": "Реальная непустая маска границ области поиска в панели «Компьютерное зрение».",
+      "checks": [
+        "Совпали запрос, операция, публикация и элемент.",
+        "Новый cv_run_id; маска непустая; записан SHA-256."
+      ],
+      "requires_steps": [
+        "GT-026"
+      ],
+      "website_s": 9,
+      "kind": "operation",
+      "dependency": "Установленный source-runtime Screph; разрешённая capability element-selection.",
+      "gate": null,
+      "screenshot": {
+        "name": "gt-030-search-cv.png",
+        "alt": "Реальная непустая маска границ области поиска в панели «Компьютерное зрение».",
+        "section": "Компьютерное зрение и проверяемые результаты"
+      },
+      "sources": [
+        "screen_selector/cv/practice/demo_playback.py:110-156",
+        "application_test_lab/authoring_cycle/execution.py:93-122"
+      ],
+      "website_narration": "Вычисляем и сохраняем границы области поиска.",
+      "success_on_screen": "Маска области поиска сохранена; белые линии показывают найденные границы.",
+      "result_narration": "Маска области поиска сохранена; белые линии показывают найденные границы."
+    },
+    {
+      "id": "GT-031",
+      "chapter": "vision",
+      "action": "template_cv",
+      "duration_s": 29,
+      "title": "Границы образца",
+      "on_screen": "Применяем ту же обработку к меньшей рамке.",
+      "narration": "Теперь вычисляем границы только образца. Одинаковая обработка нужна для сопоставления, но результат каждой области хранится отдельно. Проверяем, что маска соответствует именно выбранной детали.",
+      "actions": [
+        "Выбрать шаблон; выставить те же параметры.",
+        "Вычислить CV; дождаться принятой публикации и связи с image_series шаблона.",
+        "Сохранить PNG маски как evidence тура."
+      ],
+      "expected": "Панель «Компьютерное зрение» показывает маску шаблона; у шаблона есть отдельный run_id.",
+      "checks": [
+        "run_id отличается от поиска.",
+        "Совпали ROI и маска; сохранён её SHA-256."
+      ],
+      "requires_steps": [
+        "GT-030"
+      ],
+      "website_s": 7,
+      "kind": "operation",
+      "dependency": "Установленный source-runtime Screph; разрешённая capability element-selection.",
+      "gate": null,
+      "screenshot": {
+        "name": "gt-031-template-cv.png",
+        "alt": "Панель «Компьютерное зрение» показывает маску шаблона; у шаблона есть отдельный run_id.",
+        "section": "Компьютерное зрение и проверяемые результаты"
+      },
+      "sources": [
+        "application_test_lab/authoring_cycle/execution.py:31-138"
+      ],
+      "website_narration": "Вычисляем маску образца тем же способом.",
+      "success_on_screen": "У области поиска и образца сохранены отдельные маски.",
+      "result_narration": "У области поиска и образца сохранены отдельные маски."
+    },
+    {
+      "id": "GT-032",
+      "chapter": "vision",
+      "action": "cv_modes",
+      "duration_s": 24,
+      "title": "Операция, цепочка и граф",
+      "on_screen": "Открываем редакторы схем, затем возвращаем Canny.",
+      "narration": "В цепочке результат шага передаётся следующему, в графе связи задаются портами. Рассматриваем редакторы; расчёт схемы здесь не выполняем. Практический пример цепочки есть в отдельном маршруте подавления помех.",
+      "actions": [
+        "Выбрать pipeline_linear, затем pipeline_graph по MODE_KEY_ROLE.",
+        "Проверить видимость соответствующей группы.",
+        "Вернуться к single_method/Edges и повторно принять результат шаблона."
+      ],
+      "expected": "Видны два редактора CV; итоговое состояние снова содержит проверенный Canny шаблона.",
+      "checks": [
+        "Режимы найдены по стабильным ключам.",
+        "Факт навигации отделён от выполнения pipeline."
+      ],
+      "requires_steps": [
+        "GT-031"
+      ],
+      "website_s": 0,
+      "kind": "navigation",
+      "dependency": "Установленный source-runtime Screph; разрешённая capability element-selection.",
+      "gate": null,
+      "screenshot": {
+        "name": "gt-032-cv-modes.png",
+        "alt": "Видны два редактора CV; итоговое состояние снова содержит проверенный Canny шаблона.",
+        "section": "Компьютерное зрение и проверяемые результаты"
+      },
+      "sources": [
+        "screen_selector/cv/panel/constants.py:23-37",
+        "screen_selector/cv/panel/constants.py:76-86"
+      ],
+      "website_narration": "",
+      "success_on_screen": "Редакторы открыты; для продолжения восстановлена одна операция Canny.",
+      "result_narration": "Редакторы открыты; для продолжения восстановлена одна операция Canny."
+    },
+    {
+      "id": "GT-033",
+      "chapter": "vision",
+      "action": "blocked",
+      "duration_s": 38,
+      "title": "Результат нескольких шагов",
+      "on_screen": "Цепочка и граф в этом шаге не выполняются.",
+      "narration": "Чтобы сравнить Canny с предварительным сглаживанием, откройте демонстрацию «Чистый контур». Здесь новый расчёт схемы не запускается и промежуточные результаты не получены.",
+      "actions": [
+        "План: создать небольшую линейную цепочку штатным редактором.",
+        "План: построить ограниченный граф с совместимыми портами.",
+        "План: выполнить и проверить terminal status, trace и результат."
+      ],
+      "expected": "Полная глава: реально выполненный pipeline и его trace; сейчас blocked.",
+      "checks": [
+        "Не принимать preview_only/runtime_error за готовый результат."
+      ],
+      "requires_steps": [
+        "GT-032"
+      ],
+      "website_s": 0,
+      "kind": "gated",
+      "dependency": "Адаптер выполнения отсутствует; нужен доступный каталог совместимых операций, без скрытых fallback.",
+      "gate": "pipeline_authoring_adapter",
+      "screenshot": {
+        "name": "gt-033-blocked.png",
+        "alt": "Полная глава: реально выполненный pipeline и его trace; сейчас blocked.",
+        "section": "Компьютерное зрение и проверяемые результаты"
+      },
+      "sources": [
+        "docs/screen_selector/cv/system_reference/02_RUNTIME_METHODS_AND_COORDINATES.md:15-31",
+        "docs/screen_selector/cv/system_reference/02_RUNTIME_METHODS_AND_COORDINATES.md:88-149"
+      ],
+      "website_narration": "",
+      "success_on_screen": "Расчёт схемы не выполнялся.",
+      "result_narration": ""
+    },
+    {
+      "id": "GT-034",
+      "chapter": "vision",
+      "action": "blocked",
+      "duration_s": 35,
+      "title": "Текст или объект как результат",
+      "on_screen": "OCR и нейросетевая обработка здесь не запускаются.",
+      "narration": "Для чтения надписи нужен настроенный OCR, для нейросетевой операции — её модель и среда. Здесь эти операции не запускаются. Маска границ не заменяет распознанный текст или принятую разметку.",
+      "actions": [
+        "План: preflight конкретного OCR/backend/checkpoint.",
+        "План: выполнить ограниченный запрос на учебном изображении.",
+        "План: показать evidence, preview и отдельное принятое изменение с Undo."
+      ],
+      "expected": "Полная глава: настоящий OCR или detector output и явное review/apply; сейчас blocked.",
+      "checks": [
+        "Проверить статус, provenance, координаты, текущую ревизию и Undo."
+      ],
+      "requires_steps": [
+        "GT-031"
+      ],
+      "website_s": 0,
+      "kind": "gated",
+      "dependency": "Отдельный адаптер и уже подготовленный OCR/model runtime. Скачивания и платные запросы запрещены.",
+      "gate": "ocr_model_review_adapter",
+      "screenshot": {
+        "name": "gt-034-blocked.png",
+        "alt": "Полная глава: настоящий OCR или detector output и явное review/apply; сейчас blocked.",
+        "section": "Компьютерное зрение и проверяемые результаты"
+      },
+      "sources": [
+        "docs/screen_selector/cv/system_reference/02_RUNTIME_METHODS_AND_COORDINATES.md:88-149",
+        ".agents/skills/screph-vision-pipeline/SKILL.md:34-58"
+      ],
+      "website_narration": "",
+      "success_on_screen": "Результат OCR или модели не получен.",
+      "result_narration": ""
+    },
+    {
+      "id": "GT-040",
+      "chapter": "learning",
+      "action": "dataset",
+      "duration_s": 32,
+      "title": "Область становится образцом",
+      "on_screen": "Выбираем область датасета и класс учебной детали.",
+      "narration": "Выделяем один фрагмент для заранее подготовленного датасета классификации. Область датасета переносит изображение и выбранный класс в образец. Обычная рамка поиска сама по себе обучающим примером не становится.",
+      "actions": [
+        "Через существующий lab helper создать пустой classification draft с классом class:tour-part. Это fixture, а не показ диалога создания.",
+        "Выбрать dataset_area и класс в dataset_target_bar.",
+        "Нарисовать ROI (72,356)–(200,472), проверить store.list_samples()."
+      ],
+      "expected": "В Learning имеется один реальный размеченный пример учебного класса.",
+      "checks": [
+        "sample_count=1; label_id=class:tour-part.",
+        "Новый объект имеет dataset binding, не обычную семантику."
+      ],
+      "requires_steps": [
+        "GT-032"
+      ],
+      "website_s": 0,
+      "kind": "operation",
+      "dependency": "Установленный source-runtime Screph; разрешённая capability element-selection.",
+      "gate": null,
+      "screenshot": {
+        "name": "gt-040-dataset.png",
+        "alt": "В Learning имеется один реальный размеченный пример учебного класса.",
+        "section": "Данные, разметка и обучение"
+      },
+      "sources": [
+        "application_test_lab/learning_flows.py:114-146",
+        "application_test_lab/canvas/creation.py:26-73"
+      ],
+      "website_narration": "",
+      "success_on_screen": "В датасете появился один образец с классом «Учебная деталь».",
+      "result_narration": "В датасете появился один образец с классом «Учебная деталь»."
+    },
+    {
+      "id": "GT-041",
+      "chapter": "learning",
+      "action": "blocked",
+      "duration_s": 36,
+      "title": "Данные перед обучением",
+      "on_screen": "Обучение в этом маршруте не запускается.",
+      "narration": "Перед обучением подготовьте достаточный набор проверенных примеров и зафиксируйте версию данных. Один учебный образец не проверяет качество будущей модели. Запуска обучения и его метрик здесь нет.",
+      "actions": [
+        "План: проверить frozen dataset version и recipe.",
+        "План: открыть readiness ml.runtime без установки.",
+        "План: запуск отдельного разрешённого experiment с ожиданием terminal publication."
+      ],
+      "expected": "Полная глава: наблюдаемая подготовка и завершённый run; сейчас blocked.",
+      "checks": [
+        "Версия, split, рецепт, runtime и terminal status принадлежат одному run."
+      ],
+      "requires_steps": [
+        "GT-040"
+      ],
+      "website_s": 0,
+      "kind": "gated",
+      "dependency": "Обучение запрещено этой задачей; дополнительно требуются ml.runtime, готовые веса, ресурсы и адаптер главы.",
+      "gate": "training_disallowed",
+      "screenshot": {
+        "name": "gt-041-blocked.png",
+        "alt": "Полная глава: наблюдаемая подготовка и завершённый run; сейчас blocked.",
+        "section": "Данные, разметка и обучение"
+      },
+      "sources": [
+        ".agents/skills/screph-model-training/SKILL.md:73-93",
+        "docs/END_USER_OVERVIEW.md:85-103"
+      ],
+      "website_narration": "",
+      "success_on_screen": "Обучение не запускалось.",
+      "result_narration": ""
+    },
+    {
+      "id": "GT-042",
+      "chapter": "learning",
+      "action": "blocked",
+      "duration_s": 34,
+      "title": "Проверка и использование модели",
+      "on_screen": "Модель для программы здесь не выбирается.",
+      "narration": "После обучения проверьте ошибки на отдельных примерах. Выбор модели для дальнейшей работы и её включение в программу — отдельные действия. В этом маршруте обученной модели нет.",
+      "actions": [
+        "План: открыть существующий валидированный candidate и evaluation.",
+        "План: promotion, active binding, отдельный final-program opt-in.",
+        "План: проверить delivery closure и соответствующий Runtime target."
+      ],
+      "expected": "Полная глава: валидная модель, её оценка и отдельное решение о доставке; сейчас blocked.",
+      "checks": [
+        "Не смешивать candidate/promoted/active/opt-in.",
+        "Не заявлять packaged qualification по source-коду."
+      ],
+      "requires_steps": [
+        "GT-040"
+      ],
+      "website_s": 0,
+      "kind": "gated",
+      "dependency": "Отдельный адаптер и проверенные готовые модельные артефакты; обучение не выполняется.",
+      "gate": "model_delivery_adapter",
+      "screenshot": {
+        "name": "gt-042-blocked.png",
+        "alt": "Полная глава: валидная модель, её оценка и отдельное решение о доставке; сейчас blocked.",
+        "section": "Данные, разметка и обучение"
+      },
+      "sources": [
+        "docs/END_USER_OVERVIEW.md:85-103",
+        ".agents/skills/screph-model-training/SKILL.md:73-93"
+      ],
+      "website_narration": "",
+      "success_on_screen": "Модель не включена в программу.",
+      "result_narration": ""
+    },
+    {
+      "id": "GT-050",
+      "chapter": "delivery",
+      "action": "save_project",
+      "duration_s": 32,
+      "title": "Сохранить исходные данные и обработку",
+      "on_screen": "Сохраняем проект поиска детали.",
+      "narration": "Сохраняем изображения, рамки, описания, связь и результаты обработки. Эти материалы нужны программе для повторения поиска; расположение панелей на экране их не заменяет.",
+      "actions": [
+        "Временно применить save profile: open_code_tool_after_save=False; python_environment enabled=False, allow_network=False, sync_dependencies=False.",
+        "Включить CVDeliveryCode, вызвать save_with_current_profile с destination внутри output.",
+        "ProjectPackageReader.read; capture_project_subjects; generate_bundle и сверка файлов."
+      ],
+      "expected": "Сохранён реальный проект; два модуля обработки точно соответствуют сохранённым схемам.",
+      "checks": [
+        "package.ok.",
+        "Сохранены описания, ROI и оба run_id.",
+        "Каждый файл bundle совпадает побайтно."
+      ],
+      "requires_steps": [
+        "GT-040"
+      ],
+      "website_s": 7,
+      "kind": "operation",
+      "dependency": "Установленный source-runtime Screph; разрешённая capability element-selection.",
+      "gate": null,
+      "screenshot": {
+        "name": "gt-050-save-project.png",
+        "alt": "Сохранён реальный проект; два модуля обработки точно соответствуют сохранённым схемам.",
+        "section": "Сохранение и доставка"
+      },
+      "sources": [
+        "application_test_lab/authoring_cycle/execution.py:124-138",
+        "application_test_lab/authoring_cycle/artifacts.py:12-36"
+      ],
+      "website_narration": "Сохраняем проект и материалы обработки для программы.",
+      "success_on_screen": "Проект и связанные модули обработки сохранены.",
+      "result_narration": "Проект и связанные модули обработки сохранены."
+    },
+    {
+      "id": "GT-051",
+      "chapter": "runtime",
+      "action": "prepare_program",
+      "duration_s": 24,
+      "title": "Готовая учебная программа",
+      "on_screen": "Подключаем заранее написанный пример к сохранённым данным.",
+      "narration": "Используем подготовленную учебную программу, а не ответ агента. Она читает сохранённые области и модули обработки; результат поиска будет вычислен при запуске.",
+      "actions": [
+        "Записать ограниченный prepared program и manifest в сохранённый проект.",
+        "Использовать два модуля cv_methods.<owner package>.pipeline.",
+        "Записать SHA-256 entry point; сохранить явное authorship=prepared_tutorial_program."
+      ],
+      "expected": "В проекте есть исполнимый подготовленный пример и его проверяемая идентичность.",
+      "checks": [
+        "В manifest нет ожидаемых bbox.",
+        "Имена импортов проверены; нет сетевых вызовов, установки или ввода."
+      ],
+      "requires_steps": [
+        "GT-050"
+      ],
+      "website_s": 0,
+      "kind": "explanation",
+      "dependency": "Установленный source-runtime Screph; разрешённая capability element-selection.",
+      "gate": null,
+      "screenshot": {
+        "name": "gt-051-prepare-program.png",
+        "alt": "В проекте есть исполнимый подготовленный пример и его проверяемая идентичность.",
+        "section": "Программа и проверка результата"
+      },
+      "sources": [
+        "application_test_lab/assets/object_search_contract.md:9-35",
+        "application_test_lab/authoring_cycle/artifacts.py:18-39"
+      ],
+      "website_narration": "",
+      "success_on_screen": "Программа подготовлена к проверке на трёх кадрах.",
+      "result_narration": "Программа подготовлена к проверке на трёх кадрах."
+    },
+    {
+      "id": "GT-052",
+      "chapter": "runtime",
+      "action": "run_program",
+      "duration_s": 34,
+      "title": "Выполнить поиск",
+      "on_screen": "Запускаем программу на трёх изображениях.",
+      "narration": "Запускаем готовую программу через средства выполнения Screph. Проверяем отдельно завершение процесса и ответы для каждого изображения: наличие детали, перенос и отсутствие.",
+      "actions": [
+        "RuntimeSearchSession.open → ready → select_target → start → terminal.",
+        "Проверить subject_digest, exit_code, forced_termination.",
+        "Прочитать настоящий summary.json и независимо проверить bbox/absence и SHA-256 двух масок."
+      ],
+      "expected": "Подготовленная программа завершилась. Исходная и сдвинутая детали найдены, пустой кадр отклонён.",
+      "checks": [
+        "terminal_state=completed, exit_code=0, forced_termination=False.",
+        "Совпали digest, ожидаемые bbox и маски."
+      ],
+      "requires_steps": [
+        "GT-051"
+      ],
+      "website_s": 7,
+      "kind": "operation",
+      "dependency": "Доступное окно «Запуск и проверка» и проверенный существующий Python с NumPy/OpenCV, без установки и input backend.",
+      "gate": null,
+      "screenshot": {
+        "name": "gt-052-run-program.png",
+        "alt": "Подготовленная программа завершилась. Исходная и сдвинутая детали найдены, пустой кадр отклонён.",
+        "section": "Программа и проверка результата"
+      },
+      "sources": [
+        "application_test_lab/authoring_cycle/runtime.py:10-93",
+        "application_test_lab/assets/object_search_contract.md:16-35"
+      ],
+      "website_narration": "Запускаем готовую программу на трёх проверочных кадрах.",
+      "success_on_screen": "Программа завершилась; ответы для трёх случаев прошли проверку.",
+      "result_narration": "Программа завершилась; ответы для трёх случаев прошли проверку."
+    },
+    {
+      "id": "GT-053",
+      "chapter": "runtime",
+      "action": "show_results",
+      "duration_s": 25,
+      "title": "Проверить положение и отсутствие",
+      "on_screen": "Рассматриваем выходные изображения программы.",
+      "narration": "Сопоставляем рамку с деталью на первых двух кадрах. Она должна переместиться вместе с объектом. На третьем кадре ищем ложную рамку: здесь детали нет.",
+      "actions": [
+        "Вернуться к Selector и импортировать три настоящих output overlay PNG.",
+        "Показать исходный, сдвинутый и пустой результат с проверкой пикселей."
+      ],
+      "expected": "Видны реальные выходные изображения программы для трёх случаев.",
+      "checks": [
+        "PNG существуют после runtime terminal.",
+        "Пиксели Canvas совпадают с output файлами."
+      ],
+      "requires_steps": [
+        "GT-052"
+      ],
+      "website_s": 7,
+      "kind": "operation",
+      "dependency": "Установленный source-runtime Screph; разрешённая capability element-selection.",
+      "gate": null,
+      "screenshot": {
+        "name": "gt-053-show-results.png",
+        "alt": "Видны реальные выходные изображения программы для трёх случаев.",
+        "section": "Программа и проверка результата"
+      },
+      "sources": [
+        "application_test_lab/authoring_cycle/execution.py:31-138"
+      ],
+      "website_narration": "Проверяем положение рамок и отсутствие совпадения на пустом кадре.",
+      "success_on_screen": "На первых двух кадрах деталь найдена; на третьем совпадений нет.",
+      "result_narration": "На первых двух кадрах деталь найдена; на третьем совпадений нет."
+    },
+    {
+      "id": "GT-060",
+      "chapter": "code",
+      "action": "blocked",
+      "duration_s": 34,
+      "title": "Продолжение в Screph Code",
+      "on_screen": "Генерация агентом — отдельный маршрут.",
+      "narration": "В демонстрации Screph Code агент получает копию этого проекта и создаёт программу по задаче. Здесь запрос агенту не отправляется: показанный ранее код был подготовлен заранее.",
+      "actions": [
+        "План: настроенный редактор/Pro Agent/native engine; exact handoff revision.",
+        "План: наблюдать реальное изменение файла, review и локальную проверку."
+      ],
+      "expected": "Полная глава: подтверждённая доставка и реальное проверенное изменение; сейчас blocked.",
+      "checks": [
+        "Отдельные evidence доставки, turn и созданного файла."
+      ],
+      "requires_steps": [
+        "GT-050"
+      ],
+      "website_s": 0,
+      "kind": "gated",
+      "dependency": "Адаптер и подготовленный редактор/агент; внешние платные запросы запрещены.",
+      "gate": "code_agent_adapter",
+      "screenshot": {
+        "name": "gt-060-blocked.png",
+        "alt": "Полная глава: подтверждённая доставка и реальное проверенное изменение; сейчас blocked.",
+        "section": "Screph Code и агенты"
+      },
+      "sources": [
+        ".agents/skills/screph-code-integration/SKILL.md:27-56",
+        "application_test_lab/journeys/catalog.py:76-81"
+      ],
+      "website_narration": "",
+      "success_on_screen": "Генерация агентом не выполнялась.",
+      "result_narration": ""
+    },
+    {
+      "id": "GT-070",
+      "chapter": "agent",
+      "action": "blocked",
+      "duration_s": 38,
+      "title": "Проверка действий агента",
+      "on_screen": "Агент в этом маршруте не вызывается.",
+      "narration": "Агент может подготовить изменение по задаче. Перед применением нужно проверить выбранные объекты и содержание предложения. Здесь такого запроса нет; отдельная демонстрация показывает разметку двух фотографий.",
+      "actions": [
+        "План: fresh session, явный backend/profile, разрешённый контекст.",
+        "План: query → preview → confirm → owner apply → Undo."
+      ],
+      "expected": "Полная глава: реальные tool receipts и отменяемое изменение; сейчас blocked.",
+      "checks": [
+        "Проверены policy, revision и owner apply.",
+        "Нет неизвестной истории или скрытой передачи изображений."
+      ],
+      "requires_steps": [
+        "GT-050"
+      ],
+      "website_s": 0,
+      "kind": "gated",
+      "dependency": "Отдельный адаптер; включённый агент, профиль, согласия и разрешённый бюджет. В этом задании внешние платные вызовы запрещены.",
+      "gate": "agent_adapter",
+      "screenshot": {
+        "name": "gt-070-blocked.png",
+        "alt": "Полная глава: реальные tool receipts и отменяемое изменение; сейчас blocked.",
+        "section": "Агент"
+      },
+      "sources": [
+        "docs/END_USER_OVERVIEW.md:105-123",
+        "application_test_lab/journeys/catalog.py:92-104"
+      ],
+      "website_narration": "",
+      "success_on_screen": "Предложения агента этим шагом не получены.",
+      "result_narration": ""
+    },
+    {
+      "id": "GT-080",
+      "chapter": "voice",
+      "action": "blocked",
+      "duration_s": 29,
+      "title": "Описание выбранного объекта голосом",
+      "on_screen": "Микрофон не включается.",
+      "narration": "Для диктовки выберите объект, поставщика распознавания и микрофон. После записи проверьте весь текст и его привязку. В этом маршруте описания вводятся текстом, а запись звука не выполняется.",
+      "actions": [
+        "План: разрешённый синтетический audio fixture или микрофон.",
+        "План: bounded voice session → transcript → annotation owner."
+      ],
+      "expected": "Полная глава: реальный транскрипт и аннотация; сейчас blocked.",
+      "checks": [
+        "Проверены источник, провайдер, сессия, текст и привязка."
+      ],
+      "requires_steps": [
+        "GT-021"
+      ],
+      "website_s": 0,
+      "kind": "gated",
+      "dependency": "Адаптер, доступный speech runtime и разрешённый источник аудио; без скачивания/платных вызовов.",
+      "gate": "voice_adapter",
+      "screenshot": {
+        "name": "gt-080-blocked.png",
+        "alt": "Полная глава: реальный транскрипт и аннотация; сейчас blocked.",
+        "section": "Голос"
+      },
+      "sources": [
+        "application_test_lab/canvas/scene.py:52-61",
+        "application_test_lab/journeys/catalog.py:71-75"
+      ],
+      "website_narration": "",
+      "success_on_screen": "Голосовое описание не записано.",
+      "result_narration": ""
+    },
+    {
+      "id": "GT-090",
+      "chapter": "input",
+      "action": "blocked",
+      "duration_s": 34,
+      "title": "Распознавание и ввод",
+      "on_screen": "Внешние приложения не получают нажатия.",
+      "narration": "Найти кнопку, отправить нажатие и проверить изменение интерфейса — три разных действия. Этот маршрут проверяет поиск на изображениях; курсор демонстрации не выполняет ввод в других приложениях.",
+      "actions": [
+        "План: test-owned target, выбранный backend, readiness без установки.",
+        "План: одна ограниченная операция, наблюдаемый postcondition, сохранённый EVT.",
+        "План: cancel и проверка освобождения нажатых состояний."
+      ],
+      "expected": "Полная глава: реальный ввод и подтверждённое состояние test-owned target; сейчас blocked.",
+      "checks": [
+        "Нет fallback на диагностический SendInput.",
+        "ACK, EVT и визуальный эффект не подменяют друг друга."
+      ],
+      "requires_steps": [
+        "GT-052"
+      ],
+      "website_s": 0,
+      "kind": "gated",
+      "dependency": "Адаптер контролируемого target и явно выбранное готовое устройство/драйвер; установка и неконтролируемый ввод запрещены.",
+      "gate": "physical_input_adapter",
+      "screenshot": {
+        "name": "gt-090-blocked.png",
+        "alt": "Полная глава: реальный ввод и подтверждённое состояние test-owned target; сейчас blocked.",
+        "section": "Ввод и запись действий"
+      },
+      "sources": [
+        ".agents/skills/screph-automation-core/SKILL.md:90-145",
+        "application_test_lab/authoring_cycle/cursor_runtime.py:92-137"
+      ],
+      "website_narration": "",
+      "success_on_screen": "Нажатия во внешние приложения не отправлялись.",
+      "result_narration": ""
+    },
+    {
+      "id": "GT-100",
+      "chapter": "environment",
+      "action": "blocked",
+      "duration_s": 36,
+      "title": "Готовность нужной задачи",
+      "on_screen": "Настройки подключений — в отдельной демонстрации.",
+      "narration": "Для следующей задачи проверьте только нужные компоненты и подключения. Показ настройки не равен проверочному запросу. Этот маршрут не выполняет вход в аккаунт, установку или очистку данных.",
+      "actions": [
+        "План: явная навигация по настройкам, readiness и help.",
+        "План: только inventory/preview Data & Privacy, без execute.",
+        "План: статус аккаунта в обезличенной среде без входа."
+      ],
+      "expected": "Полная глава: реальные read-only состояния; сейчас blocked — адаптер страниц не подключён.",
+      "checks": [
+        "Навигация не помечена как проверка рабочих операций.",
+        "Нет персональных данных или изменения аккаунта."
+      ],
+      "requires_steps": [
+        "GT-001"
+      ],
+      "website_s": 0,
+      "kind": "gated",
+      "dependency": "Адаптер страниц отсутствует; состояние редакции/аккаунта не обходится.",
+      "gate": "environment_pages_adapter",
+      "screenshot": {
+        "name": "gt-100-blocked.png",
+        "alt": "Полная глава: реальные read-only состояния; сейчас blocked — адаптер страниц не подключён.",
+        "section": "Среда, настройки, помощь и аккаунт"
+      },
+      "sources": [
+        "docs/END_USER_OVERVIEW.md:125-139",
+        "docs/implementation/APPLICATION_TEST_LAB.md:45-53"
+      ],
+      "website_narration": "",
+      "success_on_screen": "Аккаунты, компоненты и личные настройки не изменены.",
+      "result_narration": ""
+    },
+    {
+      "id": "GT-110",
+      "chapter": "conclusion",
+      "action": "recap",
+      "duration_s": 22,
+      "title": "Проверенный учебный поиск",
+      "on_screen": "Изображения → разметка → обработка → сохранение → проверка.",
+      "narration": "Теперь можно отличить данные задачи от её выполнения: рамки и описания сохранены в проекте, а ответы на трёх кадрах получены программой. Для своего объекта добавьте примеры другого фона и освещения.",
+      "actions": [
+        "Показать сводку выполненных шагов и material limitations.",
+        "Сохранить финальный annotated/clean PNG, отчёт и субтитры."
+      ],
+      "expected": "Внутри окна видны результат автономного цикла и границы проверки.",
+      "checks": [
+        "Сводка строится из реальных записей шагов.",
+        "После кадра запускается cleanup всех владельцев."
+      ],
+      "requires_steps": [
+        "GT-053"
+      ],
+      "website_s": 4,
+      "kind": "explanation",
+      "dependency": "Установленный source-runtime Screph; разрешённая capability element-selection.",
+      "gate": null,
+      "screenshot": {
+        "name": "gt-110-recap.png",
+        "alt": "Внутри окна видны результат автономного цикла и границы проверки.",
+        "section": "Итог"
+      },
+      "sources": [
+        "application_test_lab/authoring_cycle/execution.py:31-138"
+      ],
+      "website_narration": "Сохранён проект; результат поиска проверен на трёх кадрах.",
+      "success_on_screen": "Завершён поиск на трёх учебных примерах.",
+      "result_narration": ""
+    }
+  ]
+}

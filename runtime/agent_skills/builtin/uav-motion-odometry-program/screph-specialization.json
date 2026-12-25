@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.uav.motion-odometry-program",
+  "name": "uav-motion-odometry-program",
+  "title": "Camera motion measurement program",
+  "description": "Build a program that reads and estimates camera motion according to the current typed CV contract; distinguish pixel stabilization from calibrated monocular VO without metric scale.",
+  "version": "0.2.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "uav"
+  ],
+  "stages": [
+    "code_authoring"
+  ],
+  "agents": [
+    "code"
+  ],
+  "files": {
+    "references/motion-contract.md": "cbd8df311145a799859510f83be85756f8a74f0cd023fdde71644bccf3761a14",
+    "references/stereo-time.md": "242bd70dc251c0a04f94685fe0f692a950c3d0f788e3954b3525a65dc364bb3d",
+    "SKILL.md": "eb5b1545d75315e3e8bd78b45c18269b17dc10885b7a62e6d417c8e30db75e62"
+  }
+}

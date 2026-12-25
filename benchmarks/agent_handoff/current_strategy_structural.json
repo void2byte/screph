@@ -1,0 +1,243 @@
+{
+  "delivery_performed": false,
+  "fixture_schema": "screph.agent_handoff_benchmark_fixtures.v1",
+  "fixtures": [
+    {
+      "fixture_id": "small",
+      "input": {
+        "element_count": 2,
+        "relation_count": 1,
+        "task_sha256_utf8": "a89c6f173c012eedd4a0753ffb9ee1caf047aaad4fb71212cc64ac0a5b40725e",
+        "visual_resource_count": 0
+      },
+      "strategies": [
+        {
+          "measurements": {
+            "attachment_count": 8,
+            "bundle_bytes": 25042,
+            "eager_prompt_bytes": 4451,
+            "on_demand_resource_count": 4,
+            "referenced_resource_bytes": 13557,
+            "startup_attachment_bytes": 17119,
+            "startup_readable_bytes": 0,
+            "startup_resource_bytes": 2154,
+            "startup_resource_count": 3,
+            "total_startup_bytes": 21570
+          },
+          "status": "materialized",
+          "strategy": "minimal_contract"
+        },
+        {
+          "measurements": {
+            "attachment_count": 8,
+            "bundle_bytes": 25042,
+            "eager_prompt_bytes": 4372,
+            "on_demand_resource_count": 4,
+            "referenced_resource_bytes": 13557,
+            "startup_attachment_bytes": 17119,
+            "startup_readable_bytes": 0,
+            "startup_resource_bytes": 2154,
+            "startup_resource_count": 3,
+            "total_startup_bytes": 21491
+          },
+          "status": "materialized",
+          "strategy": "indexed_bundle"
+        },
+        {
+          "measurements": {
+            "attachment_count": 8,
+            "bundle_bytes": 25048,
+            "eager_prompt_bytes": 4206,
+            "on_demand_resource_count": 4,
+            "referenced_resource_bytes": 13557,
+            "startup_attachment_bytes": 17125,
+            "startup_readable_bytes": 0,
+            "startup_resource_bytes": 2154,
+            "startup_resource_count": 3,
+            "total_startup_bytes": 21331
+          },
+          "status": "materialized",
+          "strategy": "contextual_resources"
+        },
+        {
+          "measurements": {
+            "attachment_count": 6,
+            "bundle_bytes": 39738,
+            "eager_prompt_bytes": 4741,
+            "on_demand_resource_count": 7,
+            "referenced_resource_bytes": 26636,
+            "startup_attachment_bytes": 13390,
+            "startup_readable_bytes": 0,
+            "startup_resource_bytes": 5272,
+            "startup_resource_count": 4,
+            "total_startup_bytes": 18131
+          },
+          "status": "materialized",
+          "strategy": "simplified_documents"
+        }
+      ]
+    },
+    {
+      "fixture_id": "medium",
+      "input": {
+        "element_count": 48,
+        "relation_count": 47,
+        "task_sha256_utf8": "b478b66663c289cf2c0bee9525419d470a974c6f3a706b35738d57772d67c99e",
+        "visual_resource_count": 0
+      },
+      "strategies": [
+        {
+          "measurements": {
+            "attachment_count": 8,
+            "bundle_bytes": 139627,
+            "eager_prompt_bytes": 4461,
+            "on_demand_resource_count": 4,
+            "referenced_resource_bytes": 66880,
+            "startup_attachment_bytes": 129047,
+            "startup_readable_bytes": 0,
+            "startup_resource_bytes": 2154,
+            "startup_resource_count": 3,
+            "total_startup_bytes": 133508
+          },
+          "status": "materialized",
+          "strategy": "minimal_contract"
+        },
+        {
+          "measurements": {
+            "attachment_count": 8,
+            "bundle_bytes": 139627,
+            "eager_prompt_bytes": 4382,
+            "on_demand_resource_count": 4,
+            "referenced_resource_bytes": 66880,
+            "startup_attachment_bytes": 129047,
+            "startup_readable_bytes": 0,
+            "startup_resource_bytes": 2154,
+            "startup_resource_count": 3,
+            "total_startup_bytes": 133429
+          },
+          "status": "materialized",
+          "strategy": "indexed_bundle"
+        },
+        {
+          "measurements": {
+            "attachment_count": 8,
+            "bundle_bytes": 139633,
+            "eager_prompt_bytes": 4216,
+            "on_demand_resource_count": 4,
+            "referenced_resource_bytes": 66880,
+            "startup_attachment_bytes": 129053,
+            "startup_readable_bytes": 0,
+            "startup_resource_bytes": 2154,
+            "startup_resource_count": 3,
+            "total_startup_bytes": 133269
+          },
+          "status": "materialized",
+          "strategy": "contextual_resources"
+        },
+        {
+          "measurements": {
+            "attachment_count": 6,
+            "bundle_bytes": 213445,
+            "eager_prompt_bytes": 4751,
+            "on_demand_resource_count": 7,
+            "referenced_resource_bytes": 139079,
+            "startup_attachment_bytes": 36481,
+            "startup_readable_bytes": 0,
+            "startup_resource_bytes": 28350,
+            "startup_resource_count": 4,
+            "total_startup_bytes": 41232
+          },
+          "status": "materialized",
+          "strategy": "simplified_documents"
+        }
+      ]
+    },
+    {
+      "fixture_id": "visual_on_demand",
+      "input": {
+        "element_count": 12,
+        "relation_count": 11,
+        "task_sha256_utf8": "c67917e2e304e42cee590fdd2e19158f4585d6e37ab572adbaae481f96592eae",
+        "visual_resource_count": 3
+      },
+      "strategies": [
+        {
+          "measurements": {
+            "attachment_count": 8,
+            "bundle_bytes": 57972,
+            "eager_prompt_bytes": 4466,
+            "on_demand_resource_count": 7,
+            "referenced_resource_bytes": 28404,
+            "startup_attachment_bytes": 47209,
+            "startup_readable_bytes": 0,
+            "startup_resource_bytes": 2154,
+            "startup_resource_count": 3,
+            "total_startup_bytes": 51675
+          },
+          "status": "materialized",
+          "strategy": "minimal_contract"
+        },
+        {
+          "measurements": {
+            "attachment_count": 8,
+            "bundle_bytes": 57972,
+            "eager_prompt_bytes": 4387,
+            "on_demand_resource_count": 7,
+            "referenced_resource_bytes": 28404,
+            "startup_attachment_bytes": 47209,
+            "startup_readable_bytes": 0,
+            "startup_resource_bytes": 2154,
+            "startup_resource_count": 3,
+            "total_startup_bytes": 51596
+          },
+          "status": "materialized",
+          "strategy": "indexed_bundle"
+        },
+        {
+          "measurements": {
+            "attachment_count": 8,
+            "bundle_bytes": 57978,
+            "eager_prompt_bytes": 4221,
+            "on_demand_resource_count": 7,
+            "referenced_resource_bytes": 28404,
+            "startup_attachment_bytes": 47215,
+            "startup_readable_bytes": 0,
+            "startup_resource_bytes": 2154,
+            "startup_resource_count": 3,
+            "total_startup_bytes": 51436
+          },
+          "status": "materialized",
+          "strategy": "contextual_resources"
+        },
+        {
+          "measurements": {
+            "attachment_count": 6,
+            "bundle_bytes": 88436,
+            "eager_prompt_bytes": 4756,
+            "on_demand_resource_count": 10,
+            "referenced_resource_bytes": 57250,
+            "startup_attachment_bytes": 21202,
+            "startup_readable_bytes": 0,
+            "startup_resource_bytes": 11495,
+            "startup_resource_count": 4,
+            "total_startup_bytes": 25958
+          },
+          "status": "materialized",
+          "strategy": "simplified_documents"
+        }
+      ]
+    }
+  ],
+  "outcome_baseline": {
+    "reason": "Structural bytes are not a proxy for implementation quality. Outcome comparison requires isolated IDE/model runs.",
+    "status": "not_measured"
+  },
+  "production_default": "indexed_bundle",
+  "schema": "screph.agent_handoff_v2_strategy_structural.v1",
+  "strategies": [
+    "minimal_contract",
+    "indexed_bundle",
+    "contextual_resources",
+    "simplified_documents"
+  ]
+}

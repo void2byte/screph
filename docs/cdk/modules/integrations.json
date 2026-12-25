@@ -1,0 +1,177 @@
+{
+  "id": "integrations",
+  "title": "ROS, CNC and welding processes",
+  "owners": [
+    "ros_integration",
+    "cnc_runtime",
+    "welding"
+  ],
+  "summary": "Optional owners of external environments, file packages and reviewed pixel observations. Choosing a platform does not connect equipment.",
+  "operations": [
+    {
+      "id": "ros.session",
+      "status": "public_python",
+      "scope": "one_explicit_ros_session",
+      "thread": "worker_with_owner_commits",
+      "effects": [
+        "optional_ros_process",
+        "network_exchange"
+      ],
+      "signature": "RosIntegrationService(settings_manager, *, client_factory=None); prepare_connection(); connect(admission=...); request_stop(); disconnect(); cleanup_complete",
+      "access": "from ros_integration.service import RosIntegrationService",
+      "description": "Owns the bridge session of the codegen/exchange/live levels.",
+      "constraints": [
+        "The ROS SDK stays in the external environment.",
+        "The owner checks admission, generation, QoS/domain, source identity and cleanup.",
+        "Descriptor/refresh do not connect the bridge; Stop forbids new publication and waits for drain."
+      ]
+    },
+    {
+      "id": "ros.frames",
+      "status": "public_python",
+      "scope": "explicit_ros_frame_and_session",
+      "thread": "worker",
+      "effects": [
+        "read_or_publish_ros_frame"
+      ],
+      "signature": "RosFrame; frame_from_wire(image, metadata=...); wire_from_frame(frame); service.capture_once(timeout=5); service.publish_frame(frame)",
+      "access": "from ros_integration.frames import RosFrame, frame_from_wire, wire_from_frame; methods of the existing RosIntegrationService",
+      "description": "Exchanges typed images with source/header metadata.",
+      "constraints": [
+        "The source is not substituted on failure.",
+        "Pixels do not become a pose, a metric trajectory or TF without a separate contract."
+      ]
+    },
+    {
+      "id": "ros.export",
+      "status": "public_python",
+      "scope": "explicit_verified_program_configuration",
+      "thread": "worker",
+      "effects": [
+        "write_ros_code_package"
+      ],
+      "signature": "export_code_workspace(config: RosConfig, destination); materialize_ros_package_files(*, delivery, sources, selected_subject_ids, config, ...)",
+      "access": "from ros_integration.export import export_code_workspace; from ros_integration.package_export import materialize_ros_package_files",
+      "description": "Materializes a ROS package from the existing owner delivery.",
+      "constraints": [
+        "screph.ros.project-input.v1 and ROS_PROGRAM_CONTRACT.json fix the input/domain/output/QoS binding.",
+        "Export does not start ROS, a model or an agent.",
+        "An unready intent is not declared an existing node.py; a stale binding requires a new publication."
+      ]
+    },
+    {
+      "id": "cnc.program_port",
+      "status": "host_port",
+      "scope": "active_industrial_plugin_project",
+      "thread": "gui_with_owned_worker",
+      "effects": [
+        "open_industrial_workbench"
+      ],
+      "signature": "host.service('industrial.program').open(hooks=..., payload=...)",
+      "access": "ExtensionHost.service('industrial.program'); there is no public SDK export of the hooks type yet",
+      "description": "The existing neutral port for launching a domain package in the \"Run and verify\" window.",
+      "constraints": [
+        "Bundled CNC hooks use the internal IndustrialPackageHooks; the external boundary is unfinished.",
+        "Exact target/source/review and lifecycle are needed; private UI access is forbidden."
+      ]
+    },
+    {
+      "id": "cnc.package",
+      "status": "public_python",
+      "scope": "new_explicit_package_directory",
+      "thread": "worker",
+      "effects": [
+        "write_standalone_cnc_package"
+      ],
+      "signature": "export_package(destination)",
+      "access": "from cnc_runtime.distribution import export_package",
+      "description": "Exports a standalone CNC Runtime; the python -m cnc_runtime CLI is run separately.",
+      "constraints": [
+        "screph.cnc-authoring.v1 is scoped by session, role, request UUID and frame digest; it is not a motion command.",
+        "File prepared, recipient accepted and controller loaded are different receipts.",
+        "Calibration, fixturing and Apply are not restored as permission from a profile."
+      ]
+    },
+    {
+      "id": "welding.review_package",
+      "status": "public_python",
+      "scope": "one_current_review_and_platform_target",
+      "thread": "worker",
+      "effects": [
+        "write_reviewed_pixel_bundle"
+      ],
+      "signature": "export_bundle(path, review: Review, selection: dict, checkpoint=...) -> str; validate_bundle(path, review, selection)",
+      "access": "from welding.platform_export import export_bundle, validate_bundle; from welding.model import Review, Source, Candidate",
+      "description": "Exports explicitly accepted source_image_px lines and a target-bound manifest.",
+      "constraints": [
+        "Source/revision/pixel digest and review are current; edits revoke acceptance.",
+        "ROS receives saved pixel observations; ABB/FANUC get an integration brief, not ready motion commands.",
+        "Calibration, TCP, kinematics, technology and collisions are not invented.",
+        "An existing user directory is not overwritten."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "integrations.external_ros_spi",
+      "required_contract": "A scoped ROS session/export host port for external extensions.",
+      "acceptance": "No private UI access; admission, profile/source identity, Stop/drain and the package receipt are verified."
+    },
+    {
+      "id": "integrations.industrial_hooks",
+      "required_contract": "A public facade/DTO of IndustrialPackageHooks and IndustrialProgramService in the SDK.",
+      "acceptance": "An external example mounts without application-internal imports and withstands partial-install/Stop/close."
+    },
+    {
+      "id": "integrations.robot_motion",
+      "required_contract": "A separate controller/motion contract with calibration and independent qualification.",
+      "acceptance": "Pixel review and a file receipt are never declared an executed trajectory."
+    }
+  ],
+  "python_exports": [
+    {
+      "module": "ros_integration.service",
+      "selector": [
+        "RosIntegrationService",
+        "RosIntegrationError"
+      ],
+      "audience": "library_only"
+    },
+    {
+      "module": "ros_integration.frames",
+      "selector": [
+        "RosFrame",
+        "frame_from_wire",
+        "wire_from_frame",
+        "save_frame",
+        "load_frame"
+      ],
+      "audience": "library_only"
+    },
+    {
+      "module": "ros_integration.export",
+      "selector": [
+        "export_code_workspace"
+      ],
+      "audience": "library_only"
+    },
+    {
+      "module": "welding.model",
+      "selector": [
+        "Source",
+        "Parameters",
+        "Candidate",
+        "Review"
+      ],
+      "audience": "library_only"
+    },
+    {
+      "module": "welding.platform_export",
+      "selector": [
+        "export_bundle",
+        "validate_bundle"
+      ],
+      "audience": "library_only"
+    }
+  ]
+}

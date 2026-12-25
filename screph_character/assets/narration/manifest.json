@@ -1,0 +1,86 @@
+{
+  "format": "screph.demo-narration.v1",
+  "clips": {
+    "a9c4e7e84eb7e7450a3a4b29449bd36097315b1fc2cccd11195292fc88e0652e": {
+      "locale": "ru-RU",
+      "key": "a9c4e7e84eb7e7450a3a4b29449bd36097315b1fc2cccd11195292fc88e0652e",
+      "text": "Показ пройдёт в текущем окне Скреп. Он откроет разделы настроек, не меняя ваш проект. После показа вы продолжите работу.",
+      "source_keys": [
+        "a9c4e7e84eb7e7450a3a4b29449bd36097315b1fc2cccd11195292fc88e0652e"
+      ],
+      "source_texts": [
+        "Показ пройдёт в текущем окне Скреп. Он откроет разделы настроек, не меняя ваш проект. После показа вы продолжите работу."
+      ],
+      "file": "a9c4e7e84eb7e7450a3a4b29449bd36097315b1fc2cccd11195292fc88e0652e.122e61540503564cb58a7306c61cd86c3d014568bc8412c4ea33dc5a7555e78c.wav",
+      "sha256": "122e61540503564cb58a7306c61cd86c3d014568bc8412c4ea33dc5a7555e78c",
+      "size": 430158,
+      "duration_seconds": 8.96,
+      "sample_rate": 24000,
+      "channels": 1,
+      "sample_width": 2,
+      "provenance": {
+        "backend": "google-vids",
+        "model": "Google Vids Gemini 3.1 Flash",
+        "voice": "Nyla",
+        "language": "ru-RU",
+        "export_source_sha256": "6c13a033b8708747598d6990a493423b2b45efdf19e2e6e9fb29a94aa5c90bb9",
+        "imported_at": "2026-10-06T03:41:33.226142+00:00",
+        "audio_track": 0
+      }
+    },
+    "392fe6d94f1e7aff62c5f01d2bd3cfa962e2dd888e0a54f8ef386a03b553f6c2": {
+      "locale": "ru-RU",
+      "key": "392fe6d94f1e7aff62c5f01d2bd3cfa962e2dd888e0a54f8ef386a03b553f6c2",
+      "text": "Настройки трея определяют запуск приложения и папку сохранения снимков. Указатель покажет эти поля.",
+      "source_keys": [
+        "392fe6d94f1e7aff62c5f01d2bd3cfa962e2dd888e0a54f8ef386a03b553f6c2"
+      ],
+      "source_texts": [
+        "Настройки трея определяют запуск приложения и папку сохранения снимков. Указатель покажет эти поля."
+      ],
+      "file": "392fe6d94f1e7aff62c5f01d2bd3cfa962e2dd888e0a54f8ef386a03b553f6c2.1b074281b12760f3c005e75aec3b04d78bece209d378fc91f2bf18d2937f9458.wav",
+      "sha256": "1b074281b12760f3c005e75aec3b04d78bece209d378fc91f2bf18d2937f9458",
+      "size": 360526,
+      "duration_seconds": 7.509333333333333,
+      "sample_rate": 24000,
+      "channels": 1,
+      "sample_width": 2,
+      "provenance": {
+        "backend": "google-vids",
+        "model": "Google Vids Gemini 3.1 Flash",
+        "voice": "Nyla",
+        "language": "ru-RU",
+        "export_source_sha256": "39890018cab5216b7e0124d5ad757186b06470de81dd92246c3f4a81c4c5ebc7",
+        "imported_at": "2026-10-06T05:32:52.072228+00:00",
+        "audio_track": 0
+      }
+    },
+    "67d4e846695688e958a21be162da530822598abdb74310ded0875ae4ead6f591": {
+      "locale": "ru-RU",
+      "key": "67d4e846695688e958a21be162da530822598abdb74310ded0875ae4ead6f591",
+      "text": "Уровень логирования определяет подробность сообщений при диагностике ошибок. Покажем его расположение, чтобы к настройке можно было вернуться после сбоя.",
+      "source_keys": [
+        "67d4e846695688e958a21be162da530822598abdb74310ded0875ae4ead6f591"
+      ],
+      "source_texts": [
+        "Уровень логирования определяет подробность сообщений при диагностике ошибок. Покажем его расположение, чтобы к настройке можно было вернуться после сбоя."
+      ],
+      "file": "67d4e846695688e958a21be162da530822598abdb74310ded0875ae4ead6f591.6db02ccb517e8a5fada71ccfa4504620763f1b05e52ceb54067595410e506d63.wav",
+      "sha256": "6db02ccb517e8a5fada71ccfa4504620763f1b05e52ceb54067595410e506d63",
+      "size": 491598,
+      "duration_seconds": 10.24,
+      "sample_rate": 24000,
+      "channels": 1,
+      "sample_width": 2,
+      "provenance": {
+        "backend": "google-vids",
+        "model": "Google Vids Gemini 3.1 Flash",
+        "voice": "Nyla",
+        "language": "ru-RU",
+        "export_source_sha256": "3c46e995f39d3fb4f9620a041d67e418aca5be87f3ed6f9a588a3f3f9f56a44f",
+        "imported_at": "2026-10-06T05:34:08.660411+00:00",
+        "audio_track": 0
+      }
+    }
+  }
+}

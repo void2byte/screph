@@ -1,0 +1,473 @@
+{
+  "json_role": "cv_performance_workload_catalog",
+  "schema_version": "1.0.0",
+  "catalog_id": "plan42b-common-workloads-v1",
+  "qualification_state": "unqualified",
+  "profiles": [
+    {
+      "json_role": "cv_performance_workload_profile",
+      "schema_version": "1.0.0",
+      "workload_id": "method-graph-ui-small-layout-smoke-v1",
+      "revision": "1",
+      "family": "authoring_ui",
+      "capability_id": "cv.pipeline.method_graph.authoring",
+      "fixture_id": "ui-small",
+      "fixture_digest": "sha256:90eca63e96ccc20a533bdc9a3b54f6617a184c1e53ada393057dbaf4da3f9d15",
+      "procedure_state": "warm",
+      "warmup_iterations": 1,
+      "sample_count": 1,
+      "concurrency": 1,
+      "settings_digest": "sha256:81d275250f36d461c1be6e44af0fabf2ec577b1b70b46059512fa15579f63019",
+      "seed": 0,
+      "workload_parameters": {
+        "columns": 4,
+        "comment_frames": 2,
+        "edge_pattern": "i%N->(i+1)%N",
+        "edges": 24,
+        "nodes": 16
+      },
+      "runtime_parameters": {
+        "layout_delta_x": 1.0, "layout_delta_y": 0.5,
+        "operation": "layout_only_update", "representation": "graph_ui",
+        "selected_node_id": "node-1", "view_transform": "identity"
+      }
+    },
+    {
+      "json_role": "cv_performance_workload_profile",
+      "schema_version": "1.0.0",
+      "workload_id": "method-graph-ui-medium-layout-smoke-v1",
+      "revision": "1",
+      "family": "authoring_ui",
+      "capability_id": "cv.pipeline.method_graph.authoring",
+      "fixture_id": "ui-medium",
+      "fixture_digest": "sha256:a861982e7f94476ffb5f878a94320ff9ae60628f352ff6199d183200570337a1",
+      "procedure_state": "warm",
+      "warmup_iterations": 1,
+      "sample_count": 100,
+      "concurrency": 1,
+      "settings_digest": "sha256:81d275250f36d461c1be6e44af0fabf2ec577b1b70b46059512fa15579f63019",
+      "seed": 0,
+      "workload_parameters": {
+        "columns": 8,
+        "comment_frames": 8,
+        "edge_pattern": "i%N->(i+1)%N",
+        "edges": 96,
+        "nodes": 64
+      },
+      "runtime_parameters": {
+        "layout_delta_x": 1.0, "layout_delta_y": 0.5,
+        "operation": "layout_only_update", "representation": "graph_ui",
+        "selected_node_id": "node-1", "view_transform": "identity"
+      }
+    },
+    {
+      "json_role": "cv_performance_workload_profile",
+      "schema_version": "1.0.0",
+      "workload_id": "method-graph-ui-large-layout-smoke-v1",
+      "revision": "1",
+      "family": "authoring_ui",
+      "capability_id": "cv.pipeline.method_graph.authoring",
+      "fixture_id": "ui-large",
+      "fixture_digest": "sha256:0ce1845be4df69de0e1ed5f939d5eebb8d286081e80bcf8551bc3329ac500578",
+      "procedure_state": "warm",
+      "warmup_iterations": 1,
+      "sample_count": 1,
+      "concurrency": 1,
+      "settings_digest": "sha256:81d275250f36d461c1be6e44af0fabf2ec577b1b70b46059512fa15579f63019",
+      "seed": 0,
+      "workload_parameters": {
+        "columns": 16,
+        "comment_frames": 32,
+        "edge_pattern": "i%N->(i+1)%N",
+        "edges": 384,
+        "nodes": 256
+      },
+      "runtime_parameters": {
+        "layout_delta_x": 1.0, "layout_delta_y": 0.5,
+        "operation": "layout_only_update", "representation": "graph_ui",
+        "selected_node_id": "node-1", "view_transform": "identity"
+      }
+    },
+    {
+      "json_role": "cv_performance_workload_profile",
+      "schema_version": "1.0.0",
+      "workload_id": "linear-image-chain-linear-smoke-v1",
+      "revision": "1",
+      "family": "still_image",
+      "capability_id": "cv.pipeline.linear.runtime",
+      "fixture_id": "plan49-linear-image-chain-v1",
+      "fixture_digest": "sha256:95971c4074e498b1470acab12bc58421fcc1834b3e0d4d1e19bebae77db09b1b",
+      "procedure_state": "warm",
+      "warmup_iterations": 1,
+      "sample_count": 1,
+      "concurrency": 1,
+      "settings_digest": "sha256:c3b2626bc689ac71a3668af7e8cf7976f863f331ac0b8df97d9135317c752d75",
+      "seed": 4901,
+      "workload_parameters": {
+        "channels": 3,
+        "dtype": "uint8",
+        "graph_edges": 3,
+        "graph_nodes": 4,
+        "pipeline_steps": 2,
+        "source_height": 36,
+        "source_width": 48
+      },
+      "runtime_parameters": {
+        "device": "cpu",
+        "model_assets": "none",
+        "preview_retention": "full",
+        "representation": "linear"
+      }
+    },
+    {
+      "json_role": "cv_performance_workload_profile",
+      "schema_version": "1.0.0",
+      "workload_id": "linear-image-chain-graph-smoke-v1",
+      "revision": "1",
+      "family": "still_image",
+      "capability_id": "cv.pipeline.method_graph.runtime",
+      "fixture_id": "plan49-linear-image-chain-v1",
+      "fixture_digest": "sha256:95971c4074e498b1470acab12bc58421fcc1834b3e0d4d1e19bebae77db09b1b",
+      "procedure_state": "warm",
+      "warmup_iterations": 1,
+      "sample_count": 1,
+      "concurrency": 1,
+      "settings_digest": "sha256:335fb11d60c3560b4637787faee8dc6511889c2bb9c4d194fc74ed2ed958ce8b",
+      "seed": 4901,
+      "workload_parameters": {
+        "channels": 3,
+        "dtype": "uint8",
+        "graph_edges": 3,
+        "graph_nodes": 4,
+        "pipeline_steps": 2,
+        "source_height": 36,
+        "source_width": 48
+      },
+      "runtime_parameters": {
+        "device": "cpu",
+        "model_assets": "none",
+        "preview_retention": "full",
+        "representation": "graph"
+      }
+    },
+    {
+      "json_role": "cv_performance_workload_profile",
+      "schema_version": "1.0.0",
+      "workload_id": "linear-mask-to-image-linear-smoke-v1",
+      "revision": "1",
+      "family": "still_image",
+      "capability_id": "cv.pipeline.linear.runtime",
+      "fixture_id": "plan49-linear-mask-to-image-v1",
+      "fixture_digest": "sha256:2d7969e54ca25c9cdfae5d95962a894caecfb398ce95accd8b0282706d80f00e",
+      "procedure_state": "warm",
+      "warmup_iterations": 1,
+      "sample_count": 1,
+      "concurrency": 1,
+      "settings_digest": "sha256:c3b2626bc689ac71a3668af7e8cf7976f863f331ac0b8df97d9135317c752d75",
+      "seed": 4902,
+      "workload_parameters": {
+        "channels": 3,
+        "dtype": "uint8",
+        "graph_edges": 5,
+        "graph_nodes": 5,
+        "pipeline_steps": 2,
+        "source_height": 36,
+        "source_width": 48
+      },
+      "runtime_parameters": {
+        "device": "cpu",
+        "model_assets": "none",
+        "preview_retention": "full",
+        "representation": "linear"
+      }
+    },
+    {
+      "json_role": "cv_performance_workload_profile",
+      "schema_version": "1.0.0",
+      "workload_id": "linear-mask-to-image-graph-smoke-v1",
+      "revision": "1",
+      "family": "still_image",
+      "capability_id": "cv.pipeline.method_graph.runtime",
+      "fixture_id": "plan49-linear-mask-to-image-v1",
+      "fixture_digest": "sha256:2d7969e54ca25c9cdfae5d95962a894caecfb398ce95accd8b0282706d80f00e",
+      "procedure_state": "warm",
+      "warmup_iterations": 1,
+      "sample_count": 1,
+      "concurrency": 1,
+      "settings_digest": "sha256:335fb11d60c3560b4637787faee8dc6511889c2bb9c4d194fc74ed2ed958ce8b",
+      "seed": 4902,
+      "workload_parameters": {
+        "channels": 3,
+        "dtype": "uint8",
+        "graph_edges": 5,
+        "graph_nodes": 5,
+        "pipeline_steps": 2,
+        "source_height": 36,
+        "source_width": 48
+      },
+      "runtime_parameters": {
+        "device": "cpu",
+        "model_assets": "none",
+        "preview_retention": "full",
+        "representation": "graph"
+      }
+    },
+    {
+      "json_role": "cv_performance_workload_profile",
+      "schema_version": "1.0.0",
+      "workload_id": "branched-merge-graph-smoke-v1",
+      "revision": "1",
+      "family": "still_image",
+      "capability_id": "cv.pipeline.method_graph.runtime",
+      "fixture_id": "plan49-branched-merge-v1",
+      "fixture_digest": "sha256:b72fad71aa1ecc8d1f7593113b7f4fb84a74e84ab538d69a8df0958b0686ff3a",
+      "procedure_state": "warm",
+      "warmup_iterations": 1,
+      "sample_count": 1,
+      "concurrency": 1,
+      "settings_digest": "sha256:335fb11d60c3560b4637787faee8dc6511889c2bb9c4d194fc74ed2ed958ce8b",
+      "seed": 4903,
+      "workload_parameters": {
+        "channels": 3,
+        "dtype": "uint8",
+        "graph_edges": 5,
+        "graph_nodes": 5,
+        "pipeline_steps": 0,
+        "source_height": 36,
+        "source_width": 48
+      },
+      "runtime_parameters": {
+        "device": "cpu",
+        "model_assets": "none",
+        "preview_retention": "full",
+        "representation": "graph"
+      }
+    },
+    {
+      "json_role": "cv_performance_workload_profile",
+      "schema_version": "1.0.0",
+      "workload_id": "farneback-synthetic-affine-dev-reference-v1",
+      "revision": "1",
+      "family": "temporal_video",
+      "capability_id": "cv.surface:sha256:41d8c7c1e50923a95c1f94ad816d06151ae8f8962f0258c3f836469a1c87c828",
+      "fixture_id": "quality-synthetic-affine-farneback-preview-v1",
+      "fixture_digest": "sha256:26b4520f4cc1580ce7c73730e26e4e97a6664a7b6c4eea205dfd12cba75bd6a4",
+      "procedure_state": "warm",
+      "warmup_iterations": 1,
+      "sample_count": 2,
+      "concurrency": 1,
+      "settings_digest": "sha256:038191b230adc523ddc491fa8a832b3889c026f379b79cb934fac79afbf37fc7",
+      "seed": 40301,
+      "workload_parameters": {
+        "annotation_revision_ref": "annotations.synthetic.affine.generated.v1",
+        "case_count": 4,
+        "dataset_revision_ref": "dataset.synthetic.affine_sequences.v1",
+        "evaluation_protocol_ref": "protocol.motion.average_endpoint_error.valid_pixels.v1",
+        "repeat_count": 2
+      },
+      "runtime_parameters": {
+        "backend_profile": "opencv.builtin.cpu",
+        "device": "cpu",
+        "evaluator_ref": "quality.evaluator.synthetic.affine_farneback_aee.v1",
+        "model_assets": "none",
+        "network_policy": "deny",
+        "output_kind": "optical_flow_metric",
+        "provider_ref": "screph.opencv.optical_flow_farneback.v1"
+      }
+    },
+    {
+      "json_role": "cv_performance_workload_profile",
+      "schema_version": "1.0.0",
+      "workload_id": "sparse-stabilization-synthetic-affine-dev-reference-v1",
+      "revision": "1",
+      "family": "temporal_video",
+      "capability_id": "cv.surface:sha256:6b971cd68a784e0826d5ed59a247e59c7009120836e953ebfcba04cda3c1542f",
+      "fixture_id": "quality-synthetic-affine-sparse-stabilization-preview-v1",
+      "fixture_digest": "sha256:74f86fcc1455417cf8e1113e0b2dd3de0ed29781f13b44721f7e4a139b545db8",
+      "procedure_state": "warm",
+      "warmup_iterations": 1,
+      "sample_count": 2,
+      "concurrency": 1,
+      "settings_digest": "sha256:ac49191eb6f178beff81310c57a2b2faa8e8035927e415d72262ae0934ac8024",
+      "seed": 40302,
+      "workload_parameters": {
+        "annotation_revision_ref": "annotations.synthetic.affine.generated.v1",
+        "case_count": 4,
+        "dataset_revision_ref": "dataset.synthetic.affine_sequences.v1",
+        "evaluation_protocol_ref": "protocol.registration.mean_corner_reprojection.sparse_stabilization_fixed_params.v1",
+        "repeat_count": 2
+      },
+      "runtime_parameters": {
+        "backend_profile": "opencv.builtin.cpu",
+        "device": "cpu",
+        "evaluator_ref": "quality.evaluator.synthetic.affine_sparse_stabilization.corner_reprojection.v1",
+        "model_assets": "none",
+        "network_policy": "deny",
+        "processor_params_digest": "sha256:fb46c94d0105f3ab40b6ac3999d27a5e33164fbf8f0720989c5c961995783f52",
+        "processor_params_ref": "params.sparse_stabilization.synthetic_quality.v1"
+      }
+    },
+    {
+      "json_role": "cv_performance_workload_profile",
+      "schema_version": "1.0.0",
+      "workload_id": "monocular-vo-synthetic-pinhole-dev-reference-v1",
+      "revision": "1",
+      "family": "temporal_video",
+      "capability_id": "cv.surface:sha256:ed4abcbb3b3e68cb6d7cb3045481207a7319a446bf6cf6154f12c85fa1053668",
+      "fixture_id": "quality-synthetic-pinhole-monocular-vo-preview-v1",
+      "fixture_digest": "sha256:cc23753cc0b210fc341da153b02668e86e373b7ff2d0631cda9bffdc92dad37d",
+      "procedure_state": "warm",
+      "warmup_iterations": 1,
+      "sample_count": 2,
+      "concurrency": 1,
+      "settings_digest": "sha256:8d36173c677c7dddb5814643c660326f48ce1003aeafe55cc252e5770da2d187",
+      "seed": 40403,
+      "workload_parameters": {
+        "annotation_revision_ref": "annotations.synthetic.pinhole_point_sprites.generated.v1",
+        "case_count": 4,
+        "dataset_revision_ref": "dataset.synthetic.pinhole_point_sprites.v1",
+        "evaluation_protocol_ref": "protocol.pose.rotation_geodesic.monocular_vo_fixed_params.v1",
+        "repeat_count": 2
+      },
+      "runtime_parameters": {
+        "backend_profile": "opencv.builtin.cpu",
+        "calibration_ref": "inline_calibration_sha256:f7e89342e91c706f1e20f9fbf8e3c9cfd383d198bd2ef7e08e075292cd9cd283",
+        "device": "cpu",
+        "evaluator_ref": "quality.evaluator.synthetic.pinhole_monocular_vo.rotation_geodesic.v1",
+        "model_assets": "none",
+        "network_policy": "deny",
+        "processor_params_digest": "sha256:40c570972884f54cdb9cad595f97a6c3c370d3c88e585e232fcb98ecf3a60f6e",
+        "processor_params_ref": "params.monocular_visual_odometry.synthetic_quality.v1"
+      }
+    },
+    {
+      "json_role": "cv_performance_workload_profile",
+      "schema_version": "1.0.0",
+      "workload_id": "native-scene-boundary-synthetic-hard-cuts-dev-reference-v1",
+      "revision": "1",
+      "family": "temporal_video",
+      "capability_id": "cv.surface:sha256:e835d9c87eca72de7664e59011a883bb05e43aaba091ec5708b22c57aabf720c",
+      "fixture_id": "quality-synthetic-hard-cuts-native-scene-boundary-preview-v1",
+      "fixture_digest": "sha256:1d87e81735fea102a9850aa38b015710186495b03964f6e3c40ce4d6a75bb8c6",
+      "procedure_state": "warm",
+      "warmup_iterations": 1,
+      "sample_count": 2,
+      "concurrency": 1,
+      "settings_digest": "sha256:9ed0f532f047f06266c76f29e4e3af46f35c22b5e5118921e8c9add914747327",
+      "seed": 40503,
+      "workload_parameters": {
+        "annotation_revision_ref": "annotations.synthetic.scene_boundary_hard_cuts.generated.v1",
+        "case_count": 4,
+        "dataset_revision_ref": "dataset.synthetic.scene_boundary_hard_cuts.v1",
+        "evaluation_protocol_ref": "protocol.scene_boundary.exact_frame_f1.native_difference_fixed_params.v1",
+        "repeat_count": 2
+      },
+      "runtime_parameters": {
+        "backend_profile": "opencv.builtin.cpu",
+        "device": "cpu",
+        "evaluator_ref": "quality.evaluator.synthetic.scene_boundary.native_exact_frame_f1.v1",
+        "model_assets": "none",
+        "network_policy": "deny",
+        "processor_params_digest": "sha256:100c0508fee389c3e154a16279bdb54898ce96f6c5d46026d3fa07eecff87e42",
+        "processor_params_ref": "params.native_scene_difference.synthetic_quality.v1"
+      }
+    },
+    {
+      "json_role": "cv_performance_workload_profile",
+      "schema_version": "1.0.0",
+      "workload_id": "pyscenedetect-scene-boundary-synthetic-hard-cuts-dev-reference-v1",
+      "revision": "1",
+      "family": "temporal_video",
+      "capability_id": "cv.surface:sha256:103c653697a761779a87ab4945fe040c0cd3c1d92c7a2e809b95befd8286fc64",
+      "fixture_id": "quality-synthetic-hard-cuts-pyscenedetect-scene-boundary-preview-v1",
+      "fixture_digest": "sha256:73c7a3adfcb67a2f8b18edfa57389100d6b981ba8727995060dd780035438f98",
+      "procedure_state": "warm",
+      "warmup_iterations": 1,
+      "sample_count": 2,
+      "concurrency": 1,
+      "settings_digest": "sha256:261f1935bb9d98a4cf9a076e058e995491c47ad9f42d6e39ce48e7ef4ae2f802",
+      "seed": 40503,
+      "workload_parameters": {
+        "annotation_revision_ref": "annotations.synthetic.scene_boundary_hard_cuts.generated.v1",
+        "case_count": 4,
+        "dataset_revision_ref": "dataset.synthetic.scene_boundary_hard_cuts.v1",
+        "evaluation_protocol_ref": "protocol.scene_boundary.exact_frame_f1.pyscenedetect_content_fixed_params.v1",
+        "repeat_count": 2
+      },
+      "runtime_parameters": {
+        "backend_profile": "pyscenedetect.cpu",
+        "device": "cpu",
+        "evaluator_ref": "quality.evaluator.synthetic.scene_boundary.pyscenedetect_exact_frame_f1.v1",
+        "model_assets": "none",
+        "network_policy": "deny",
+        "processor_params_digest": "sha256:66926feadb9f5679e48b9e345bbee2e751f0a3d7352cb5e006c77fe98358b646",
+        "processor_params_ref": "params.pyscenedetect_content.synthetic_quality.v1",
+        "scenedetect_version": "0.7"
+      }
+    },
+    {
+      "json_role": "cv_performance_workload_profile",
+      "schema_version": "1.0.0",
+      "workload_id": "sequence-result-catalog-inventory-dev-observation-v1",
+      "revision": "1",
+      "family": "sequence_query",
+      "capability_id": "cv.sequences.result_catalog.bounded_query",
+      "fixture_id": "sequence-result-query-4096-v1",
+      "fixture_digest": "sha256:58874c1aeec5eb9b0be4809af81eb45eaa07fb9e7f85aad8160e59e92fc4fdf3",
+      "procedure_state": "warm",
+      "warmup_iterations": 1,
+      "sample_count": 3,
+      "concurrency": 1,
+      "settings_digest": "sha256:437dc62f3ddf1f07b091c8ee45ea28ca3f570bc948e9f187d40f3ff469bc3594",
+      "seed": 5001,
+      "workload_parameters": {
+        "chunk_size": 64,
+        "entity_count": 16,
+        "frame_count": 4096,
+        "issue_rows": 1,
+        "output_channels": 2
+      },
+      "runtime_parameters": {
+        "device": "cpu",
+        "indexed_required": true,
+        "issue_severity": "warning",
+        "model_assets": "none",
+        "network_policy": "deny",
+        "operation": "result_catalog_inventory",
+        "page_limit": 100
+      }
+    },
+    {
+      "json_role": "cv_performance_workload_profile",
+      "schema_version": "1.0.0",
+      "workload_id": "sequence-schema-presentation-viewport-dev-observation-v1",
+      "revision": "1",
+      "family": "sequence_query",
+      "capability_id": "cv.sequences.result_presentation.bounded_query",
+      "fixture_id": "sequence-result-query-4096-v1",
+      "fixture_digest": "sha256:58874c1aeec5eb9b0be4809af81eb45eaa07fb9e7f85aad8160e59e92fc4fdf3",
+      "procedure_state": "warm",
+      "warmup_iterations": 1,
+      "sample_count": 3,
+      "concurrency": 1,
+      "settings_digest": "sha256:6d2025dc592e7bfc4024e743b1c64ba55b47d7e9a2224262c71548906e626929",
+      "seed": 5001,
+      "workload_parameters": {
+        "chunk_size": 64,
+        "entity_count": 16,
+        "frame_count": 4096,
+        "issue_rows": 1,
+        "output_channels": 2
+      },
+      "runtime_parameters": {
+        "device": "cpu",
+        "indexed_required": true,
+        "max_points": 200,
+        "model_assets": "none",
+        "network_policy": "deny",
+        "operation": "presentation_viewport",
+        "selected_output_kind": "scene_boundary"
+      }
+    }
+  ]
+}

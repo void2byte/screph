@@ -1,0 +1,14 @@
+(SIM-ONLY baked XY: local translation 10,-5 rotation 90; blank 100,80 rotation -90)
+(No G10 or G68; G54 must be zero, G92 clear, XY rotation zero)
+G21 G90 G17 G94 G91.1
+G54
+G0 X95 Y70 Z5
+G1 Z1 F100
+G1 X115 Y70 F300
+G1 X115 Y80
+G1 X95 Y80
+G1 X95 Y70
+G0 Z5
+M5
+M9
+M2

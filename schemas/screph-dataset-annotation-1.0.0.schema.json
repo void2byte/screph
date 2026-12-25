@@ -1,0 +1,221 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-dataset-annotation-1.0.0.schema.json",
+  "title": "Screph Dataset Annotation Revision 1.0.0",
+  "type": "object",
+  "required": [
+    "$schema",
+    "json_role",
+    "schema_version",
+    "canonical_profile",
+    "document_id",
+    "dataset_id",
+    "sample_id",
+    "revision",
+    "parent_revision_ref",
+    "parent_revision_digest",
+    "ontology_revision_ref",
+    "ontology_revision_digest",
+    "task_ref",
+    "source_media_sha256",
+    "source_size_px",
+    "scene_disposition",
+    "document_state",
+    "annotations",
+    "author_actor_ref",
+    "review_actor_refs",
+    "transaction",
+    "created_at"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://screph.local/schemas/screph-dataset-annotation-1.0.0.schema.json"
+    },
+    "json_role": { "const": "dataset_annotation_revision" },
+    "schema_version": { "const": "1.0.0" },
+    "canonical_profile": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/canonical_profile"
+    },
+    "document_id": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "dataset_id": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "sample_id": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "revision": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/revision"
+    },
+    "parent_revision_ref": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/nullable_artifact_ref"
+    },
+    "parent_revision_digest": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/nullable_digest"
+    },
+    "ontology_revision_ref": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+    },
+    "ontology_revision_digest": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+    },
+    "task_ref": {
+      "enum": [
+        "classification.single_label.v1",
+        "detection.axis_aligned_boxes.v1",
+        "segmentation.instance_masks.v1"
+      ]
+    },
+    "source_media_sha256": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+    },
+    "source_size_px": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/size_px"
+    },
+    "scene_disposition": {
+      "enum": ["unannotated", "annotated", "empty", "not_applicable"]
+    },
+    "document_state": { "enum": ["draft", "needs_review", "approved"] },
+    "annotations": {
+      "type": "array",
+      "maxItems": 100000,
+      "items": { "$ref": "#/$defs/annotation_object" }
+    },
+    "author_actor_ref": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "review_actor_refs": {
+      "type": "array",
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+      }
+    },
+    "transaction": { "$ref": "#/$defs/transaction_provenance" },
+    "created_at": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/timestamp"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "annotation_object": {
+      "type": "object",
+      "required": [
+        "object_id",
+        "class_ref",
+        "kind",
+        "attributes",
+        "provenance",
+        "reviewer_refs",
+        "source_proposal_ref",
+        "source_track_ref"
+      ],
+      "properties": {
+        "object_id": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "class_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "kind": { "enum": ["classification", "geometry"] },
+        "geometry": {
+          "$ref": "screph-geometry-1.0.0.schema.json"
+        },
+        "attributes": {
+          "type": "object",
+          "maxProperties": 128,
+          "propertyNames": {
+            "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+          },
+          "additionalProperties": {
+            "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/attribute_value"
+          }
+        },
+        "provenance": { "$ref": "#/$defs/object_provenance" },
+        "reviewer_refs": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+          }
+        },
+        "source_proposal_ref": {
+          "oneOf": [
+            {
+              "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+            },
+            { "type": "null" }
+          ]
+        },
+        "source_track_ref": {
+          "oneOf": [
+            {
+              "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+            },
+            { "type": "null" }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "geometry" } } },
+          "then": { "required": ["geometry"] },
+          "else": { "not": { "required": ["geometry"] } }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "object_provenance": {
+      "type": "object",
+      "required": ["source_kind", "actor_ref", "source_ref", "created_at"],
+      "properties": {
+        "source_kind": { "enum": ["human", "import", "agent", "system"] },
+        "actor_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "source_ref": {
+          "oneOf": [
+            {
+              "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+            },
+            { "type": "null" }
+          ]
+        },
+        "created_at": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/timestamp"
+        }
+      },
+      "additionalProperties": false
+    },
+    "transaction_provenance": {
+      "type": "object",
+      "required": ["transaction_id", "command_id", "source_kind", "source_ref"],
+      "properties": {
+        "transaction_id": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "command_id": {
+          "oneOf": [
+            {
+              "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+            },
+            { "type": "null" }
+          ]
+        },
+        "source_kind": { "enum": ["human", "import", "agent", "system"] },
+        "source_ref": {
+          "oneOf": [
+            {
+              "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+            },
+            { "type": "null" }
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

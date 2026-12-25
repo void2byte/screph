@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.uav.aoi-segmentation",
+  "name": "uav-aoi-segmentation",
+  "title": "Region of interest segmentation",
+  "description": "Extract regions of interest with threshold segmentation, map the mask and contours into frame coordinates and check geometry without invented semantic classes.",
+  "version": "0.1.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "uav"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring"
+  ],
+  "agents": [
+    "assistant"
+  ],
+  "files": {
+    "references/recipe.md": "4cde16cf1003cba3fa79891e1599b6327108d7f5763459fd5c2b4c5ae4cecb13",
+    "SKILL.md": "879224054edd8f71ebef51736ff25f34531a46952b9bc9c00d301d06ce29e4a4"
+  }
+}

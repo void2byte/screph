@@ -1,0 +1,4 @@
+# The manifest describes the exact delivered teaching-resource bytes.
+*.json -text
+*.png -text
+NOTICE.md -text

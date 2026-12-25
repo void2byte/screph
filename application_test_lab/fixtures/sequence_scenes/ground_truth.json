@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "json_role": "independently_authored_scene_boundaries",
+  "frame_count": 13,
+  "coordinate_space": "timeline_frame",
+  "index_base": 0,
+  "boundary_convention": "first_frame_of_new_scene",
+  "boundary_frames": [4, 9],
+  "ui_frame_numbers": [5, 10],
+  "scenes": [
+    {"name": "Пристань", "start_frame": 0, "end_frame": 3},
+    {"name": "Ночь", "start_frame": 4, "end_frame": 8},
+    {"name": "Горы", "start_frame": 9, "end_frame": 12}
+  ],
+  "annotation_method": "Scene schedule authored before detector execution; not inferred from scores.",
+  "scope": "Two hard cuts in original schematic artwork; no claim about natural-video quality."
+}

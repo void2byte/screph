@@ -1,0 +1,35 @@
+"""Original offline word-to-cell assignment. Boxes are source xyxy half-open."""
+from math import isfinite
+
+
+def assign_word(word_box, cells, *, minimum_coverage, minimum_margin):
+    """cells: {stable_cell_id: xyxy}; result: (status, id|None, ranked scores).
+
+    Coverage is intersection / word area, not IoU. The caller supplies a valid
+    visible cell model and separately preserves OCR text/confidence/provenance.
+    """
+    if not (0 < minimum_coverage <= 1 and 0 < minimum_margin <= 1):
+        raise ValueError("positive frozen coverage/margin required")
+    def rectangle(box):
+        if len(box) != 4 or not all(isfinite(v) for v in box):
+            raise ValueError("finite xyxy required")
+        x1, y1, x2, y2 = box
+        if x2 <= x1 or y2 <= y1:
+            raise ValueError("positive rectangle required")
+        return x1, y1, x2, y2
+    wx1, wy1, wx2, wy2 = rectangle(word_box)
+    area = (wx2-wx1)*(wy2-wy1)
+    scores = []
+    for cell_id, box in cells.items():
+        if not isinstance(cell_id, str) or not cell_id:
+            raise ValueError("cell identity required")
+        x1, y1, x2, y2 = rectangle(box)
+        overlap = max(0, min(wx2,x2)-max(wx1,x1))*max(0, min(wy2,y2)-max(wy1,y1))
+        scores.append((cell_id, overlap/area))
+    scores.sort(key=lambda row: (-row[1], row[0]))
+    if not scores or scores[0][1] < minimum_coverage:
+        return "unassigned", None, scores
+    runner_up = scores[1][1] if len(scores) > 1 else 0
+    if scores[0][1]-runner_up < minimum_margin:
+        return "ambiguous", None, scores
+    return "unique", scores[0][0], scores

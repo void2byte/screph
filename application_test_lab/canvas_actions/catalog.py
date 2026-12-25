@@ -1,0 +1,332 @@
+"""Every user action on the Selector Canvas, for the live action scenario.
+
+Each entry names the surface where the user finds the action, whether it
+changes the document (undoable) or only the view, and either a driver that
+performs it through real widgets in ``canvas.project-actions`` or the reason it
+cannot run in a live test without an outside system. ``tests/test_canvas_action_catalog.py``
+keeps this list in step with the registries of the code (shortcuts, tools,
+creation intents, frame commands, relation types, map presets).
+
+Effects: ``document`` — an undoable change of the project; ``view`` — view or
+transient state; ``external`` — files, processes, models or other windows.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class CanvasAction:
+    id: str
+    surface: str
+    effect: str
+    title: str
+    source: str
+    external: str = ""  # why it is not run live; empty for every automated action
+
+
+SURFACES = ("tools", "keyboard", "gestures", "element_menu", "feature_menu", "frame_commands",
+            "relation_menu", "background_menu", "header", "project_map", "image_edit", "panel")
+
+UI = "screen_selector/selector/ui/"
+MESSAGE = "Открывает окно сообщения и дописывает настоящий черновик пользователя"
+
+
+def A(identity, surface, effect, title, source, external=""):
+    return CanvasAction(identity, surface, effect, title, source, external)
+
+
+ACTIONS: tuple[CanvasAction, ...] = (
+    # Tools, shapes and creation intents (panel buttons and quick palette).
+    A("tools.mode.select", "tools", "view", "Выбор (S)", UI + "tools/panel_components/catalog.py:83"),
+    A("tools.mode.universal", "tools", "view", "Универсальный инструмент", UI + "tools/panel_components/catalog.py:84"),
+    A("tools.mode.move", "tools", "view", "Перемещение (M)", UI + "tools/panel_components/catalog.py:25"),
+    A("tools.mode.resize", "tools", "view", "Изменение размера (R)", UI + "tools/panel_components/catalog.py:25"),
+    A("tools.mode.relation", "tools", "view", "Связь (H)", UI + "tools/panel_components/catalog.py:25"),
+    A("tools.mode.navigate", "tools", "view", "Рука", UI + "tools/panel_components/catalog.py:25"),
+    A("tools.shape.rect", "tools", "view", "Прямоугольник", UI + "tools/panel_components/catalog.py:85"),
+    A("tools.shape.ellipse", "tools", "view", "Эллипс (E)", UI + "tools/panel_components/catalog.py:86"),
+    A("tools.shape.polygon", "tools", "view", "Многоугольник (P)", UI + "tools/panel_components/catalog.py:86"),
+    A("tools.shape.lasso", "tools", "view", "Лассо (L)", UI + "tools/panel_components/catalog.py:86"),
+    A("tools.shape.magnetic", "tools", "view", "Магнитное лассо", UI + "tools/panel_components/catalog.py:86"),
+    A("tools.palette.open", "tools", "view", "Быстрая палитра (Q)", UI + "tools/panel_components/palette.py:120"),
+    A("tools.palette.previous", "tools", "view", "Предыдущий инструмент (Shift+Q)", UI + "tools/panel_components/palette.py:64"),
+    A("tools.palette.pin", "tools", "view", "Закрепить инструмент в палитре", UI + "tools/panel_components/palette.py:67"),
+    A("tools.option.click_create", "tools", "view", "Создание кликом", UI + "tools/panel_components/interaction_settings.py:54"),
+    A("tools.option.cursor_hints", "tools", "view", "Подсказки у курсора", UI + "tools/panel_components/interaction_settings.py:91"),
+    A("tools.option.create_over", "tools", "view", "Следующий жест: создать поверх", UI + "authoring/frames/tool_controls.py:22"),
+    A("tools.option.snap", "tools", "view", "Привязка к границам", UI + "authoring/frames/tool_controls.py:59"),
+    A("tools.option.keep_proportions", "tools", "view", "Сохранять пропорции", UI + "authoring/frames/tool_controls.py:59"),
+    A("tools.option.relation_type", "tools", "view", "Тип новой связи", UI + "tools/panel_components/tool_options.py:49"),
+    A("tools.intent.element", "tools", "view", "Назначение: элемент", "screen_selector/selector/application/creation_tools.py:91"),
+    A("tools.intent.feature_region", "tools", "view", "Назначение: признак-область", "screen_selector/selector/application/creation_tools.py:91"),
+    A("tools.intent.feature_pixel", "tools", "view", "Назначение: признак-пиксель", "screen_selector/selector/application/creation_tools.py:91"),
+    A("tools.intent.feature_pattern", "tools", "view", "Назначение: шаблон", "screen_selector/selector/application/creation_tools.py:91"),
+    A("tools.intent.feature_region_grid", "tools", "view", "Назначение: сетка областей", "screen_selector/selector/application/creation_tools.py:91"),
+    A("tools.intent.feature_target", "tools", "view", "Назначение: цель", "screen_selector/selector/application/creation_tools.py:91"),
+    A("tools.intent.selection_area", "tools", "view", "Назначение: область выбора", "screen_selector/selector/application/creation_tools.py:91"),
+    A("tools.intent.dataset_area", "tools", "view", "Назначение: область датасета", "screen_selector/selector/application/creation_tools.py:91"),
+    A("tools.intent.roi_dataset_area", "tools", "view", "Назначение: ROI датасета", "screen_selector/selector/application/creation_tools.py:91"),
+
+    # Keyboard on the focused Canvas.
+    A("keyboard.undo", "keyboard", "document", "Отменить (Ctrl+Z)", "screen_selector/selector/application/undo/undo_router.py:42"),
+    A("keyboard.redo", "keyboard", "document", "Повторить (Ctrl+Y)", "screen_selector/selector/application/undo/undo_router.py:42"),
+    A("keyboard.delete", "keyboard", "document", "Удалить выбранное (Del)", UI + "shell/main_window_events.py:43"),
+    A("keyboard.copy_paste", "keyboard", "document", "Копировать и вставить рамки (Ctrl+C, Ctrl+V)", UI + "authoring/frames/keyboard.py:57"),
+    A("keyboard.duplicate", "keyboard", "document", "Дублировать (Ctrl+D)", UI + "authoring/frames/keyboard.py:57"),
+    A("keyboard.nudge", "keyboard", "document", "Сдвиг стрелками (Shift ×10)", UI + "authoring/frames/keyboard.py:115"),
+    A("keyboard.geometry_dialog", "keyboard", "document", "Геометрия… (Alt+Enter)", UI + "authoring/frames/keyboard.py:72"),
+    A("keyboard.next_attention", "keyboard", "view", "Следующая область, требующая внимания (F7)", UI + "authoring/frames/keyboard.py:77"),
+    A("keyboard.object_scope", "keyboard", "view", "Объекты другого изображения (F6, Shift+F6)", UI + "canvas/workspace/object_display_button.py:37"),
+    A("keyboard.escape", "keyboard", "view", "Esc: прервать жест, выйти из изоляции", UI + "authoring/frames/keyboard.py:51"),
+    A("keyboard.cycle_overlapping", "keyboard", "view", "[ / ]: перебор перекрытых объектов", UI + "canvas/interaction/gesture_policy.py:369"),
+    A("keyboard.zoom", "keyboard", "view", "Масштаб (Ctrl+=, Ctrl+-, Ctrl+0)", UI + "tools/panel_components/layout.py:271"),
+    A("keyboard.space_pan", "keyboard", "view", "Пробел + перетаскивание: сдвиг вида", UI + "canvas/interaction/input_adapter.py:151"),
+    A("keyboard.hold_c_create_over", "keyboard", "document", "Удерживать C: создать поверх", UI + "canvas/interaction/gesture_policy.py:306"),
+    A("keyboard.vertex_insert", "keyboard", "document", "Правка вершин: Enter — вставить вершину у указателя", UI + "authoring/frames/keyboard.py:100"),
+    A("keyboard.vertex_delete", "keyboard", "document", "Правка вершин: Delete — удалить активную вершину", UI + "authoring/frames/keyboard.py:100"),
+    A("keyboard.vertex_move", "keyboard", "document", "Правка вершин: стрелки сдвигают вершину (Shift ×5, Ctrl ×10)", UI + "authoring/frames/keyboard.py:116"),
+    A("keyboard.vertex_tab", "keyboard", "view", "Правка вершин: Tab / Shift+Tab — следующая и предыдущая вершина", UI + "canvas/widgets/canvas.py:791"),
+    A("keyboard.draft_finish", "keyboard", "document", "Enter: завершить многоугольник", UI + "canvas/actions/creation_mode.py:176"),
+    A("keyboard.draft_backspace", "keyboard", "view", "Backspace: убрать последнюю точку черновика", UI + "canvas/actions/creation_mode.py:176"),
+    A("keyboard.magnifier", "keyboard", "view", "Лупа (Ctrl+M)", UI + "shell/menu_builder.py:71"),
+    A("keyboard.fullscreen", "keyboard", "view", "Полный экран (F11)", UI + "shell/menu_builder.py:90"),
+    A("keyboard.screenshot", "keyboard", "external", "Снимок экрана (F5)", UI + "tools/panel_components/layout.py:300",
+      external="Снимает настоящий экран и добавляет кадр; не воспроизводится на постоянной копии"),
+    A("keyboard.agent_voice", "keyboard", "external", "Голосовая задача агенту (A)", UI + "canvas/interaction/quick_tools.py:79",
+      external="Нужны микрофон и модель"),
+
+    # Mouse gestures.
+    A("gestures.hover", "gestures", "view", "Наведение подсвечивает рамку", UI + "canvas/interaction/events.py:644"),
+    A("gestures.click_select", "gestures", "view", "Щелчок выбирает рамку", UI + "canvas/interaction/events.py:739"),
+    A("gestures.click_cycle", "gestures", "view", "Повторный щелчок перебирает перекрытые", UI + "canvas/interaction/events.py:739"),
+    A("gestures.ctrl_click", "gestures", "view", "Ctrl+щелчок: переключить в наборе", UI + "canvas/interaction/events.py:143"),
+    A("gestures.shift_click", "gestures", "view", "Shift+щелчок: добавить в набор", UI + "canvas/interaction/events.py:143"),
+    A("gestures.marquee", "gestures", "view", "Рамка выбора по пустому месту", UI + "canvas/actions/marquee.py:41"),
+    A("gestures.marquee_alt", "gestures", "view", "Рамка выбора с Alt: вычесть", UI + "canvas/actions/marquee.py:41"),
+    A("gestures.drag_move", "gestures", "document", "Перетаскивание рамки", UI + "canvas/interaction/frames/drag.py"),
+    A("gestures.drag_axis_lock", "gestures", "document", "Перетаскивание с Shift: по оси", UI + "canvas/interaction/frames/constraints.py:63"),
+    A("gestures.resize_handle", "gestures", "document", "Изменение размера за угол", UI + "canvas/interaction/frames/resizing.py"),
+    A("gestures.resize_proportional", "gestures", "document", "Изменение размера с Shift: пропорции", UI + "canvas/interaction/frames/resizing.py:232"),
+    A("gestures.create_rect", "gestures", "document", "Нарисовать прямоугольник", UI + "canvas/interaction/universal_creation.py"),
+    A("gestures.create_ellipse", "gestures", "document", "Нарисовать эллипс", UI + "canvas/elements/interaction_flow.py:270"),
+    A("gestures.create_polygon", "gestures", "document", "Многоугольник щелчками", UI + "canvas/elements/interaction_flow.py:114"),
+    A("gestures.create_lasso", "gestures", "document", "Лассо перетаскиванием", UI + "canvas/elements/interaction_flow.py:128"),
+    A("gestures.create_magnetic", "gestures", "document", "Магнитное лассо", UI + "canvas/elements/interaction_flow.py:137"),
+    A("gestures.create_feature_pixel", "gestures", "document", "Признак-пиксель щелчком", UI + "canvas/features/creation.py:210"),
+    A("gestures.create_feature_region", "gestures", "document", "Признак-область", UI + "canvas/features/creation.py:488"),
+    A("gestures.create_selection_area", "gestures", "document", "Область выбора", UI + "canvas/elements/interaction_flow.py:270"),
+    A("gestures.click_create", "gestures", "document", "Создание кликом: щелчок, движение, щелчок", UI + "canvas/interaction/gesture_policy.py:194"),
+    A("gestures.double_click_vertex", "gestures", "document", "Двойной щелчок по контуру: вершина", UI + "canvas/interaction/events.py:608"),
+    A("gestures.relation_handle", "gestures", "document", "Связь ручкой ↗", UI + "canvas/widgets/relation_handle.py:62"),
+    A("gestures.relation_mode_drag", "gestures", "document", "Связь перетаскиванием в режиме связи", UI + "canvas/relations/controller.py:140"),
+    A("gestures.right_click_cancel_draw", "gestures", "view", "Правый щелчок прерывает рисование", UI + "canvas/interaction/gesture_policy.py:150"),
+    A("gestures.right_click_cancel_resize", "gestures", "view", "Правый щелчок прерывает изменение размера", UI + "canvas/interaction/events.py:93"),
+    A("gestures.shift_right_click_palette", "gestures", "view", "Shift+правый щелчок: палитра", UI + "canvas/interaction/events.py:68"),
+    A("gestures.wheel_zoom", "gestures", "view", "Колесо: масштаб у указателя", UI + "canvas/interaction/events.py:611"),
+    A("gestures.ctrl_wheel_scroll", "gestures", "view", "Ctrl+колесо: прокрутка", UI + "canvas/widgets/canvas.py:1199"),
+    A("gestures.middle_pan", "gestures", "view", "Средняя кнопка: сдвиг вида", UI + "canvas/interaction/input_state.py:148"),
+    A("gestures.navigate_pan", "gestures", "view", "Рука: сдвиг вида", UI + "canvas/interaction/gesture_policy.py:147"),
+    A("gestures.margin_pan", "gestures", "view", "Перетаскивание поля вокруг изображения", UI + "canvas/widgets/pasteboard.py:357"),
+
+    # Element context menu.
+    A("element_menu.select", "element_menu", "view", "Выбрать", UI + "authoring/menu/presenter.py:105"),
+    A("element_menu.hide_tree", "element_menu", "document", "Скрыть дерево", UI + "authoring/menu/presenter.py:148"),
+    A("element_menu.show_tree", "element_menu", "document", "Показать дерево (у родителя скрытой рамки)", UI + "authoring/menu/presenter.py:158"),
+    A("element_menu.lock", "element_menu", "document", "Заблокировать", UI + "authoring/menu/presenter.py:167"),
+    A("element_menu.unlock", "element_menu", "document", "Разблокировать", UI + "authoring/menu/presenter.py:177"),
+    A("element_menu.to_selection_area", "element_menu", "document", "Сделать областью", UI + "authoring/menu/presenter.py:189"),
+    A("element_menu.create_relation", "element_menu", "document", "Создать связь...", UI + "authoring/menu/presenter.py:115"),
+    A("element_menu.delete_relation", "element_menu", "document", "Удалить связь", UI + "authoring/menu/presenter.py:210"),
+    A("element_menu.delete_relations_all", "element_menu", "document", "Удалить связи → Удалить все", UI + "authoring/menu/presenter.py:222"),
+    A("element_menu.delete", "element_menu", "document", "Удалить", UI + "authoring/menu/presenter.py:261"),
+    A("element_menu.expand_tree", "element_menu", "view", "Развернуть / Свернуть поддерево", UI + "authoring/menu/presenter.py:296"),
+    A("element_menu.pick_under_cursor", "element_menu", "view", "Выбрать под курсором", UI + "authoring/actions.py:73"),
+    A("element_menu.open_source", "element_menu", "view", "Открыть исходное изображение и показать элемент", UI + "authoring/actions.py:140"),
+    A("element_menu.feature_from_element", "element_menu", "document", "Создать признак из элемента", UI + "authoring/actions.py:168"),
+    A("element_menu.container_around", "element_menu", "document", "Создать контейнер вокруг элемента", UI + "authoring/actions.py:180"),
+    A("element_menu.import_to_dataset", "element_menu", "document", "Импортировать элемент в датасет", UI + "authoring/actions.py:192"),
+    A("element_menu.assign_dataset_class", "element_menu", "view", "Назначить текущий датасет и класс (ожидающая цель импорта Learning)", UI + "authoring/actions.py:207"),
+    A("element_menu.link_future_model", "element_menu", "document", "Связать с будущей моделью датасета…", UI + "authoring/actions.py:152"),
+    A("element_menu.area_refresh", "element_menu", "document", "Структурная область → Обновить состав", UI + "authoring/menu/areas.py:34"),
+    A("element_menu.area_attach_all", "element_menu", "document", "Структурная область → Привязать всё внутри", UI + "authoring/menu/areas.py:42"),
+    A("element_menu.area_to_frame", "element_menu", "document", "Структурная область → Преобразовать в рамку изображения", UI + "authoring/menu/areas.py:51"),
+    A("element_menu.selection_set_hide", "element_menu", "document", "Весь набор → Скрыть весь набор", UI + "authoring/menu/selection_set.py:38"),
+    A("element_menu.selection_set_lock", "element_menu", "document", "Весь набор → Заблокировать весь набор", UI + "authoring/menu/selection_set.py:58"),
+    A("element_menu.selection_set_unlock", "element_menu", "document", "Весь набор → Разблокировать весь набор", UI + "authoring/menu/selection_set.py:69"),
+    A("element_menu.selection_set_parent", "element_menu", "document", "Весь набор → Назначить родителя…", UI + "authoring/menu/selection_set.py:81"),
+    A("element_menu.selection_set_area", "element_menu", "document", "Весь набор → Создать структурную область вокруг набора", UI + "authoring/menu/selection_set.py:95"),
+    A("element_menu.selection_set_delete", "element_menu", "document", "Весь набор → Удалить весь набор", UI + "authoring/menu/selection_set.py:107"),
+    A("element_menu.selection_set_clear", "element_menu", "view", "Весь набор → Очистить набор", UI + "authoring/menu/selection_set.py:116"),
+    A("element_menu.cv_compute", "element_menu", "document", "Рассчитать и применить CV", UI + "cv_compute_actions.py:14"),
+    A("element_menu.cv_open_panel", "element_menu", "view", "Открыть обработку в CV-панели", UI + "cv_compute_actions.py:47"),
+    A("element_menu.message", "element_menu", "external", "Сообщить <агенту>…", UI + "authoring/menu/presenter.py:114",
+      external=MESSAGE),
+    A("element_menu.module", "element_menu", "external", "Модуль: создать, открыть папку, Codex, IDE", UI + "authoring/menu/modules.py:39",
+      external="Пишет файлы модуля и запускает внешние программы"),
+    A("element_menu.frame_capture", "element_menu", "external", "Захватить текущий кадр, записать серию", UI + "authoring/menu/areas.py:117",
+      external="Нужен живой источник захвата"),
+
+    # Feature context menu.
+    A("feature_menu.select", "feature_menu", "view", "Выбрать", UI + "authoring/menu/presenter.py:372"),
+    A("feature_menu.hide", "feature_menu", "document", "Скрыть", UI + "authoring/menu/presenter.py:409"),
+    A("feature_menu.lock", "feature_menu", "document", "Заблокировать", UI + "authoring/menu/presenter.py:428"),
+    A("feature_menu.unlock", "feature_menu", "document", "Разблокировать", UI + "authoring/menu/presenter.py:438"),
+    A("feature_menu.detach_owner", "feature_menu", "document", "Отсоединить от владельца", UI + "authoring/menu/presenter.py:452"),
+    A("feature_menu.delete", "feature_menu", "document", "Удалить", UI + "authoring/menu/presenter.py:506"),
+    A("feature_menu.make_template", "feature_menu", "document", "Сделать шаблоном", UI + "authoring/frames/feature_commands.py:18"),
+    A("feature_menu.grid", "feature_menu", "document", "Создать сетку из области", UI + "authoring/frames/feature_commands.py:21"),
+    A("feature_menu.derived_grow", "feature_menu", "document", "Производная область → Расширить...", UI + "authoring/frames/feature_commands.py:24"),
+    A("feature_menu.derived_inset", "feature_menu", "document", "Производная область → Сжать внутрь...", UI + "authoring/frames/feature_commands.py:25"),
+    A("feature_menu.derived_left", "feature_menu", "document", "Производная область → Слева...", UI + "authoring/frames/feature_commands.py:26"),
+    A("feature_menu.derived_right", "feature_menu", "document", "Производная область → Справа...", UI + "authoring/frames/feature_commands.py:27"),
+    A("feature_menu.derived_above", "feature_menu", "document", "Производная область → Выше...", UI + "authoring/frames/feature_commands.py:28"),
+    A("feature_menu.derived_below", "feature_menu", "document", "Производная область → Ниже...", UI + "authoring/frames/feature_commands.py:29"),
+    A("feature_menu.static_diff", "feature_menu", "document", "Static diff с выбранным", UI + "authoring/frames/feature_commands.py:50"),
+    A("feature_menu.message", "feature_menu", "external", "Сообщить <агенту>…", UI + "authoring/menu/presenter.py:381",
+      external=MESSAGE),
+
+    # "Действия с областями" (frame commands, objectName frameAction_<id>).
+    A("frame_commands.geometry", "frame_commands", "document", "Геометрия…", UI + "authoring/frames/menu.py:75"),
+    A("frame_commands.duplicate", "frame_commands", "document", "Дублировать области…", UI + "authoring/frames/menu.py:81"),
+    A("frame_commands.copy", "frame_commands", "view", "Скопировать рамки для другого изображения", UI + "authoring/frames/menu.py:88"),
+    A("frame_commands.paste_here", "frame_commands", "document", "Вставить рамки здесь (палитра фона у щелчка)", UI + "authoring/frames/menu.py:95"),
+    A("frame_commands.paste", "frame_commands", "document", "Вставить рамки…", UI + "authoring/frames/menu.py:101"),
+    A("frame_commands.isolate", "frame_commands", "view", "Показать только выбранные", UI + "authoring/frames/menu.py:107"),
+    A("frame_commands.isolate_related", "frame_commands", "view", "Показать выбранные и связанные", UI + "authoring/frames/menu.py:113"),
+    A("frame_commands.restore_visibility", "frame_commands", "view", "Завершить изоляцию", UI + "authoring/frames/menu.py:119"),
+    A("frame_commands.next_attention", "frame_commands", "view", "Следующая область, требующая внимания", UI + "authoring/frames/menu.py:130"),
+    A("frame_commands.attention", "frame_commands", "view", "Показать области, требующие внимания", UI + "authoring/frames/menu.py:137"),
+    A("frame_commands.align_left", "frame_commands", "document", "Выровнять → По левому краю", UI + "authoring/frames/menu.py:163"),
+    A("frame_commands.align_right", "frame_commands", "document", "Выровнять → По правому краю", UI + "authoring/frames/menu.py:164"),
+    A("frame_commands.align_top", "frame_commands", "document", "Выровнять → По верхнему краю", UI + "authoring/frames/menu.py:165"),
+    A("frame_commands.align_bottom", "frame_commands", "document", "Выровнять → По нижнему краю", UI + "authoring/frames/menu.py:166"),
+    A("frame_commands.align_center_x", "frame_commands", "document", "Выровнять → Центры по горизонтали", UI + "authoring/frames/menu.py:169"),
+    A("frame_commands.align_center_y", "frame_commands", "document", "Выровнять → Центры по вертикали", UI + "authoring/frames/menu.py:171"),
+    A("frame_commands.match_width", "frame_commands", "document", "Одинаковая ширина", UI + "authoring/frames/menu.py:172"),
+    A("frame_commands.match_height", "frame_commands", "document", "Одинаковая высота", UI + "authoring/frames/menu.py:173"),
+    A("frame_commands.match_size", "frame_commands", "document", "Одинаковый размер", UI + "authoring/frames/menu.py:174"),
+    A("frame_commands.distribute_x", "frame_commands", "document", "Равные интервалы по горизонтали", UI + "authoring/frames/menu.py:178"),
+    A("frame_commands.distribute_y", "frame_commands", "document", "Равные интервалы по вертикали", UI + "authoring/frames/menu.py:183"),
+    A("frame_commands.vertex_next", "frame_commands", "view", "Редактировать контур → Следующая вершина", UI + "authoring/frames/menu.py:226"),
+    A("frame_commands.vertex_insert", "frame_commands", "document", "Редактировать контур → Добавить вершину у курсора", UI + "authoring/frames/menu.py:230"),
+    A("frame_commands.vertex_delete", "frame_commands", "document", "Редактировать контур → Удалить активную вершину", UI + "authoring/frames/menu.py:235"),
+    A("frame_commands.hide_frames", "frame_commands", "document", "Скрыть выбранные рамки (без содержимого)", UI + "authoring/frames/menu.py:258"),
+    A("frame_commands.relation_chain", "frame_commands", "document", "Связать с несколькими областями…", UI + "authoring/frames/menu.py:304"),
+    A("frame_commands.learning_class", "frame_commands", "external", "Назначить класс выбранным областям…", "learning_workspace/canvas_frame_batch.py:128",
+      external="Меняет разметку в хранилище датасета Learning (своя отмена «Отменить последнее групповое назначение"
+               " класса»), а не проект; нужны области, уже импортированные в один датасет"),
+
+    # Relation (edge) menu.
+    A("relation_menu.move_endpoint", "relation_menu", "document", "Переместить цель связи на канвасе…", UI + "authoring/frames/relations.py:161"),
+    A("relation_menu.type", "relation_menu", "document", "Тип связи", UI + "canvas/relations/controller.py:547"),
+    A("relation_menu.description", "relation_menu", "document", "Описание связи", UI + "canvas/relations/controller.py:615"),
+    A("relation_menu.delete", "relation_menu", "document", "Удалить связь", UI + "canvas/relations/controller.py:688"),
+    A("relation_menu.message", "relation_menu", "external", "Сообщить <агенту>…", UI + "canvas/relations/controller.py:750",
+      external=MESSAGE),
+
+    # Empty image and assembled-frame pieces.
+    A("background_menu.palette", "background_menu", "view", "Правый щелчок по пустому месту: палитра", UI + "canvas/interaction/events.py:814"),
+    A("background_menu.message", "background_menu", "external", "Сообщить <агенту>… об этом месте", UI + "canvas/interaction/events.py:832",
+      external=MESSAGE),
+    A("background_menu.frame_piece_move", "background_menu", "document", "Вырезка сборного кадра → Переместить…", UI + "canvas/frame_pieces.py:228"),
+    A("background_menu.frame_piece_remove", "background_menu", "document", "Вырезка сборного кадра → Удалить из кадра", UI + "canvas/frame_pieces.py:229"),
+    A("background_menu.frame_layout_repack", "background_menu", "document", "Сборный кадр → Переупаковать вырезки", UI + "canvas/frame_pieces.py:234"),
+    A("background_menu.frame_layout_trim", "background_menu", "document", "Сборный кадр → Обрезать пустые поля", UI + "canvas/frame_pieces.py:236"),
+
+    # Canvas header, overlays and workspace.
+    A("header.fit_all", "header", "view", "Вписать всё", UI + "canvas/workspace/workspace_widget.py:150"),
+    A("header.layout", "header", "view", "Раскладка панелей: одна, A|B, A/B, 3, 2×2", UI + "canvas/workspace/workspace_widget.py:170"),
+    A("header.reset_views", "header", "view", "Сбросить виды", UI + "canvas/workspace/workspace_widget.py:242"),
+    A("header.minimap", "header", "view", "Миникарта", UI + "canvas/workspace/workspace_widget.py:262"),
+    A("header.object_display", "header", "view", "Показ объектов: кнопка и меню", UI + "canvas/workspace/object_display_button.py:20"),
+    A("header.area_filters", "header", "view", "Фильтры областей: назначение, датасет, класс, состояние CV", UI + "canvas/workspace/authoring_filter_menu.py:14"),
+    A("header.area_options", "header", "view", "Выбирать по контуру; перемещать содержимое", UI + "canvas/workspace/authoring_filter_menu.py:110"),
+    A("header.markup_crop", "header", "view", "Показ только разметки (обрезка)", UI + "canvas/workspace/markup_crop_button.py:26"),
+    A("header.image_history", "header", "view", "История изображений: назад, вперёд, список", UI + "canvas/workspace/image_history_bar.py:85"),
+    A("header.companion", "header", "view", "Компаньон", UI + "canvas/companion.py:64"),
+    A("header.pane_controls", "header", "view", "Панель: связать, настройки, закрыть", UI + "canvas/workspace/pane_widget.py:232"),
+    A("header.pane_display_mode", "header", "view", "Режим показа панели: результат, серый, инверсия, псевдоцвет", UI + "canvas/workspace/pane_widget.py:170"),
+    A("header.status_bar", "header", "view", "Строка состояния: скрыть замечание, меню расчётов", UI + "canvas/workspace/authoring_status_bar.py:91"),
+    A("header.cv_callout.defer", "header", "view", "Кнопка у новой рамки: «Отложить расчёт»", UI + "canvas/cv_compute_callout.py:31"),
+    A("header.cv_callout.run", "header", "view", "Кнопка у новой рамки: «Рассчитать сейчас» (результат сохраняют отдельно)", UI + "canvas/cv_compute_callout.py:22"),
+
+    # Project map (the graph over the Canvas).
+    A("project_map.toggle", "project_map", "view", "Карта проекта: вкл/выкл", UI + "canvas/project_map/layer.py:281"),
+    A("project_map.menu.rebuild", "project_map", "view", "Меню карты: перестроить", UI + "canvas/project_map/layer.py:3299"),
+    A("project_map.menu.show_mode", "project_map", "view", "Меню карты: при отдалении / показать / скрыть", UI + "canvas/project_map/layer.py:3299"),
+    A("project_map.menu.objects_links", "project_map", "view", "Меню карты: объекты и связи", UI + "canvas/project_map/layer.py:3299"),
+    A("project_map.menu.expand_collapse", "project_map", "view", "Меню карты: развернуть и свернуть всё", UI + "canvas/project_map/layer.py:3299"),
+    A("project_map.menu.current_frame", "project_map", "view", "Меню карты: вернуться к текущему кадру", UI + "canvas/project_map/layer.py:3299"),
+    A("project_map.link_pages", "project_map", "view", "Следующие и первые связи центра: «Ещё» на панели карты и меню", UI + "canvas/project_map/layer.py:1540"),
+    A("project_map.presets", "project_map", "view", "Готовые виды карты", UI + "canvas/project_map/presets.py:10"),
+    A("project_map.settings.extent", "project_map", "view", "Вид карты: вся карта или часть вокруг кадра", UI + "canvas/project_map/settings_panel.py:132"),
+    A("project_map.whole.zoom", "project_map", "view", "Вся карта: отдаление от кадра и возврат к нему не перестраивают её",
+      UI + "canvas/project_map/layer.py:3772"),
+    A("project_map.whole.frames", "project_map", "view", "Вся карта: переход на другой кадр не перестраивает её",
+      UI + "canvas/project_map/layer.py:628"),
+    A("project_map.whole.pan", "project_map", "view", "Вся карта: сдвиг за край экрана ничего не меняет в видимой части",
+      UI + "canvas/project_map/layer.py:2328"),
+    A("project_map.whole.node_drag", "project_map", "view", "Вся карта: перенос узла двигает только его",
+      UI + "canvas/project_map/layer.py:3721"),
+    A("project_map.whole.objects", "project_map", "view", "Вся карта: скрытие и возврат вида объектов сохраняет места",
+      UI + "canvas/project_map/layer.py:636"),
+    A("project_map.whole.edit", "project_map", "document", "Вся карта: удаление элемента и отмена меняют только его узлы",
+      UI + "canvas/project_map/layer.py:520"),
+    A("project_map.whole.keys", "project_map", "view", "Вся карта: клавиши двигают камеру и выбор, но не узлы",
+      UI + "canvas/project_map/layer.py:3794"),
+    A("project_map.settings.link_shape", "project_map", "view", "Вид карты: форма связей (дуги, прямые)", UI + "canvas/project_map/settings_panel.py:118"),
+    A("project_map.settings.curvature", "project_map", "view", "Вид карты: изгиб дуг", UI + "canvas/project_map/settings_panel.py:120"),
+    A("project_map.settings.link_width", "project_map", "view", "Вид карты: толщина связей", UI + "canvas/project_map/settings_panel.py:122"),
+    A("project_map.settings.signals", "project_map", "view", "Вид карты: сигналы направления", UI + "canvas/project_map/settings_panel.py:124"),
+    A("project_map.settings.strategy", "project_map", "view", "Вид карты: вид графа (раскладка)", UI + "canvas/project_map/settings_panel.py:131"),
+    A("project_map.settings.spread", "project_map", "view", "Вид карты: между узлами", UI + "canvas/project_map/settings_panel.py:133"),
+    A("project_map.settings.arrange", "project_map", "view", "Вид карты: упорядочить заново", UI + "canvas/project_map/settings_panel.py:137"),
+    A("project_map.settings.thumb_scale", "project_map", "view", "Вид карты: миниатюры", UI + "canvas/project_map/settings_panel.py:144"),
+    A("project_map.settings.titles", "project_map", "view", "Вид карты: подписи", UI + "canvas/project_map/settings_panel.py:146"),
+    A("project_map.settings.depth_mode", "project_map", "view", "Вид карты: глубина", UI + "canvas/project_map/settings_panel.py:148"),
+    A("project_map.settings.halos", "project_map", "view", "Вид карты: ореолы облаков и клипов", UI + "canvas/project_map/settings_panel.py:150"),
+    A("project_map.settings.agent_views", "project_map", "view",
+      "Вид карты: в стопках учитывать изображения, открытые агентом", UI + "canvas/project_map/settings_panel.py:152"),
+    A("project_map.settings.hops", "project_map", "view", "Вид карты: шагов от центра", UI + "canvas/project_map/settings_panel.py:158"),
+    A("project_map.settings.limit", "project_map", "view", "Вид карты: объектов, не больше", UI + "canvas/project_map/settings_panel.py:160"),
+    A("project_map.settings.map_opacity", "project_map", "view", "Вид карты: яркость", UI + "canvas/project_map/settings_panel.py:167"),
+    A("project_map.settings.reset", "project_map", "view", "Вид карты: сбросить", UI + "canvas/project_map/settings_panel.py:113"),
+    A("project_map.hud.overview", "project_map", "view", "Панель карты: «Обзор карты» и обратно", UI + "canvas/project_map/hud.py:87"),
+    A("project_map.hud.fit", "project_map", "view", "Панель карты: «Вся сцена»", UI + "canvas/project_map/hud.py:86"),
+    A("project_map.hud.back", "project_map", "view", "Панель карты: «Назад»", UI + "canvas/project_map/hud.py:84"),
+    A("project_map.hud.home", "project_map", "view", "Панель карты: «К текущему кадру»", UI + "canvas/project_map/hud.py:85"),
+    A("project_map.hud.collapse", "project_map", "view", "Панель карты: «Свернуть ветки»", UI + "canvas/project_map/hud.py:88"),
+    A("project_map.hud.minimap", "project_map", "view", "Мини-карта обзора: щелчок переносит камеру", UI + "canvas/project_map/hud.py:225"),
+    A("project_map.stacks", "project_map", "view", "Стопки соседних кадров: веер, «Развернуть ветку», открыть кадр", UI + "canvas/project_map/stacks.py:253"),
+    A("project_map.node_click.frame", "project_map", "view", "Щелчок по кадру на карте: открыть кадр", UI + "canvas/project_map/layer.py:3018"),
+    A("project_map.node_click.element", "project_map", "view", "Щелчок по элементу на карте: выбрать его на холсте", UI + "canvas/project_map/layer.py:3018"),
+    A("project_map.node_open_frame", "project_map", "view", "Двойной щелчок по кадру: открыть для разметки", UI + "canvas/project_map/layer.py:2877"),
+    A("project_map.node_drag", "project_map", "view", "Перетащить узел", UI + "canvas/project_map/layer.py:2800"),
+    A("project_map.pan", "project_map", "view", "Сдвиг карты перетаскиванием", UI + "canvas/project_map/layer.py:2800"),
+    A("project_map.wheel", "project_map", "view", "Колесо: обзор карты и вход в кадр", UI + "canvas/project_map/layer.py:2893"),
+    A("project_map.keys", "project_map", "view", "Клавиши карты: стрелки, Enter, Home, F, +/-, Esc", UI + "canvas/project_map/layer.py:2915"),
+    A("project_map.node_menu", "project_map", "view", "Меню узла: центрировать, открыть, свернуть ветку", UI + "canvas/project_map/layer.py:3156"),
+    A("project_map.link_drag", "project_map", "document", "Связь перетаскиванием между узлами", UI + "canvas/project_map/layer.py:2800"),
+    A("project_map.membership.confirm", "project_map", "document", "Участие в треке: перетащить наблюдение на элемент", UI + "canvas/project_map/layer.py:2870"),
+    A("project_map.membership.remove", "project_map", "document", "Участие в треке: «Снять подтверждение элемента» в меню наблюдения", UI + "canvas/project_map/layer.py:3387"),
+
+    # Image edit block (a draft until "Новым кадром").
+    A("image_edit.crop", "image_edit", "view", "Область: выделить, рамка объекта, обрезать, обрезать поля", UI + "tools/panel_components/image_edit.py:411"),
+    A("image_edit.commit", "image_edit", "document", "«Новым кадром»: результат в таймлайн, разметка на новый кадр", UI + "tools/panel_components/image_edit.py:313"),
+    A("image_edit.transform", "image_edit", "view", "Поворот, отражение, размер, поля", UI + "tools/panel_components/image_edit.py:55"),
+    A("image_edit.adjust", "image_edit", "view", "Яркость, гамма, контраст, оттенки серого, инверсия, порог", UI + "tools/panel_components/image_edit.py:55"),
+    A("image_edit.alpha", "image_edit", "view", "Прозрачность и альфа-канал", UI + "tools/panel_components/image_edit.py:55"),
+    A("image_edit.draft_history", "image_edit", "view", "Отмена, повтор, сброс черновика правки", UI + "tools/panel_components/image_edit.py:300"),
+
+    # Tools panel buttons around the Canvas.
+    A("panel.zoom_buttons", "panel", "view", "Масштаб: +, 100 %, −", UI + "tools/panel_components/layout.py:215"),
+    A("panel.fit_image", "panel", "view", "Вписать изображение", UI + "tools/panel_components/layout.py:241"),
+    A("panel.magnifier", "panel", "view", "Лупа и её режимы", UI + "tools/panel_components/layout.py:136"),
+    A("panel.delete_selected", "panel", "document", "Удалить выбранное", UI + "tools/panel_components/layout.py:66"),
+    A("panel.semantic_confirm", "panel", "external", "Подтвердить / отклонить семантическую команду", UI + "tools/panel_components/layout.py:117",
+      external="Команда приходит от голоса или агента"),
+)
+
+BY_ID = {action.id: action for action in ACTIONS}

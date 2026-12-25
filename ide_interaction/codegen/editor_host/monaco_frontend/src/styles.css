@@ -1,0 +1,21 @@
+html,
+body,
+#editor {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #1e1e1e;
+}
+
+body {
+  font-family: "Segoe UI", sans-serif;
+}
+
+.screph-codegen-revealed-range {
+  background: rgba(255, 214, 10, 0.22);
+  outline: 1px solid rgba(255, 214, 10, 0.68);
+}
+/* Debug decorations are owned by CodeDebugController, alongside other layers. */
+.screph-debug-breakpoint { background: #e23e48; border-radius: 50%; margin: 3px; }
+.screph-debug-line { background: rgba(240, 190, 50, 0.19); }
+.screph-debug-arrow::before { content: "▶"; color: #dba800; }

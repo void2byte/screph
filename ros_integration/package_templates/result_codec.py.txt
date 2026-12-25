@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Portable named CV outputs. No project or ROS imports."""
+import hashlib
+import json
+
+import numpy as np
+
+SCHEMA = "screph.ros.cv-result.v1"
+MAX_RESULT_BYTES = 16 * 1024 * 1024
+MAX_POINTS = 200000
+
+
+def project_bundle(bundle, expected_outputs, image_topics):
+    """Return JSON port metadata and owned arrays for native Image publication."""
+    if not isinstance(bundle, dict) or bundle.get("schema_version") != "1.0.0":
+        raise ValueError("Unsupported CV output bundle")
+    ports = bundle.get("ports")
+    if not isinstance(ports, dict) or set(ports) != {row["key"] for row in expected_outputs}:
+        raise ValueError("CV output port identity mismatch")
+    projected, images = {}, {}
+    total_points = total_bytes = 0
+    for binding in expected_outputs:
+        key, kind = binding["key"], binding["kind"]
+        port = ports[key]
+        if (port.get("kind") != kind or port.get("coordinate_space") != binding["coordinate_space"]
+                or port.get("state") not in {"absent", "empty", "present"}
+                or port.get("units") != "px" or port.get("roi_offset") != bundle["source"]["roi"][:2]):
+            raise ValueError("CV output semantics mismatch")
+        value = port.get("value")
+        row = {name: port[name] for name in ("kind", "state", "coordinate_space", "units", "roi_offset")}
+        if port["state"] == "absent":
+            if value is not None:
+                raise ValueError("Absent output has a value")
+            row["value"] = None
+        elif kind == "contours":
+            if not isinstance(value, (list, tuple)):
+                raise ValueError("Contours must be a list")
+            contours = []
+            for contour in value:
+                array = np.asarray(contour)
+                if (array.dtype.kind not in "iuf" or array.ndim not in (2, 3)
+                        or array.shape[-1] != 2 or (array.ndim == 3 and array.shape[1] != 1)):
+                    raise ValueError("Invalid contour array")
+                total_points += array.size // 2
+                if total_points > MAX_POINTS or not np.isfinite(array).all():
+                    raise ValueError("Contour point budget or finite-value contract exceeded")
+                contours.append({"dtype": array.dtype.str, "shape": list(array.shape), "points": array.tolist()})
+            if (port["state"] == "empty") != (len(contours) == 0):
+                raise ValueError("Contour state mismatch")
+            row["value"] = contours
+        elif kind in {"image", "mask"}:
+            if not isinstance(value, np.ndarray) or value.dtype != np.uint8:
+                raise ValueError("Image outputs must be uint8 arrays")
+            if value.ndim == 2:
+                encoding = "mono8"
+            elif kind == "image" and value.ndim == 3 and value.shape[2] == 3:
+                encoding = "bgr8"
+            else:
+                raise ValueError("Unsupported image output shape")
+            total_bytes += value.nbytes
+            if total_bytes > 64 * 1024 * 1024:
+                raise ValueError("Image output size budget exceeded")
+            if not value.size:
+                if port["state"] != "empty" or not binding.get("empty_allowed", False):
+                    raise ValueError("Empty image output is not declared")
+                row.update(topic=None, encoding=encoding, dtype=value.dtype.str,
+                           shape=list(value.shape), sha256=hashlib.sha256(b"").hexdigest())
+                projected[key] = row
+                continue
+            expected_state = "empty" if kind == "mask" and not value.any() else "present"
+            if port["state"] != expected_state:
+                raise ValueError("Image output state mismatch")
+            images[key] = np.array(value, order="C", copy=True)
+            row.update(topic=image_topics[key], encoding=encoding, dtype=value.dtype.str,
+                       shape=list(value.shape), sha256=hashlib.sha256(images[key].tobytes()).hexdigest())
+        else:
+            raise ValueError("Unsupported output kind")
+        projected[key] = row
+    encode_json(projected)
+    return projected, images
+
+
+def encode_json(value):
+    encoded = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    if len(encoded.encode("utf-8")) > MAX_RESULT_BYTES:
+        raise ValueError("Result JSON budget exceeded")
+    return encoded

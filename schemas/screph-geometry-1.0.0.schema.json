@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-geometry-1.0.0.schema.json",
+  "title": "Screph Shared Geometry V1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "type",
+    "space",
+    "units",
+    "origin",
+    "bbox",
+    "closed",
+    "geometry_revision",
+    "source"
+  ],
+  "properties": {
+    "schema_version": { "const": "screph.geometry.v1" },
+    "type": { "enum": ["rect", "ellipse", "polygon", "polyline"] },
+    "space": { "enum": ["screenshot_raw_px", "source_image_px"] },
+    "units": { "const": "px" },
+    "origin": { "const": "top_left" },
+    "bbox": { "$ref": "#/$defs/bbox" },
+    "closed": { "type": "boolean" },
+    "geometry_revision": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/non_negative_revision"
+    },
+    "source": {
+      "type": "object",
+      "required": ["revision", "content_sha256", "size_px"],
+      "properties": {
+        "revision": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "content_sha256": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+        },
+        "size_px": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/size_px"
+        }
+      },
+      "additionalProperties": false
+    },
+    "points": {
+      "type": "array",
+      "maxItems": 8192,
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          { "type": "number", "minimum": 0 },
+          { "type": "number", "minimum": 0 }
+        ],
+        "minItems": 2,
+        "maxItems": 2
+      }
+    },
+    "winding": { "const": "clockwise_screen" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "const": "polygon" } } },
+      "then": {
+        "required": ["points", "winding"],
+        "properties": {
+          "points": { "minItems": 3 },
+          "closed": { "const": true }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "type": { "const": "polyline" } } },
+      "then": {
+        "required": ["points"],
+        "properties": {
+          "points": { "minItems": 2 },
+          "closed": { "const": false }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "type": { "enum": ["rect", "ellipse"] } }
+      },
+      "then": {
+        "properties": { "closed": { "const": true } },
+        "not": { "required": ["points"] }
+      }
+    }
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "bbox": {
+      "type": "object",
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "type": "number", "minimum": 0 },
+        "y": { "type": "number", "minimum": 0 },
+        "w": { "type": "number", "minimum": 0 },
+        "h": { "type": "number", "minimum": 0 }
+      },
+      "additionalProperties": false
+    }
+  }
+}

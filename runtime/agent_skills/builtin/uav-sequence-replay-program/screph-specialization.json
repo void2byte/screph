@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.uav.sequence-replay-program",
+  "name": "uav-sequence-replay-program",
+  "title": "Saved CV sequence program",
+  "description": "Build a finite offline program for the exact owner-published CV sequence; check the frozen closure, effective order, fresh state and terminal typed receipt.",
+  "version": "0.3.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "uav"
+  ],
+  "stages": [
+    "code_authoring"
+  ],
+  "agents": [
+    "code"
+  ],
+  "files": {
+    "references/evaluation-receipt.md": "72411d90f18e543fe388397ccb191f723e9a0b7c55f2a2598681b446d548462c",
+    "references/replay-contract.md": "8dbdb1843d32c8a601c045a1b010e355c193e26717cac813d81a430747b8ec0a",
+    "references/trajectory-evaluation.md": "80501d5dd73bec3d9b98ecb3663f81c57581cf54a0bb8202d481b4d27e0000f2",
+    "SKILL.md": "fac4f2f53619f886c24efa0cb983571cde453e732a54c91d36a16173804cb3d9"
+  }
+}

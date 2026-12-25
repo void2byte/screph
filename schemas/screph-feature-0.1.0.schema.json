@@ -1,0 +1,201 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-feature-0.1.0.schema.json",
+  "title": "Screph Primitive Image Feature",
+  "type": "object",
+  "required": ["id", "kind"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "display_id": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$"
+    },
+    "kind": {
+      "enum": ["pixel", "region", "pattern", "region_grid", "static_diff"]
+    },
+    "name": {
+      "type": "string"
+    },
+    "description_human": {
+      "type": "string"
+    },
+    "geometry": {
+      "$ref": "#/$defs/geometry"
+    },
+    "point": {
+      "$ref": "#/$defs/point"
+    },
+    "target_point": {
+      "$ref": "#/$defs/point"
+    },
+    "target_offset": {
+      "type": "object"
+    },
+    "color": {
+      "type": "object"
+    },
+    "summary": {
+      "type": "object"
+    },
+    "pattern": {
+      "type": "object"
+    },
+    "grid": {
+      "type": "object"
+    },
+    "diff": {
+      "type": "object"
+    },
+    "base_feature_id": {
+      "type": "string"
+    },
+    "compare_feature_id": {
+      "type": "string"
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/artifact_envelope"
+      }
+    },
+    "source": {
+      "type": "object"
+    },
+    "owner_element_id": {
+      "type": "string"
+    },
+    "authoring_selector_mode": {
+      "enum": [
+        "general",
+        "gui_automation",
+        "industrial",
+        "uav",
+        "ground_robotics"
+      ]
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "properties": {
+      "type": "object"
+    },
+    "created_at": {
+      "type": "string"
+    },
+    "updated_at": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": true,
+  "allOf": [
+    {
+      "if": {
+        "properties": { "kind": { "const": "pixel" } },
+        "required": ["kind"]
+      },
+      "then": { "required": ["point"] }
+    },
+    {
+      "if": {
+        "properties": { "kind": { "const": "region" } },
+        "required": ["kind"]
+      },
+      "then": { "required": ["geometry"] }
+    },
+    {
+      "if": {
+        "properties": { "kind": { "const": "pattern" } },
+        "required": ["kind"]
+      },
+      "then": { "required": ["geometry"] }
+    },
+    {
+      "if": {
+        "properties": { "kind": { "const": "region_grid" } },
+        "required": ["kind"]
+      },
+      "then": { "required": ["geometry", "grid"] }
+    },
+    {
+      "if": {
+        "properties": { "kind": { "const": "static_diff" } },
+        "required": ["kind"]
+      },
+      "then": { "required": ["base_feature_id", "compare_feature_id"] }
+    }
+  ],
+  "$defs": {
+    "geometry": {
+      "type": "object",
+      "required": ["type", "bbox"],
+      "properties": {
+        "type": {
+          "enum": ["rect", "polygon", "lasso", "path", "line", "point", "circle"]
+        },
+        "bbox": {
+          "$ref": "#/$defs/bbox"
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              { "type": "number" },
+              { "type": "number" }
+            ],
+            "minItems": 2
+          }
+        },
+        "space": { "type": "string" },
+        "units": { "type": "string" },
+        "origin": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "bbox": {
+      "type": "object",
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "type": "integer" },
+        "y": { "type": "integer" },
+        "w": { "type": "integer", "minimum": 0 },
+        "h": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": true
+    },
+    "point": {
+      "type": "object",
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "integer" },
+        "y": { "type": "integer" },
+        "space": { "type": "string" },
+        "units": { "type": "string" },
+        "origin": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "artifact_envelope": {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string" },
+        "role": { "type": "string" },
+        "ref": { "type": "string" },
+        "artifact_ref": { "type": "string" },
+        "path": { "type": "string" },
+        "mime": { "type": "string" },
+        "media_type": { "type": "string" },
+        "sha256": { "type": "string" },
+        "content_hash": { "type": "string" },
+        "size_px": { "type": "object" },
+        "coordinate_contract": { "type": "object" },
+        "stale": { "type": "boolean" }
+      },
+      "additionalProperties": true
+    }
+  }
+}

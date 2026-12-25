@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-dataset-model-relation-1.0.0.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "model_selection", "endpoints"],
+  "properties": {
+    "format": {"const": "screph.dataset-model-relation.v1"},
+    "model_selection": {"const": "active_for_dataset"},
+    "endpoints": {
+      "type": "object", "minProperties": 1, "additionalProperties": false,
+      "properties": {
+        "source": {"$ref": "#/$defs/dataset_binding"},
+        "target": {"$ref": "#/$defs/dataset_binding"}
+      }
+    },
+    "canvas_anchors": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "source": { "$ref": "#/$defs/canvas_anchor" },
+        "target": { "$ref": "#/$defs/canvas_anchor" }
+      }
+    }
+  },
+  "$defs": {
+    "canvas_anchor": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": { "const": "element" },
+        "id": { "type": "string", "minLength": 1 }
+      }
+    },
+    "dataset_binding": {
+      "type": "object", "additionalProperties": false,
+      "required": ["format", "dataset_id", "task_ref", "name"],
+      "properties": {
+        "format": {"const": "screph.canvas-dataset-binding.v1"},
+        "dataset_id": {"type": "string", "minLength": 1},
+        "task_ref": {"enum": ["classification.single_label.v1", "detection.axis_aligned_boxes.v1", "segmentation.instance_masks.v1"]},
+        "name": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

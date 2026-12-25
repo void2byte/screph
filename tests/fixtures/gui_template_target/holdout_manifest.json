@@ -1,0 +1,5205 @@
+{
+  "schema_version": 1,
+  "generator": "holdout_qt.py",
+  "generator_version": "1.0.0",
+  "generator_sha256": "6e74c00bb5ff4f2eb55746db086f4c4580bc14120ea1b05b266db17d7292ae25",
+  "seed": 8102026,
+  "versions": {
+    "qt": "6.6.3",
+    "pyside6": "6.6.3.1",
+    "numpy": "1.26.3"
+  },
+  "platform": "offscreen",
+  "native_windows_created": false,
+  "provenance": "Project-authored vector artwork; no external fonts, images, icons or dev fixtures.",
+  "scope": "Small authored holdout set; does not represent all real applications.",
+  "authorship_independent_of_matcher": true,
+  "truth_defined_before_render": true,
+  "bbox_convention": "half-open physical source pixels [x1,y1,x2,y2]",
+  "pixel_hash_spec": "SHA256 of C-contiguous H,W,3 BGR uint8 bytes, no padding",
+  "family_split": {
+    "ribbon_chip": "holdout",
+    "split_badge": "holdout"
+  },
+  "counts": {
+    "scenes": 36,
+    "pngs": 72,
+    "positive": 12,
+    "no_match": 12,
+    "duplicate": 12
+  },
+  "scenes": [
+    {
+      "id": "holdout_ribbon_chip_light_100_positive",
+      "family": "ribbon_chip",
+      "split": "holdout",
+      "theme": "light",
+      "dpi_percent": 100,
+      "scale": 1.0,
+      "kind": "positive",
+      "template_component_identity": "ribbon_chip:ribbon-diamond-three",
+      "template_scale": 1.0,
+      "target_count": 1,
+      "objects": [
+        {
+          "instance_id": "holdout_ribbon_chip_light_100_positive:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            446,
+            177
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            270,
+            113,
+            446,
+            177
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_100_positive:component-2",
+          "component_identity": "ribbon_chip:reverse_cut",
+          "role": "distractor",
+          "variant": "reverse_cut",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_100_positive:component-3",
+          "component_identity": "ribbon_chip:shifted_seal",
+          "role": "distractor",
+          "variant": "shifted_seal",
+          "logical_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_100_positive:component-4",
+          "component_identity": "ribbon_chip:two_markers",
+          "role": "distractor",
+          "variant": "two_markers",
+          "logical_xyxy": [
+            474,
+            113,
+            650,
+            177
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            474,
+            113,
+            650,
+            177
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_ribbon_chip_light_100_positive:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            446,
+            177
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            270,
+            113,
+            446,
+            177
+          ]
+        }
+      ],
+      "source_size": [
+        720,
+        420
+      ],
+      "template_size": [
+        176,
+        64
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_ribbon_chip_light_100_positive_source.png",
+        "file_sha256": "dc7fba993d5239ec4c19b33cc601fcd5fdcfae9cdd282a22cea64993c8802068",
+        "pixel_sha256": "a200032581df1dd901b1a5cefb0f25611ce10ebb64035e80f96b6b12bb2160b8",
+        "shape": [
+          420,
+          720,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_ribbon_chip_light_100_positive_template.png",
+        "file_sha256": "b2ac6e57074a68da469d8bd2adf6ec84569ef5f7b656bb72757d006c9ab7e8fc",
+        "pixel_sha256": "9a9f0874860f644bcf31bbd659f5144cb1431cd3bafec504b97d4e0d7ab0d419",
+        "shape": [
+          64,
+          176,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_ribbon_chip_light_100_no_match",
+      "family": "ribbon_chip",
+      "split": "holdout",
+      "theme": "light",
+      "dpi_percent": 100,
+      "scale": 1.0,
+      "kind": "no_match",
+      "template_component_identity": "ribbon_chip:ribbon-diamond-three",
+      "template_scale": 1.0,
+      "target_count": 0,
+      "objects": [
+        {
+          "instance_id": "holdout_ribbon_chip_light_100_no_match:component-1",
+          "component_identity": "ribbon_chip:reverse_cut",
+          "role": "distractor",
+          "variant": "reverse_cut",
+          "logical_xyxy": [
+            270,
+            113,
+            446,
+            177
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            270,
+            113,
+            446,
+            177
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_100_no_match:component-2",
+          "component_identity": "ribbon_chip:shifted_seal",
+          "role": "distractor",
+          "variant": "shifted_seal",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_100_no_match:component-3",
+          "component_identity": "ribbon_chip:two_markers",
+          "role": "distractor",
+          "variant": "two_markers",
+          "logical_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ]
+        }
+      ],
+      "targets": [],
+      "source_size": [
+        720,
+        420
+      ],
+      "template_size": [
+        176,
+        64
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_ribbon_chip_light_100_no_match_source.png",
+        "file_sha256": "7af56c659e810342e311bc9e9ab86d890bd5eedd9771c6c65a269ffea6cfd8dc",
+        "pixel_sha256": "2320714228d037c291eeee78e7b290d9d9c215c00e0b5fdb6480e01dda3f219c",
+        "shape": [
+          420,
+          720,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_ribbon_chip_light_100_no_match_template.png",
+        "file_sha256": "b2ac6e57074a68da469d8bd2adf6ec84569ef5f7b656bb72757d006c9ab7e8fc",
+        "pixel_sha256": "9a9f0874860f644bcf31bbd659f5144cb1431cd3bafec504b97d4e0d7ab0d419",
+        "shape": [
+          64,
+          176,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_ribbon_chip_light_100_duplicate",
+      "family": "ribbon_chip",
+      "split": "holdout",
+      "theme": "light",
+      "dpi_percent": 100,
+      "scale": 1.0,
+      "kind": "duplicate",
+      "template_component_identity": "ribbon_chip:ribbon-diamond-three",
+      "template_scale": 1.0,
+      "target_count": 2,
+      "objects": [
+        {
+          "instance_id": "holdout_ribbon_chip_light_100_duplicate:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            258,
+            113,
+            434,
+            177
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            258,
+            113,
+            434,
+            177
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_100_duplicate:component-2",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_100_duplicate:component-3",
+          "component_identity": "ribbon_chip:reverse_cut",
+          "role": "distractor",
+          "variant": "reverse_cut",
+          "logical_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_100_duplicate:component-4",
+          "component_identity": "ribbon_chip:shifted_seal",
+          "role": "distractor",
+          "variant": "shifted_seal",
+          "logical_xyxy": [
+            474,
+            113,
+            650,
+            177
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            474,
+            113,
+            650,
+            177
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_100_duplicate:component-5",
+          "component_identity": "ribbon_chip:two_markers",
+          "role": "distractor",
+          "variant": "two_markers",
+          "logical_xyxy": [
+            38,
+            276,
+            214,
+            340
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            38,
+            276,
+            214,
+            340
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_ribbon_chip_light_100_duplicate:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            258,
+            113,
+            434,
+            177
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            258,
+            113,
+            434,
+            177
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_100_duplicate:component-2",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ]
+        }
+      ],
+      "source_size": [
+        720,
+        420
+      ],
+      "template_size": [
+        176,
+        64
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_ribbon_chip_light_100_duplicate_source.png",
+        "file_sha256": "1bba1e2e26c04f83a46c79367d37cad142f45e86db7de7dc8a5554fdd70a5905",
+        "pixel_sha256": "1a7dad2b8047878d7c5f4f2dc7e72054374842676b8a4e1a23be899c98d8cb44",
+        "shape": [
+          420,
+          720,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_ribbon_chip_light_100_duplicate_template.png",
+        "file_sha256": "b2ac6e57074a68da469d8bd2adf6ec84569ef5f7b656bb72757d006c9ab7e8fc",
+        "pixel_sha256": "9a9f0874860f644bcf31bbd659f5144cb1431cd3bafec504b97d4e0d7ab0d419",
+        "shape": [
+          64,
+          176,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_ribbon_chip_light_150_positive",
+      "family": "ribbon_chip",
+      "split": "holdout",
+      "theme": "light",
+      "dpi_percent": 150,
+      "scale": 1.5,
+      "kind": "positive",
+      "template_component_identity": "ribbon_chip:ribbon-diamond-three",
+      "template_scale": 1.0,
+      "target_count": 1,
+      "objects": [
+        {
+          "instance_id": "holdout_ribbon_chip_light_150_positive:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            258,
+            113,
+            434,
+            177
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            387,
+            170,
+            651,
+            266
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_150_positive:component-2",
+          "component_identity": "ribbon_chip:reverse_cut",
+          "role": "distractor",
+          "variant": "reverse_cut",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            708,
+            357,
+            972,
+            453
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_150_positive:component-3",
+          "component_identity": "ribbon_chip:shifted_seal",
+          "role": "distractor",
+          "variant": "shifted_seal",
+          "logical_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            396,
+            458,
+            660,
+            554
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_150_positive:component-4",
+          "component_identity": "ribbon_chip:two_markers",
+          "role": "distractor",
+          "variant": "two_markers",
+          "logical_xyxy": [
+            474,
+            113,
+            650,
+            177
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            711,
+            170,
+            975,
+            266
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_ribbon_chip_light_150_positive:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            258,
+            113,
+            434,
+            177
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            387,
+            170,
+            651,
+            266
+          ]
+        }
+      ],
+      "source_size": [
+        1080,
+        630
+      ],
+      "template_size": [
+        176,
+        64
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_ribbon_chip_light_150_positive_source.png",
+        "file_sha256": "55ff329195cc7b148414536dd6cd025fea6e1d89ed69f4d7675adb20dc7a5f5f",
+        "pixel_sha256": "5d2e31843d9ba405967f171ff1ac26a16dcb462e1483e6a0eb0406e4d7a480cb",
+        "shape": [
+          630,
+          1080,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_ribbon_chip_light_150_positive_template.png",
+        "file_sha256": "b2ac6e57074a68da469d8bd2adf6ec84569ef5f7b656bb72757d006c9ab7e8fc",
+        "pixel_sha256": "9a9f0874860f644bcf31bbd659f5144cb1431cd3bafec504b97d4e0d7ab0d419",
+        "shape": [
+          64,
+          176,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_ribbon_chip_light_150_no_match",
+      "family": "ribbon_chip",
+      "split": "holdout",
+      "theme": "light",
+      "dpi_percent": 150,
+      "scale": 1.5,
+      "kind": "no_match",
+      "template_component_identity": "ribbon_chip:ribbon-diamond-three",
+      "template_scale": 1.0,
+      "target_count": 0,
+      "objects": [
+        {
+          "instance_id": "holdout_ribbon_chip_light_150_no_match:component-1",
+          "component_identity": "ribbon_chip:reverse_cut",
+          "role": "distractor",
+          "variant": "reverse_cut",
+          "logical_xyxy": [
+            282,
+            113,
+            458,
+            177
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            423,
+            170,
+            687,
+            266
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_150_no_match:component-2",
+          "component_identity": "ribbon_chip:shifted_seal",
+          "role": "distractor",
+          "variant": "shifted_seal",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            708,
+            357,
+            972,
+            453
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_150_no_match:component-3",
+          "component_identity": "ribbon_chip:two_markers",
+          "role": "distractor",
+          "variant": "two_markers",
+          "logical_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            396,
+            458,
+            660,
+            554
+          ]
+        }
+      ],
+      "targets": [],
+      "source_size": [
+        1080,
+        630
+      ],
+      "template_size": [
+        176,
+        64
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_ribbon_chip_light_150_no_match_source.png",
+        "file_sha256": "8d1386d51ec7d1a8a0052ce47ea473a32714125935965fa7eb52076c77cd0ff7",
+        "pixel_sha256": "50571d05eeac66e0ca9a4f8642c3dc78a40c1401b0842ca2b8e1955071cd2d49",
+        "shape": [
+          630,
+          1080,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_ribbon_chip_light_150_no_match_template.png",
+        "file_sha256": "b2ac6e57074a68da469d8bd2adf6ec84569ef5f7b656bb72757d006c9ab7e8fc",
+        "pixel_sha256": "9a9f0874860f644bcf31bbd659f5144cb1431cd3bafec504b97d4e0d7ab0d419",
+        "shape": [
+          64,
+          176,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_ribbon_chip_light_150_duplicate",
+      "family": "ribbon_chip",
+      "split": "holdout",
+      "theme": "light",
+      "dpi_percent": 150,
+      "scale": 1.5,
+      "kind": "duplicate",
+      "template_component_identity": "ribbon_chip:ribbon-diamond-three",
+      "template_scale": 1.0,
+      "target_count": 2,
+      "objects": [
+        {
+          "instance_id": "holdout_ribbon_chip_light_150_duplicate:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            282,
+            113,
+            458,
+            177
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            423,
+            170,
+            687,
+            266
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_150_duplicate:component-2",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            708,
+            357,
+            972,
+            453
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_150_duplicate:component-3",
+          "component_identity": "ribbon_chip:reverse_cut",
+          "role": "distractor",
+          "variant": "reverse_cut",
+          "logical_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            396,
+            458,
+            660,
+            554
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_150_duplicate:component-4",
+          "component_identity": "ribbon_chip:shifted_seal",
+          "role": "distractor",
+          "variant": "shifted_seal",
+          "logical_xyxy": [
+            474,
+            113,
+            650,
+            177
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            711,
+            170,
+            975,
+            266
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_150_duplicate:component-5",
+          "component_identity": "ribbon_chip:two_markers",
+          "role": "distractor",
+          "variant": "two_markers",
+          "logical_xyxy": [
+            38,
+            276,
+            214,
+            340
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            57,
+            414,
+            321,
+            510
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_ribbon_chip_light_150_duplicate:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            282,
+            113,
+            458,
+            177
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            423,
+            170,
+            687,
+            266
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_150_duplicate:component-2",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            708,
+            357,
+            972,
+            453
+          ]
+        }
+      ],
+      "source_size": [
+        1080,
+        630
+      ],
+      "template_size": [
+        176,
+        64
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_ribbon_chip_light_150_duplicate_source.png",
+        "file_sha256": "99bd017f94c04836a145be5f94c07e4ae3a8abf7bc27f945ea7130ee6ef02fe6",
+        "pixel_sha256": "2c1e2d691cd68e2e71f31ee1ae1bf7a3ce3ec1216c84b77428ad585e478b9250",
+        "shape": [
+          630,
+          1080,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_ribbon_chip_light_150_duplicate_template.png",
+        "file_sha256": "b2ac6e57074a68da469d8bd2adf6ec84569ef5f7b656bb72757d006c9ab7e8fc",
+        "pixel_sha256": "9a9f0874860f644bcf31bbd659f5144cb1431cd3bafec504b97d4e0d7ab0d419",
+        "shape": [
+          64,
+          176,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_ribbon_chip_light_200_positive",
+      "family": "ribbon_chip",
+      "split": "holdout",
+      "theme": "light",
+      "dpi_percent": 200,
+      "scale": 2.0,
+      "kind": "positive",
+      "template_component_identity": "ribbon_chip:ribbon-diamond-three",
+      "template_scale": 1.0,
+      "target_count": 1,
+      "objects": [
+        {
+          "instance_id": "holdout_ribbon_chip_light_200_positive:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            446,
+            177
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            540,
+            226,
+            892,
+            354
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_200_positive:component-2",
+          "component_identity": "ribbon_chip:reverse_cut",
+          "role": "distractor",
+          "variant": "reverse_cut",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            944,
+            476,
+            1296,
+            604
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_200_positive:component-3",
+          "component_identity": "ribbon_chip:shifted_seal",
+          "role": "distractor",
+          "variant": "shifted_seal",
+          "logical_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            528,
+            610,
+            880,
+            738
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_200_positive:component-4",
+          "component_identity": "ribbon_chip:two_markers",
+          "role": "distractor",
+          "variant": "two_markers",
+          "logical_xyxy": [
+            474,
+            113,
+            650,
+            177
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            948,
+            226,
+            1300,
+            354
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_ribbon_chip_light_200_positive:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            446,
+            177
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            540,
+            226,
+            892,
+            354
+          ]
+        }
+      ],
+      "source_size": [
+        1440,
+        840
+      ],
+      "template_size": [
+        176,
+        64
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_ribbon_chip_light_200_positive_source.png",
+        "file_sha256": "ad5b7c7bb17541d6dccc32e5b9483f04e3c942c4a82ee65138c8e67f45419108",
+        "pixel_sha256": "83cffffa7591261e082d2f654a703db46ea1e95f2b3b319191dc7e954f379894",
+        "shape": [
+          840,
+          1440,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_ribbon_chip_light_200_positive_template.png",
+        "file_sha256": "b2ac6e57074a68da469d8bd2adf6ec84569ef5f7b656bb72757d006c9ab7e8fc",
+        "pixel_sha256": "9a9f0874860f644bcf31bbd659f5144cb1431cd3bafec504b97d4e0d7ab0d419",
+        "shape": [
+          64,
+          176,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_ribbon_chip_light_200_no_match",
+      "family": "ribbon_chip",
+      "split": "holdout",
+      "theme": "light",
+      "dpi_percent": 200,
+      "scale": 2.0,
+      "kind": "no_match",
+      "template_component_identity": "ribbon_chip:ribbon-diamond-three",
+      "template_scale": 1.0,
+      "target_count": 0,
+      "objects": [
+        {
+          "instance_id": "holdout_ribbon_chip_light_200_no_match:component-1",
+          "component_identity": "ribbon_chip:reverse_cut",
+          "role": "distractor",
+          "variant": "reverse_cut",
+          "logical_xyxy": [
+            270,
+            113,
+            446,
+            177
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            540,
+            226,
+            892,
+            354
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_200_no_match:component-2",
+          "component_identity": "ribbon_chip:shifted_seal",
+          "role": "distractor",
+          "variant": "shifted_seal",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            944,
+            476,
+            1296,
+            604
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_200_no_match:component-3",
+          "component_identity": "ribbon_chip:two_markers",
+          "role": "distractor",
+          "variant": "two_markers",
+          "logical_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            528,
+            610,
+            880,
+            738
+          ]
+        }
+      ],
+      "targets": [],
+      "source_size": [
+        1440,
+        840
+      ],
+      "template_size": [
+        176,
+        64
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_ribbon_chip_light_200_no_match_source.png",
+        "file_sha256": "f555660f12cb39ad630a7445a4160ffd821b0af155d298e19eb1c8d58ee3e42b",
+        "pixel_sha256": "3978552d519f760e7a17e5b28bdd88b197c224760c4e629e47dfb3beae015d5d",
+        "shape": [
+          840,
+          1440,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_ribbon_chip_light_200_no_match_template.png",
+        "file_sha256": "b2ac6e57074a68da469d8bd2adf6ec84569ef5f7b656bb72757d006c9ab7e8fc",
+        "pixel_sha256": "9a9f0874860f644bcf31bbd659f5144cb1431cd3bafec504b97d4e0d7ab0d419",
+        "shape": [
+          64,
+          176,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_ribbon_chip_light_200_duplicate",
+      "family": "ribbon_chip",
+      "split": "holdout",
+      "theme": "light",
+      "dpi_percent": 200,
+      "scale": 2.0,
+      "kind": "duplicate",
+      "template_component_identity": "ribbon_chip:ribbon-diamond-three",
+      "template_scale": 1.0,
+      "target_count": 2,
+      "objects": [
+        {
+          "instance_id": "holdout_ribbon_chip_light_200_duplicate:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            282,
+            113,
+            458,
+            177
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            564,
+            226,
+            916,
+            354
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_200_duplicate:component-2",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            944,
+            476,
+            1296,
+            604
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_200_duplicate:component-3",
+          "component_identity": "ribbon_chip:reverse_cut",
+          "role": "distractor",
+          "variant": "reverse_cut",
+          "logical_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            528,
+            610,
+            880,
+            738
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_200_duplicate:component-4",
+          "component_identity": "ribbon_chip:shifted_seal",
+          "role": "distractor",
+          "variant": "shifted_seal",
+          "logical_xyxy": [
+            474,
+            113,
+            650,
+            177
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            948,
+            226,
+            1300,
+            354
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_200_duplicate:component-5",
+          "component_identity": "ribbon_chip:two_markers",
+          "role": "distractor",
+          "variant": "two_markers",
+          "logical_xyxy": [
+            38,
+            276,
+            214,
+            340
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            76,
+            552,
+            428,
+            680
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_ribbon_chip_light_200_duplicate:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            282,
+            113,
+            458,
+            177
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            564,
+            226,
+            916,
+            354
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_light_200_duplicate:component-2",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            944,
+            476,
+            1296,
+            604
+          ]
+        }
+      ],
+      "source_size": [
+        1440,
+        840
+      ],
+      "template_size": [
+        176,
+        64
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_ribbon_chip_light_200_duplicate_source.png",
+        "file_sha256": "784efd525ff79fd365eb4e08f2bf5835d07d306bc0a278af028ee8fa97db3794",
+        "pixel_sha256": "76fe2dbb2078910129a7e1fbf7f7440175caf43f4689deb07f2b56fb7dbef5e5",
+        "shape": [
+          840,
+          1440,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_ribbon_chip_light_200_duplicate_template.png",
+        "file_sha256": "b2ac6e57074a68da469d8bd2adf6ec84569ef5f7b656bb72757d006c9ab7e8fc",
+        "pixel_sha256": "9a9f0874860f644bcf31bbd659f5144cb1431cd3bafec504b97d4e0d7ab0d419",
+        "shape": [
+          64,
+          176,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_ribbon_chip_dark_100_positive",
+      "family": "ribbon_chip",
+      "split": "holdout",
+      "theme": "dark",
+      "dpi_percent": 100,
+      "scale": 1.0,
+      "kind": "positive",
+      "template_component_identity": "ribbon_chip:ribbon-diamond-three",
+      "template_scale": 1.0,
+      "target_count": 1,
+      "objects": [
+        {
+          "instance_id": "holdout_ribbon_chip_dark_100_positive:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            446,
+            177
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            270,
+            113,
+            446,
+            177
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_100_positive:component-2",
+          "component_identity": "ribbon_chip:reverse_cut",
+          "role": "distractor",
+          "variant": "reverse_cut",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_100_positive:component-3",
+          "component_identity": "ribbon_chip:shifted_seal",
+          "role": "distractor",
+          "variant": "shifted_seal",
+          "logical_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_100_positive:component-4",
+          "component_identity": "ribbon_chip:two_markers",
+          "role": "distractor",
+          "variant": "two_markers",
+          "logical_xyxy": [
+            474,
+            113,
+            650,
+            177
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            474,
+            113,
+            650,
+            177
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_ribbon_chip_dark_100_positive:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            446,
+            177
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            270,
+            113,
+            446,
+            177
+          ]
+        }
+      ],
+      "source_size": [
+        720,
+        420
+      ],
+      "template_size": [
+        176,
+        64
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_ribbon_chip_dark_100_positive_source.png",
+        "file_sha256": "3286370a63742cd67ddd6f7bc698cac383da14c054be1f9e5ed9b3ac730bb5b9",
+        "pixel_sha256": "448bf11b1687fc5a2a9dd644cb672b017f734773d0791fb116f9968b742927fa",
+        "shape": [
+          420,
+          720,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_ribbon_chip_dark_100_positive_template.png",
+        "file_sha256": "4d9cf208cfc6a48a6fd22bff52bee7159e77b8607b72a07f4349d4ebe51e33a7",
+        "pixel_sha256": "edec4cda1d009babf3cbe6a29bfc6c1e4dd47c61804eab2d80c439ea583c04f6",
+        "shape": [
+          64,
+          176,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_ribbon_chip_dark_100_no_match",
+      "family": "ribbon_chip",
+      "split": "holdout",
+      "theme": "dark",
+      "dpi_percent": 100,
+      "scale": 1.0,
+      "kind": "no_match",
+      "template_component_identity": "ribbon_chip:ribbon-diamond-three",
+      "template_scale": 1.0,
+      "target_count": 0,
+      "objects": [
+        {
+          "instance_id": "holdout_ribbon_chip_dark_100_no_match:component-1",
+          "component_identity": "ribbon_chip:reverse_cut",
+          "role": "distractor",
+          "variant": "reverse_cut",
+          "logical_xyxy": [
+            282,
+            113,
+            458,
+            177
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            282,
+            113,
+            458,
+            177
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_100_no_match:component-2",
+          "component_identity": "ribbon_chip:shifted_seal",
+          "role": "distractor",
+          "variant": "shifted_seal",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_100_no_match:component-3",
+          "component_identity": "ribbon_chip:two_markers",
+          "role": "distractor",
+          "variant": "two_markers",
+          "logical_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ]
+        }
+      ],
+      "targets": [],
+      "source_size": [
+        720,
+        420
+      ],
+      "template_size": [
+        176,
+        64
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_ribbon_chip_dark_100_no_match_source.png",
+        "file_sha256": "29a9f9388dd47a52388413d027e5433ac52c12101b99bbb32e6789b6d4f459fb",
+        "pixel_sha256": "a6b0b528fedd38a8b4a9b5c5691cb40b8b773734168908bd538155599b156d89",
+        "shape": [
+          420,
+          720,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_ribbon_chip_dark_100_no_match_template.png",
+        "file_sha256": "4d9cf208cfc6a48a6fd22bff52bee7159e77b8607b72a07f4349d4ebe51e33a7",
+        "pixel_sha256": "edec4cda1d009babf3cbe6a29bfc6c1e4dd47c61804eab2d80c439ea583c04f6",
+        "shape": [
+          64,
+          176,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_ribbon_chip_dark_100_duplicate",
+      "family": "ribbon_chip",
+      "split": "holdout",
+      "theme": "dark",
+      "dpi_percent": 100,
+      "scale": 1.0,
+      "kind": "duplicate",
+      "template_component_identity": "ribbon_chip:ribbon-diamond-three",
+      "template_scale": 1.0,
+      "target_count": 2,
+      "objects": [
+        {
+          "instance_id": "holdout_ribbon_chip_dark_100_duplicate:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            282,
+            113,
+            458,
+            177
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            282,
+            113,
+            458,
+            177
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_100_duplicate:component-2",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_100_duplicate:component-3",
+          "component_identity": "ribbon_chip:reverse_cut",
+          "role": "distractor",
+          "variant": "reverse_cut",
+          "logical_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_100_duplicate:component-4",
+          "component_identity": "ribbon_chip:shifted_seal",
+          "role": "distractor",
+          "variant": "shifted_seal",
+          "logical_xyxy": [
+            474,
+            113,
+            650,
+            177
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            474,
+            113,
+            650,
+            177
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_100_duplicate:component-5",
+          "component_identity": "ribbon_chip:two_markers",
+          "role": "distractor",
+          "variant": "two_markers",
+          "logical_xyxy": [
+            38,
+            276,
+            214,
+            340
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            38,
+            276,
+            214,
+            340
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_ribbon_chip_dark_100_duplicate:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            282,
+            113,
+            458,
+            177
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            282,
+            113,
+            458,
+            177
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_100_duplicate:component-2",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ]
+        }
+      ],
+      "source_size": [
+        720,
+        420
+      ],
+      "template_size": [
+        176,
+        64
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_ribbon_chip_dark_100_duplicate_source.png",
+        "file_sha256": "fd7efbcd07047cf5c7307a9f14b37324713be23812fd12f8a0b38181e44094bd",
+        "pixel_sha256": "d5561f7b80bdd863777973bf3e189fa19d3d44a637ccd807870686bb30d3d7dc",
+        "shape": [
+          420,
+          720,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_ribbon_chip_dark_100_duplicate_template.png",
+        "file_sha256": "4d9cf208cfc6a48a6fd22bff52bee7159e77b8607b72a07f4349d4ebe51e33a7",
+        "pixel_sha256": "edec4cda1d009babf3cbe6a29bfc6c1e4dd47c61804eab2d80c439ea583c04f6",
+        "shape": [
+          64,
+          176,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_ribbon_chip_dark_150_positive",
+      "family": "ribbon_chip",
+      "split": "holdout",
+      "theme": "dark",
+      "dpi_percent": 150,
+      "scale": 1.5,
+      "kind": "positive",
+      "template_component_identity": "ribbon_chip:ribbon-diamond-three",
+      "template_scale": 1.0,
+      "target_count": 1,
+      "objects": [
+        {
+          "instance_id": "holdout_ribbon_chip_dark_150_positive:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            282,
+            113,
+            458,
+            177
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            423,
+            170,
+            687,
+            266
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_150_positive:component-2",
+          "component_identity": "ribbon_chip:reverse_cut",
+          "role": "distractor",
+          "variant": "reverse_cut",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            708,
+            357,
+            972,
+            453
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_150_positive:component-3",
+          "component_identity": "ribbon_chip:shifted_seal",
+          "role": "distractor",
+          "variant": "shifted_seal",
+          "logical_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            396,
+            458,
+            660,
+            554
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_150_positive:component-4",
+          "component_identity": "ribbon_chip:two_markers",
+          "role": "distractor",
+          "variant": "two_markers",
+          "logical_xyxy": [
+            474,
+            113,
+            650,
+            177
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            711,
+            170,
+            975,
+            266
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_ribbon_chip_dark_150_positive:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            282,
+            113,
+            458,
+            177
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            423,
+            170,
+            687,
+            266
+          ]
+        }
+      ],
+      "source_size": [
+        1080,
+        630
+      ],
+      "template_size": [
+        176,
+        64
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_ribbon_chip_dark_150_positive_source.png",
+        "file_sha256": "c754f441353e1d89819ecf97ef1be09440da64816391162ff06cf431965dbbcf",
+        "pixel_sha256": "47a12a12720fe09b88f626a69005671dbeb6150d5729093b0d00fe8832e27991",
+        "shape": [
+          630,
+          1080,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_ribbon_chip_dark_150_positive_template.png",
+        "file_sha256": "4d9cf208cfc6a48a6fd22bff52bee7159e77b8607b72a07f4349d4ebe51e33a7",
+        "pixel_sha256": "edec4cda1d009babf3cbe6a29bfc6c1e4dd47c61804eab2d80c439ea583c04f6",
+        "shape": [
+          64,
+          176,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_ribbon_chip_dark_150_no_match",
+      "family": "ribbon_chip",
+      "split": "holdout",
+      "theme": "dark",
+      "dpi_percent": 150,
+      "scale": 1.5,
+      "kind": "no_match",
+      "template_component_identity": "ribbon_chip:ribbon-diamond-three",
+      "template_scale": 1.0,
+      "target_count": 0,
+      "objects": [
+        {
+          "instance_id": "holdout_ribbon_chip_dark_150_no_match:component-1",
+          "component_identity": "ribbon_chip:reverse_cut",
+          "role": "distractor",
+          "variant": "reverse_cut",
+          "logical_xyxy": [
+            282,
+            113,
+            458,
+            177
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            423,
+            170,
+            687,
+            266
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_150_no_match:component-2",
+          "component_identity": "ribbon_chip:shifted_seal",
+          "role": "distractor",
+          "variant": "shifted_seal",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            708,
+            357,
+            972,
+            453
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_150_no_match:component-3",
+          "component_identity": "ribbon_chip:two_markers",
+          "role": "distractor",
+          "variant": "two_markers",
+          "logical_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            396,
+            458,
+            660,
+            554
+          ]
+        }
+      ],
+      "targets": [],
+      "source_size": [
+        1080,
+        630
+      ],
+      "template_size": [
+        176,
+        64
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_ribbon_chip_dark_150_no_match_source.png",
+        "file_sha256": "cb27b305dc4be71e6fa12425f26e82a2f7a0073cb0f343694b85bd3ce3e0f662",
+        "pixel_sha256": "6e09f0f25a9c6b738c8795227700cd263092f184802fa48fa638f1fe4e9f3027",
+        "shape": [
+          630,
+          1080,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_ribbon_chip_dark_150_no_match_template.png",
+        "file_sha256": "4d9cf208cfc6a48a6fd22bff52bee7159e77b8607b72a07f4349d4ebe51e33a7",
+        "pixel_sha256": "edec4cda1d009babf3cbe6a29bfc6c1e4dd47c61804eab2d80c439ea583c04f6",
+        "shape": [
+          64,
+          176,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_ribbon_chip_dark_150_duplicate",
+      "family": "ribbon_chip",
+      "split": "holdout",
+      "theme": "dark",
+      "dpi_percent": 150,
+      "scale": 1.5,
+      "kind": "duplicate",
+      "template_component_identity": "ribbon_chip:ribbon-diamond-three",
+      "template_scale": 1.0,
+      "target_count": 2,
+      "objects": [
+        {
+          "instance_id": "holdout_ribbon_chip_dark_150_duplicate:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            446,
+            177
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            405,
+            170,
+            669,
+            266
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_150_duplicate:component-2",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            708,
+            357,
+            972,
+            453
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_150_duplicate:component-3",
+          "component_identity": "ribbon_chip:reverse_cut",
+          "role": "distractor",
+          "variant": "reverse_cut",
+          "logical_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            396,
+            458,
+            660,
+            554
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_150_duplicate:component-4",
+          "component_identity": "ribbon_chip:shifted_seal",
+          "role": "distractor",
+          "variant": "shifted_seal",
+          "logical_xyxy": [
+            474,
+            113,
+            650,
+            177
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            711,
+            170,
+            975,
+            266
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_150_duplicate:component-5",
+          "component_identity": "ribbon_chip:two_markers",
+          "role": "distractor",
+          "variant": "two_markers",
+          "logical_xyxy": [
+            38,
+            276,
+            214,
+            340
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            57,
+            414,
+            321,
+            510
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_ribbon_chip_dark_150_duplicate:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            446,
+            177
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            405,
+            170,
+            669,
+            266
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_150_duplicate:component-2",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            708,
+            357,
+            972,
+            453
+          ]
+        }
+      ],
+      "source_size": [
+        1080,
+        630
+      ],
+      "template_size": [
+        176,
+        64
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_ribbon_chip_dark_150_duplicate_source.png",
+        "file_sha256": "cb01e7b391bdb1fe20a1c54c0c49624212dfd4b6c61df3d073208f7b7e492e3d",
+        "pixel_sha256": "43ed36e0a48291f3fae3bb48c808744c3fc0a63973b327d2825ba0c570d7380a",
+        "shape": [
+          630,
+          1080,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_ribbon_chip_dark_150_duplicate_template.png",
+        "file_sha256": "4d9cf208cfc6a48a6fd22bff52bee7159e77b8607b72a07f4349d4ebe51e33a7",
+        "pixel_sha256": "edec4cda1d009babf3cbe6a29bfc6c1e4dd47c61804eab2d80c439ea583c04f6",
+        "shape": [
+          64,
+          176,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_ribbon_chip_dark_200_positive",
+      "family": "ribbon_chip",
+      "split": "holdout",
+      "theme": "dark",
+      "dpi_percent": 200,
+      "scale": 2.0,
+      "kind": "positive",
+      "template_component_identity": "ribbon_chip:ribbon-diamond-three",
+      "template_scale": 1.0,
+      "target_count": 1,
+      "objects": [
+        {
+          "instance_id": "holdout_ribbon_chip_dark_200_positive:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            282,
+            113,
+            458,
+            177
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            564,
+            226,
+            916,
+            354
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_200_positive:component-2",
+          "component_identity": "ribbon_chip:reverse_cut",
+          "role": "distractor",
+          "variant": "reverse_cut",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            944,
+            476,
+            1296,
+            604
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_200_positive:component-3",
+          "component_identity": "ribbon_chip:shifted_seal",
+          "role": "distractor",
+          "variant": "shifted_seal",
+          "logical_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            528,
+            610,
+            880,
+            738
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_200_positive:component-4",
+          "component_identity": "ribbon_chip:two_markers",
+          "role": "distractor",
+          "variant": "two_markers",
+          "logical_xyxy": [
+            474,
+            113,
+            650,
+            177
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            948,
+            226,
+            1300,
+            354
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_ribbon_chip_dark_200_positive:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            282,
+            113,
+            458,
+            177
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            564,
+            226,
+            916,
+            354
+          ]
+        }
+      ],
+      "source_size": [
+        1440,
+        840
+      ],
+      "template_size": [
+        176,
+        64
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_ribbon_chip_dark_200_positive_source.png",
+        "file_sha256": "6f6710347a588c2ecfa1eb22eeae3eb90793d4f027d64f36c7553556636fcdda",
+        "pixel_sha256": "af2338c7afca9db715737a517ee38d67da4ec8f18bb3f79f0916a554566cf317",
+        "shape": [
+          840,
+          1440,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_ribbon_chip_dark_200_positive_template.png",
+        "file_sha256": "4d9cf208cfc6a48a6fd22bff52bee7159e77b8607b72a07f4349d4ebe51e33a7",
+        "pixel_sha256": "edec4cda1d009babf3cbe6a29bfc6c1e4dd47c61804eab2d80c439ea583c04f6",
+        "shape": [
+          64,
+          176,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_ribbon_chip_dark_200_no_match",
+      "family": "ribbon_chip",
+      "split": "holdout",
+      "theme": "dark",
+      "dpi_percent": 200,
+      "scale": 2.0,
+      "kind": "no_match",
+      "template_component_identity": "ribbon_chip:ribbon-diamond-three",
+      "template_scale": 1.0,
+      "target_count": 0,
+      "objects": [
+        {
+          "instance_id": "holdout_ribbon_chip_dark_200_no_match:component-1",
+          "component_identity": "ribbon_chip:reverse_cut",
+          "role": "distractor",
+          "variant": "reverse_cut",
+          "logical_xyxy": [
+            270,
+            113,
+            446,
+            177
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            540,
+            226,
+            892,
+            354
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_200_no_match:component-2",
+          "component_identity": "ribbon_chip:shifted_seal",
+          "role": "distractor",
+          "variant": "shifted_seal",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            944,
+            476,
+            1296,
+            604
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_200_no_match:component-3",
+          "component_identity": "ribbon_chip:two_markers",
+          "role": "distractor",
+          "variant": "two_markers",
+          "logical_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            528,
+            610,
+            880,
+            738
+          ]
+        }
+      ],
+      "targets": [],
+      "source_size": [
+        1440,
+        840
+      ],
+      "template_size": [
+        176,
+        64
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_ribbon_chip_dark_200_no_match_source.png",
+        "file_sha256": "fb6eaa6a77ec40b4481d78d5a82fd7fdf16105b08ae172c3d76cb51afc794672",
+        "pixel_sha256": "c4227de41f8ea2abf2338e9c07e4f33eb9887c22fc46cdfb50c5935ee4f97654",
+        "shape": [
+          840,
+          1440,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_ribbon_chip_dark_200_no_match_template.png",
+        "file_sha256": "4d9cf208cfc6a48a6fd22bff52bee7159e77b8607b72a07f4349d4ebe51e33a7",
+        "pixel_sha256": "edec4cda1d009babf3cbe6a29bfc6c1e4dd47c61804eab2d80c439ea583c04f6",
+        "shape": [
+          64,
+          176,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_ribbon_chip_dark_200_duplicate",
+      "family": "ribbon_chip",
+      "split": "holdout",
+      "theme": "dark",
+      "dpi_percent": 200,
+      "scale": 2.0,
+      "kind": "duplicate",
+      "template_component_identity": "ribbon_chip:ribbon-diamond-three",
+      "template_scale": 1.0,
+      "target_count": 2,
+      "objects": [
+        {
+          "instance_id": "holdout_ribbon_chip_dark_200_duplicate:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            258,
+            113,
+            434,
+            177
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            516,
+            226,
+            868,
+            354
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_200_duplicate:component-2",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            944,
+            476,
+            1296,
+            604
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_200_duplicate:component-3",
+          "component_identity": "ribbon_chip:reverse_cut",
+          "role": "distractor",
+          "variant": "reverse_cut",
+          "logical_xyxy": [
+            264,
+            305,
+            440,
+            369
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            528,
+            610,
+            880,
+            738
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_200_duplicate:component-4",
+          "component_identity": "ribbon_chip:shifted_seal",
+          "role": "distractor",
+          "variant": "shifted_seal",
+          "logical_xyxy": [
+            474,
+            113,
+            650,
+            177
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            948,
+            226,
+            1300,
+            354
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_200_duplicate:component-5",
+          "component_identity": "ribbon_chip:two_markers",
+          "role": "distractor",
+          "variant": "two_markers",
+          "logical_xyxy": [
+            38,
+            276,
+            214,
+            340
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            76,
+            552,
+            428,
+            680
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_ribbon_chip_dark_200_duplicate:component-1",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            258,
+            113,
+            434,
+            177
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            516,
+            226,
+            868,
+            354
+          ]
+        },
+        {
+          "instance_id": "holdout_ribbon_chip_dark_200_duplicate:component-2",
+          "component_identity": "ribbon_chip:ribbon-diamond-three",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            648,
+            302
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            944,
+            476,
+            1296,
+            604
+          ]
+        }
+      ],
+      "source_size": [
+        1440,
+        840
+      ],
+      "template_size": [
+        176,
+        64
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_ribbon_chip_dark_200_duplicate_source.png",
+        "file_sha256": "ad7776376c1d58f09c63f430ce77e3511ca544d26cc2cb8038b58c0353fbd686",
+        "pixel_sha256": "64e3161fede18e49397d6a1a00808dfc45fc3238c524eb3893197bbd7d160f65",
+        "shape": [
+          840,
+          1440,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_ribbon_chip_dark_200_duplicate_template.png",
+        "file_sha256": "4d9cf208cfc6a48a6fd22bff52bee7159e77b8607b72a07f4349d4ebe51e33a7",
+        "pixel_sha256": "edec4cda1d009babf3cbe6a29bfc6c1e4dd47c61804eab2d80c439ea583c04f6",
+        "shape": [
+          64,
+          176,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_split_badge_light_100_positive",
+      "family": "split_badge",
+      "split": "holdout",
+      "theme": "light",
+      "dpi_percent": 100,
+      "scale": 1.0,
+      "kind": "positive",
+      "template_component_identity": "split_badge:tick-round-status",
+      "template_scale": 1.0,
+      "target_count": 1,
+      "objects": [
+        {
+          "instance_id": "holdout_split_badge_light_100_positive:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_100_positive:component-2",
+          "component_identity": "split_badge:cross_symbol",
+          "role": "distractor",
+          "variant": "cross_symbol",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_100_positive:component-3",
+          "component_identity": "split_badge:short_tick",
+          "role": "distractor",
+          "variant": "short_tick",
+          "logical_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_100_positive:component-4",
+          "component_identity": "split_badge:square_status",
+          "role": "distractor",
+          "variant": "square_status",
+          "logical_xyxy": [
+            474,
+            113,
+            626,
+            201
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            474,
+            113,
+            626,
+            201
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_split_badge_light_100_positive:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ]
+        }
+      ],
+      "source_size": [
+        720,
+        420
+      ],
+      "template_size": [
+        152,
+        88
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_split_badge_light_100_positive_source.png",
+        "file_sha256": "2bc9b81ca9865a57f514762a8a1b05c9baf01830e97ae05e9489b642ee1a8fe8",
+        "pixel_sha256": "c7827366d3412e9ffd964d6fca919bd3db985cbafc801ec8eb3f2b95d648a1b5",
+        "shape": [
+          420,
+          720,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_split_badge_light_100_positive_template.png",
+        "file_sha256": "06675f825904b1218be8f332bc541a50ea7ab8c3a0a0ac57cfa3a8172ddbabab",
+        "pixel_sha256": "56724d90a644a69d37381c69fc50758913232c3e32e9608ec23ae9747376b9b9",
+        "shape": [
+          88,
+          152,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_split_badge_light_100_no_match",
+      "family": "split_badge",
+      "split": "holdout",
+      "theme": "light",
+      "dpi_percent": 100,
+      "scale": 1.0,
+      "kind": "no_match",
+      "template_component_identity": "split_badge:tick-round-status",
+      "template_scale": 1.0,
+      "target_count": 0,
+      "objects": [
+        {
+          "instance_id": "holdout_split_badge_light_100_no_match:component-1",
+          "component_identity": "split_badge:cross_symbol",
+          "role": "distractor",
+          "variant": "cross_symbol",
+          "logical_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_100_no_match:component-2",
+          "component_identity": "split_badge:short_tick",
+          "role": "distractor",
+          "variant": "short_tick",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_100_no_match:component-3",
+          "component_identity": "split_badge:square_status",
+          "role": "distractor",
+          "variant": "square_status",
+          "logical_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ]
+        }
+      ],
+      "targets": [],
+      "source_size": [
+        720,
+        420
+      ],
+      "template_size": [
+        152,
+        88
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_split_badge_light_100_no_match_source.png",
+        "file_sha256": "4ca5c040e89a3f9a240edfd87881353f9bd0b814fe6dceb88aeb77c11eade2c0",
+        "pixel_sha256": "a0107e80c8cc798dd7fb5fed386be47e93c5bbb63bb5bf8e4d34700f1fab839a",
+        "shape": [
+          420,
+          720,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_split_badge_light_100_no_match_template.png",
+        "file_sha256": "06675f825904b1218be8f332bc541a50ea7ab8c3a0a0ac57cfa3a8172ddbabab",
+        "pixel_sha256": "56724d90a644a69d37381c69fc50758913232c3e32e9608ec23ae9747376b9b9",
+        "shape": [
+          88,
+          152,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_split_badge_light_100_duplicate",
+      "family": "split_badge",
+      "split": "holdout",
+      "theme": "light",
+      "dpi_percent": 100,
+      "scale": 1.0,
+      "kind": "duplicate",
+      "template_component_identity": "split_badge:tick-round-status",
+      "template_scale": 1.0,
+      "target_count": 2,
+      "objects": [
+        {
+          "instance_id": "holdout_split_badge_light_100_duplicate:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_100_duplicate:component-2",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_100_duplicate:component-3",
+          "component_identity": "split_badge:cross_symbol",
+          "role": "distractor",
+          "variant": "cross_symbol",
+          "logical_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_100_duplicate:component-4",
+          "component_identity": "split_badge:short_tick",
+          "role": "distractor",
+          "variant": "short_tick",
+          "logical_xyxy": [
+            474,
+            113,
+            626,
+            201
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            474,
+            113,
+            626,
+            201
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_100_duplicate:component-5",
+          "component_identity": "split_badge:square_status",
+          "role": "distractor",
+          "variant": "square_status",
+          "logical_xyxy": [
+            38,
+            276,
+            190,
+            364
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            38,
+            276,
+            190,
+            364
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_split_badge_light_100_duplicate:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_100_duplicate:component-2",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ]
+        }
+      ],
+      "source_size": [
+        720,
+        420
+      ],
+      "template_size": [
+        152,
+        88
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_split_badge_light_100_duplicate_source.png",
+        "file_sha256": "89c0bc570f3dd27b90b6d5219b9fe954b1f433476ff591b59554f8d2f4ce7b6f",
+        "pixel_sha256": "05622a0ad757c6bc8526b4c4e1e6fa18608df8d1d43ccd640d0698d3f91883b9",
+        "shape": [
+          420,
+          720,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_split_badge_light_100_duplicate_template.png",
+        "file_sha256": "06675f825904b1218be8f332bc541a50ea7ab8c3a0a0ac57cfa3a8172ddbabab",
+        "pixel_sha256": "56724d90a644a69d37381c69fc50758913232c3e32e9608ec23ae9747376b9b9",
+        "shape": [
+          88,
+          152,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_split_badge_light_150_positive",
+      "family": "split_badge",
+      "split": "holdout",
+      "theme": "light",
+      "dpi_percent": 150,
+      "scale": 1.5,
+      "kind": "positive",
+      "template_component_identity": "split_badge:tick-round-status",
+      "template_scale": 1.0,
+      "target_count": 1,
+      "objects": [
+        {
+          "instance_id": "holdout_split_badge_light_150_positive:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            282,
+            113,
+            434,
+            201
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            423,
+            170,
+            651,
+            302
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_150_positive:component-2",
+          "component_identity": "split_badge:cross_symbol",
+          "role": "distractor",
+          "variant": "cross_symbol",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            708,
+            357,
+            936,
+            489
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_150_positive:component-3",
+          "component_identity": "split_badge:short_tick",
+          "role": "distractor",
+          "variant": "short_tick",
+          "logical_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            396,
+            458,
+            624,
+            590
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_150_positive:component-4",
+          "component_identity": "split_badge:square_status",
+          "role": "distractor",
+          "variant": "square_status",
+          "logical_xyxy": [
+            474,
+            113,
+            626,
+            201
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            711,
+            170,
+            939,
+            302
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_split_badge_light_150_positive:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            282,
+            113,
+            434,
+            201
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            423,
+            170,
+            651,
+            302
+          ]
+        }
+      ],
+      "source_size": [
+        1080,
+        630
+      ],
+      "template_size": [
+        152,
+        88
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_split_badge_light_150_positive_source.png",
+        "file_sha256": "38bc4a3c66bad053112d125441fc2f94e14e904da511ea8d02ab80f2d3670290",
+        "pixel_sha256": "daff732ee7877f0d4a4730af0f99bc124e11898ffd1df27431fed83505e7f8d0",
+        "shape": [
+          630,
+          1080,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_split_badge_light_150_positive_template.png",
+        "file_sha256": "06675f825904b1218be8f332bc541a50ea7ab8c3a0a0ac57cfa3a8172ddbabab",
+        "pixel_sha256": "56724d90a644a69d37381c69fc50758913232c3e32e9608ec23ae9747376b9b9",
+        "shape": [
+          88,
+          152,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_split_badge_light_150_no_match",
+      "family": "split_badge",
+      "split": "holdout",
+      "theme": "light",
+      "dpi_percent": 150,
+      "scale": 1.5,
+      "kind": "no_match",
+      "template_component_identity": "split_badge:tick-round-status",
+      "template_scale": 1.0,
+      "target_count": 0,
+      "objects": [
+        {
+          "instance_id": "holdout_split_badge_light_150_no_match:component-1",
+          "component_identity": "split_badge:cross_symbol",
+          "role": "distractor",
+          "variant": "cross_symbol",
+          "logical_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            405,
+            170,
+            633,
+            302
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_150_no_match:component-2",
+          "component_identity": "split_badge:short_tick",
+          "role": "distractor",
+          "variant": "short_tick",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            708,
+            357,
+            936,
+            489
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_150_no_match:component-3",
+          "component_identity": "split_badge:square_status",
+          "role": "distractor",
+          "variant": "square_status",
+          "logical_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            396,
+            458,
+            624,
+            590
+          ]
+        }
+      ],
+      "targets": [],
+      "source_size": [
+        1080,
+        630
+      ],
+      "template_size": [
+        152,
+        88
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_split_badge_light_150_no_match_source.png",
+        "file_sha256": "d0c7a66535d76fd5987085776f09b741968fd071e2438038137b418ed6239091",
+        "pixel_sha256": "78a15d2a5740202270e7ce53cd9909dfd0c20be0f643e69c23db99b12d451460",
+        "shape": [
+          630,
+          1080,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_split_badge_light_150_no_match_template.png",
+        "file_sha256": "06675f825904b1218be8f332bc541a50ea7ab8c3a0a0ac57cfa3a8172ddbabab",
+        "pixel_sha256": "56724d90a644a69d37381c69fc50758913232c3e32e9608ec23ae9747376b9b9",
+        "shape": [
+          88,
+          152,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_split_badge_light_150_duplicate",
+      "family": "split_badge",
+      "split": "holdout",
+      "theme": "light",
+      "dpi_percent": 150,
+      "scale": 1.5,
+      "kind": "duplicate",
+      "template_component_identity": "split_badge:tick-round-status",
+      "template_scale": 1.0,
+      "target_count": 2,
+      "objects": [
+        {
+          "instance_id": "holdout_split_badge_light_150_duplicate:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            405,
+            170,
+            633,
+            302
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_150_duplicate:component-2",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            708,
+            357,
+            936,
+            489
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_150_duplicate:component-3",
+          "component_identity": "split_badge:cross_symbol",
+          "role": "distractor",
+          "variant": "cross_symbol",
+          "logical_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            396,
+            458,
+            624,
+            590
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_150_duplicate:component-4",
+          "component_identity": "split_badge:short_tick",
+          "role": "distractor",
+          "variant": "short_tick",
+          "logical_xyxy": [
+            474,
+            113,
+            626,
+            201
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            711,
+            170,
+            939,
+            302
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_150_duplicate:component-5",
+          "component_identity": "split_badge:square_status",
+          "role": "distractor",
+          "variant": "square_status",
+          "logical_xyxy": [
+            38,
+            276,
+            190,
+            364
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            57,
+            414,
+            285,
+            546
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_split_badge_light_150_duplicate:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            405,
+            170,
+            633,
+            302
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_150_duplicate:component-2",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            708,
+            357,
+            936,
+            489
+          ]
+        }
+      ],
+      "source_size": [
+        1080,
+        630
+      ],
+      "template_size": [
+        152,
+        88
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_split_badge_light_150_duplicate_source.png",
+        "file_sha256": "fc76009937dc77195e8ab3559733391765c1c3760578c31049898a41f4ccbf90",
+        "pixel_sha256": "a8c4740623a5e6decbf5060679460ee8b779405050c8b0aab48ddfa1f10ca10c",
+        "shape": [
+          630,
+          1080,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_split_badge_light_150_duplicate_template.png",
+        "file_sha256": "06675f825904b1218be8f332bc541a50ea7ab8c3a0a0ac57cfa3a8172ddbabab",
+        "pixel_sha256": "56724d90a644a69d37381c69fc50758913232c3e32e9608ec23ae9747376b9b9",
+        "shape": [
+          88,
+          152,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_split_badge_light_200_positive",
+      "family": "split_badge",
+      "split": "holdout",
+      "theme": "light",
+      "dpi_percent": 200,
+      "scale": 2.0,
+      "kind": "positive",
+      "template_component_identity": "split_badge:tick-round-status",
+      "template_scale": 1.0,
+      "target_count": 1,
+      "objects": [
+        {
+          "instance_id": "holdout_split_badge_light_200_positive:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            540,
+            226,
+            844,
+            402
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_200_positive:component-2",
+          "component_identity": "split_badge:cross_symbol",
+          "role": "distractor",
+          "variant": "cross_symbol",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            944,
+            476,
+            1248,
+            652
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_200_positive:component-3",
+          "component_identity": "split_badge:short_tick",
+          "role": "distractor",
+          "variant": "short_tick",
+          "logical_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            528,
+            610,
+            832,
+            786
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_200_positive:component-4",
+          "component_identity": "split_badge:square_status",
+          "role": "distractor",
+          "variant": "square_status",
+          "logical_xyxy": [
+            474,
+            113,
+            626,
+            201
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            948,
+            226,
+            1252,
+            402
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_split_badge_light_200_positive:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            540,
+            226,
+            844,
+            402
+          ]
+        }
+      ],
+      "source_size": [
+        1440,
+        840
+      ],
+      "template_size": [
+        152,
+        88
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_split_badge_light_200_positive_source.png",
+        "file_sha256": "16645104b0175ddf183001df83a351785cbdf408912c71bf579641b8b62379a6",
+        "pixel_sha256": "a096a01a5826e29df3fc727ddd0a4076c0946fe76fb9ea4184d469f4c966bc88",
+        "shape": [
+          840,
+          1440,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_split_badge_light_200_positive_template.png",
+        "file_sha256": "06675f825904b1218be8f332bc541a50ea7ab8c3a0a0ac57cfa3a8172ddbabab",
+        "pixel_sha256": "56724d90a644a69d37381c69fc50758913232c3e32e9608ec23ae9747376b9b9",
+        "shape": [
+          88,
+          152,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_split_badge_light_200_no_match",
+      "family": "split_badge",
+      "split": "holdout",
+      "theme": "light",
+      "dpi_percent": 200,
+      "scale": 2.0,
+      "kind": "no_match",
+      "template_component_identity": "split_badge:tick-round-status",
+      "template_scale": 1.0,
+      "target_count": 0,
+      "objects": [
+        {
+          "instance_id": "holdout_split_badge_light_200_no_match:component-1",
+          "component_identity": "split_badge:cross_symbol",
+          "role": "distractor",
+          "variant": "cross_symbol",
+          "logical_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            540,
+            226,
+            844,
+            402
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_200_no_match:component-2",
+          "component_identity": "split_badge:short_tick",
+          "role": "distractor",
+          "variant": "short_tick",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            944,
+            476,
+            1248,
+            652
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_200_no_match:component-3",
+          "component_identity": "split_badge:square_status",
+          "role": "distractor",
+          "variant": "square_status",
+          "logical_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            528,
+            610,
+            832,
+            786
+          ]
+        }
+      ],
+      "targets": [],
+      "source_size": [
+        1440,
+        840
+      ],
+      "template_size": [
+        152,
+        88
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_split_badge_light_200_no_match_source.png",
+        "file_sha256": "2c4f810ca49af33d14f3e9ad802efc4f14d7b9287e341dfb0c6154264160cc92",
+        "pixel_sha256": "cc91d7623e17c05ca25e3760008001426a890a8e92506a240b8e724f4d1a41ba",
+        "shape": [
+          840,
+          1440,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_split_badge_light_200_no_match_template.png",
+        "file_sha256": "06675f825904b1218be8f332bc541a50ea7ab8c3a0a0ac57cfa3a8172ddbabab",
+        "pixel_sha256": "56724d90a644a69d37381c69fc50758913232c3e32e9608ec23ae9747376b9b9",
+        "shape": [
+          88,
+          152,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_split_badge_light_200_duplicate",
+      "family": "split_badge",
+      "split": "holdout",
+      "theme": "light",
+      "dpi_percent": 200,
+      "scale": 2.0,
+      "kind": "duplicate",
+      "template_component_identity": "split_badge:tick-round-status",
+      "template_scale": 1.0,
+      "target_count": 2,
+      "objects": [
+        {
+          "instance_id": "holdout_split_badge_light_200_duplicate:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            282,
+            113,
+            434,
+            201
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            564,
+            226,
+            868,
+            402
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_200_duplicate:component-2",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            944,
+            476,
+            1248,
+            652
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_200_duplicate:component-3",
+          "component_identity": "split_badge:cross_symbol",
+          "role": "distractor",
+          "variant": "cross_symbol",
+          "logical_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            528,
+            610,
+            832,
+            786
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_200_duplicate:component-4",
+          "component_identity": "split_badge:short_tick",
+          "role": "distractor",
+          "variant": "short_tick",
+          "logical_xyxy": [
+            474,
+            113,
+            626,
+            201
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            948,
+            226,
+            1252,
+            402
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_200_duplicate:component-5",
+          "component_identity": "split_badge:square_status",
+          "role": "distractor",
+          "variant": "square_status",
+          "logical_xyxy": [
+            38,
+            276,
+            190,
+            364
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            76,
+            552,
+            380,
+            728
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_split_badge_light_200_duplicate:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            282,
+            113,
+            434,
+            201
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            564,
+            226,
+            868,
+            402
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_light_200_duplicate:component-2",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            944,
+            476,
+            1248,
+            652
+          ]
+        }
+      ],
+      "source_size": [
+        1440,
+        840
+      ],
+      "template_size": [
+        152,
+        88
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_split_badge_light_200_duplicate_source.png",
+        "file_sha256": "f686443b6cc7cae6ce9a65fae210fe1f44bfbd1e7c81b14d9ddf5e0cd8534c91",
+        "pixel_sha256": "6632c4874978389f40bc12ef06400f3c01b14283bb5b4e7826511d6f05262ad9",
+        "shape": [
+          840,
+          1440,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_split_badge_light_200_duplicate_template.png",
+        "file_sha256": "06675f825904b1218be8f332bc541a50ea7ab8c3a0a0ac57cfa3a8172ddbabab",
+        "pixel_sha256": "56724d90a644a69d37381c69fc50758913232c3e32e9608ec23ae9747376b9b9",
+        "shape": [
+          88,
+          152,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_split_badge_dark_100_positive",
+      "family": "split_badge",
+      "split": "holdout",
+      "theme": "dark",
+      "dpi_percent": 100,
+      "scale": 1.0,
+      "kind": "positive",
+      "template_component_identity": "split_badge:tick-round-status",
+      "template_scale": 1.0,
+      "target_count": 1,
+      "objects": [
+        {
+          "instance_id": "holdout_split_badge_dark_100_positive:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_100_positive:component-2",
+          "component_identity": "split_badge:cross_symbol",
+          "role": "distractor",
+          "variant": "cross_symbol",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_100_positive:component-3",
+          "component_identity": "split_badge:short_tick",
+          "role": "distractor",
+          "variant": "short_tick",
+          "logical_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_100_positive:component-4",
+          "component_identity": "split_badge:square_status",
+          "role": "distractor",
+          "variant": "square_status",
+          "logical_xyxy": [
+            474,
+            113,
+            626,
+            201
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            474,
+            113,
+            626,
+            201
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_split_badge_dark_100_positive:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ]
+        }
+      ],
+      "source_size": [
+        720,
+        420
+      ],
+      "template_size": [
+        152,
+        88
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_split_badge_dark_100_positive_source.png",
+        "file_sha256": "145c94c89dee8ac7f2407945d9a3850e402d21c48f7f4ba0c7d061f05f563b3b",
+        "pixel_sha256": "c4623d23bba3a9b8ff2420b2e5fc198431c7553f6954c2be61606373c0c5fad2",
+        "shape": [
+          420,
+          720,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_split_badge_dark_100_positive_template.png",
+        "file_sha256": "605f7df3517495121db4e5ecd5e3cea24615b5ee3b26edc748aa62e02ddb0417",
+        "pixel_sha256": "7d1b60d71f24fdae8a39b1a8e57c87ccf8b53fce622361d657e244d9ce6210cf",
+        "shape": [
+          88,
+          152,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_split_badge_dark_100_no_match",
+      "family": "split_badge",
+      "split": "holdout",
+      "theme": "dark",
+      "dpi_percent": 100,
+      "scale": 1.0,
+      "kind": "no_match",
+      "template_component_identity": "split_badge:tick-round-status",
+      "template_scale": 1.0,
+      "target_count": 0,
+      "objects": [
+        {
+          "instance_id": "holdout_split_badge_dark_100_no_match:component-1",
+          "component_identity": "split_badge:cross_symbol",
+          "role": "distractor",
+          "variant": "cross_symbol",
+          "logical_xyxy": [
+            258,
+            113,
+            410,
+            201
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            258,
+            113,
+            410,
+            201
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_100_no_match:component-2",
+          "component_identity": "split_badge:short_tick",
+          "role": "distractor",
+          "variant": "short_tick",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_100_no_match:component-3",
+          "component_identity": "split_badge:square_status",
+          "role": "distractor",
+          "variant": "square_status",
+          "logical_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ]
+        }
+      ],
+      "targets": [],
+      "source_size": [
+        720,
+        420
+      ],
+      "template_size": [
+        152,
+        88
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_split_badge_dark_100_no_match_source.png",
+        "file_sha256": "345feda01b11521dd94e16e98f4d9eb26c0646d607c1ed740cadbf17fdbc23ea",
+        "pixel_sha256": "322358b124646a500c7d6c1a4307498fdeca86ef6dde91c169dc00f300e42fb2",
+        "shape": [
+          420,
+          720,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_split_badge_dark_100_no_match_template.png",
+        "file_sha256": "605f7df3517495121db4e5ecd5e3cea24615b5ee3b26edc748aa62e02ddb0417",
+        "pixel_sha256": "7d1b60d71f24fdae8a39b1a8e57c87ccf8b53fce622361d657e244d9ce6210cf",
+        "shape": [
+          88,
+          152,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_split_badge_dark_100_duplicate",
+      "family": "split_badge",
+      "split": "holdout",
+      "theme": "dark",
+      "dpi_percent": 100,
+      "scale": 1.0,
+      "kind": "duplicate",
+      "template_component_identity": "split_badge:tick-round-status",
+      "template_scale": 1.0,
+      "target_count": 2,
+      "objects": [
+        {
+          "instance_id": "holdout_split_badge_dark_100_duplicate:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            282,
+            113,
+            434,
+            201
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            282,
+            113,
+            434,
+            201
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_100_duplicate:component-2",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_100_duplicate:component-3",
+          "component_identity": "split_badge:cross_symbol",
+          "role": "distractor",
+          "variant": "cross_symbol",
+          "logical_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_100_duplicate:component-4",
+          "component_identity": "split_badge:short_tick",
+          "role": "distractor",
+          "variant": "short_tick",
+          "logical_xyxy": [
+            474,
+            113,
+            626,
+            201
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            474,
+            113,
+            626,
+            201
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_100_duplicate:component-5",
+          "component_identity": "split_badge:square_status",
+          "role": "distractor",
+          "variant": "square_status",
+          "logical_xyxy": [
+            38,
+            276,
+            190,
+            364
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            38,
+            276,
+            190,
+            364
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_split_badge_dark_100_duplicate:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            282,
+            113,
+            434,
+            201
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            282,
+            113,
+            434,
+            201
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_100_duplicate:component-2",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 1.0,
+          "bbox_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ]
+        }
+      ],
+      "source_size": [
+        720,
+        420
+      ],
+      "template_size": [
+        152,
+        88
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_split_badge_dark_100_duplicate_source.png",
+        "file_sha256": "ad68d66b21a8f4fb8ceb76c9111b7468dc9ac831e551ea473030f6e41125baca",
+        "pixel_sha256": "0beefcdb46ddf05d80a082a52e57bb824556f734aaafceb1121a8f50f0553132",
+        "shape": [
+          420,
+          720,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_split_badge_dark_100_duplicate_template.png",
+        "file_sha256": "605f7df3517495121db4e5ecd5e3cea24615b5ee3b26edc748aa62e02ddb0417",
+        "pixel_sha256": "7d1b60d71f24fdae8a39b1a8e57c87ccf8b53fce622361d657e244d9ce6210cf",
+        "shape": [
+          88,
+          152,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_split_badge_dark_150_positive",
+      "family": "split_badge",
+      "split": "holdout",
+      "theme": "dark",
+      "dpi_percent": 150,
+      "scale": 1.5,
+      "kind": "positive",
+      "template_component_identity": "split_badge:tick-round-status",
+      "template_scale": 1.0,
+      "target_count": 1,
+      "objects": [
+        {
+          "instance_id": "holdout_split_badge_dark_150_positive:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            258,
+            113,
+            410,
+            201
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            387,
+            170,
+            615,
+            302
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_150_positive:component-2",
+          "component_identity": "split_badge:cross_symbol",
+          "role": "distractor",
+          "variant": "cross_symbol",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            708,
+            357,
+            936,
+            489
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_150_positive:component-3",
+          "component_identity": "split_badge:short_tick",
+          "role": "distractor",
+          "variant": "short_tick",
+          "logical_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            396,
+            458,
+            624,
+            590
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_150_positive:component-4",
+          "component_identity": "split_badge:square_status",
+          "role": "distractor",
+          "variant": "square_status",
+          "logical_xyxy": [
+            474,
+            113,
+            626,
+            201
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            711,
+            170,
+            939,
+            302
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_split_badge_dark_150_positive:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            258,
+            113,
+            410,
+            201
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            387,
+            170,
+            615,
+            302
+          ]
+        }
+      ],
+      "source_size": [
+        1080,
+        630
+      ],
+      "template_size": [
+        152,
+        88
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_split_badge_dark_150_positive_source.png",
+        "file_sha256": "cd3f8f0d15b395ae7de2039410c2652daeb8002a12d8eaa3c768c4fdd0accb8d",
+        "pixel_sha256": "2ecda00e7a17fa827e142cb589f3c7865ce9cc4dcb8971b17e89bca11b704a55",
+        "shape": [
+          630,
+          1080,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_split_badge_dark_150_positive_template.png",
+        "file_sha256": "605f7df3517495121db4e5ecd5e3cea24615b5ee3b26edc748aa62e02ddb0417",
+        "pixel_sha256": "7d1b60d71f24fdae8a39b1a8e57c87ccf8b53fce622361d657e244d9ce6210cf",
+        "shape": [
+          88,
+          152,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_split_badge_dark_150_no_match",
+      "family": "split_badge",
+      "split": "holdout",
+      "theme": "dark",
+      "dpi_percent": 150,
+      "scale": 1.5,
+      "kind": "no_match",
+      "template_component_identity": "split_badge:tick-round-status",
+      "template_scale": 1.0,
+      "target_count": 0,
+      "objects": [
+        {
+          "instance_id": "holdout_split_badge_dark_150_no_match:component-1",
+          "component_identity": "split_badge:cross_symbol",
+          "role": "distractor",
+          "variant": "cross_symbol",
+          "logical_xyxy": [
+            282,
+            113,
+            434,
+            201
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            423,
+            170,
+            651,
+            302
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_150_no_match:component-2",
+          "component_identity": "split_badge:short_tick",
+          "role": "distractor",
+          "variant": "short_tick",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            708,
+            357,
+            936,
+            489
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_150_no_match:component-3",
+          "component_identity": "split_badge:square_status",
+          "role": "distractor",
+          "variant": "square_status",
+          "logical_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            396,
+            458,
+            624,
+            590
+          ]
+        }
+      ],
+      "targets": [],
+      "source_size": [
+        1080,
+        630
+      ],
+      "template_size": [
+        152,
+        88
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_split_badge_dark_150_no_match_source.png",
+        "file_sha256": "3418dfd8a3914d85a407fda9ce616a493f9ba924f9fd6c84ff5dc28416146b2d",
+        "pixel_sha256": "0c4d26f030160d9f46659c81011c644a5344cc4602ae761746d195ef069aba43",
+        "shape": [
+          630,
+          1080,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_split_badge_dark_150_no_match_template.png",
+        "file_sha256": "605f7df3517495121db4e5ecd5e3cea24615b5ee3b26edc748aa62e02ddb0417",
+        "pixel_sha256": "7d1b60d71f24fdae8a39b1a8e57c87ccf8b53fce622361d657e244d9ce6210cf",
+        "shape": [
+          88,
+          152,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_split_badge_dark_150_duplicate",
+      "family": "split_badge",
+      "split": "holdout",
+      "theme": "dark",
+      "dpi_percent": 150,
+      "scale": 1.5,
+      "kind": "duplicate",
+      "template_component_identity": "split_badge:tick-round-status",
+      "template_scale": 1.0,
+      "target_count": 2,
+      "objects": [
+        {
+          "instance_id": "holdout_split_badge_dark_150_duplicate:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            405,
+            170,
+            633,
+            302
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_150_duplicate:component-2",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            708,
+            357,
+            936,
+            489
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_150_duplicate:component-3",
+          "component_identity": "split_badge:cross_symbol",
+          "role": "distractor",
+          "variant": "cross_symbol",
+          "logical_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            396,
+            458,
+            624,
+            590
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_150_duplicate:component-4",
+          "component_identity": "split_badge:short_tick",
+          "role": "distractor",
+          "variant": "short_tick",
+          "logical_xyxy": [
+            474,
+            113,
+            626,
+            201
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            711,
+            170,
+            939,
+            302
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_150_duplicate:component-5",
+          "component_identity": "split_badge:square_status",
+          "role": "distractor",
+          "variant": "square_status",
+          "logical_xyxy": [
+            38,
+            276,
+            190,
+            364
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            57,
+            414,
+            285,
+            546
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_split_badge_dark_150_duplicate:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            405,
+            170,
+            633,
+            302
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_150_duplicate:component-2",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 1.5,
+          "bbox_xyxy": [
+            708,
+            357,
+            936,
+            489
+          ]
+        }
+      ],
+      "source_size": [
+        1080,
+        630
+      ],
+      "template_size": [
+        152,
+        88
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_split_badge_dark_150_duplicate_source.png",
+        "file_sha256": "9cef8784f767c145bb0f850b72be6713a6fadbaa1f4859940602394426a13553",
+        "pixel_sha256": "ea7c02f2b21b968a7e97a693579556a3fb7f48eebdaa6321b7f75b7af573c0a5",
+        "shape": [
+          630,
+          1080,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_split_badge_dark_150_duplicate_template.png",
+        "file_sha256": "605f7df3517495121db4e5ecd5e3cea24615b5ee3b26edc748aa62e02ddb0417",
+        "pixel_sha256": "7d1b60d71f24fdae8a39b1a8e57c87ccf8b53fce622361d657e244d9ce6210cf",
+        "shape": [
+          88,
+          152,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_split_badge_dark_200_positive",
+      "family": "split_badge",
+      "split": "holdout",
+      "theme": "dark",
+      "dpi_percent": 200,
+      "scale": 2.0,
+      "kind": "positive",
+      "template_component_identity": "split_badge:tick-round-status",
+      "template_scale": 1.0,
+      "target_count": 1,
+      "objects": [
+        {
+          "instance_id": "holdout_split_badge_dark_200_positive:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            540,
+            226,
+            844,
+            402
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_200_positive:component-2",
+          "component_identity": "split_badge:cross_symbol",
+          "role": "distractor",
+          "variant": "cross_symbol",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            944,
+            476,
+            1248,
+            652
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_200_positive:component-3",
+          "component_identity": "split_badge:short_tick",
+          "role": "distractor",
+          "variant": "short_tick",
+          "logical_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            528,
+            610,
+            832,
+            786
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_200_positive:component-4",
+          "component_identity": "split_badge:square_status",
+          "role": "distractor",
+          "variant": "square_status",
+          "logical_xyxy": [
+            474,
+            113,
+            626,
+            201
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            948,
+            226,
+            1252,
+            402
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_split_badge_dark_200_positive:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            540,
+            226,
+            844,
+            402
+          ]
+        }
+      ],
+      "source_size": [
+        1440,
+        840
+      ],
+      "template_size": [
+        152,
+        88
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_split_badge_dark_200_positive_source.png",
+        "file_sha256": "8b41c3829154394b1d33b3f765925fd9203e47af13ae353d6049e399c3a49436",
+        "pixel_sha256": "70d07969be752fcf20aaf0736369201ec38cf1b9b773ee6c73f108bc7baadce4",
+        "shape": [
+          840,
+          1440,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_split_badge_dark_200_positive_template.png",
+        "file_sha256": "605f7df3517495121db4e5ecd5e3cea24615b5ee3b26edc748aa62e02ddb0417",
+        "pixel_sha256": "7d1b60d71f24fdae8a39b1a8e57c87ccf8b53fce622361d657e244d9ce6210cf",
+        "shape": [
+          88,
+          152,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_split_badge_dark_200_no_match",
+      "family": "split_badge",
+      "split": "holdout",
+      "theme": "dark",
+      "dpi_percent": 200,
+      "scale": 2.0,
+      "kind": "no_match",
+      "template_component_identity": "split_badge:tick-round-status",
+      "template_scale": 1.0,
+      "target_count": 0,
+      "objects": [
+        {
+          "instance_id": "holdout_split_badge_dark_200_no_match:component-1",
+          "component_identity": "split_badge:cross_symbol",
+          "role": "distractor",
+          "variant": "cross_symbol",
+          "logical_xyxy": [
+            258,
+            113,
+            410,
+            201
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            516,
+            226,
+            820,
+            402
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_200_no_match:component-2",
+          "component_identity": "split_badge:short_tick",
+          "role": "distractor",
+          "variant": "short_tick",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            944,
+            476,
+            1248,
+            652
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_200_no_match:component-3",
+          "component_identity": "split_badge:square_status",
+          "role": "distractor",
+          "variant": "square_status",
+          "logical_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            528,
+            610,
+            832,
+            786
+          ]
+        }
+      ],
+      "targets": [],
+      "source_size": [
+        1440,
+        840
+      ],
+      "template_size": [
+        152,
+        88
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_split_badge_dark_200_no_match_source.png",
+        "file_sha256": "b38c8aee713efd92dd8cd1e12c73e4ecba976cb3e8d03f3ed59ac6266a58c23c",
+        "pixel_sha256": "7196d58680bdc40f31d4334535befc7da6260e6b08e8030a9a56de9889e2f395",
+        "shape": [
+          840,
+          1440,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_split_badge_dark_200_no_match_template.png",
+        "file_sha256": "605f7df3517495121db4e5ecd5e3cea24615b5ee3b26edc748aa62e02ddb0417",
+        "pixel_sha256": "7d1b60d71f24fdae8a39b1a8e57c87ccf8b53fce622361d657e244d9ce6210cf",
+        "shape": [
+          88,
+          152,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    },
+    {
+      "id": "holdout_split_badge_dark_200_duplicate",
+      "family": "split_badge",
+      "split": "holdout",
+      "theme": "dark",
+      "dpi_percent": 200,
+      "scale": 2.0,
+      "kind": "duplicate",
+      "template_component_identity": "split_badge:tick-round-status",
+      "template_scale": 1.0,
+      "target_count": 2,
+      "objects": [
+        {
+          "instance_id": "holdout_split_badge_dark_200_duplicate:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            540,
+            226,
+            844,
+            402
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_200_duplicate:component-2",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            944,
+            476,
+            1248,
+            652
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_200_duplicate:component-3",
+          "component_identity": "split_badge:cross_symbol",
+          "role": "distractor",
+          "variant": "cross_symbol",
+          "logical_xyxy": [
+            264,
+            305,
+            416,
+            393
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            528,
+            610,
+            832,
+            786
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_200_duplicate:component-4",
+          "component_identity": "split_badge:short_tick",
+          "role": "distractor",
+          "variant": "short_tick",
+          "logical_xyxy": [
+            474,
+            113,
+            626,
+            201
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            948,
+            226,
+            1252,
+            402
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_200_duplicate:component-5",
+          "component_identity": "split_badge:square_status",
+          "role": "distractor",
+          "variant": "square_status",
+          "logical_xyxy": [
+            38,
+            276,
+            190,
+            364
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            76,
+            552,
+            380,
+            728
+          ]
+        }
+      ],
+      "targets": [
+        {
+          "instance_id": "holdout_split_badge_dark_200_duplicate:component-1",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target",
+          "logical_xyxy": [
+            270,
+            113,
+            422,
+            201
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            540,
+            226,
+            844,
+            402
+          ]
+        },
+        {
+          "instance_id": "holdout_split_badge_dark_200_duplicate:component-2",
+          "component_identity": "split_badge:tick-round-status",
+          "role": "target",
+          "variant": "target_muted",
+          "logical_xyxy": [
+            472,
+            238,
+            624,
+            326
+          ],
+          "scale": 2.0,
+          "bbox_xyxy": [
+            944,
+            476,
+            1248,
+            652
+          ]
+        }
+      ],
+      "source_size": [
+        1440,
+        840
+      ],
+      "template_size": [
+        152,
+        88
+      ],
+      "source_rendered_separately": true,
+      "source": {
+        "file": "holdout_split_badge_dark_200_duplicate_source.png",
+        "file_sha256": "90f150ff564bc74ce342a9a58639efa4ebc6fca438ad265c40ab2847ae6477eb",
+        "pixel_sha256": "c5bef4bcfc18af69c0ce12a51a02d4d1704b46628c155af811e2b799df860ee1",
+        "shape": [
+          840,
+          1440,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      },
+      "template": {
+        "file": "holdout_split_badge_dark_200_duplicate_template.png",
+        "file_sha256": "605f7df3517495121db4e5ecd5e3cea24615b5ee3b26edc748aa62e02ddb0417",
+        "pixel_sha256": "7d1b60d71f24fdae8a39b1a8e57c87ccf8b53fce622361d657e244d9ce6210cf",
+        "shape": [
+          88,
+          152,
+          3
+        ],
+        "dtype": "uint8",
+        "channels": "BGR"
+      }
+    }
+  ]
+}

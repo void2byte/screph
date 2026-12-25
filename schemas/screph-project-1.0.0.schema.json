@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-project-1.0.0.schema.json",
+  "title": "Screph Canonical Project Module Envelope 1.0.0",
+  "type": "object",
+  "required": [
+    "$schema",
+    "json_role",
+    "schema_version",
+    "canonical_profile",
+    "project_id",
+    "project_revision",
+    "previous_project_digest",
+    "artifact_root",
+    "modules",
+    "created_at",
+    "updated_at"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://screph.local/schemas/screph-project-1.0.0.schema.json"
+    },
+    "json_role": { "const": "canonical_project" },
+    "schema_version": { "const": "1.0.0" },
+    "canonical_profile": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/canonical_profile"
+    },
+    "project_id": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "project_revision": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/revision"
+    },
+    "previous_project_digest": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/nullable_digest"
+    },
+    "artifact_root": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+    },
+    "modules": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": { "$ref": "#/$defs/module_registration" }
+    },
+    "created_at": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/timestamp"
+    },
+    "updated_at": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/timestamp"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "module_registration": {
+      "type": "object",
+      "required": [
+        "module_id",
+        "module_contract_version",
+        "owner_id",
+        "artifact_ref",
+        "content_sha256",
+        "materiality"
+      ],
+      "properties": {
+        "module_id": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "module_contract_version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "owner_id": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "artifact_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+        },
+        "content_sha256": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+        },
+        "materiality": { "enum": ["material", "derived"] }
+      },
+      "additionalProperties": false
+    }
+  }
+}

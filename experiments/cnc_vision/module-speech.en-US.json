@@ -1,0 +1,229 @@
+{
+  "locale": "en-US",
+  "source_file": "experiments/cnc_vision/module-speech.json",
+  "scope": "Only scenes matching the 49 preserved Russian clips",
+  "scenes": {
+    "module_submode": {
+      "visual": "Industrial → Planar CNC machining",
+      "speech": "Select Industrial computer vision and the Planar CNC machining submode.",
+      "source_visual_sha256": "d20d59197f804adc480e45b0e0f9e22701a6796346ecc2de857f88c4b267f51a",
+      "source_speech_sha256": "ffff8e2cd652d17742c988b32f40eda2cea40c9fcdb0ca5ee86569a86ff59ade"
+    },
+    "module_roles": {
+      "visual": "Table · stock · fixtures · excluded areas",
+      "speech": "Here we set up separate processing workflows for the table, stock, fixtures, and exclusion zones.",
+      "source_visual_sha256": "582371501772a0bd9a2b8a73478e10fe29429ffa470d3a19ce143b6bd7b19a87",
+      "source_speech_sha256": "fdbc5902faf8ecc6d5549c24b65de8df9979074084fa7e634e12e43ff2d6e9c0"
+    },
+    "source": {
+      "visual": "Camera image → working area",
+      "speech": "On this synthetic image, we define the table's working area.",
+      "source_visual_sha256": "82713007d3c1332de2daa7fac213a3420cd3c058c4ab4e9d897d8116444f06f3",
+      "source_speech_sha256": "b1cc6bc6e58c8c45d882c1df1b889e0a4fd795d3748abcce05eea08c24c3356d"
+    },
+    "method_color": {
+      "visual": "Choose a method: color",
+      "speech": "In this example, we identify the stock by color.",
+      "source_visual_sha256": "24c4155aee64b7b0c85a84528d34cfd2d922ddfea2d7a7032262420d3a0f8b1e",
+      "source_speech_sha256": "fd945d235b8e9bca22bd9605d00570237cdab3d35f725dedba7770ae20a13568"
+    },
+    "method_contours": {
+      "visual": "Choose a method: contours",
+      "speech": "Contours help locate object boundaries and shapes.",
+      "source_visual_sha256": "e6f7ff3cf5c3ba4f9dd3490707e4c34f443d48c0e09368ea9638b3c26990283a",
+      "source_speech_sha256": "336a4be0ec50d90baae1a38acd78ef6356da63af944c2f3da52e7cc47dcc6419"
+    },
+    "method_difference": {
+      "visual": "Choose a method: frame comparison",
+      "speech": "Comparison with the empty table highlights objects that have appeared.",
+      "source_visual_sha256": "e7f2fb337474d9097f2012151b69d3ba28855adbb8df12b9564a68476b7833b4",
+      "source_speech_sha256": "a6824050362ad6aacc561c5904880b41a135bf530ef567cc7ed3fde72b31eded"
+    },
+    "method_segmentation": {
+      "visual": "Choose a method: segmentation",
+      "speech": "Segmentation is useful for identifying regions with complex shapes.",
+      "source_visual_sha256": "684598311498165a95969256d05958af83b02d1cd70f2a5d4519a520f569d1c0",
+      "source_speech_sha256": "27a96a259af7dca402871987782a980315e041edc689484dc0b459e5f7fba9f4"
+    },
+    "cv_work_area": {
+      "visual": "Working surface",
+      "speech": "For now, we leave the color range unrestricted within the selected area. Let's run the processing.",
+      "source_visual_sha256": "8e4cb71ee5a751ca9c7b2a7998645b85d786da7c4d7026a52f3b1f16b1785d4e",
+      "source_speech_sha256": "0c1937dbea91425349f2134820efd31e797295c1a8a182d72582f57d713bea21"
+    },
+    "cv_work_area_result": {
+      "visual": "Working area mask",
+      "speech": "The mask covers the working area. Calibration is needed to map it to millimeters.",
+      "source_visual_sha256": "83280a8508e1d8704a7641329e801c50cf6e65a9a69475f6efa2aab4765b1647",
+      "source_speech_sha256": "ec6f7a0fcc773bb4465dee7f75e63962ce69a7d40b46f589fc583e940d0e7f41"
+    },
+    "cv_stock": {
+      "visual": "Color separates stock from the table",
+      "speech": "We set the wood's color range and a morphological filter for small spots.",
+      "source_visual_sha256": "590db266fefc9b29e520207597895af009e0b0a4e8b723ac3b3af2814d5894db",
+      "source_speech_sha256": "088b48f6b31cad6bdcc248d75879bbe297edc1ff850d544ffcb1d418f275a41f"
+    },
+    "cv_stock_result": {
+      "visual": "Five stock pieces in one mask",
+      "speech": "The mask shows five rotated stock pieces. Contrasting regions inside them remain as holes.",
+      "source_visual_sha256": "08da029d85643eb5133b611c03a976f001ae71412800b77466b4e50ba8b72bd4",
+      "source_speech_sha256": "f9af1307a1a9b8abc841f31acdd4e0cde2b131c2ba6dc00e755ed014237e6f17"
+    },
+    "cv_fixture": {
+      "visual": "Separate processing for fixtures",
+      "speech": "For the blue fixtures, we set up a separate color range.",
+      "source_visual_sha256": "5c7abd375281c5ff1e93cdeac4de1aacb719f0681ab5270127b746aca9cae789",
+      "source_speech_sha256": "01daeb9ded451b7c05e3748b6c4e77da6fcb4924cf92a80b08c51634399745bc"
+    },
+    "cv_fixture_result": {
+      "visual": "Separate fixture mask",
+      "speech": "We now have a separate fixture mask. Each stock piece has three clamps.",
+      "source_visual_sha256": "8ddd9fc34bce6cefd0de448e11c28e32625335a69198ee53a34d3f5381929476",
+      "source_speech_sha256": "a68c00d8e2980a866411df03ec86bc7ae98ee45b63f515349b99172e8f0a801c"
+    },
+    "cv_exclusion": {
+      "visual": "An additional exclusion output",
+      "speech": "We also prepare a separate output for exclusion zones.",
+      "source_visual_sha256": "0b5d99a921ad468cde494cd25460bbe17c176511a36161e4349af9d0d3ab50b7",
+      "source_speech_sha256": "3912e4846fb777b917a352ecde1af61659ae2b7d0dc6c76346a962354dd480ef"
+    },
+    "cv_exclusion_result": {
+      "visual": "Empty mask for additional exclusions",
+      "speech": "This mask is empty here. Later, we will exclude the knot using a hole in the wood mask.",
+      "source_visual_sha256": "50c11cf9ae53b194b38615c688df33fad1eddaab3a94b1f5b7c0ab21d4fe86b3",
+      "source_speech_sha256": "366bf2243735729cad6a94340647b9a4343bea96873015a05823097efe0391e3"
+    },
+    "cv_agent_hint": {
+      "visual": "An agent can prepare the annotation",
+      "speech": "The Processing agent button lets you ask an agent to identify stock and fixtures and configure the methods.",
+      "source_visual_sha256": "fbf6db6856f2835e3937d5c1ac2f587b38fad6feea1ae49619d84d6e82c3e4fa",
+      "source_speech_sha256": "b86215d2eed22aadf40e4cb56ad94dc9f67195acc5890aa797ea63e1431f80c9"
+    },
+    "cv_agent_adjust": {
+      "visual": "The agent's result can be refined",
+      "speech": "After the agent finishes, you can check and refine the parameters here in the processing panel.",
+      "source_visual_sha256": "d93482db49e183355e6b5d0dcca75696fcc8f05cf1cf1533b298a97139d2a267",
+      "source_speech_sha256": "67f2010e077329d8719007798618d018195b13f87664d581609406c7a666c7c2"
+    },
+    "module_ready": {
+      "visual": "Five stock pieces · one toolpath on each",
+      "speech": "CNC Runtime runs the prepared processing workflows. One source contour is rotated and translated onto each stock piece.",
+      "source_visual_sha256": "66c04534d4b5ce96b52334268e7a8d7ea711ae2eee491171946ce6f6ae0df352",
+      "source_speech_sha256": "1e27b9237e02cdcf1f9b805465d42c5cb53867b0060d6ea5e6d5f1b89c3e4ee7"
+    },
+    "module_fixtures": {
+      "visual": "Fixtures and clearances are visible in the image",
+      "speech": "The red zones around the fixtures account for the tool and an additional clearance.",
+      "source_visual_sha256": "3cf103007762686e3e1d9646d30640f5ca50577245e634b54f9c17222442cd51",
+      "source_speech_sha256": "955a031d22ea50e9606a00e2d78100cd36f0e8675222e348201ff1d2bf684477"
+    },
+    "module_zones": {
+      "visual": "Mask holes → exclusion zones",
+      "speech": "We enable extraction of holes in the color mask and set an additional clearance.",
+      "source_visual_sha256": "2492d962cf09e0fef8e0e2d7968da4d48236673ca2a5eb7e8fb8b1d530b78422",
+      "source_speech_sha256": "25f21f42856d35b6b966bcfbcbd6d3a56f65d89c93ee88a5bdc6af12b5f1d924"
+    },
+    "module_zones_result": {
+      "visual": "Toolpaths avoid excluded regions",
+      "speech": "The purple zones are excluded with a margin. Here they are contrasting regions, including a knot; in another project they could be other objects.",
+      "source_visual_sha256": "6a1d0a384b5dd6ea7bbb30ecda6b8fcda40ac732c3fe28e324f358ca071394ad",
+      "source_speech_sha256": "3ed3397ebf8d358dae3cc399a8391cf6ccc427f01789b996c6e25d69c2b2525c"
+    },
+    "module_manual_hint": {
+      "visual": "Placement can be adjusted manually",
+      "speech": "The algorithm checks the allowed rotations. You can also adjust the position and angle manually.",
+      "source_visual_sha256": "211a27061653592f9e2d243a84df38e9db4ec2fb64cfd6aeabefac7f036fe9f3",
+      "source_speech_sha256": "2b8e4d5c4a6bcb83831035dbcdd80416937990dbb24207b9d6607bb97b088437"
+    },
+    "module_inspection": {
+      "visual": "Inspect processing directly in CNC Runtime",
+      "speech": "Here we can see why this particular area was identified. Let's start with the source frame.",
+      "source_visual_sha256": "be14dc3e65e45b5f62c371aac286b15b634b93a9ecec09b20eb4e9fb7df37f19",
+      "source_speech_sha256": "77311a23b21549405b8cc27835e2177b274e988e856a9630b21a51a0d721c263"
+    },
+    "module_inspection_step": {
+      "visual": "Executed step and its parameters",
+      "speech": "Select an executed step. Its parameters are shown alongside it.",
+      "source_visual_sha256": "26ab70fd8e8b1ea0da12e70307e12e2a65108b487f93f333bcf34b3de57387be",
+      "source_speech_sha256": "eec4bfdb94784416f83a2c4aaf12483b96e8c5ab4e469bc61b300d1ce21b5bff"
+    },
+    "module_inspection_mask": {
+      "visual": "Result: stock mask",
+      "speech": "And here is the stock mask from that same frame.",
+      "source_visual_sha256": "c7b963c9328772cc9daef3b0747bf33f60011fa1467fe4e0daf87f3207138379",
+      "source_speech_sha256": "eccc7daf2b7c53317bf8463204dd1fe250d0b3801021c417fdf07a14a8cca78e"
+    },
+    "module_inspection_overlay": {
+      "visual": "View the mask separately or over the image",
+      "speech": "You can turn off the overlay to examine the mask on its own.",
+      "source_visual_sha256": "d1946e5bc45662318e058225f4bc2ea3195d4e031e583b8eb389e207eb20576f",
+      "source_speech_sha256": "ed54ade81310a52142577433226ac786851c51b1ee7b30bf0a3ad380ae5536b0"
+    },
+    "module_inspection_values": {
+      "visual": "Numeric processing results",
+      "speech": "Numeric processing results are available as well as images.",
+      "source_visual_sha256": "8c8a63ea2ee04f2d9ed5926787687ed22fed7f04334ed522f43a3e657ac6dd48",
+      "source_speech_sha256": "63033edbdc7db04528cda85ca1b6c0e7f3c2612eb1d59216e07a97c6b45d0688"
+    },
+    "module_inspection_edit": {
+      "visual": "Open the processing editor",
+      "speech": "This button opens the full processing panel in Screph so you can edit the workflow.",
+      "source_visual_sha256": "2f9b39f81a7e8d9b6eaa59bc2a58eac98b74aff3b60c1cf25734a63b021791c1",
+      "source_speech_sha256": "03e010506217a5de1e0c7ba2ae0352419a4d543f7e06ea6d9d38fcf962b4479d"
+    },
+    "module_playback": {
+      "visual": "Preview machining passes and transfers",
+      "speech": "The marker shows machining passes and transfers between stock pieces. This is a preview; the machine does not move.",
+      "source_visual_sha256": "acd357b813d322f1e8a1cf390a8602ae85cb3e1e3e7c7837ff4110fc2edad9cb",
+      "source_speech_sha256": "483b32c4922a74985fbb5d3e25d18212df207b6d664114765cc3d85c55732edb"
+    },
+    "module_apply": {
+      "visual": "One click on Apply",
+      "speech": "We check the proposal and click Apply.",
+      "source_visual_sha256": "5d22350dca03a76f745df2f571256d537e34a9a1748c10b9c3ae9ec511ae0a2b",
+      "source_speech_sha256": "d21201bcdbc3b5da25594f00dd45f38ec77f72f3a117d4226491bbb2df1a7edc"
+    },
+    "module_receipt": {
+      "visual": "The teaching receiver confirmed the transfer",
+      "speech": "The teaching receiver confirmed receipt of the displayed file. No manual export was needed.",
+      "source_visual_sha256": "668f41ed630cbb63045d635d38fea6eeb43f46aa7e338a989c67b33134434984",
+      "source_speech_sha256": "322836c5719f8511928e70155cbfbfe66bb472ed59b0979b53fe39f94bef23da"
+    },
+    "module_setup": {
+      "visual": "Configure the camera in advance",
+      "speech": "Choose the camera once in the workflow settings.",
+      "source_visual_sha256": "25676a03fa2e7e08675e9f0c0f3c97e13d2dec949226d6562799ec7a0815a0ab",
+      "source_speech_sha256": "728c5de6d8cc6d520956f9a873c009a72e74cd2e426ad9de9037e566f192661f"
+    },
+    "module_height": {
+      "visual": "Stock height and tool",
+      "speech": "Stock height is set separately. Here you also set the tool radius and allowed rotations.",
+      "source_visual_sha256": "48a31f6b24afdd88c84c69777097583a02d713699a5601425d6d10372d70eafd",
+      "source_speech_sha256": "60292aa51ced78c42dbd913272cd2748fe877e26bece2b1518363c4b90104dc4"
+    },
+    "module_receiver": {
+      "visual": "Automatic transfer of the result",
+      "speech": "The receiver and transfer folder are also configured in advance.",
+      "source_visual_sha256": "dbc50071e787ac3eb39d6e08ab9531baf314761dd08f3cd85ce27a2d92c66d82",
+      "source_speech_sha256": "9fdba4979287d30df5df36caf685788d1fc2decdb4c2a0ac64c837c1c17f47a6"
+    },
+    "module_save_setup": {
+      "visual": "Save the workflow",
+      "speech": "This button saves the settings for future runs.",
+      "source_visual_sha256": "3300e6860bd9d9f3e0bbb786b6ec9140559f015ee94c21c2ce4683010166db4d",
+      "source_speech_sha256": "178beb6ec35b442c091d3901ef236b5e0b29259b9d2beab9fa8f43350993f3e2"
+    },
+    "module_nesting_options": {
+      "visual": "Nesting is an additional option",
+      "speech": "Enable nesting when needed. You choose the additional material bridge between parts.",
+      "source_visual_sha256": "102878a90a7b24872cb993accbdc86aee4c6056d3caedda95e30ff079dfca03b",
+      "source_speech_sha256": "4ecff8f1aeec67de4a56325dd6a462bce24ffbfb61035f760b222fc614efadb0"
+    },
+    "module_nesting_image": {
+      "visual": "Example of a computed nesting layout",
+      "speech": "This image shows a layout of contours, discs, and crosses computed by the algorithm. Our main workflow demonstrated translating and rotating a single toolpath.",
+      "source_visual_sha256": "eab4de1e168a7bc7fb122720154a9f845edd3efc68250d8ee9519ec64ff3652d",
+      "source_speech_sha256": "7d60798532911deac9ad1cca5f608b74b2c9249eac162c2043f26df55dd6639d"
+    }
+  }
+}

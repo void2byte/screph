@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.gui.dynamic-layouts",
+  "name": "gui-dynamic-layouts",
+  "title": "Scrolling, scale and dynamic interfaces",
+  "description": "Annotate on Canvas the reference features and dependent areas of a GUI with changing position, size and composition; define relations under scroll, resize and reflow for later implementation in Code.",
+  "version": "0.4.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "gui_automation"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring"
+  ],
+  "agents": [
+    "assistant"
+  ],
+  "files": {
+    "references/canvas-dependencies.md": "d26f5996f1e7d32c372218755d6fe29b2aa2bd66ab5f62b6eccaf76401b55270",
+    "references/layout-variation.md": "39bb3fddb9a5a1118f4f8bf30712eb5f4675028c3aa468a744de86d83042cf1b",
+    "SKILL.md": "0cbea9ff91db0907aa05c07bd312c42869309a20da62c2ba612e6001ba60e09c",
+    "references/scroll-overlap.md": "16eeb55152c7a60ddecdc66e9dd77d5f49e097e5bebd5f9475115b8463458699",
+    "references/temporal-evidence.md": "ffc9b1d45064edb172c1ddb6923e5ffaed1584f995c717561b0859239821b83a"
+  }
+}

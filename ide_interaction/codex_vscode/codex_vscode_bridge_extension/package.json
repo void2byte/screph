@@ -1,0 +1,68 @@
+{
+  "name": "codex-vscode-bridge",
+  "displayName": "Screph Codex Bridge",
+  "description": "Process Screph requests in Codex for VS Code",
+  "version": "0.0.28",
+  "publisher": "screph",
+  "license": "AGPL-3.0-only",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "scripts": {
+    "compile": "tsc -p ."
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "screph.codex.processRequests",
+        "title": "Screph: Rescan Pending Codex Requests"
+      },
+      {
+        "command": "screph.codex.preparePendingForUser",
+        "title": "Screph: Prepare Next or Retry Task in Codex"
+      },
+      {
+        "command": "screph.codex.openCodex",
+        "title": "Screph: Open Codex"
+      },
+      {
+        "command": "screph.codex.clearPending",
+        "title": "Screph: Dismiss Pending Codex Tasks"
+      }
+    ],
+    "configuration": {
+      "title": "Screph Codex Bridge",
+      "properties": {
+        "screph.codex.readiness.strategy": {
+          "type": "string",
+          "enum": [
+            "fixed_delay"
+          ],
+          "default": "fixed_delay",
+          "description": "Readiness mode before adding files to Codex. Only fixed_delay is supported."
+        },
+        "screph.codex.readiness.fixedDelayMs": {
+          "type": "number",
+          "default": 5000,
+          "minimum": 0,
+          "maximum": 60000,
+          "description": "Fixed delay after opening Codex before adding files. The remaining countdown is shown in the status bar."
+        }
+      }
+    }
+  },
+  "devDependencies": {
+    "@types/node": "20.x",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.4.0"
+  }
+}

@@ -1,0 +1,246 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-agent-index-2.1.0.schema.json",
+  "title": "Screph Agent Index",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "json_role",
+    "schema_version",
+    "project_id",
+    "canonical_sha256_bytes",
+    "project",
+    "entities",
+    "resources",
+    "authoring_hints",
+    "omissions"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://screph.local/schemas/screph-agent-index-2.1.0.schema.json"
+    },
+    "json_role": {
+      "const": "agent_index"
+    },
+    "schema_version": {
+      "const": "2.1.0"
+    },
+    "project_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "canonical_sha256_bytes": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "program_mode",
+        "summary"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "program_mode": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        }
+      }
+    },
+    "entities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "elements",
+        "features",
+        "groups",
+        "relations"
+      ],
+      "properties": {
+        "elements": {
+          "$ref": "#/$defs/entities"
+        },
+        "features": {
+          "$ref": "#/$defs/entities"
+        },
+        "groups": {
+          "$ref": "#/$defs/entities"
+        },
+        "relations": {
+          "$ref": "#/$defs/entities"
+        }
+      }
+    },
+    "resources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "resource_id",
+          "kind",
+          "semantic_role",
+          "source_ref",
+          "availability",
+          "necessity"
+        ],
+        "properties": {
+          "resource_id": {
+            "type": "string",
+            "pattern": "^res_[0-9a-f]{24}$"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "semantic_role": {
+            "type": "string"
+          },
+          "source_ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "entity_kind",
+              "entity_id"
+            ],
+            "properties": {
+              "entity_kind": {
+                "type": "string",
+                "minLength": 1
+              },
+              "entity_id": {
+                "type": "string"
+              }
+            }
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "startup",
+              "on_demand"
+            ]
+          },
+          "necessity": {
+            "type": "string",
+            "enum": [
+              "required",
+              "optional"
+            ]
+          }
+        }
+      }
+    },
+    "authoring_hints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "canonical_source",
+        "human_annotation_field",
+        "visual_evidence_policy"
+      ],
+      "properties": {
+        "canonical_source": {
+          "enum": [
+            "canonical.json",
+            "sources/canonical"
+          ]
+        },
+        "human_annotation_field": {
+          "const": "description_human"
+        },
+        "visual_evidence_policy": {
+          "const": "inspect_when_needed"
+        }
+      }
+    },
+    "omissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "truncated",
+        "omitted_sections"
+      ],
+      "properties": {
+        "truncated": {
+          "type": "boolean"
+        },
+        "omitted_sections": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "entities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "source_ref"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source_ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "entity_kind",
+              "entity_id"
+            ],
+            "properties": {
+              "entity_kind": {
+                "type": "string",
+                "minLength": 1
+              },
+              "entity_id": {
+                "type": "string"
+              }
+            }
+          },
+          "name": {},
+          "label": {},
+          "element_type": {},
+          "description_human": {},
+          "geometry": {
+            "type": "object"
+          },
+          "details": {
+            "type": "object"
+          }
+        },
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "voice_annotation_text"
+              ]
+            },
+            {
+              "required": [
+                "main_annotation"
+              ]
+            },
+            {
+              "required": [
+                "legacy_runs"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

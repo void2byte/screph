@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.robot.sensor-calibration-review",
+  "name": "robot-sensor-calibration-review",
+  "title": "Calibration and identity of sensor data",
+  "description": "Check the direction of frame transforms, camera intrinsics, metric depth scale, clock domains and the currency of calibration of recorded sensor inputs.",
+  "version": "0.3.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "ground_robotics"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring"
+  ],
+  "agents": [
+    "assistant"
+  ],
+  "files": {
+    "references/calibration-review.md": "ea3131468b36c75cedd3e248ac1cfede6657e7507665d4071653ecca664be185",
+    "references/calibration_math.py.txt": "e6872f5aebcf28545bed316312fd6a6e8aa9b193e6197179f77dc51c71767850",
+    "references/depth-lineage.md": "43394dad181830c664c2e69670bae257f672e350e001fd154a47014a08dd7d88",
+    "references/planar-pose.md": "98e71a1ea923d6950f83b83a2d03c3bdbb4b61c7dd81541a03530429ed98461c",
+    "SKILL.md": "374cca9dcde0b9a1452f773716c0f403323808d896dd60bc98c8ef617ab4cc49"
+  }
+}

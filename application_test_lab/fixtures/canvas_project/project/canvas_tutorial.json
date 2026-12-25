@@ -1,0 +1,6 @@
+{
+  "schema_version": "1.0.0",
+  "json_role": "result_project",
+  "project_name": "canvas_tutorial",
+  "source_project_ref": "SCREPH_SOURCE_PROJECT/canvas_tutorial.json"
+}

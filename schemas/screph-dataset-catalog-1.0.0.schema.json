@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-dataset-catalog-1.0.0.schema.json",
+  "title": "Screph Dataset Module Catalog 1.0.0",
+  "type": "object",
+  "required": [
+    "$schema",
+    "json_role",
+    "schema_version",
+    "canonical_profile",
+    "catalog_id",
+    "project_id",
+    "revision",
+    "parent_catalog_ref",
+    "parent_catalog_digest",
+    "datasets",
+    "created_at"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://screph.local/schemas/screph-dataset-catalog-1.0.0.schema.json"
+    },
+    "json_role": { "const": "dataset_catalog" },
+    "schema_version": { "const": "1.0.0" },
+    "canonical_profile": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/canonical_profile"
+    },
+    "catalog_id": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "project_id": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "revision": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/revision"
+    },
+    "parent_catalog_ref": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/nullable_artifact_ref"
+    },
+    "parent_catalog_digest": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/nullable_digest"
+    },
+    "datasets": {
+      "type": "array",
+      "maxItems": 10000,
+      "items": { "$ref": "#/$defs/dataset_registration" }
+    },
+    "created_at": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/timestamp"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "dataset_registration": {
+      "type": "object",
+      "required": [
+        "dataset_id",
+        "title",
+        "task_ref",
+        "state",
+        "dataset_root_ref",
+        "dataset_root_digest",
+        "draft_head_ref",
+        "draft_head_digest",
+        "latest_version_ref",
+        "latest_version_digest",
+        "sample_count",
+        "updated_at"
+      ],
+      "properties": {
+        "dataset_id": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "task_ref": {
+          "enum": [
+            "classification.single_label.v1",
+            "detection.axis_aligned_boxes.v1",
+            "segmentation.instance_masks.v1"
+          ]
+        },
+        "state": { "enum": ["active", "archived"] },
+        "dataset_root_ref": {
+          "description": "Exact dataset root manifest artifact; directory refs and implicit tree digests are not part of v1.",
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+        },
+        "dataset_root_digest": {
+          "description": "SHA-256 of the exact canonical bytes named by dataset_root_ref.",
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+        },
+        "draft_head_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+        },
+        "draft_head_digest": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+        },
+        "latest_version_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/nullable_artifact_ref"
+        },
+        "latest_version_digest": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/nullable_digest"
+        },
+        "sample_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9223372036854775807
+        },
+        "updated_at": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/timestamp"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

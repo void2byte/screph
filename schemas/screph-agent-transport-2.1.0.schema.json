@@ -1,0 +1,819 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-agent-transport-2.1.0.schema.json",
+  "title": "Screph Agent Transport Bundle or Receipt",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/bundle"
+    },
+    {
+      "$ref": "#/$defs/receipt"
+    }
+  ],
+  "$defs": {
+    "opaque_id": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "bundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "$schema",
+        "json_role",
+        "schema_version",
+        "delivery_id",
+        "task_id",
+        "task_sha256_bytes",
+        "generation_id",
+        "manifest_sha256_bytes",
+        "adapter_profile",
+        "projection_strategy",
+        "documents",
+        "resources",
+        "startup_attachment_refs",
+        "visual_evidence_policy",
+        "project_file_policy",
+        "project_files"
+      ],
+      "properties": {
+        "$schema": {
+          "const": "https://screph.local/schemas/screph-agent-transport-2.1.0.schema.json"
+        },
+        "json_role": {
+          "const": "agent_transport_bundle"
+        },
+        "schema_version": {
+          "const": "2.1.0"
+        },
+        "delivery_id": {
+          "$ref": "#/$defs/opaque_id"
+        },
+        "task_id": {
+          "$ref": "#/$defs/opaque_id"
+        },
+        "task_sha256_bytes": {
+          "$ref": "#/$defs/digest"
+        },
+        "generation_id": {
+          "$ref": "#/$defs/opaque_id"
+        },
+        "manifest_sha256_bytes": {
+          "$ref": "#/$defs/digest"
+        },
+        "adapter_profile": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "version",
+            "transport_capabilities",
+            "agent_environment_capabilities",
+            "host_enforced_guarantees",
+            "observable_events",
+            "maximum_state",
+            "write_enforcement",
+            "result_observability"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "version": {
+              "const": "2.0.0"
+            },
+            "transport_capabilities": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/capability"
+              }
+            },
+            "agent_environment_capabilities": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/capability"
+              }
+            },
+            "host_enforced_guarantees": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "observable_events": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "maximum_state": {
+              "enum": [
+                "materialized",
+                "adapter_accepted",
+                "prepared_for_user",
+                "running",
+                "terminal"
+              ]
+            },
+            "write_enforcement": {
+              "enum": [
+                "enforced_by_host",
+                "enforced_by_sandbox",
+                "observed_only",
+                "unsupported"
+              ]
+            },
+            "result_observability": {
+              "enum": [
+                "runtime",
+                "unobserved",
+                "unverified"
+              ]
+            }
+          }
+        },
+        "projection_strategy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "version",
+            "prompt_style"
+          ],
+          "properties": {
+            "id": {
+              "enum": [
+                "minimal_contract",
+                "indexed_bundle",
+                "contextual_resources",
+                "simplified_documents"
+              ]
+            },
+            "version": {
+              "const": "1.1.0"
+            },
+            "prompt_style": {
+              "enum": [
+                "minimum_contract",
+                "indexed_navigation",
+                "task_context_first",
+                "simplified_document_first"
+              ]
+            }
+          }
+        },
+        "documents": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "task_ref",
+            "generation_manifest_ref",
+            "agent_index_ref",
+            "canonical_ref"
+          ],
+          "properties": {
+            "task_ref": {
+              "const": "task.json"
+            },
+            "generation_manifest_ref": {
+              "const": "generation_manifest.json"
+            },
+            "agent_index_ref": {
+              "const": "agent_index.json"
+            },
+            "canonical_ref": {
+              "enum": [
+                "canonical.json",
+                "sources/canonical"
+              ]
+            }
+          }
+        },
+        "resources": {
+          "type": "array",
+          "maxItems": 1024,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "resource_id",
+              "semantic_role",
+              "media_type",
+              "availability",
+              "necessity",
+              "path_ref",
+              "sha256_bytes",
+              "size_bytes"
+            ],
+            "properties": {
+              "resource_id": {
+                "type": "string",
+                "pattern": "^res_[0-9a-f]{24}$"
+              },
+              "semantic_role": {
+                "type": "string",
+                "minLength": 1
+              },
+              "media_type": {
+                "type": "string",
+                "minLength": 1
+              },
+              "availability": {
+                "enum": [
+                  "startup",
+                  "on_demand"
+                ]
+              },
+              "necessity": {
+                "enum": [
+                  "required",
+                  "optional"
+                ]
+              },
+              "path_ref": {
+                "type": "string",
+                "pattern": "^(?:resources/[^/]+|project/[^\\\\:]+|sources/res_[a-f0-9]{24})$"
+              },
+              "sha256_bytes": {
+                "$ref": "#/$defs/digest"
+              },
+              "size_bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967296
+              },
+              "source_file": {
+                "const": true
+              },
+              "project_ref": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[^\\\\:]+$"
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "semantic_role": {
+                      "pattern": "^ml_model_"
+                    }
+                  },
+                  "required": [
+                    "semantic_role"
+                  ]
+                },
+                "else": {
+                  "properties": {
+                    "size_bytes": {
+                      "maximum": 16777216
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "startup_attachment_refs": {
+          "type": "array",
+          "minItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(?:[a-z_]+\\.(?:json|md)|resources/[^/]+|project/[^\\\\:]+|sources/(?:canonical|res_[a-f0-9]{24}))$"
+          }
+        },
+        "visual_evidence_policy": {
+          "const": "inspect_when_needed"
+        },
+        "project_file_policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "copy_categories"
+          ],
+          "properties": {
+            "copy_categories": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "project_document",
+                  "images",
+                  "cv_results",
+                  "cv_code",
+                  "guides",
+                  "models",
+                  "runtime",
+                  "task_context"
+                ]
+              }
+            }
+          }
+        },
+        "project_files": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "roots",
+            "refs",
+            "policy"
+          ],
+          "properties": {
+            "roots": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "refs": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^(canonical|res_[0-9a-f]{24})$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "root",
+                  "ref"
+                ],
+                "properties": {
+                  "root": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "ref": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            },
+            "policy": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "copy_categories"
+              ],
+              "properties": {
+                "copy_categories": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "enum": [
+                      "project_document",
+                      "images",
+                      "cv_results",
+                      "cv_code",
+                      "guides",
+                      "models",
+                      "runtime",
+                      "task_context"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "projection_strategy": {
+                "properties": {
+                  "id": {
+                    "const": "simplified_documents"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            },
+            "required": [
+              "projection_strategy"
+            ]
+          },
+          "then": {
+            "properties": {
+              "startup_attachment_refs": {
+                "allOf": [
+                  {
+                    "contains": {
+                      "const": "task.json"
+                    }
+                  },
+                  {
+                    "contains": {
+                      "const": "transport.json"
+                    }
+                  }
+                ]
+              },
+              "resources": {
+                "contains": {
+                  "type": "object",
+                  "properties": {
+                    "semantic_role": {
+                      "const": "agent_document_projection"
+                    },
+                    "media_type": {
+                      "const": "application/json"
+                    },
+                    "availability": {
+                      "const": "startup"
+                    },
+                    "necessity": {
+                      "const": "required"
+                    }
+                  },
+                  "required": [
+                    "semantic_role",
+                    "media_type",
+                    "availability",
+                    "necessity"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "startup_attachment_refs": {
+                "allOf": [
+                  {
+                    "contains": {
+                      "const": "task.json"
+                    }
+                  },
+                  {
+                    "contains": {
+                      "const": "transport.json"
+                    }
+                  },
+                  {
+                    "contains": {
+                      "const": "generation_manifest.json"
+                    }
+                  },
+                  {
+                    "contains": {
+                      "const": "agent_index.json"
+                    }
+                  },
+                  {
+                    "contains": {
+                      "enum": [
+                        "canonical.json",
+                        "sources/canonical"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "receipt_delivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "delivery_id",
+        "task_id",
+        "adapter_profile_id",
+        "adapter_profile_version",
+        "discovered_capabilities_json",
+        "unmet_capabilities_json",
+        "materialization_plan_json",
+        "state",
+        "idempotency_key",
+        "intent_key",
+        "bundle_path",
+        "materialized_at",
+        "materialization_error_code",
+        "materialization_error_message",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "delivery_id": {
+          "$ref": "#/$defs/opaque_id"
+        },
+        "task_id": {
+          "$ref": "#/$defs/opaque_id"
+        },
+        "adapter_profile_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "adapter_profile_version": {
+          "const": "2.0.0"
+        },
+        "discovered_capabilities_json": {
+          "type": "string"
+        },
+        "unmet_capabilities_json": {
+          "type": "string"
+        },
+        "materialization_plan_json": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "minLength": 1
+        },
+        "idempotency_key": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "intent_key": {
+          "type": "string",
+          "pattern": "^$|^[0-9a-f]{64}$"
+        },
+        "bundle_path": {
+          "type": "string"
+        },
+        "materialized_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "materialization_error_code": {
+          "type": "string"
+        },
+        "materialization_error_message": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "updated_at": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "receipt_attempt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "attempt_id",
+        "delivery_id",
+        "attempt_number",
+        "idempotency_key",
+        "state",
+        "transport_request_id",
+        "started_at",
+        "finished_at",
+        "error_code",
+        "error_message"
+      ],
+      "properties": {
+        "attempt_id": {
+          "$ref": "#/$defs/opaque_id"
+        },
+        "delivery_id": {
+          "$ref": "#/$defs/opaque_id"
+        },
+        "attempt_number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "idempotency_key": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "state": {
+          "type": "string",
+          "minLength": 1
+        },
+        "transport_request_id": {
+          "type": "string"
+        },
+        "started_at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "finished_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "error_code": {
+          "type": "string"
+        },
+        "error_message": {
+          "type": "string"
+        }
+      }
+    },
+    "receipt_evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "evidence_id",
+        "task_id",
+        "delivery_id",
+        "attempt_id",
+        "kind",
+        "producer",
+        "strength",
+        "payload_sha256_bytes",
+        "summary_json",
+        "observed_at"
+      ],
+      "properties": {
+        "evidence_id": {
+          "$ref": "#/$defs/opaque_id"
+        },
+        "task_id": {
+          "$ref": "#/$defs/opaque_id"
+        },
+        "delivery_id": {
+          "$ref": "#/$defs/opaque_id"
+        },
+        "attempt_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/opaque_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "producer": {
+          "type": "string",
+          "minLength": 1
+        },
+        "strength": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload_sha256_bytes": {
+          "$ref": "#/$defs/digest"
+        },
+        "summary_json": {
+          "type": "string"
+        },
+        "observed_at": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "receipt_result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "result_id",
+        "task_id",
+        "delivery_id",
+        "completion_status",
+        "result_observability",
+        "result_json",
+        "created_at"
+      ],
+      "properties": {
+        "result_id": {
+          "$ref": "#/$defs/opaque_id"
+        },
+        "task_id": {
+          "$ref": "#/$defs/opaque_id"
+        },
+        "delivery_id": {
+          "$ref": "#/$defs/opaque_id"
+        },
+        "completion_status": {
+          "enum": [
+            "completed",
+            "failed",
+            "cancelled",
+            "unknown"
+          ]
+        },
+        "result_observability": {
+          "enum": [
+            "runtime",
+            "host",
+            "transport",
+            "manual",
+            "unobserved"
+          ]
+        },
+        "result_json": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "receipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "$schema",
+        "json_role",
+        "schema_version",
+        "delivery",
+        "observed_state",
+        "attempts",
+        "evidence",
+        "results",
+        "authoritative_store"
+      ],
+      "properties": {
+        "$schema": {
+          "const": "https://screph.local/schemas/screph-agent-transport-2.1.0.schema.json"
+        },
+        "json_role": {
+          "const": "agent_delivery_receipt"
+        },
+        "schema_version": {
+          "const": "2.1.0"
+        },
+        "delivery": {
+          "$ref": "#/$defs/receipt_delivery"
+        },
+        "observed_state": {
+          "enum": [
+            "materialized",
+            "adapter_accepted",
+            "prepared_for_user",
+            "running",
+            "terminal"
+          ]
+        },
+        "attempts": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/receipt_attempt"
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/receipt_evidence"
+          }
+        },
+        "results": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/receipt_result"
+          }
+        },
+        "authoritative_store": {
+          "const": "local_sqlite_control_plane"
+        }
+      }
+    },
+    "capability": {
+      "enum": [
+        "workspace_read",
+        "workspace_write",
+        "resource_delivery",
+        "image_input",
+        "turn_submit",
+        "turn_events",
+        "diff_observe",
+        "command_execute",
+        "sandbox_roots",
+        "approval_bridge",
+        "result_return",
+        "cancellation"
+      ]
+    }
+  }
+}

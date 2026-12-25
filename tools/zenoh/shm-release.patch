@@ -1,0 +1,232 @@
+diff --git a/commons/zenoh-shm/src/api/client_storage/mod.rs b/commons/zenoh-shm/src/api/client_storage/mod.rs
+index 30f5cb0..faffa32 100644
+--- a/commons/zenoh-shm/src/api/client_storage/mod.rs
++++ b/commons/zenoh-shm/src/api/client_storage/mod.rs
+@@ -26,7 +26,9 @@ use crate::{
+         common::{types::ProtocolID, with_id::WithProtocolID},
+         protocol_implementations::posix::posix_shm_client::PosixShmClient,
+     },
++    metadata::descriptor::MetadataSegmentID,
+     reader::{ClientStorage, GlobalDataSegmentId},
++    watchdog::confirmator::ConfirmedSegment,
+ };
+ 
+ #[dynamic(lazy, drop)]
+@@ -130,6 +132,8 @@ impl ShmClientStorageBuilder {
+ pub struct ShmClientStorage {
+     pub(crate) clients: ClientStorage<Arc<dyn ShmClient>>,
+     pub(crate) segments: RwLock<BTreeMap<GlobalDataSegmentId, Arc<dyn ShmSegment>>>,
++    // Keeps metadata mapped between buffers, like the data segments above
++    pub(crate) confirmed: RwLock<BTreeMap<MetadataSegmentID, Arc<ConfirmedSegment>>>,
+ }
+ 
+ impl Eq for ShmClientStorage {}
+@@ -157,6 +161,7 @@ impl ShmClientStorage {
+         Self {
+             clients: ClientStorage::new(clients),
+             segments: RwLock::default(),
++            confirmed: RwLock::default(),
+         }
+     }
+ }
+diff --git a/commons/zenoh-shm/src/metadata/subscription.rs b/commons/zenoh-shm/src/metadata/subscription.rs
+index ce98db4..e650584 100644
+--- a/commons/zenoh-shm/src/metadata/subscription.rs
++++ b/commons/zenoh-shm/src/metadata/subscription.rs
+@@ -13,7 +13,7 @@
+ //
+ use std::{
+     collections::BTreeMap,
+-    sync::{Arc, RwLock},
++    sync::{Arc, RwLock, Weak},
+ };
+ 
+ use static_init::dynamic;
+@@ -29,7 +29,8 @@ use super::{
+ pub static mut GLOBAL_METADATA_SUBSCRIPTION: Subscription = Subscription::new();
+ 
+ pub struct Subscription {
+-    linked_table: RwLock<BTreeMap<MetadataSegmentID, Arc<MetadataSegment>>>,
++    // Buffers and the readers that received them own the mapping. This table only finds it.
++    linked_table: RwLock<BTreeMap<MetadataSegmentID, Weak<MetadataSegment>>>,
+ }
+ 
+ impl std::fmt::Debug for Subscription {
+@@ -58,25 +59,21 @@ impl Subscription {
+         // fastest path: try to utilize already existing segment
+         {
+             let guard = zread!(self.linked_table);
+-            if let Some(segment) = guard.get(&id) {
+-                return Ok(segment.clone());
++            if let Some(segment) = guard.get(&id).and_then(Weak::upgrade) {
++                return Ok(segment);
+             }
+         }
+ 
+         // try to create segment
+         let mut guard = zwrite!(self.linked_table);
+-        // ensure segment
+-        Ok(match guard.entry(id) {
+-            std::collections::btree_map::Entry::Vacant(vacant) => {
+-                let segment = Arc::new(MetadataSegment::open(id)?);
+-                vacant.insert(segment.clone());
+-                segment
+-            }
+-            std::collections::btree_map::Entry::Occupied(occupied) => {
+-                // this is intentional
+-                occupied.get().clone()
+-            }
+-        })
++        // ensure segment: another thread may have mapped it before we got the write lock
++        if let Some(segment) = guard.get(&id).and_then(Weak::upgrade) {
++            return Ok(segment);
++        }
++        let segment = Arc::new(MetadataSegment::open(id)?);
++        guard.retain(|_, linked| linked.strong_count() > 0);
++        guard.insert(id, Arc::downgrade(&segment));
++        Ok(segment)
+     }
+ 
+     pub fn link(&self, descriptor: &MetadataDescriptor) -> ZResult<OwnedMetadataDescriptor> {
+diff --git a/commons/zenoh-shm/src/reader.rs b/commons/zenoh-shm/src/reader.rs
+index 2e7d37b..5de4310 100644
+--- a/commons/zenoh-shm/src/reader.rs
++++ b/commons/zenoh-shm/src/reader.rs
+@@ -25,7 +25,7 @@ use crate::{
+         provider::chunk::ChunkDescriptor,
+     },
+     metadata::subscription::GLOBAL_METADATA_SUBSCRIPTION,
+-    watchdog::confirmator::GLOBAL_CONFIRMATOR,
++    watchdog::confirmator::{ConfirmedDescriptor, GLOBAL_CONFIRMATOR},
+     ShmBufInfo, ShmBufInner,
+ };
+ 
+@@ -54,6 +54,7 @@ impl ShmReader {
+         let metadata = GLOBAL_METADATA_SUBSCRIPTION.read().link(&info.metadata)?;
+         // attach to the watchdog before doing other things
+         let confirmed_metadata = GLOBAL_CONFIRMATOR.read().add(metadata);
++        self.keep_confirmed(&confirmed_metadata);
+ 
+         // retrieve data descriptor from metadata
+         let data_descriptor = confirmed_metadata.owned.header().data_descriptor();
+@@ -80,6 +81,14 @@ impl ShmReader {
+         }
+     }
+ 
++    fn keep_confirmed(&self, metadata: &ConfirmedDescriptor) {
++        let id = metadata.owned.segment.data.id();
++        let kept = zread!(self.confirmed).contains_key(&id);
++        if !kept {
++            zwrite!(self.confirmed).insert(id, metadata.confirmed.clone());
++        }
++    }
++
+     fn ensure_data_segment(
+         &self,
+         protocol_id: ProtocolID,
+diff --git a/commons/zenoh-shm/src/watchdog/confirmator.rs b/commons/zenoh-shm/src/watchdog/confirmator.rs
+index cffada1..0e6050e 100644
+--- a/commons/zenoh-shm/src/watchdog/confirmator.rs
++++ b/commons/zenoh-shm/src/watchdog/confirmator.rs
+@@ -36,7 +36,7 @@ pub static mut GLOBAL_CONFIRMATOR: WatchdogConfirmator =
+ #[derive(Debug)]
+ pub struct ConfirmedDescriptor {
+     pub owned: OwnedMetadataDescriptor,
+-    confirmed: Arc<ConfirmedSegment>,
++    pub(crate) confirmed: Arc<ConfirmedSegment>,
+ }
+ 
+ impl Clone for ConfirmedDescriptor {
+@@ -66,7 +66,7 @@ enum Transaction {
+ }
+ 
+ #[derive(Debug)]
+-struct ConfirmedSegment {
++pub(crate) struct ConfirmedSegment {
+     _segment: Arc<MetadataSegment>,
+ 
+     cap: AtomicI32,
+@@ -149,9 +149,8 @@ impl ConfirmedSegment {
+ }
+ 
+ // TODO: optimize confirmation by packing descriptors AND linked table together
+-// TODO: think about linked table cleanup
+ pub struct WatchdogConfirmator {
+-    confirmed: RwLock<BTreeMap<MetadataSegmentID, Arc<ConfirmedSegment>>>,
++    confirmed: Arc<RwLock<BTreeMap<MetadataSegmentID, Arc<ConfirmedSegment>>>>,
+     segment_transactions: Arc<SegQueue<Arc<ConfirmedSegment>>>,
+     task: PeriodicTask,
+ }
+@@ -171,6 +170,9 @@ impl WatchdogConfirmator {
+         let segment_transactions = Arc::<SegQueue<Arc<ConfirmedSegment>>>::default();
+ 
+         let c_segment_transactions = segment_transactions.clone();
++        let confirmed =
++            Arc::<RwLock<BTreeMap<MetadataSegmentID, Arc<ConfirmedSegment>>>>::default();
++        let c_confirmed = confirmed.clone();
+         let mut segments: Vec<(Arc<ConfirmedSegment>, BTreeMap<OwnedWatchdog, i32>)> = vec![];
+         let task = PeriodicTask::new(
+             "Watchdog Confirmator".to_owned(),
+@@ -192,11 +194,33 @@ impl WatchdogConfirmator {
+                         watchdog.0.confirm();
+                     }
+                 }
++
++                // Retire segments that only the table and this task still hold: every reader
++                // that received them is closed and every buffer is released. New references
++                // come from the table, so none appears under its write lock. Never wait for
++                // that lock: its holder may itself wait for this task to drain a full channel.
++                let unused = |segment: &Arc<ConfirmedSegment>| Arc::strong_count(segment) == 2;
++                let mut retired = vec![];
++                if segments.iter().any(|(segment, _)| unused(segment)) {
++                    if let Ok(mut table) = c_confirmed.try_write() {
++                        let mut i = 0;
++                        while i < segments.len() {
++                            if unused(&segments[i].0) {
++                                table.remove(&segments[i].0._segment.data.id());
++                                retired.push(segments.swap_remove(i));
++                            } else {
++                                i += 1;
++                            }
++                        }
++                    }
++                }
++                // Unmap outside the lock.
++                drop(retired);
+             },
+         );
+ 
+         Self {
+-            confirmed: RwLock::default(),
++            confirmed,
+             segment_transactions,
+             task,
+         }
+diff --git a/io/zenoh-transport/src/common/shm/shm_context.rs b/io/zenoh-transport/src/common/shm/shm_context.rs
+index 0a135be..53ef0cd 100644
+--- a/io/zenoh-transport/src/common/shm/shm_context.rs
++++ b/io/zenoh-transport/src/common/shm/shm_context.rs
+@@ -15,7 +15,7 @@
+ use std::sync::Arc;
+ 
+ use zenoh_result::ZResult;
+-use zenoh_shm::{api::client_storage::GLOBAL_CLIENT_STORAGE, reader::ShmReader};
++use zenoh_shm::{api::client_storage::ShmClientStorage, reader::ShmReader};
+ 
+ use crate::{
+     common::shm::interop::{
+@@ -113,8 +113,12 @@ impl ShmContext {
+             reply: messages.contains(&zenoh_config::DataMessage::Reply),
+         };
+ 
+-        let shm_reader = external_reader
+-            .unwrap_or_else(|| ShmReader::new((*GLOBAL_CLIENT_STORAGE.read()).clone()));
++        // The peers' segments stay mapped as long as this storage or a received buffer lives.
++        // One storage per process would keep every pool of every peer until the process ends.
++        let shm_reader = external_reader.unwrap_or_else(|| {
++            let clients = ShmClientStorage::builder().with_default_client_set();
++            ShmReader::new(Arc::new(clients.build()))
++        });
+ 
+         let auth = AuthUnicast::new(&shm_reader.supported_protocols())?;
+ 

@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-dataset-version-1.0.0.schema.json",
+  "title": "Screph Immutable Dataset Version 1.0.0",
+  "type": "object",
+  "required": [
+    "$schema",
+    "json_role",
+    "schema_version",
+    "canonical_profile",
+    "version_id",
+    "draft_snapshot_ref",
+    "draft_snapshot_digest",
+    "dataset_id",
+    "task_ref",
+    "ontology_ref",
+    "ontology_digest",
+    "sample_index_ref",
+    "sample_index_digest",
+    "annotation_index_ref",
+    "annotation_index_digest",
+    "media_manifest_ref",
+    "media_manifest_digest",
+    "split_ref",
+    "split_digest",
+    "dataset_card_ref",
+    "dataset_card_digest",
+    "quality_report_ref",
+    "quality_report_digest",
+    "acknowledged_warning_refs",
+    "source_provenance_ref",
+    "source_provenance_digest",
+    "materialized_transforms",
+    "media_ownership",
+    "sample_count",
+    "approved_sample_count",
+    "test_policy",
+    "input_sha256",
+    "contract_versions",
+    "created_by_actor_ref",
+    "created_at"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://screph.local/schemas/screph-dataset-version-1.0.0.schema.json"
+    },
+    "json_role": { "const": "dataset_version" },
+    "schema_version": { "const": "1.0.0" },
+    "canonical_profile": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/canonical_profile"
+    },
+    "version_id": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "draft_snapshot_ref": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+    },
+    "draft_snapshot_digest": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+    },
+    "parent_version_ref": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+    },
+    "parent_version_digest": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+    },
+    "version_diff_ref": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+    },
+    "version_diff_digest": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+    },
+    "dataset_id": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "task_ref": {
+      "enum": [
+        "classification.single_label.v1",
+        "detection.axis_aligned_boxes.v1",
+        "segmentation.instance_masks.v1"
+      ]
+    },
+    "ontology_ref": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+    },
+    "ontology_digest": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+    },
+    "sample_index_ref": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+    },
+    "sample_index_digest": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+    },
+    "annotation_index_ref": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+    },
+    "annotation_index_digest": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+    },
+    "media_manifest_ref": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+    },
+    "media_manifest_digest": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+    },
+    "split_ref": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+    },
+    "split_digest": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+    },
+    "dataset_card_ref": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+    },
+    "dataset_card_digest": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+    },
+    "quality_report_ref": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+    },
+    "quality_report_digest": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+    },
+    "acknowledged_warning_refs": {
+      "type": "array",
+      "maxItems": 10000,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+      }
+    },
+    "source_provenance_ref": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+    },
+    "source_provenance_digest": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+    },
+    "materialized_transforms": {
+      "type": "array",
+      "maxItems": 128,
+      "items": { "$ref": "#/$defs/materialized_transform" }
+    },
+    "media_ownership": { "const": "dataset_owned" },
+    "sample_count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9223372036854775807
+    },
+    "approved_sample_count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9223372036854775807
+    },
+    "test_policy": {
+      "enum": ["locked", "not_created_insufficient_evidence"]
+    },
+    "input_sha256": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+    },
+    "contract_versions": {
+      "type": "object",
+      "required": ["dataset_version", "annotation_revision"],
+      "properties": {
+        "dataset_version": { "const": "1.0.0" },
+        "annotation_revision": { "const": "1.0.0" },
+        "geometry": { "const": "screph.geometry.v1" },
+        "instance_mask": {
+          "const": "screph.binary-instance-mask.lsb-row-major.v1"
+        }
+      },
+      "additionalProperties": false
+    },
+    "created_by_actor_ref": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "created_at": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/timestamp"
+    }
+  },
+  "dependentRequired": {
+    "parent_version_ref": [
+      "parent_version_digest",
+      "version_diff_ref",
+      "version_diff_digest"
+    ],
+    "parent_version_digest": ["parent_version_ref"],
+    "version_diff_ref": [
+      "version_diff_digest",
+      "parent_version_ref",
+      "parent_version_digest"
+    ],
+    "version_diff_digest": ["version_diff_ref"]
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "task_ref": { "const": "classification.single_label.v1" }
+        },
+        "required": ["task_ref"]
+      },
+      "then": {
+        "properties": {
+          "contract_versions": { "not": { "required": ["geometry"] } }
+        }
+      },
+      "else": {
+        "properties": {
+          "contract_versions": { "required": ["geometry"] }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "task_ref": { "const": "segmentation.instance_masks.v1" }
+        },
+        "required": ["task_ref"]
+      },
+      "then": {
+        "properties": {
+          "contract_versions": { "required": ["geometry", "instance_mask"] }
+        }
+      },
+      "else": {
+        "properties": {
+          "contract_versions": { "not": { "required": ["instance_mask"] } }
+        }
+      }
+    }
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "materialized_transform": {
+      "type": "object",
+      "required": ["transform_ref", "artifact_ref", "content_sha256"],
+      "properties": {
+        "transform_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "artifact_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+        },
+        "content_sha256": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

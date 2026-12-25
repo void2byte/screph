@@ -1,0 +1,22 @@
+{
+	"folders": [
+		{
+			"name": "screph",
+			"path": "../.."
+		}
+	],
+	"settings": {
+		"search.exclude": {
+			"docs/_archive/**": true,
+			"docs/**/archive/**": true,
+			"docs/**/temp/**": true
+		},
+		"workbench.colorCustomizations": {
+			"titleBar.activeBackground": "#efc035",
+			"titleBar.border": "#efc035",
+			"titleBar.activeForeground": "#080602",
+			"titleBar.inactiveBackground": "#f1c953",
+			"titleBar.inactiveForeground": "#2d2b28"
+		}
+	}
+}

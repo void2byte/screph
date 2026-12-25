@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.robot.perception-replay-program",
+  "name": "robot-perception-replay-program",
+  "title": "Offline perception replay program",
+  "description": "Prepare an offline program that analyzes a recorded scene through the exact owner-published General CV replay, frozen source catalog and terminal receipts without controlling a robot.",
+  "version": "0.2.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "ground_robotics"
+  ],
+  "stages": [
+    "code_authoring"
+  ],
+  "agents": [
+    "code"
+  ],
+  "files": {
+    "references/evaluation-receipt.md": "f16d804d164e766d8a6574adc7d982c1392140aaa1a12ce05309cdf968653e44",
+    "references/perception-replay.md": "5cbec2ebe6778104ffbb95bb946e550d048233f6cd21316b8185e546d07e4c5a",
+    "SKILL.md": "5dcfd91e1bbc97edc28086fee8fe02dddd4754c69a1284e4a15c49078b2ed2a9"
+  }
+}

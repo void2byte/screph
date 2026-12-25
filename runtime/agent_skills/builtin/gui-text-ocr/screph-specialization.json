@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.gui.text-ocr",
+  "name": "gui-text-ocr",
+  "title": "Text, OCR and localization",
+  "description": "Design GUI OCR through ROI localization, choice of scale and segmentation, linking of geometry and strict reading of typed values.",
+  "version": "0.4.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "gui_automation"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring"
+  ],
+  "agents": [
+    "assistant"
+  ],
+  "files": {
+    "references/text-semantics.md": "4790b823f6e82df8b72690deba348a258b5dfd53ee3d1196342d53b8d43edc99",
+    "SKILL.md": "fe2982b0867becc73420bb864b57d26853fe86affc79adc976c2df19e8a6602a",
+    "references/temporal-text.md": "5f490e7a982f15093ab14d43cfbdc51d4009184cbebbf61f3de2740aa4b44a3e"
+  }
+}

@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-image-model-delivery-index-1.0.0.schema.json",
+  "title": "Screph Image Model Delivery Index 1.0.0",
+  "type": "object",
+  "required": [
+    "format", "project_id", "model_count", "resource_resolution",
+    "integration_ownership", "models"
+  ],
+  "properties": {
+    "format": { "const": "screph.image-model-delivery-index.v1" },
+    "project_id": { "type": "string", "format": "uuid" },
+    "model_count": { "type": "integer", "minimum": 0, "maximum": 3 },
+    "resource_resolution": { "$ref": "#/$defs/resource_resolution" },
+    "integration_ownership": { "$ref": "#/$defs/integration_ownership" },
+    "reconciliation": {
+      "const": "remove_assets_recorded_by_agent_manifest"
+    },
+    "models": {
+      "type": "array",
+      "maxItems": 3,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/model" }
+    }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "model_count": { "const": 0 },
+        "models": { "maxItems": 0 }
+      },
+      "required": ["reconciliation"]
+    },
+    {
+      "properties": {
+        "model_count": { "const": 1 },
+        "models": { "minItems": 1, "maxItems": 1 }
+      },
+      "not": { "required": ["reconciliation"] }
+    },
+    {
+      "properties": {
+        "model_count": { "const": 2 },
+        "models": { "minItems": 2, "maxItems": 2 }
+      },
+      "not": { "required": ["reconciliation"] }
+    },
+    {
+      "properties": {
+        "model_count": { "const": 3 },
+        "models": { "minItems": 3, "maxItems": 3 }
+      },
+      "not": { "required": ["reconciliation"] }
+    }
+  ],
+  "$defs": {
+    "resource_id": {
+      "type": "string",
+      "pattern": "^res_[0-9a-f]{24}$"
+    },
+    "task": {
+      "enum": [
+        "classification.single_label.v1",
+        "detection.axis_aligned_boxes.v1",
+        "segmentation.instance_masks.v1"
+      ]
+    },
+    "resource_resolution": {
+      "type": "object",
+      "required": ["transport_ref", "join_key", "path_field"],
+      "properties": {
+        "transport_ref": { "const": "transport.json" },
+        "join_key": { "const": "resource_id" },
+        "path_field": { "const": "path_ref" }
+      },
+      "additionalProperties": false
+    },
+    "integration_ownership": {
+      "type": "object",
+      "properties": {
+        "agent_manifest_name": { "const": "screph-model-assets.json" },
+        "manifest_format": { "const": "screph.model-asset-ownership.v1" },
+        "project_id": { "type": "string", "format": "uuid" },
+        "previous_manifest_sha256": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/nullable_digest"
+        },
+        "previous_manifest_resource_id": {
+          "oneOf": [
+            { "$ref": "#/$defs/resource_id" },
+            { "type": "null" }
+          ]
+        },
+        "rule": { "type": "string", "minLength": 1, "maxLength": 1000 }
+      },
+      "required": [
+        "agent_manifest_name", "manifest_format", "project_id",
+        "previous_manifest_sha256", "previous_manifest_resource_id", "rule"
+      ],
+      "additionalProperties": false
+    },
+    "application": {
+      "type": "object",
+      "required": [
+        "revision", "model_description", "program_role", "input_source",
+        "output_usage", "uncertainty_policy", "execution_constraints", "agent_notes"
+      ],
+      "properties": {
+        "revision": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/revision" },
+        "model_description": { "type": "string", "maxLength": 4000 },
+        "program_role": { "type": "string", "maxLength": 4000 },
+        "input_source": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "output_usage": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "uncertainty_policy": { "type": "string", "maxLength": 4000 },
+        "execution_constraints": { "type": "string", "maxLength": 4000 },
+        "agent_notes": { "type": "string", "maxLength": 8000 }
+      },
+      "additionalProperties": false
+    },
+    "resource": {
+      "type": "object",
+      "required": ["name", "resource_id", "sha256_bytes", "size_bytes"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[A-Za-z0-9._-]+$", "maxLength": 160 },
+        "resource_id": { "$ref": "#/$defs/resource_id" },
+        "sha256_bytes": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest" },
+        "size_bytes": { "type": "integer", "minimum": 0, "maximum": 4294967296 }
+      },
+      "additionalProperties": false
+    },
+    "model": {
+      "type": "object",
+      "required": [
+        "model_id", "name", "task_ref", "evaluation_status",
+        "application_profile_ref", "application_profile_digest", "application",
+        "deployment_digest", "checkpoint_digest", "deployment_resource_id",
+        "checkpoint_resource_id", "resources"
+      ],
+      "properties": {
+        "model_id": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "task_ref": { "$ref": "#/$defs/task" },
+        "evaluation_status": { "enum": ["final_test_completed", "validation_only_prototype"] },
+        "application_profile_ref": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref" },
+        "application_profile_digest": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest" },
+        "application": { "$ref": "#/$defs/application" },
+        "deployment_digest": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest" },
+        "checkpoint_digest": { "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest" },
+        "deployment_resource_id": { "$ref": "#/$defs/resource_id" },
+        "checkpoint_resource_id": { "$ref": "#/$defs/resource_id" },
+        "resources": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/resource" }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

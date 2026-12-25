@@ -1,0 +1,17 @@
+{
+  "name": "screph-codegen-terminal",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test src/resize_controller.test.js",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@xterm/xterm": "6.0.0",
+    "@xterm/addon-fit": "0.11.0"
+  },
+  "devDependencies": {
+    "vite": "^7.3.7"
+  }
+}

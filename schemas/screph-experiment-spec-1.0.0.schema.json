@@ -1,0 +1,402 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-experiment-spec-1.0.0.schema.json",
+  "title": "Screph Immutable Training Experiment Spec 1.0.0",
+  "type": "object",
+  "required": [
+    "$schema",
+    "json_role",
+    "schema_version",
+    "canonical_profile",
+    "experiment_id",
+    "run_id",
+    "task_ref",
+    "dataset_version_ref",
+    "dataset_version_digest",
+    "training_data_view",
+    "base_model",
+    "backend",
+    "recipe",
+    "evaluator",
+    "resource_limits",
+    "output_policy",
+    "effective_output_disposition",
+    "seed",
+    "created_by_actor_ref",
+    "created_at"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://screph.local/schemas/screph-experiment-spec-1.0.0.schema.json"
+    },
+    "json_role": { "const": "training_experiment_spec" },
+    "schema_version": { "const": "1.0.0" },
+    "canonical_profile": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/canonical_profile"
+    },
+    "experiment_id": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "run_id": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "task_ref": {
+      "enum": [
+        "classification.single_label.v1",
+        "detection.axis_aligned_boxes.v1",
+        "segmentation.instance_masks.v1"
+      ]
+    },
+    "dataset_version_ref": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+    },
+    "dataset_version_digest": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+    },
+    "training_data_view": { "$ref": "#/$defs/training_data_view" },
+    "base_model": { "$ref": "#/$defs/base_model" },
+    "backend": { "$ref": "#/$defs/backend" },
+    "recipe": { "$ref": "#/$defs/recipe" },
+    "evaluator": { "$ref": "#/$defs/evaluator" },
+    "resource_limits": { "$ref": "#/$defs/resource_limits" },
+    "output_policy": { "$ref": "#/$defs/output_policy" },
+    "effective_output_disposition": {
+      "$ref": "#/$defs/effective_output_disposition"
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "created_by_actor_ref": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+    },
+    "created_at": {
+      "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/timestamp"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "base_model": {
+      "type": "object",
+      "required": [
+        "model_ref",
+        "model_revision",
+        "source_ref",
+        "artifact_ref",
+        "content_sha256",
+        "license_evidence",
+        "trust_state"
+      ],
+      "properties": {
+        "model_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "model_revision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "source_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "artifact_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+        },
+        "content_sha256": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+        },
+        "license_evidence": {
+          "type": "object",
+          "required": ["architecture", "weights"],
+          "properties": {
+            "architecture": {
+              "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/license_evidence_link"
+            },
+            "weights": {
+              "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/license_evidence_link"
+            }
+          },
+          "additionalProperties": false
+        },
+        "trust_state": { "enum": ["verified_release", "verified_import"] }
+      },
+      "additionalProperties": false
+    },
+    "backend": {
+      "type": "object",
+      "required": [
+        "backend_ref",
+        "backend_version",
+        "runtime_profile_ref",
+        "runtime_profile_artifact_ref",
+        "runtime_profile_digest",
+        "license_evidence"
+      ],
+      "properties": {
+        "backend_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "backend_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "runtime_profile_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "runtime_profile_artifact_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+        },
+        "runtime_profile_digest": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+        },
+        "license_evidence": {
+          "type": "object",
+          "required": ["backend_code", "runtime_distribution"],
+          "properties": {
+            "backend_code": {
+              "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/license_evidence_link"
+            },
+            "runtime_distribution": {
+              "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/license_evidence_link"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "recipe": {
+      "type": "object",
+      "required": [
+        "recipe_ref",
+        "recipe_version",
+        "image_size_px",
+        "batch_policy",
+        "epochs",
+        "patience_epochs",
+        "optimizer",
+        "initial_learning_rate",
+        "deterministic",
+        "augmentation_recipe_ref",
+        "augmentation_recipe_digest",
+        "checkpoint_interval_epochs",
+        "evaluation_interval_epochs"
+      ],
+      "properties": {
+        "recipe_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "recipe_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "image_size_px": {
+          "type": "integer",
+          "minimum": 32,
+          "maximum": 32768
+        },
+        "batch_policy": { "$ref": "#/$defs/batch_policy" },
+        "epochs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "patience_epochs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "optimizer": { "enum": ["sgd", "adamw"] },
+        "initial_learning_rate": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "deterministic": { "type": "boolean" },
+        "augmentation_recipe_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "augmentation_recipe_digest": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+        },
+        "checkpoint_interval_epochs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "evaluation_interval_epochs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        }
+      },
+      "additionalProperties": false
+    },
+    "batch_policy": {
+      "type": "object",
+      "required": ["kind", "batch_size"],
+      "properties": {
+        "kind": { "const": "fixed" },
+        "batch_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        }
+      },
+      "additionalProperties": false
+    },
+    "evaluator": {
+      "type": "object",
+      "required": [
+        "evaluator_ref",
+        "evaluator_version",
+        "metric_protocol_ref",
+        "metric_protocol_version",
+        "primary_metric_ref",
+        "primary_metric_direction",
+        "evaluation_purpose",
+        "allowed_split_roles"
+      ],
+      "properties": {
+        "evaluator_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "evaluator_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "metric_protocol_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "metric_protocol_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "primary_metric_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "primary_metric_direction": { "enum": ["maximize", "minimize"] },
+        "evaluation_purpose": {
+          "enum": ["validation_diagnostic", "candidate_selection"]
+        },
+        "allowed_split_roles": { "const": ["validation"] }
+      },
+      "additionalProperties": false
+    },
+    "resource_limits": {
+      "type": "object",
+      "required": [
+        "device_policy",
+        "max_wall_seconds",
+        "max_disk_bytes",
+        "data_worker_count"
+      ],
+      "properties": {
+        "device_policy": { "enum": ["cpu", "cuda"] },
+        "max_wall_seconds": {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 31536000
+        },
+        "max_disk_bytes": {
+          "type": "integer",
+          "minimum": 1048576,
+          "maximum": 9223372036854775807
+        },
+        "data_worker_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 256
+        }
+      },
+      "additionalProperties": false
+    },
+    "output_policy": {
+      "type": "object",
+      "required": ["keep_best_checkpoints", "keep_last_checkpoint", "export_variants"],
+      "properties": {
+        "keep_best_checkpoints": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "keep_last_checkpoint": { "type": "boolean" },
+        "export_variants": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "enum": ["native", "onnx"] }
+        }
+      },
+      "additionalProperties": false
+    },
+    "training_data_view": {
+      "type": "object",
+      "required": [
+        "materialization_ref",
+        "materialization_digest",
+        "split_assignment_ref",
+        "split_assignment_digest",
+        "allowed_split_roles",
+        "test_access"
+      ],
+      "properties": {
+        "materialization_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+        },
+        "materialization_digest": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+        },
+        "split_assignment_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+        },
+        "split_assignment_digest": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+        },
+        "allowed_split_roles": { "const": ["train", "validation"] },
+        "test_access": { "const": "denied" }
+      },
+      "additionalProperties": false
+    },
+    "effective_output_disposition": {
+      "type": "object",
+      "required": [
+        "disposition_ref",
+        "disposition_digest",
+        "decision",
+        "policy_ref",
+        "policy_revision"
+      ],
+      "properties": {
+        "disposition_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/artifact_ref"
+        },
+        "disposition_digest": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/digest"
+        },
+        "decision": {
+          "enum": [
+            "project_local_only",
+            "redistribution_allowed",
+            "redistribution_allowed_with_obligations",
+            "unresolved_blocked"
+          ]
+        },
+        "policy_ref": {
+          "$ref": "screph-contract-defs-1.0.0.schema.json#/$defs/stable_id"
+        },
+        "policy_revision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

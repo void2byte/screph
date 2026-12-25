@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-platform-target-1.0.0.schema.json",
+  "title": "Plugin-owned project platform target extension",
+  "type": "object",
+  "required": ["schema_version", "selections", "active"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "selections": {
+      "type": "object", "maxProperties": 128,
+      "propertyNames": { "type": "string", "maxLength": 257, "pattern": "^[^/]+/[^/]+$" },
+      "additionalProperties": { "$ref": "#/$defs/selection" }
+    },
+    "active": {
+      "type": "object",
+      "properties": {
+        "mode": { "type": "string", "minLength": 1 },
+        "context": { "type": "string", "minLength": 1 },
+        "platform_id": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,127}$" },
+        "title": { "type": "string", "minLength": 1 },
+        "project_consumer": { "type": "string", "minLength": 1 },
+        "artifact_kind": { "type": "string", "minLength": 1 },
+        "guidance": { "type": "string" },
+        "requirements": { "type": "array", "items": { "type": "string" } },
+        "docs_url": { "type": "string" },
+        "custom_name": { "type": "string", "maxLength": 120 },
+        "custom_instructions": { "type": "string", "maxLength": 8000 }
+      },
+      "if": { "minProperties": 1 },
+      "then": { "required": ["mode", "context", "platform_id", "title", "project_consumer", "artifact_kind", "requirements"] },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "selection": {
+      "type": "object", "required": ["platform_id"],
+      "properties": {
+        "platform_id": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,127}$" },
+        "custom_name": { "type": "string", "maxLength": 120 },
+        "custom_instructions": { "type": "string", "maxLength": 8000 }
+      },
+      "additionalProperties": false
+    }
+  }
+}

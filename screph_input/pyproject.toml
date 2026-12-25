@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "screph-input"
+version = "0.1.0"
+description = "Screph input emulation library: unified keyboard/mouse API over Arduino HID/serial, FakerInput, PS/2 filter, VHF and Linux uinput; settings store, preflight, safety presentation, recorded mouse tracks; no Qt"
+requires-python = ">=3.11"
+license = "AGPL-3.0-only"
+dependencies = ["numpy>=1.26", "Pillow>=10", "defusedxml>=0.7", "screph-process"]
+
+[project.optional-dependencies]
+windows = ["pywin32>=306", "hidapi>=0.14", "psutil>=5.9"]
+linux = ["hidapi>=0.14", "psutil>=5.9"]
+
+[tool.setuptools]
+packages = ["screph_input", "screph_input.input_devices", "screph_input.windows_native"]
+package-dir = { "screph_input" = ".", "screph_input.input_devices" = "input_devices", "screph_input.windows_native" = "windows_native" }
+include-package-data = true
+
+[tool.setuptools.package-data]
+screph_input = ["MouseMoveData.xml", "linux_access/*", "arduino/*", "arduino/**/*", "windows_native/native_driver/**/*"]

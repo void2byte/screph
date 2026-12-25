@@ -1,0 +1,1 @@
+{"case_ref":"scene-golden-two-cuts-40502","fixture_kind":"golden","generator_ref":"tests.cv_fixtures.scene_boundary_sequences.v1","json_role":"screph_cv_quality_synthetic_scene_boundary_source_case","scene_levels":[25,230,45],"schema_version":1,"seed":40502,"segment_lengths":[3,4,3],"size":[96,64],"texture_strength":0}

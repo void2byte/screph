@@ -1,0 +1,44 @@
+"""Lifetime-safe teardown of undo stack owners that the garbage collector reclaims."""
+
+from PySide6.QtCore import QObject
+from shiboken6 import delete, isValid, ownedByPython
+
+
+def destroy_undo_owner_before_collection(
+    owner: QObject,
+    *,
+    # Bound at import: a finalizer can run while module globals are being torn down.
+    _is_valid=isValid,
+    _owned_by_python=ownedByPython,
+    _delete=delete,
+) -> None:
+    """Destroy the owner on the C++ side when its wrapper is being reclaimed.
+
+    Call it from the ``__del__`` of an object that owns a ``QUndoStack`` and
+    nowhere else.
+
+    PySide 6.6 records a pushed Python command as a child of the stack wrapper.
+    When the cyclic collector clears a command wrapper before the wrapper of
+    its stack, Shiboken hands the command back to Python while the C++ stack
+    still lists it. The command is then deleted twice and the process dies
+    with heap corruption. Which wrapper is cleared first depends on collector
+    generations, so the failure looks random and surfaces in an unrelated test
+    or at exit.
+
+    Finalizers run before the collector clears anything. Destroying the owner
+    here lets Qt delete the stacks, their commands and their adapters in its
+    own order, with every wrapper still intact, exactly as when a parent
+    deletes the owner. Emptying only the stacks is not enough: the remaining
+    history objects of a replaced document still crashed in some orders.
+
+    An owner whose C++ object outlives its wrapper is left alone: nothing is
+    destroyed unless the top of the owner's parent chain belongs to Python,
+    the case in which Python deletes the whole tree right after anyway.
+    """
+    if not _is_valid(owner):
+        return
+    top = owner
+    while (parent := top.parent()) is not None:
+        top = parent
+    if _owned_by_python(top):
+        _delete(owner)

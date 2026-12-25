@@ -2,174 +2,153 @@
 
 [English](README.md) | [Русский](README.ru.md)
 
-Screph is a desktop automation and screen-annotation platform focused on UI capture, computer-vision-assisted selection, voice-driven workflows, and operator tooling.
-
-The repository contains the end-user desktop application, selector and CV subsystems, voice-control integrations, automation runtime components, packaging scripts, and internal tooling used to build public and private distributions.
+Screph is a desktop program for capturing, annotating and analyzing images.
+You can hand the annotation, the configured processing and the task description
+to a coding agent: it writes an application program that recognizes images and
+controls the mouse and keyboard.
 
 ## What Screph Does
 
-- Captures screen regions and UI elements for further processing.
-- Lets users annotate screens with structured tools and project-based workflows.
-- Supports local and cloud speech recognition backends for hands-free interaction.
-- Provides CV helpers for detection, segmentation, OCR, and model-assisted selection.
-- Includes LLM-related configuration and integration points for advanced automation flows.
-- Ships with development, production, packaging, and public-repo sync workflows.
+- Captures screens, windows, cameras, network streams and files; records them on a timeline.
+- Lets users annotate images on a canvas: elements, features, areas and relations.
+- Provides computer vision: single operations, chains and graphs for detection,
+  segmentation, OCR and sequences.
+- Prepares datasets and trains models on annotated images.
+- Accepts voice annotations through local and cloud speech recognition.
+- Passes the project, the configured processing and the task to an AI agent or to
+  the built-in Screph Code editor.
+- Supplies application programs with libraries for capture, recognition and
+  mouse/keyboard input.
 
-## Main Areas Of The Repo
+## Requirements
 
-- `gui/` - main desktop settings and control UI.
-- `screen_selector/` - selector shell, canvas, CV panel, and capture workflows.
-- `vision/` - CV utilities, auto-tuning helpers, OCR, model management, and guides.
-- `voice_control/` - voice annotation, recognizers, settings tabs, and audio utilities.
-- `automation_runtime/` - runtime manager and automation-related tooling.
-- `settings_modules/` - application settings storage, dialogs, and settings tabs.
-- `utils/` - environment helpers, logging, update flow, runtime paths, and shared utilities.
-- `scripts/` - build, packaging, verification, sync, and maintenance scripts.
-- `docs/` - internal project documentation and implementation notes.
+- Windows 11 is the primary platform. Linux support is partial. On Linux and macOS,
+  `python3.12 scripts/portable_source.py setup` prepares a limited source environment:
+  files, annotation and basic computer vision. Macs with an Intel processor are not supported.
+- Git and `winget`. The setup script installs one Python package from a Git repository
+  and gets missing system tools through `winget`.
+- Python `3.12`. The setup script installs version 3.12.10 when it is missing.
+- Several gigabytes for Qt, OpenCV, PyTorch and other dependencies.
+- Optional: Node.js for the Screph Code editor, a Tesseract installation, a microphone,
+  API keys of the AI and speech services you want to use. Models may be downloaded
+  on first use.
 
-## Platform And Runtime Notes
+## Installation On Windows
 
-- Windows is the primary target platform.
-- Python `3.12` is the recommended interpreter for local development.
-- The dependency stack is heavy: Qt, OpenCV, PyTorch, Ultralytics, audio backends, and optional cloud SDKs.
-- Some features require additional local software or credentials:
-  - `pytesseract` requires a Tesseract installation available on the system.
-  - audio workflows may need microphone drivers, `ffmpeg`, and provider-specific credentials.
-  - model-based CV features may download weights on first use.
-
-## Installation
-
-### Recommended Windows Setup
+Clone the repository into a short folder: some paths inside it are longer than 200
+characters, and Windows limits a full path to 260 by default.
 
 ```powershell
-git clone https://github.com/void2byte/screph.git
-cd screph
-.\.python\python.exe -m venv venv
-.\venv\Scripts\activate
-pip install -r requirements.txt
-python main.py
+git clone -c core.longpaths=true https://github.com/void2byte/screph.git C:\screph
+cd C:\screph
+.\setup.cmd
 ```
 
-If the venv already exists, prefer launching via `.\venv\Scripts\python.exe` or after activating `.\venv\Scripts\activate`.
+If you received a ZIP archive instead, unpack it into a short folder such as `C:\screph`
+with a program that supports long paths, for example 7-Zip: File Explorer may fail on
+them. Then run `.\setup.cmd` in the folder that contains this file. The setup needs Git
+here too, and such a copy cannot be updated with `git pull`.
 
-`requirements.txt` now aggregates the default desktop runtime from layered files in `requirements/` (`base`, `windows`, `cv`, `voice_local`, `voice_cloud`, `llm`). Maintainer-only tooling is split out into `requirements/dev.txt` and `requirements/build.txt`, and non-desktop subprojects keep their own isolated requirements. Packaging metadata now lives in `pyproject.toml`, while `setup.py` remains only as a compatibility wrapper for older workflows.
+The script can be run again at any time. Through `winget` it installs the missing
+system tools: Git, Python 3.12.10, PowerShell 7 and 7-Zip. Then it creates the `.python`
+and `.venv` environments, installs the Python packages and checks the result. The versions
+and hashes of the packages are listed in `requirements/locks`; pip refuses a package that
+is missing from the list or has another hash. One package comes from Git, and the list
+names its exact commit. The script also
+builds the Screph Code editor if Node.js is installed, and adds the PowerShell, Python
+and Pylance extensions if VS Code is installed.
 
-### Linux Or macOS
+It may ask for administrator rights to enable long paths in Windows. If you decline,
+the setup shows a warning and continues; keep Screph in a short folder in that case.
 
-The repository contains some cross-platform scripts, but the project is still Windows-first. If you experiment on Linux or macOS, start with a clean virtual environment and expect to adapt platform-specific dependencies.
+| Option | Effect |
+| --- | --- |
+| `-RuntimeOnly` | Install only the packages that the program needs: no test tools, no Screph Code packages or editor |
+| `-Run` | Start Screph after a successful check |
+| `-InstallOCR` | Also install Tesseract OCR |
+| `-SkipVSCodeExtensions` | Do not add extensions to VS Code |
+| `-DryRun` | Show the planned commands without changing anything |
 
-```bash
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-python main.py
-```
-
-## Running The App
-
-The default mode is development.
-
-```bash
-python main.py
-python main.py --mode dev
-python main.py --mode prod
-python main.py --verbose
-python main.py --log-file app.log
-python main.py --config-dir /path/to/config
-python main.py --server-only
-python main.py --profile-startup
-```
-
-### Mode Overview
-
-- `dev` - local development mode with development-oriented logging and local server flow.
-- `prod` - production-oriented mode configured for `https://screph.com`.
-
-Useful entry points and helper scripts:
-
-- `python main.py --help`
-- `python -u screen_selector/selector/app.py`
-- `scripts/run_prod.bat`
-- `scripts/run_prod.sh`
-- `scripts/dev/run_dev.bat`
-- `scripts/dev/run_dev.sh`
-
-## Dependencies At A Glance
-
-The project currently depends on:
-
-- UI and desktop runtime: `PySide6`, `pywin32`, `mss`, `keyboard`, `psutil`
-- CV and imaging: `opencv-python`, `numpy`, `Pillow`, `torch`, `torchvision`, `ultralytics`, `pytesseract`
-- network and auth: `requests`, `httpx`, `cryptography`, `keyring`, `authlib`
-- LLM integrations: `openai`, `anthropic`, `google-generativeai`, `litellm`, `langgraph`
-- voice and audio: `vosk`, `google-cloud-speech`, `yandex-speechkit`, `pyaudio`, `pydub`
-- packaging and tooling: `pytest`, `black`, `flake8`, `isort`, `nuitka`, `pyinstaller`
-
-See [requirements.txt](requirements.txt) and the layered files under [requirements/](requirements) for the exact pinned runtime and optional tool stacks.
-
-## Development Workflow
-
-### Useful Checks
+## Running
 
 ```powershell
-python -m pytest
-python scripts/test_load_project.py
-.\scripts\typecheck.ps1
-.\scripts\lint.ps1
+.\.venv\Scripts\python.exe main.py
 ```
 
-`scripts/test_load_project.py` is a quick smoke test that creates a `QApplication`, launches the selector window, and attempts to load a sample autosave project.
+`main.py --help` lists the other options.
 
-### Environment Inspection
+A project, a template or a model file (`.pt`) from someone else can contain code that
+runs with your rights. Open only those you trust.
 
-```bash
-python utils/environment.py
+Account sign-in, the chat with the developer and crash reports use `https://screph.com`.
+The chat and crash reports work without an account. A crash report is sent only after
+you agree to it.
+
+## Changes From The Developer
+
+You can ask for a change in the chat with the developer, inside the program. If the
+developer prepares one, you see what it does and which files it changes, and you decide
+whether to turn it on. It works after a restart, only in this copy, and does not edit your files.
+The program accepts only a change signed with the developer's key and made for your request.
+
+If something goes wrong, start the original program:
+
+```powershell
+.\.venv\Scripts\python.exe main.py --without-changes
 ```
 
-This prints the active mode, API base URL, logging setup, callback port, and other environment-derived settings.
+`python -m runtime.program_changes list` shows the received changes, and
+`python -m runtime.program_changes off 214` turns off the change for request 214. Use the
+Python from `.venv` here too.
 
-## Build And Packaging
+## Checking Your Copy
 
-The repository includes PowerShell-based build scripts for local packaging and installer generation.
-
-Common entry points:
-
-- `scripts/build_full.ps1`
-- `scripts/build_full_pyinstaller.ps1`
-- `scripts/build_installer_ifw.ps1`
-- `scripts/build_update_repository_ifw.ps1`
-
-The current build workflow assumes a Windows environment, a prepared virtual environment, and Qt Installer Framework for installer creation. See [РАБОТА_И_СБОРКА.md](РАБОТА_И_СБОРКА.md) for the detailed build notes and mode-specific behavior.
+`git status` and `git diff` show the edits in a cloned copy. They do not show ignored files
+and packages in `.venv`.
 
 ## Documentation
 
-- Internal project notes live under [docs/](docs/).
-- Build and mode notes live in [РАБОТА_И_СБОРКА.md](РАБОТА_И_СБОРКА.md).
-- LLM-related notes and UI references also exist inside submodules such as [llm/core/README.md](llm/core/README.md).
+- The **Documentation** tab of the program opens the full help from the Screph
+  website in English, Russian and Simplified Chinese. Without a network it shows
+  the saved help: a table of contents and the five main guides in the same languages.
+- [docs/README.md](docs/README.md) lists the additional guides in this repository.
 
-## Public Repository Sync
+## What You Need To Add
 
-The public-repo copy is prepared with:
+The build scripts and the installer are not part of this repository: it is meant for
+running the program from source.
 
-```bash
-python scripts/sync_public_repo.py
+The code editor of Screph Code is not stored here in built form. It needs Node.js: 20.19
+or later in the 20.x line, or 22.12 or later. Install Node.js and run `.\setup.cmd` again,
+or build the editor yourself:
+
+```powershell
+cd ide_interaction\codegen\editor_host\monaco_frontend
+npm.cmd ci
+npm.cmd run build
 ```
 
-The sync script now builds the public snapshot from an explicit allowlist manifest and then applies targeted excludes for secrets, private integrations, runtime artifacts, and internal-only files. Review both [scripts/sync_public_repo.py](scripts/sync_public_repo.py) and [scripts/public_repo_manifest.json](scripts/public_repo_manifest.json) before publishing if you add new modules or sensitive files.
+Without the editor, Screph Code and the Python editor of the computer vision node do not
+open; the rest of the program works.
 
-## Current Caveats
+Third-party binaries are not stored in this repository. They matter only for the
+hardware and driver input modes. Get `avrdude` and the FakerInput driver from their
+publishers. The compiled Arduino firmware and its sources are in `screph_input/arduino`.
 
-- `pyproject.toml` is the primary packaging metadata entry point; `setup.py` remains only as a compatibility wrapper.
-- the real day-to-day workflow is driven by the application entry point and the scripts in `scripts/`.
-- Several modules and docs in the repository are internal-facing and may describe work in progress rather than stable public APIs.
-- Some optional integrations are only useful with provider credentials or local models already configured.
+The plugin development kit (CDK) is an archive built from this repository. Screph
+cannot create a new plugin without it. Build it once after installation:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\dev\export_screph_cdk.py --output application_plugins\resources\screph-cdk-v1.zip
+```
+
+To rebuild it after a change in `docs/cdk`, delete the old archive first.
 
 ## License
 
-This repository is licensed under the GNU Affero General Public License v3.0. See [LICENSE](LICENSE) for the full text.
+Copyright (C) 2025-2026 void2byte
 
-The repository also contains tooling used to prepare public and private distributions, but that does not change the license of the source code present here. The current split strategy is documented in:
-
-- [docs/PUBLIC_PRIVATE_SPLIT_ACTION_PLAN.md](docs/PUBLIC_PRIVATE_SPLIT_ACTION_PLAN.md)
-- [docs/ADR_001_OPEN_CORE_MODEL.md](docs/ADR_001_OPEN_CORE_MODEL.md)
-- [docs/FEATURE_MATRIX.md](docs/FEATURE_MATRIX.md)
+Screph is licensed under the GNU Affero General Public License, version 3 only
+(`AGPL-3.0-only`), see [LICENSE](LICENSE). Third-party components keep their own licenses
+and notices, which are stored next to them and in
+[third_party_notices/](third_party_notices).

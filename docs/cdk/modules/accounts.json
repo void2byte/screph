@@ -1,0 +1,102 @@
+{
+  "id": "accounts",
+  "title": "Accounts and remote authority",
+  "owners": [
+    "auth_core",
+    "auth",
+    "llm.core.chatgpt"
+  ],
+  "summary": "The Screph account and provider/native accounts are independent. Importing the auth runtime grants no credentials and no permission for a network action.",
+  "operations": [
+    {
+      "id": "accounts.status",
+      "status": "public_python",
+      "scope": "explicit_auth_owner",
+      "thread": "gui_owner",
+      "effects": [
+        "read_account_metadata"
+      ],
+      "signature": "ModernAuthManager.is_logged_in(); get_user_info()",
+      "access": "from auth_core import ModernAuthManager; only the instance handed over by the owner",
+      "description": "Reads local Screph account state and owner-published metadata.",
+      "constraints": [
+        "A stored token does not prove server-side rights.",
+        "Do not create a second manager to access the global account."
+      ]
+    },
+    {
+      "id": "accounts.login",
+      "status": "public_python",
+      "scope": "one_explicit_auth_flow",
+      "thread": "gui_owner_with_background_io",
+      "effects": [
+        "open_browser_or_device_flow",
+        "network_auth",
+        "secure_credential_write"
+      ],
+      "signature": "ModernAuthManager.open_login_page(); handle_secure_oauth_callback_async(...); login_with_device_flow(scope=...); refresh_account(); logout(); stop()",
+      "access": "auth_core.ModernAuthManager methods; the active owner and separate user permission",
+      "description": "Runs the existing OAuth/device flows.",
+      "constraints": [
+        "The owner checks state, nonce, expiry, scope and callback origin.",
+        "Credentials stay in secure storage; token getters are not CDK agent tools.",
+        "Stop ends the background operations that belong to the flow; hide does not prove this."
+      ]
+    },
+    {
+      "id": "accounts.provider_scope",
+      "status": "public_python",
+      "scope": "one_native_provider_account_lease",
+      "thread": "worker",
+      "effects": [
+        "provider_account_network_on_explicit_action"
+      ],
+      "signature": "ChatGPTAccountService.snapshot(); refresh(cancelled=...); start_login(device=False, cancelled=...); cancel_login(...); logout(...); close()",
+      "access": "from llm.core.chatgpt import ChatGPTAccountService; the existing provider owner issues the runtime lease",
+      "description": "Describes the separate ChatGPT/Codex account lifecycle.",
+      "constraints": [
+        "The account/endpoint/native home/history lease is not merged with Screph tokens.",
+        "A consumer releases its own lease and does not close a shared runtime that is not its own."
+      ]
+    },
+    {
+      "id": "accounts.plugin_access",
+      "status": "proposed",
+      "scope": "external_plugin",
+      "thread": "none",
+      "effects": [
+        "none"
+      ],
+      "signature": "Scoped account capability/status port",
+      "access": "Absent: there is no external auth-provider/plugin account SPI",
+      "description": "A future port would issue minimal metadata and owner actions instead of secrets.",
+      "constraints": [
+        "A public Python export does not permit reading credentials, starting login or changing the account."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "accounts.external_status_port",
+      "required_contract": "A revocable host port of minimal account/capability metadata and explicit login actions.",
+      "acceptance": "Raw tokens are unavailable; origin/scope separation, revocation and refusal without guest/provider fallback are verified."
+    }
+  ],
+  "python_exports": [
+    {
+      "module": "auth_core",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "llm.core.chatgpt",
+      "selector": [
+        "ChatGPTAccountService",
+        "ChatGPTState",
+        "ChatGPTModel",
+        "ChatGPTLimit"
+      ],
+      "audience": "library_only"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+# Documentation search hygiene.
+# Historical plans, drafts, and generated reports stay available on disk but do
+# not pollute normal rg/Codex searches.
+docs/_archive/**
+docs/**/archive/**
+docs/**/temp/**
+docs/**/test_report.*
+docs/implementation/continue.txt

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-cv-compute-lifecycle-1.0.0.schema.json",
+  "title": "Durable Canvas CV computation lifecycle",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "intent", "state", "result_saved", "result_applied", "message", "result"],
+  "properties": {
+    "format": {"const": "screph.cv-compute-lifecycle.v1"},
+    "intent": {"type": "object", "additionalProperties": false, "required": ["binding_recipe_hash", "selection_context", "source_identity"], "properties": {"binding_recipe_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "selection_context": {"type": "object"}, "source_identity": {"type": "string", "minLength": 1}}},
+    "state": {"enum": ["assigned", "pending", "ready", "stale", "error"]},
+    "result_saved": {"type": "boolean"},
+    "result_applied": {"type": "boolean"},
+    "message": {"type": "string"},
+    "result": {"type": ["object", "null"], "additionalProperties": false, "required": ["run_id", "artifact_ref", "artifact_sha256"], "properties": {"run_id": {"type": "string"}, "artifact_ref": {"type": "string"}, "artifact_sha256": {"type": "string"}}}
+  },
+  "allOf": [{"if": {"properties": {"state": {"const": "ready"}}}, "then": {"properties": {"result_saved": {"const": true}, "result": {"type": "object", "properties": {"run_id": {"minLength": 1}}}}}}]
+}

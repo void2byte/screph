@@ -1,0 +1,223 @@
+{
+  "id": "testing",
+  "title": "Application Test Lab: controlled application testing",
+  "owners": [
+    "application_test_lab"
+  ],
+  "summary": "The public developer CLI lists scenarios and controls only a specific Test Lab session that belongs to the user. Descriptor/hello/protocol2 restrict control to this endpoint; library DTOs give no access to an ordinary Screph instance.",
+  "operations": [
+    {
+      "id": "testing.catalog",
+      "status": "public_python",
+      "scope": "installed_developer_tool_catalog",
+      "thread": "caller_without_screph_launch",
+      "effects": [
+        "read_static_scenario_catalog",
+        "serialize_supported_parameters"
+      ],
+      "signature": "python -m application_test_lab catalog",
+      "access": "CLI: python -m application_test_lab catalog",
+      "description": "Outputs JSON scenarios/profiles with stable scenario IDs and supported parameters without starting the application.",
+      "constraints": [
+        "An installed compatible developer tool environment is needed; the CDK reference is not its implementation or proof of frozen delivery.",
+        "The presence of a scenario in the catalog does not qualify a model, driver, GUI process or prerequisite.",
+        "Do not run profile all for an ordinary check by default."
+      ]
+    },
+    {
+      "id": "testing.owned_session_descriptor",
+      "status": "leased_transport",
+      "scope": "one_explicit_owned_test_lab_panel",
+      "thread": "qt_local_control_connection",
+      "effects": [
+        "attach_to_explicit_control_endpoint",
+        "read_session_status_and_report"
+      ],
+      "signature": "python -m application_test_lab control --session SESSION/control.json status|catalog|report",
+      "access": "CLI with exact existing session descriptor",
+      "description": "Descriptor format screph.test-lab-control.v1 contains protocol_version2/server_name/pid. Hello must have role=test-lab-control. Control does not search for and does not attach to an ordinary Screph.",
+      "constraints": [
+        "Use only the descriptor of your own assigned session; a stale descriptor gives no authority over another process.",
+        "One agent connection is accepted at a time; the panel remains controllable.",
+        "The descriptor is deleted when the panel is closed; the server name is session-specific.",
+        "Wire protocol2: JSON lines, request up to 1MiB, response up to 16MiB; request_id/command and version are checked.",
+        "This is a scoped local transport, not generic RPC, Python evaluation or wildcard process control."
+      ]
+    },
+    {
+      "id": "testing.run_plan",
+      "status": "leased_transport",
+      "scope": "explicit_owned_test_session_and_selected_scenarios",
+      "thread": "sequential_managed_application_lifecycle",
+      "effects": [
+        "mutate_isolated_test_workspace",
+        "drive_test_gui",
+        "possible_explicit_model_or_hardware_checks",
+        "write_evidence_reports"
+      ],
+      "signature": "python -m application_test_lab control --session SESSION/control.json run --scenario ID [--parameter [ID:]NAME=VALUE] [--repetitions N] [--no-wait]",
+      "access": "CLI control run on the same descriptor",
+      "description": "Runs the same validated RunPlan that panel/batch use. --plan/--profile/--scenario are mutually exclusive; --scenario can be repeated.",
+      "constraints": [
+        "Without --no-wait the command waits for the report; after submitting without waiting, use status/report/cancel.",
+        "Parameters are strictly validated by the catalog; repetitions1..20, timeout-multiplier1..10.",
+        "Scenarios use an isolated config/workspace and save restoration/diagnostics/evidence; the ordinary app/project are not replaced by a fixture.",
+        "External/ML/model-cost checks require their own prerequisites/authorization; blocked is not replaced by a passing simulation.",
+        "Fixture/replay/live/package qualification differ; passing steps with a nonzero process exit do not qualify a run.",
+        "The registered command approve-reviewed-code requires a real review of the exact task/action/step IDs and source/contract digests; the CLI does not create such a review itself."
+      ]
+    },
+    {
+      "id": "testing.replay_and_diagnostics",
+      "status": "leased_transport",
+      "scope": "same_owned_session_and_report",
+      "thread": "managed_endpoint_with_bounded_requests",
+      "effects": [
+        "restore_validated_plan_parameters",
+        "read_report",
+        "capture_bounded_python_thread_locations"
+      ],
+      "signature": "control --session SESSION/control.json replay --report-file REPORT; control --session SESSION/control.json --timeout 15 thread-snapshot; control --session SESSION/control.json verification-log --after-sequence N",
+      "access": "python -m application_test_lab control",
+      "description": "Replay restores validated plan parameters/seed, not a process checkpoint. Thread snapshot addresses only the current managed process.",
+      "constraints": [
+        "Thread snapshot accepts no arbitrary code, PID or output destination; it contains no locals/source lines/absolute source paths.",
+        "Diagnostic limits:64 threads,24 frames/thread,128KiB/file,32 captures/session; check the returned PID/path/SHA256.",
+        "A failed snapshot does not prove the worker state; a responsive GUI endpoint is needed.",
+        "Report format screph.application-test-run-report.v1; preserve failed/cancelled/blocked and incomplete usage.",
+        "Fixtures must remain available; replay does not restore deleted inputs through a hidden fallback."
+      ]
+    },
+    {
+      "id": "testing.session_shutdown",
+      "status": "leased_transport",
+      "scope": "owned_panel_and_its_managed_child",
+      "thread": "bounded_controller_cleanup",
+      "effects": [
+        "cancel_current_plan",
+        "shutdown_owned_screph",
+        "close_owned_panel"
+      ],
+      "signature": "control --session SESSION/control.json cancel|shutdown|status|close",
+      "access": "python -m application_test_lab control",
+      "description": "Cancel stops the plan, shutdown requests termination of its managed application, close closes the panel that belongs to it.",
+      "constraints": [
+        "First collect evidence, then shutdown, check status process_running=false, then close.",
+        "Do not close the user's ordinary Screph, IDE or someone else's panel.",
+        "Report status and the final process_exit_code/shutdown_status are assessed separately.",
+        "On force termination, failed/cancelled/incomplete evidence does not turn into passed."
+      ]
+    },
+    {
+      "id": "testing.explicit_gui_or_batch_start",
+      "status": "public_python",
+      "scope": "new_explicit_isolated_test_session",
+      "thread": "qt_panel_or_batch_controller_with_managed_child",
+      "effects": [
+        "open_test_panel",
+        "launch_managed_screph",
+        "run_selected_plan",
+        "write_session_descriptor_and_report"
+      ],
+      "signature": "python -m application_test_lab gui --session-root SESSION; python -m application_test_lab run --scenario ID --config-root CONFIG --workspace-root WORKSPACE --report REPORT [--platform windows|offscreen]",
+      "access": "CLI gui/run commands; caller must explicitly request this lifecycle",
+      "description": "Creates a panel/session or runs a batch with the same controller. These are real actions; catalog/control status do not start them automatically.",
+      "constraints": [
+        "--project-root/--python/model config are allowed only as explicit settings of a compatible installed tool; do not pass off the reference pack as a ready launcher.",
+        "Batch requires config-root/workspace-root/report; the default platform offscreen still starts a real Qt process.",
+        "Use fresh isolated roots for a new independent run; repeat a plan in one session with repetitions.",
+        "Do not start additional panels over an investigation session that already belongs to you without cleanup."
+      ]
+    },
+    {
+      "id": "testing.dto_library",
+      "status": "public_python",
+      "scope": "library_owned_plan_and_report_metadata",
+      "thread": "caller",
+      "effects": [
+        "construct_scenario_metadata",
+        "serialize_results"
+      ],
+      "signature": "ScenarioDefinition; ScenarioResult; ScenarioParameter; PROTOCOL_VERSION=2",
+      "access": "from application_test_lab import ScenarioDefinition, ScenarioResult; application_test_lab.contracts",
+      "description": "Library DTOs describe scenario identity/parameters/status/evidence and version markers, and give no authority to control a process.",
+      "constraints": [
+        "The RunPlan wire format screph.application-test-plan.v1 belongs to the common CLI/panel validation.",
+        "DTO construction does not register a new scenario in the finite catalog.",
+        "Do not import live controller/window internals to bypass the descriptor session boundary."
+      ]
+    },
+    {
+      "id": "testing.external_scenario_registration",
+      "status": "owner_spi",
+      "scope": "first_party_test_catalog_and_managed_journeys",
+      "thread": "scenario_owner_application_context",
+      "effects": [
+        "register_internal_scenarios",
+        "exercise_real_owner_flows"
+      ],
+      "signature": "Internal SPI; there is no external discovery/registration contract",
+      "access": "There is no external test-scenario entry point or host service.",
+      "description": "Current scenarios are added by the catalog owner and executed by the regular application harness.",
+      "constraints": [
+        "A full-application route must not be replaced with a separate widget and credited with live composition qualification.",
+        "An external plugin does not get arbitrary evaluation through the Test Lab protocol."
+      ]
+    },
+    {
+      "id": "testing.plugin_conformance_fixture",
+      "status": "public_python",
+      "scope": "new_external_disposable_plugin_folder",
+      "thread": "caller_worker_filesystem",
+      "effects": [
+        "create_disposable_fixture",
+        "write_integrity_receipt"
+      ],
+      "signature": "emit_fixture(destination=None, *, project_id=None, bindings=None) -> dict",
+      "access": "from application_test_lab.plugin_conformance_fixture import emit_fixture, verify_fixture",
+      "description": "Creates a conformance plugin outside Git without connecting it or importing its factories.",
+      "constraints": [
+        "Only a new folder without symlink/junction; an existing one is not overwritten.",
+        "The plugins.personal.connect, plugins.conformance.exercise/absent scenarios check an explicit isolated Test Lab session.",
+        "A source-free example is included in examples/plugin-conformance. The presence of the source fixture does not qualify frozen loading."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "testing.external_scenario_packs",
+      "required_contract": "Versioned registration of external scenarios with fixture ownership, parameters, effects/permissions, budgets, evidence and cleanup.",
+      "acceptance": "An external package adds a scenario without private controller imports; it runs through the same managed lifecycle, forbids unrelated app access and proves restoration/exit."
+    },
+    {
+      "id": "testing.installed_tool_qualification",
+      "required_contract": "A description of the source-free delivery of the developer CLI/managed launch adapter with exact runtime compatibility and process admission.",
+      "acceptance": "On an installed environment without a checkout, catalog/control and explicit managed launch pass qualification; a missing tool/runtime stays explicitly unavailable, not a source fallback."
+    }
+  ],
+  "python_exports": [
+    {
+      "module": "application_test_lab",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "application_test_lab.contracts",
+      "selector": [
+        "ScenarioParameter",
+        "PROTOCOL_VERSION",
+        "SESSION_HELLO_FORMAT",
+        "RUN_REPORT_FORMAT"
+      ],
+      "audience": "library_only"
+    },
+    {
+      "module": "application_test_lab.plugin_conformance_fixture",
+      "selector": [
+        "emit_fixture",
+        "verify_fixture"
+      ],
+      "audience": "library_only"
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+{"angle_deg":-2.0,"case_ref":"affine-representative-affine-7312","fixture_kind":"representative","generator_ref":"tests.cv_fixtures.affine_sequences.v1","json_role":"screph_cv_quality_synthetic_source_case","model":"affine","scale":1.0,"schema_version":1,"seed":7312,"shear_x":0.04,"size":[128,96],"tx":3.0,"ty":-2.0}

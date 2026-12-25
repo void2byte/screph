@@ -1,0 +1,42 @@
+{
+  "format": "screph.recorded-agent-demo.v1",
+  "recording_id": "code",
+  "prompt": "Напиши готовую небольшую программу Python для пакетного подсчёта монет на приложенном снимке. Это учебный скрипт, который откроем в Screph Code и запустим через Runtime Workbench. Верни ровно один блок ```python с полным кодом, плюс не более 2 предложений пояснения. Не выполняй код, не вызывай инструменты и не создавай файлы сам.\nТребования: только стандартная библиотека, cv2 и numpy; без сети, установки пакетов и ввода мыши/клавиатуры. argparse: необязательный input_dir по умолчанию Path(__file__).parent/'images'; --output по умолчанию Path(__file__).parent/'results'. Обрабатывать PNG/JPG/JPEG в стабильном порядке, ошибку чтения не маскировать. Для каждого снимка обрезать ROI x=250,y=20,w=1000,h=970 (исходник 1536x1024), BGR→gray, medianBlur(5), cv2.HoughCircles(HOUGH_GRADIENT,dp=1.2,minDist=140,param1=100,param2=40,minRadius=65,maxRadius=130). Число и окружности брать ТОЛЬКО из результата, не зашивать ответ 12. Центры перевести обратно в координаты исходного изображения. Сохранить summary.json с ключом results: список объектов {file,count,circles:[{x,y,r}]}; числа сериализуемые Python. Сохранить counts.csv с file,count; сохранить для каждого входа annotated-<stem>.png с окружностями на фотографии. Напечатать краткую сводку. Допустимый count=0 не ошибка, размеры меньше ROI — ошибка. Аккуратно обработать отсутствие входных файлов. Код должен работать без аргументов из своей папки.",
+  "answer": "```python\nimport argparse\nimport csv\nimport json\nimport sys\nfrom pathlib import Path\n\nimport cv2\nimport numpy as np\n\n\ndef process_image(path):\n    # imdecode поддерживает пути с кириллицей, в том числе в Windows.\n    data = np.fromfile(path, dtype=np.uint8)\n    image = cv2.imdecode(data, cv2.IMREAD_COLOR) if data.size else None\n    if image is None:\n        raise ValueError(f\"Не удалось прочитать изображение: {path}\")\n\n    x0, y0, width, height = 250, 20, 1000, 970\n    image_height, image_width = image.shape[:2]\n    if image_width < x0 + width or image_height < y0 + height:\n        raise ValueError(\n            f\"{path.name}: размер {image_width}x{image_height} \"\n            f\"недостаточен для ROI ({x0}, {y0}, {width}, {height})\"\n        )\n\n    roi = image[y0:y0 + height, x0:x0 + width]\n    gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)\n    gray = cv2.medianBlur(gray, 5)\n    detected = cv2.HoughCircles(\n        gray,\n        cv2.HOUGH_GRADIENT,\n        dp=1.2,\n        minDist=140,\n        param1=100,\n        param2=40,\n        minRadius=65,\n        maxRadius=130,\n    )\n\n    circles = []\n    if detected is not None:\n        for x, y, radius in detected[0]:\n            circles.append({\n                \"x\": float(x) + x0,\n                \"y\": float(y) + y0,\n                \"r\": float(radius),\n            })\n    circles.sort(key=lambda circle: (circle[\"y\"], circle[\"x\"], circle[\"r\"]))\n\n    annotated = image.copy()\n    for circle in circles:\n        center = (int(round(circle[\"x\"])), int(round(circle[\"y\"])))\n        radius = int(round(circle[\"r\"]))\n        cv2.circle(annotated, center, radius, (0, 255, 0), 3)\n        cv2.circle(annotated, center, 3, (0, 0, 255), -1)\n\n    return {\"file\": path.name, \"count\": len(circles), \"circles\": circles}, annotated\n\n\ndef main():\n    base = Path(__file__).resolve().parent\n    parser = argparse.ArgumentParser(description=\"Пакетный подсчёт монет.\")\n    parser.add_argument(\"input_dir\", nargs=\"?\", type=Path, default=base / \"images\")\n    parser.add_argument(\"--output\", type=Path, default=base / \"results\")\n    args = parser.parse_args()\n\n    if not args.input_dir.is_dir():\n        raise ValueError(f\"Входная папка не существует: {args.input_dir}\")\n\n    files = sorted(\n        (\n            path for path in args.input_dir.iterdir()\n            if path.is_file() and path.suffix.lower() in {\".png\", \".jpg\", \".jpeg\"}\n        ),\n        key=lambda path: (path.name.casefold(), path.name),\n    )\n    if not files:\n        print(f\"В папке {args.input_dir} нет PNG/JPG/JPEG.\", file=sys.stderr)\n        return 1\n\n    # Не допускаем перезаписи аннотаций для одинаковых stem.\n    output_names = set()\n    for path in files:\n        name = f\"annotated-{path.stem}.png\".casefold()\n        if name in output_names:\n            raise ValueError(f\"Совпадают имена выходных аннотаций: {path.stem}\")\n        output_names.add(name)\n\n    args.output.mkdir(parents=True, exist_ok=True)\n    results = []\n    for path in files:\n        result, annotated = process_image(path)\n        success, encoded = cv2.imencode(\".png\", annotated)\n        if not success:\n            raise IOError(f\"Не удалось кодировать аннотацию: {path.name}\")\n        output_path = args.output / f\"annotated-{path.stem}.png\"\n        output_path.write_bytes(encoded.tobytes())\n        results.append(result)\n        print(f\"{result['file']}: {result['count']}\")\n\n    with (args.output / \"summary.json\").open(\"w\", encoding=\"utf-8\") as stream:\n        json.dump({\"results\": results}, stream, ensure_ascii=False, indent=2,\n                  allow_nan=False)\n        stream.write(\"\\n\")\n\n    with (args.output / \"counts.csv\").open(\n        \"w\", encoding=\"utf-8\", newline=\"\"\n    ) as stream:\n        writer = csv.writer(stream)\n        writer.writerow([\"file\", \"count\"])\n        writer.writerows((result[\"file\"], result[\"count\"]) for result in results)\n\n    total = sum(result[\"count\"] for result in results)\n    print(f\"Обработано: {len(results)}; монет: {total}; результаты: {args.output}\")\n    return 0\n\n\nif __name__ == \"__main__\":\n    try:\n        exit_code = main()\n    except (OSError, ValueError, cv2.error) as error:\n        print(f\"Ошибка: {error}\", file=sys.stderr)\n        exit_code = 1\n    sys.exit(exit_code)\n```\n\nПоместите снимки в папку `images` рядом со скриптом; без аргументов результаты сохраняются в `results`. Код не выполнялся.",
+  "prompt_sha256": "1f3b9f51ac11dece897aec2497322a3f9217070673c387e339868b47e14b993a",
+  "answer_sha256": "5b7ed5164b334d469930f1456defc88d65500a19fcad7b46310bd4077567797e",
+  "inputs": [
+    {
+      "file": "applied_cv/coins.png",
+      "sha256": "0e64a2a2b9970f51d7c468cf6fa3cbefcecf33a49c8f6ed4d335f24211498fb5",
+      "size_bytes": 3424534,
+      "kind": "image"
+    }
+  ],
+  "provenance": {
+    "backend": "codex",
+    "provider": "chatgpt",
+    "model": "gpt-6.1-sol",
+    "recorded_at": "2026-10-05T15:57:30+00:00",
+    "usage": {
+      "prompt_tokens": 14607,
+      "completion_tokens": 1164,
+      "total_tokens": 15771,
+      "cache_read_tokens": 0,
+      "source": "codex",
+      "scope": "turn",
+      "cost_usd": null,
+      "usage_complete": true
+    }
+  },
+  "origin_receipt": {
+    "origin": "screph.agent-chat-result",
+    "status": "completed",
+    "request_id": "chatreq_f85fe1948bea4e5b8481055096a935fe",
+    "session_id": "session_20261005_155624_85d13fd604",
+    "native_thread_id": "01a10cc7-e446-7a73-9ede-4054be0d1b4d",
+    "native_turn_id": "01a10cc7-e578-7f11-a2a2-1e96eae09050",
+    "prompt_sha256": "1f3b9f51ac11dece897aec2497322a3f9217070673c387e339868b47e14b993a",
+    "answer_sha256": "5b7ed5164b334d469930f1456defc88d65500a19fcad7b46310bd4077567797e"
+  }
+}

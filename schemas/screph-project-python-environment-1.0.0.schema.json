@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-project-python-environment-1.0.0.schema.json",
+  "title": "Screph project Python environment contract",
+  "type": "object",
+  "required": [
+    "$schema",
+    "schema_version",
+    "status",
+    "manager",
+    "project",
+    "environment",
+    "shared_store",
+    "dependencies",
+    "commands",
+    "integrity",
+    "diagnostics"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://screph.local/schemas/screph-project-python-environment-1.0.0.schema.json"
+    },
+    "schema_version": { "const": "1.0.0" },
+    "status": {
+      "enum": ["disabled", "prepared", "ready", "preserved", "failed"]
+    },
+    "manager": {
+      "type": "object",
+      "required": ["requested", "effective", "version"],
+      "properties": {
+        "requested": { "enum": ["auto", "uv", "venv"] },
+        "effective": { "enum": ["", "uv", "venv", "external"] },
+        "version": { "type": "string", "maxLength": 128 }
+      },
+      "additionalProperties": false
+    },
+    "project": {
+      "type": "object",
+      "required": ["workspace_relative_root", "target"],
+      "properties": {
+        "workspace_relative_root": { "$ref": "#/$defs/project_ref" },
+        "target": {
+          "enum": ["internal", "screph_cv", "screph_automate", "pyautogui"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "environment": {
+      "type": "object",
+      "required": [
+        "local_ref",
+        "storage_mode",
+        "managed_by_screph",
+        "python_version",
+        "python_source"
+      ],
+      "properties": {
+        "local_ref": { "$ref": "#/$defs/project_ref" },
+        "storage_mode": {
+          "enum": [
+            "uv_centralized_project_environment",
+            "local_venv_with_shared_download_cache",
+            "shared_runtime_profile_with_project_overlay",
+            "external_environment_preserved",
+            "unavailable"
+          ]
+        },
+        "managed_by_screph": { "type": "boolean" },
+        "python_version": { "type": "string", "maxLength": 64 },
+        "python_source": { "type": "string", "maxLength": 128 }
+      },
+      "additionalProperties": false
+    },
+    "shared_store": {
+      "type": "object",
+      "required": [
+        "kind",
+        "relative_ref",
+        "cache_relative_ref",
+        "link_mode",
+        "mutable_by_agent",
+        "profile_id",
+        "manifest_sha256"
+      ],
+      "properties": {
+        "kind": { "enum": ["runtime_profile", "external", "unavailable"] },
+        "relative_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "pattern": "^(?![A-Za-z]:)(?!/).+$"
+        },
+        "cache_relative_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "pattern": "^(?![A-Za-z]:)(?!/).+$"
+        },
+        "link_mode": { "enum": ["pth_overlay", "none"] },
+        "mutable_by_agent": { "const": false },
+        "profile_id": { "type": "string", "maxLength": 128 },
+        "manifest_sha256": {
+          "type": "string",
+          "pattern": "^(?:|[0-9a-f]{64})$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "dependencies": {
+      "type": "object",
+      "required": [
+        "authoritative_file",
+        "lock_file",
+        "compatibility_file",
+        "requirements_managed",
+        "baseline",
+        "project"
+      ],
+      "properties": {
+        "authoritative_file": { "const": "pyproject.toml" },
+        "lock_file": { "enum": ["", "uv.lock"] },
+        "compatibility_file": { "const": "requirements.txt" },
+        "requirements_managed": { "type": "boolean" },
+        "baseline": {
+          "type": "array",
+          "maxItems": 128,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+        },
+        "project": {
+          "type": "array",
+          "maxItems": 128,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+        }
+      },
+      "additionalProperties": false
+    },
+    "commands": {
+      "type": "object",
+      "maxProperties": 16,
+      "additionalProperties": { "$ref": "#/$defs/command" }
+    },
+    "integrity": {
+      "type": "object",
+      "maxProperties": 4,
+      "additionalProperties": {
+        "type": "object",
+        "required": ["sha256_bytes", "size_bytes"],
+        "properties": {
+          "sha256_bytes": { "$ref": "#/$defs/digest" },
+          "size_bytes": { "type": "integer", "minimum": 0, "maximum": 2097152 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "required": ["code", "severity", "message"],
+        "properties": {
+          "code": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "severity": { "enum": ["info", "warning", "error"] },
+          "message": { "type": "string", "maxLength": 2048 }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "project_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^(?:\\.|(?![A-Za-z]:)(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+)$"
+    },
+    "command": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": { "type": "string", "minLength": 1, "maxLength": 512 }
+    }
+  }
+}

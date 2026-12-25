@@ -1,0 +1,178 @@
+{
+  "id": "learning",
+  "title": "Datasets, training and models",
+  "owners": [
+    "learning_data",
+    "learning_workspace",
+    "training_experiments"
+  ],
+  "summary": "Dataset stores and the scoped learning.workspace with sanitized pages and reviewed label/excluded/review. The training/model lifecycle stays with separate owners; the dataset port does not start it.",
+  "operations": [
+    {
+      "id": "learning.workspace",
+      "status": "host_port",
+      "scope": "active_plugin_owner",
+      "thread": "gui",
+      "effects": [
+        "read_dataset_metadata",
+        "issue_one_use_preview",
+        "atomic_dataset_workflow_write",
+        "classification_owner_undo"
+      ],
+      "signature": "describe(); snapshot(); classes(); samples(*, after_ordinal=-1, limit=50, expected_revision=None); preview_change(operation,payload,*,expected_revision:int); apply_change(token); discard(token)",
+      "access": "host.service('learning.workspace')",
+      "description": "Exact dataset summary/classes/sample states; classification label and workflow excluded/review for classification/detection/segmentation through the coordinator policy and real SQLite commands.",
+      "constraints": [
+        "Active GUI scope; exact current store, revision and mode projection; a training data lock forbids writing.",
+        "Samples 1..200/page, subsequent page exact revision; classes max2000. Media/source paths/pixels excluded.",
+        "The payload is exactly {sample_ids:[1..200 distinct existing IDs], value}; label class ID/null classification only; excluded bool; review unreviewed/needs_review/approved.",
+        "Explicit reviewed single-use Apply; max32 previews. Owner may reject incomplete approval.",
+        "Classification same model/history/signal Undo; detection/segmentation batch atomic transaction/savepoints, undo_available:false.",
+        "No train/run/Stop/promotion/download, arbitrary annotations or DB handle."
+      ]
+    },
+    {
+      "id": "learning.dataset_stores",
+      "status": "public_python",
+      "scope": "explicit_dataset_draft",
+      "thread": "dataset_owner_thread",
+      "effects": [
+        "read_dataset",
+        "mutate_annotations_with_revision"
+      ],
+      "signature": "ClassificationDraftStore; DetectionDraftStore; SegmentationDraftStore",
+      "access": "from learning_data import ClassificationDraftStore, DetectionDraftStore, SegmentationDraftStore",
+      "description": "Provides task-specific stores and DTOs for classification/detection/instance segmentation.",
+      "constraints": [
+        "A mutation checks expected_revision; mutable SQLite is not passed to a worker.",
+        "Proposal acceptance is not QA approval.",
+        "Importing a store gives no authority over an open Learning workspace."
+      ]
+    },
+    {
+      "id": "learning.freeze_dataset",
+      "status": "public_python",
+      "scope": "one_explicit_dataset_version",
+      "thread": "owner_coordinated_worker",
+      "effects": [
+        "read_media_and_annotations",
+        "publish_frozen_version"
+      ],
+      "signature": "freeze_classification_version(...); freeze_detection_version(...); freeze_segmentation_version(...); freeze_dataset_catalog(...)",
+      "access": "from learning_data import freeze_classification_version, freeze_detection_version, freeze_segmentation_version, freeze_dataset_catalog",
+      "description": "Publishes an immutable dataset contract, source evidence and split provenance.",
+      "constraints": [
+        "Preserve classes, sizes, hashes and split groups.",
+        "Training receives the exact frozen DatasetVersion, not the mutable database."
+      ]
+    },
+    {
+      "id": "learning.publish_experiment",
+      "status": "public_python",
+      "scope": "one_frozen_experiment",
+      "thread": "owner_coordinated_worker",
+      "effects": [
+        "publish_experiment_spec"
+      ],
+      "signature": "publish_vision_experiment(...); VisionExperimentRequest",
+      "access": "from training_experiments import publish_vision_experiment, VisionExperimentRequest",
+      "description": "Creates a frozen experiment for the existing training owner.",
+      "constraints": [
+        "Publication is not a training start.",
+        "Task/model/mode/runtime policy are fixed in an immutable spec; preview does not replace admission."
+      ]
+    },
+    {
+      "id": "learning.run_control",
+      "status": "public_python",
+      "scope": "one_owned_training_run",
+      "thread": "supervisor_worker",
+      "effects": [
+        "durable_run_state",
+        "cancel_intent",
+        "terminal_publication"
+      ],
+      "signature": "RunControlStore; RunControlSnapshot; run_supervisor(spec_path, *, owner_activation_token=None)",
+      "access": "from training_experiments.run_control import RunControlStore, RunControlSnapshot; the supervisor entry belongs to the training owner",
+      "description": "Describes per-run durable control and the existing supervisor.",
+      "constraints": [
+        "The managed ml.runtime is selected explicitly without global-Python fallback.",
+        "The execution lease, process birth, recovery, terminal publication and cleanup belong to the supervisor.",
+        "Do not start the supervisor from reading the catalog or from refresh.",
+        "Loss of the GUI does not mean the worker has finished."
+      ]
+    },
+    {
+      "id": "learning.promote_deliver",
+      "status": "public_python",
+      "scope": "one_verified_candidate_and_target",
+      "thread": "worker_with_owner_commit",
+      "effects": [
+        "promote_model",
+        "select_active_model",
+        "export_model_closure"
+      ],
+      "signature": "promote_candidate(...); set_active_promoted_model(...); export_promoted_model(...); create_model_application_profile(...); materialize_active_model_deployments(...)",
+      "access": "from training_experiments import promote_candidate, set_active_promoted_model, export_promoted_model, create_model_application_profile, materialize_active_model_deployments",
+      "description": "Keeps separate stages of candidate, promoted, active and explicit application opt-in.",
+      "constraints": [
+        "Promotion does not include the model in a program automatically.",
+        "The active model is scoped by mode/task; the owner checks runtime/profile compatibility."
+      ]
+    },
+    {
+      "id": "learning.recipe_advice",
+      "status": "public_python",
+      "scope": "bounded_frozen_or_draft_context",
+      "thread": "worker",
+      "effects": [
+        "read_sanitized_dataset_profile",
+        "prepare_recipe_patch"
+      ],
+      "signature": "advise_training_recipe(...); require_training_recipe_advice_applicable(...); build_training_agent_context(...)",
+      "access": "from training_experiments.autotuning import advise_training_recipe, require_training_recipe_advice_applicable, build_training_agent_context",
+      "description": "Forms digest-bound deterministic advice and read-only Learning Agent context.",
+      "constraints": [
+        "Applying requires checking the source digests and an explicit owner action.",
+        "The AC-1 context is textual, without media/artifacts and with an empty action allowlist.",
+        "The closed test split is not used automatically for advice or simple promotion."
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "learning.external_backend_spi",
+      "required_contract": "External registration of task/model/backend/executor and a separate scoped training/run port. Dataset metadata/workflow are already provided by learning.workspace.",
+      "acceptance": "Catalogs, worker validation, runtime probes, metrics, checkpoint, output/deployment schemas and qualification are consistent; preview does not become default."
+    }
+  ],
+  "python_exports": [
+    {
+      "module": "learning_data",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "training_experiments",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "training_experiments.run_control",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "training_experiments.autotuning",
+      "selector": "__all__",
+      "audience": "library_only"
+    },
+    {
+      "module": "learning_workspace.dataset_workflow",
+      "selector": [
+        "LearningDatasetWorkflow"
+      ],
+      "audience": "external"
+    }
+  ]
+}

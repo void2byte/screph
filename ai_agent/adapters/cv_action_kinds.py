@@ -1,0 +1,150 @@
+"""Finite CV action identities shared by the facade and mode command handlers."""
+
+from __future__ import annotations
+
+CV_EXPLAIN_CURRENT_STATE_ACTION = "cv.explain_current_state"
+
+CV_EXPLAIN_METHOD_ACTION = "cv.explain_method"
+
+CV_EXPLAIN_PIPELINE_ACTION = "cv.explain_pipeline"
+
+CV_VALIDATE_PIPELINE_ACTION = "cv.validate_pipeline"
+
+CV_EXPLAIN_GRAPH_VALIDATION_ACTION = "cv.explain_graph_validation"
+
+CV_SUMMARIZE_RUNTIME_TRACE_ACTION = "cv.summarize_runtime_trace"
+
+CV_EXPLAIN_NODE_PAYLOAD_ACTION = "cv.explain_node_payload"
+
+CV_EXPLAIN_EDGE_PAYLOAD_ACTION = "cv.explain_edge_payload"
+
+CV_INSPECT_GRAPH_ACTION = "cv.inspect_graph"
+
+CV_EXPLAIN_RESULT_ARTIFACTS_ACTION = "cv.explain_result_artifacts"
+
+CV_LIST_SNIPPETS_ACTION = "cv.list_snippets"
+
+CV_SUGGEST_METHOD_ACTION = "cv.suggest_method"
+
+CV_COMPARE_METHODS_ACTION = "cv.compare_methods"
+
+CV_PREVIEW_AUTO_TUNE_ACTION = "cv.preview_auto_tune"
+
+CV_CREATE_PIPELINE_DRAFT_ACTION = "cv.create_pipeline_draft"
+
+CV_PATCH_PIPELINE_SPEC_ACTION = "cv.patch_pipeline_spec"
+
+CV_REPAIR_GRAPH_ACTION = "cv.repair_graph"
+
+CV_CREATE_GRAPH_DRAFT_ACTION = "cv.create_graph_draft"
+
+CV_PATCH_GRAPH_SPEC_ACTION = "cv.patch_graph_spec"
+
+CV_INSERT_SNIPPET_ACTION = "cv.insert_snippet"
+
+CV_SAVE_SNIPPET_ACTION = "cv.save_snippet"
+
+CV_EXPORT_REPRO_BUNDLE_ACTION = "cv.export_repro_bundle"
+
+CV_APPLY_PARAM_PATCH_ACTION = "cv.apply_param_patch"
+
+CV_APPLY_CROSS_MODE_PARAM_PATCH_ACTION = "cv.apply_cross_mode_param_patch"
+
+CV_INDUSTRIAL_ACTION_PREFIX = "cv.industrial."
+
+CV_INDUSTRIAL_CREATE_PLAN_DRAFT_ACTION = "cv.industrial.create_plan_draft"
+
+CV_INDUSTRIAL_CREATE_PRESET_PLAN_DRAFT_ACTION = "cv.industrial.create_preset_plan_draft"
+
+CV_INDUSTRIAL_RECOMMEND_PRESET_ACTION = "cv.industrial.recommend_preset"
+
+CV_INDUSTRIAL_PATCH_PLAN_DRAFT_ACTION = "cv.industrial.patch_plan_draft"
+
+CV_INDUSTRIAL_CREATE_REVIEW_DRAFT_ACTION = "cv.industrial.create_review_draft"
+
+CV_INDUSTRIAL_PREPARE_MARKUP_PROMOTION_PATCH_ACTION = (
+    "cv.industrial.prepare_markup_promotion_patch"
+)
+
+CV_INDUSTRIAL_PREPARE_EXPORT_DRAFT_ACTION = "cv.industrial.prepare_export_draft"
+
+CV_GENERAL_CREATE_REVIEW_DRAFT_ACTION = "cv.general.create_review_draft"
+
+CV_GENERAL_PREPARE_MARKUP_PROMOTION_PATCH_ACTION = (
+    "cv.general.prepare_markup_promotion_patch"
+)
+
+CV_GUI_AUTOMATION_CREATE_REVIEW_DRAFT_ACTION = "cv.gui_automation.create_review_draft"
+
+CV_GUI_AUTOMATION_PREPARE_MARKUP_PROMOTION_PATCH_ACTION = (
+    "cv.gui_automation.prepare_markup_promotion_patch"
+)
+
+CV_GROUND_ROBOTICS_CREATE_REVIEW_DRAFT_ACTION = "cv.ground_robotics.create_review_draft"
+
+CV_GROUND_ROBOTICS_CREATE_PLAN_DRAFT_ACTION = "cv.ground_robotics.create_plan_draft"
+
+CV_GROUND_ROBOTICS_PATCH_PLAN_DRAFT_ACTION = "cv.ground_robotics.patch_plan_draft"
+
+CV_GROUND_ROBOTICS_PREPARE_MARKUP_PROMOTION_PATCH_ACTION = (
+    "cv.ground_robotics.prepare_markup_promotion_patch"
+)
+
+CV_GROUND_ROBOTICS_PREPARE_EXPORT_DRAFT_ACTION = (
+    "cv.ground_robotics.prepare_export_draft"
+)
+
+CV_UAV_CREATE_PLAN_DRAFT_ACTION = "cv.uav.create_plan_draft"
+
+CV_UAV_CREATE_PRESET_PLAN_DRAFT_ACTION = "cv.uav.create_preset_plan_draft"
+
+CV_UAV_RECOMMEND_PRESET_ACTION = "cv.uav.recommend_preset"
+
+CV_UAV_PATCH_PLAN_DRAFT_ACTION = "cv.uav.patch_plan_draft"
+
+CV_UAV_CREATE_REVIEW_DRAFT_ACTION = "cv.uav.create_review_draft"
+
+CV_UAV_PREPARE_MARKUP_PROMOTION_PATCH_ACTION = "cv.uav.prepare_markup_promotion_patch"
+
+CV_UAV_PREPARE_EXPORT_DRAFT_ACTION = "cv.uav.prepare_export_draft"
+
+CV_INDUSTRIAL_PLAN_MUTATION_ACTIONS = {
+    CV_INDUSTRIAL_CREATE_PLAN_DRAFT_ACTION,
+    CV_INDUSTRIAL_CREATE_PRESET_PLAN_DRAFT_ACTION,
+    CV_INDUSTRIAL_PATCH_PLAN_DRAFT_ACTION,
+}
+
+CV_INDUSTRIAL_DRAFT_MUTATION_ACTIONS = {
+    *CV_INDUSTRIAL_PLAN_MUTATION_ACTIONS,
+    CV_INDUSTRIAL_CREATE_REVIEW_DRAFT_ACTION,
+    CV_INDUSTRIAL_PREPARE_MARKUP_PROMOTION_PATCH_ACTION,
+    CV_INDUSTRIAL_PREPARE_EXPORT_DRAFT_ACTION,
+}
+
+CV_GENERIC_MODE_DRAFT_MUTATION_ACTIONS = {
+    CV_GENERAL_CREATE_REVIEW_DRAFT_ACTION,
+    CV_GENERAL_PREPARE_MARKUP_PROMOTION_PATCH_ACTION,
+    CV_GUI_AUTOMATION_CREATE_REVIEW_DRAFT_ACTION,
+    CV_GUI_AUTOMATION_PREPARE_MARKUP_PROMOTION_PATCH_ACTION,
+    CV_GROUND_ROBOTICS_CREATE_REVIEW_DRAFT_ACTION,
+    CV_GROUND_ROBOTICS_PREPARE_MARKUP_PROMOTION_PATCH_ACTION,
+    CV_GROUND_ROBOTICS_PREPARE_EXPORT_DRAFT_ACTION,
+}
+
+CV_GROUND_ROBOTICS_PLAN_MUTATION_ACTIONS = {
+    CV_GROUND_ROBOTICS_CREATE_PLAN_DRAFT_ACTION,
+    CV_GROUND_ROBOTICS_PATCH_PLAN_DRAFT_ACTION,
+}
+
+CV_UAV_PLAN_MUTATION_ACTIONS = {
+    CV_UAV_CREATE_PLAN_DRAFT_ACTION,
+    CV_UAV_CREATE_PRESET_PLAN_DRAFT_ACTION,
+    CV_UAV_PATCH_PLAN_DRAFT_ACTION,
+}
+
+CV_UAV_DRAFT_MUTATION_ACTIONS = {
+    *CV_UAV_PLAN_MUTATION_ACTIONS,
+    CV_UAV_CREATE_REVIEW_DRAFT_ACTION,
+    CV_UAV_PREPARE_MARKUP_PROMOTION_PATCH_ACTION,
+    CV_UAV_PREPARE_EXPORT_DRAFT_ACTION,
+}

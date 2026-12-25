@@ -1,0 +1,1038 @@
+{
+  "$schema": "https://screph.local/schemas/screph-project-0.3.0.schema.json",
+  "json_role": "canonical_project",
+  "schema_version": "0.3.0",
+  "project_info": {
+    "project_id": "8295f774-4359-4826-baf0-b2b49c26029f",
+    "name": "canvas_tutorial",
+    "version": "2.0.0",
+    "annotation_timestamp": "2026-09-26T13:06:21.635771",
+    "annotator_version": "Screph_v_dev",
+    "persistence_mode": "artifact_manifest"
+  },
+  "artifact_root": "canvas_tutorial_artifacts",
+  "cv_delivery": {
+    "schema_version": "screph.cv_delivery_profile.v1",
+    "mode": "code",
+    "revision": 1
+  },
+  "temporal_markup": {
+    "schema_version": "selector-temporal-markup-ref.v1",
+    "state": "empty",
+    "sidecar_schema_version": 2,
+    "revision": 0
+  },
+  "context": {
+    "screen_resolution": {
+      "width": 1536,
+      "height": 864
+    },
+    "base_screenshot_path": "canvas_tutorial_artifacts/context/base/base_screenshot.png"
+  },
+  "source_images": [
+    {
+      "id": "shot_1d96c65deada",
+      "source_screenshot_id": "shot_1d96c65deada",
+      "kind": "full_source_image",
+      "role": "base_screenshot",
+      "source_kind": "canvas",
+      "ref": "context/base/base_screenshot.png",
+      "artifact_ref": "context/base/base_screenshot.png",
+      "path": "canvas_tutorial_artifacts/context/base/base_screenshot.png",
+      "mime": "image/png",
+      "sha256": "1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe",
+      "size_px": {
+        "w": 768,
+        "h": 512
+      },
+      "coordinate_contract": {
+        "space": "screenshot_raw_px",
+        "units": "px",
+        "origin": "top_left",
+        "source_screenshot_id": "shot_1d96c65deada",
+        "source_image_ref": "canvas_tutorial_artifacts/context/base/base_screenshot.png",
+        "source_image_sha256": "1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe",
+        "raw_size_px": {
+          "w": 768,
+          "h": 512
+        }
+      },
+      "used_by": {
+        "image_feature_ids": [
+          "feat_5e5ae8e81011"
+        ],
+        "element_ids": [
+          "1",
+          "2"
+        ],
+        "region_ids": [
+          "4e934c1f-e6cf-4812-a790-72261f592c9a",
+          "6b24a354-1aa5-483f-9b55-bcff3888407c",
+          "bc4798c8-ce38-4c86-adff-27550cb46c9c",
+          "ff05784e-ed23-42a3-958c-c812d85f09f0"
+        ],
+        "cv_run_ids": [
+          "run_cv_result__20260926_130447_487573",
+          "run_cv_result__20260926_130530_157637"
+        ]
+      },
+      "is_primary": true,
+      "created_at": "2026-09-26T11:06:21.635771+00:00"
+    }
+  ],
+  "capture_context": {
+    "source_screenshot_id": "shot_1d96c65deada",
+    "source_image_ref": "canvas_tutorial_artifacts/context/base/base_screenshot.png",
+    "source_image_hash": "1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe",
+    "raw_size_px": {
+      "w": 768,
+      "h": 512
+    },
+    "device_pixel_ratio": 1.25,
+    "display_scale_factor": 1.25,
+    "coordinate_origin": "top_left",
+    "capture_origin": {
+      "x": 0,
+      "y": 0
+    },
+    "capture_region_logical": {
+      "x": 0,
+      "y": 0,
+      "w": 1536,
+      "h": 864
+    },
+    "logical_window_rect": {
+      "x": 93,
+      "y": 70,
+      "w": 1214,
+      "h": 838
+    },
+    "window_client_logical_rect": {
+      "x": 100,
+      "y": 100,
+      "w": 1200,
+      "h": 800
+    },
+    "screen_logical_rect": {
+      "x": 0,
+      "y": 0,
+      "w": 1536,
+      "h": 864
+    },
+    "screen_physical_rect_px": {
+      "x": 0,
+      "y": 0,
+      "w": 1920,
+      "h": 1080
+    },
+    "monitor_id": "\\\\.\\DISPLAY1",
+    "timestamp": "2026-09-26T11:06:21.899083+00:00",
+    "active_window_title": "Screph Selector — Общий",
+    "active_window_handle": "31327718",
+    "window_rect_source": "win32_foreground_window_at_capture",
+    "capture_source_type": "media_files",
+    "primary_source_image_id": "shot_1d96c65deada"
+  },
+  "coordinate_contract": {
+    "space": "screenshot_raw_px",
+    "units": "px",
+    "origin": "top_left",
+    "source_screenshot_id": "shot_1d96c65deada",
+    "source_image_ref": "canvas_tutorial_artifacts/context/base/base_screenshot.png",
+    "source_image_sha256": "1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe",
+    "raw_size_px": {
+      "w": 768,
+      "h": 512
+    }
+  },
+  "gui_elements": [
+    {
+      "id": "1",
+      "uuid_val": "ce9246c0-0cbb-434b-aa3d-284ad96d3bd3",
+      "display_id": "1",
+      "name": "Element_222c",
+      "bounding_box": {
+        "x1": 15,
+        "y1": 15,
+        "width": 736,
+        "height": 481
+      },
+      "geometry": {
+        "schema_version": "screph.geometry.v1",
+        "type": "rect",
+        "space": "screenshot_raw_px",
+        "units": "px",
+        "origin": "top_left",
+        "bbox": {
+          "x": 15,
+          "y": 15,
+          "w": 736,
+          "h": 481
+        },
+        "closed": true,
+        "geometry_revision": 0,
+        "source": {
+          "revision": "1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe",
+          "size_px": {
+            "w": 768,
+            "h": 512
+          }
+        }
+      },
+      "description_human": "Область поиска учебной детали; не искать вне этой рамки",
+      "parent_id": null,
+      "children_ids": [],
+      "image_series": [
+        {
+          "image_path": "canvas_tutorial_artifacts/elements/element_1/views/entry_000__0.png",
+          "annotation": "0",
+          "region_id": "4e934c1f-e6cf-4812-a790-72261f592c9a",
+          "timestamp": "",
+          "annotation_target_id": "imgseries_1_5bf5235c8b0a",
+          "annotation_state": "auto",
+          "annotation_origin": "auto",
+          "annotation_needs_review": true,
+          "assets": [
+            {
+              "kind": "element_view",
+              "role": "image_series",
+              "ref": "elements/element_1/views/entry_000__0.png",
+              "artifact_ref": "elements/element_1/views/entry_000__0.png",
+              "mime": "image/png",
+              "sha256": "c497314daca7bab2c6c7573516de27e91f1b167883c0a346afe8c9e2aa4f14ad",
+              "path": "canvas_tutorial_artifacts/elements/element_1/views/entry_000__0.png",
+              "metadata": {
+                "element_id": "1",
+                "annotation": "0",
+                "entry_index": 0
+              }
+            }
+          ]
+        },
+        {
+          "annotation": "cv_result; mode=Edges; params=external",
+          "region_id": "bc4798c8-ce38-4c86-adff-27550cb46c9c",
+          "cv_run_id": "run_cv_result__20260926_130447_487573",
+          "output_kind": "mask",
+          "annotation_target_id": "imgseries_1_0bf5fd6be951",
+          "annotation_state": "auto",
+          "annotation_origin": "auto",
+          "annotation_needs_review": true,
+          "annotation_request_action": "cv_result_saved",
+          "annotation_request_target_kind": "image_series_entry"
+        }
+      ],
+      "properties": {
+        "geometry_source_ref": "asset_34159ec2644b401a9db05f62d845c4c0@asset_revision_086ead91297e4376b11a8634ab4da618",
+        "geometry_source_sha256": "1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe",
+        "geometry_source_frame_ref": "asset_34159ec2644b401a9db05f62d845c4c0@asset_revision_086ead91297e4376b11a8634ab4da618:0",
+        "created_sequence": 1,
+        "primary_region_id": "4e934c1f-e6cf-4812-a790-72261f592c9a",
+        "cv_compute_binding": {
+          "format": "screph.cv-compute-binding.v1",
+          "mode": "Edges",
+          "ui_mode": "single_method",
+          "cv_mode": "general",
+          "params": {
+            "aperture_size": 3,
+            "blur": 3,
+            "l2gradient": false,
+            "output_mode": [
+              "binary"
+            ],
+            "threshold1": 45,
+            "threshold2": 135
+          },
+          "pipeline": {},
+          "graph": {},
+          "full_image": false,
+          "source_ref": "asset_34159ec2644b401a9db05f62d845c4c0@asset_revision_086ead91297e4376b11a8634ab4da618",
+          "source_sha256": "sha256:1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe",
+          "presentation_id": "",
+          "presentation_recipe_hash": ""
+        },
+        "cv_compute_lifecycle": {
+          "format": "screph.cv-compute-lifecycle.v1",
+          "intent": {
+            "binding_recipe_hash": "41e2a9d0bf076a77a640729637687996e40e668342913edc959828db2b38dc2d",
+            "selection_context": {
+              "project_ref": "runtime-project:1",
+              "element_id": "1",
+              "geometry_revision": 0,
+              "source_revision": 8,
+              "source_ref": "asset_34159ec2644b401a9db05f62d845c4c0@asset_revision_086ead91297e4376b11a8634ab4da618",
+              "frame_ref": "asset_34159ec2644b401a9db05f62d845c4c0@asset_revision_086ead91297e4376b11a8634ab4da618:0",
+              "timeline_id": "timeline_0d8500f62c654b768cf3e733f0825679",
+              "timeline_revision": 3,
+              "frame_index": 0,
+              "schema_version": "selection-context.v1"
+            },
+            "source_identity": "1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe"
+          },
+          "state": "ready",
+          "result_saved": true,
+          "result_applied": false,
+          "message": "",
+          "result": {
+            "run_id": "run_cv_result__20260926_130447_487573",
+            "artifact_ref": "selections/sel_1__4e934c1f_26836961d005/runs/run_cv_7709249584ca/outputs/mask.png",
+            "artifact_sha256": "278dca6446afea8635c2c8a4081f0167daf9fafbf96349baec274250e9fa8e05"
+          }
+        }
+      }
+    },
+    {
+      "id": "2",
+      "uuid_val": "8d67d17c-bee8-4be8-a677-62716cf6adb6",
+      "display_id": "2",
+      "name": "Element_82dc",
+      "bounding_box": {
+        "x1": 237,
+        "y1": 141,
+        "width": 239,
+        "height": 191
+      },
+      "geometry": {
+        "schema_version": "screph.geometry.v1",
+        "type": "rect",
+        "space": "screenshot_raw_px",
+        "units": "px",
+        "origin": "top_left",
+        "bbox": {
+          "x": 237,
+          "y": 141,
+          "w": 239,
+          "h": 191
+        },
+        "closed": true,
+        "geometry_revision": 0,
+        "source": {
+          "revision": "1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe",
+          "size_px": {
+            "w": 768,
+            "h": 512
+          }
+        }
+      },
+      "description_human": "Найти эту учебную деталь; при отсутствии не возвращать совпадение",
+      "parent_id": null,
+      "children_ids": [],
+      "image_series": [
+        {
+          "image_path": "canvas_tutorial_artifacts/elements/element_2/views/entry_000__0.png",
+          "annotation": "0",
+          "region_id": "ff05784e-ed23-42a3-958c-c812d85f09f0",
+          "timestamp": "",
+          "annotation_target_id": "imgseries_2_2cfc7c28244f",
+          "annotation_state": "auto",
+          "annotation_origin": "auto",
+          "annotation_needs_review": true,
+          "assets": [
+            {
+              "kind": "element_view",
+              "role": "image_series",
+              "ref": "elements/element_2/views/entry_000__0.png",
+              "artifact_ref": "elements/element_2/views/entry_000__0.png",
+              "mime": "image/png",
+              "sha256": "77d32af0ea767532e701c5bda4b6f26cdb6ceb98a73ecbbd0f48118daff07468",
+              "path": "canvas_tutorial_artifacts/elements/element_2/views/entry_000__0.png",
+              "metadata": {
+                "element_id": "2",
+                "annotation": "0",
+                "entry_index": 0
+              }
+            }
+          ]
+        },
+        {
+          "annotation": "cv_result; mode=Edges; params=external",
+          "region_id": "6b24a354-1aa5-483f-9b55-bcff3888407c",
+          "cv_run_id": "run_cv_result__20260926_130530_157637",
+          "output_kind": "mask",
+          "annotation_target_id": "imgseries_2_c342880e6eac",
+          "annotation_state": "auto",
+          "annotation_origin": "auto",
+          "annotation_needs_review": true,
+          "annotation_request_action": "cv_result_saved",
+          "annotation_request_target_kind": "image_series_entry"
+        }
+      ],
+      "properties": {
+        "geometry_source_ref": "asset_34159ec2644b401a9db05f62d845c4c0@asset_revision_086ead91297e4376b11a8634ab4da618",
+        "geometry_source_sha256": "1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe",
+        "geometry_source_frame_ref": "asset_34159ec2644b401a9db05f62d845c4c0@asset_revision_086ead91297e4376b11a8634ab4da618:0",
+        "created_sequence": 2,
+        "primary_region_id": "ff05784e-ed23-42a3-958c-c812d85f09f0",
+        "cv_compute_binding": {
+          "format": "screph.cv-compute-binding.v1",
+          "mode": "Edges",
+          "ui_mode": "single_method",
+          "cv_mode": "general",
+          "params": {
+            "aperture_size": 3,
+            "blur": 3,
+            "l2gradient": false,
+            "output_mode": [
+              "binary"
+            ],
+            "threshold1": 45,
+            "threshold2": 135
+          },
+          "pipeline": {},
+          "graph": {},
+          "full_image": false,
+          "source_ref": "asset_34159ec2644b401a9db05f62d845c4c0@asset_revision_086ead91297e4376b11a8634ab4da618",
+          "source_sha256": "sha256:1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe",
+          "presentation_id": "",
+          "presentation_recipe_hash": ""
+        },
+        "cv_compute_lifecycle": {
+          "format": "screph.cv-compute-lifecycle.v1",
+          "intent": {
+            "binding_recipe_hash": "41e2a9d0bf076a77a640729637687996e40e668342913edc959828db2b38dc2d",
+            "selection_context": {
+              "project_ref": "runtime-project:1",
+              "element_id": "2",
+              "geometry_revision": 0,
+              "source_revision": 8,
+              "source_ref": "asset_34159ec2644b401a9db05f62d845c4c0@asset_revision_086ead91297e4376b11a8634ab4da618",
+              "frame_ref": "asset_34159ec2644b401a9db05f62d845c4c0@asset_revision_086ead91297e4376b11a8634ab4da618:0",
+              "timeline_id": "timeline_0d8500f62c654b768cf3e733f0825679",
+              "timeline_revision": 3,
+              "frame_index": 0,
+              "schema_version": "selection-context.v1"
+            },
+            "source_identity": "1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe"
+          },
+          "state": "ready",
+          "result_saved": true,
+          "result_applied": false,
+          "message": "",
+          "result": {
+            "run_id": "run_cv_result__20260926_130530_157637",
+            "artifact_ref": "selections/sel_2__ff05784e_3db3886e64c6/runs/run_cv_792afb8dcccc/outputs/mask.png",
+            "artifact_sha256": "d87c31ad9cc136975537aa23fc892c4bd5fae9d97ca919bbe4b54ebd8dd25933"
+          }
+        }
+      }
+    }
+  ],
+  "feature_schema_version": "0.2.0",
+  "feature_schema_version_numeric": 2,
+  "image_features": [
+    {
+      "id": "feat_5e5ae8e81011",
+      "kind": "region",
+      "name": "Region",
+      "created_at": "2026-09-26T11:04:12.336536+00:00",
+      "updated_at": "2026-09-26T11:04:12.336536+00:00",
+      "display_id": "3",
+      "geometry": {
+        "schema_version": "screph.geometry.v1",
+        "type": "rect",
+        "space": "screenshot_raw_px",
+        "units": "px",
+        "origin": "top_left",
+        "bbox": {
+          "x": 540,
+          "y": 177,
+          "w": 149,
+          "h": 136
+        },
+        "closed": true,
+        "geometry_revision": 0,
+        "source": {
+          "revision": "1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe",
+          "size_px": {
+            "w": 768,
+            "h": 512
+          }
+        }
+      },
+      "summary": {
+        "area_px": 20264,
+        "mean_rgb": [
+          159,
+          182,
+          202
+        ],
+        "dominant_hex": [
+          "#9FB6CA"
+        ],
+        "sample_count": 1292
+      },
+      "authoring_selector_mode": "general",
+      "properties": {
+        "geometry_source_ref": "asset_34159ec2644b401a9db05f62d845c4c0@asset_revision_086ead91297e4376b11a8634ab4da618",
+        "geometry_source_sha256": "1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe",
+        "geometry_source_frame_ref": "asset_34159ec2644b401a9db05f62d845c4c0@asset_revision_086ead91297e4376b11a8634ab4da618:0",
+        "geometry_source_revision": "1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe",
+        "geometry_coordinate_space": "screenshot_raw_px"
+      },
+      "assets": [
+        {
+          "kind": "crop",
+          "role": "source_crop",
+          "ref": "features/feat_5e5ae8e81011__region/source_crop.png",
+          "artifact_ref": "features/feat_5e5ae8e81011__region/source_crop.png",
+          "mime": "image/png",
+          "sha256": "f17b5d0ffbd907307865c1534d0e6412b3d434e1b890632e071420dc0d022c31",
+          "path": "canvas_tutorial_artifacts/features/feat_5e5ae8e81011__region/source_crop.png",
+          "size_px": {
+            "w": 149,
+            "h": 136
+          },
+          "source": {
+            "created_from_screenshot_sha256": "1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe",
+            "bbox_at_capture": {
+              "x": 540,
+              "y": 177,
+              "w": 149,
+              "h": 136
+            }
+          },
+          "lifecycle": {
+            "stale": false,
+            "generated_at": "2026-09-26T11:06:30.600919+00:00"
+          },
+          "stale": false,
+          "created_from_screenshot_sha256": "1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe",
+          "bbox_at_capture": {
+            "x": 540,
+            "y": 177,
+            "w": 149,
+            "h": 136
+          },
+          "generated_at": "2026-09-26T11:06:30.600919+00:00"
+        },
+        {
+          "kind": "mask",
+          "role": "mask",
+          "ref": "features/feat_5e5ae8e81011__region/mask.png",
+          "artifact_ref": "features/feat_5e5ae8e81011__region/mask.png",
+          "mime": "image/png",
+          "sha256": "a5c912072fdec80b4e0f155318d363a36260352663926fce1df53f1a836d171d",
+          "path": "canvas_tutorial_artifacts/features/feat_5e5ae8e81011__region/mask.png",
+          "size_px": {
+            "w": 149,
+            "h": 136
+          },
+          "source": {
+            "created_from_screenshot_sha256": "1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe",
+            "bbox_at_capture": {
+              "x": 540,
+              "y": 177,
+              "w": 149,
+              "h": 136
+            }
+          },
+          "lifecycle": {
+            "stale": false,
+            "generated_at": "2026-09-26T11:06:30.600919+00:00"
+          },
+          "stale": false,
+          "created_from_screenshot_sha256": "1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe",
+          "bbox_at_capture": {
+            "x": 540,
+            "y": 177,
+            "w": 149,
+            "h": 136
+          },
+          "generated_at": "2026-09-26T11:06:30.600919+00:00"
+        },
+        {
+          "kind": "preview",
+          "role": "preview",
+          "ref": "features/feat_5e5ae8e81011__region/preview.png",
+          "artifact_ref": "features/feat_5e5ae8e81011__region/preview.png",
+          "mime": "image/png",
+          "sha256": "940a27e6365d1cd88d1b21f91407cc8d4c8c70485104ac5196a21f619d1eba7e",
+          "path": "canvas_tutorial_artifacts/features/feat_5e5ae8e81011__region/preview.png",
+          "size_px": {
+            "w": 149,
+            "h": 136
+          },
+          "source": {
+            "created_from_screenshot_sha256": "1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe",
+            "bbox_at_capture": {
+              "x": 540,
+              "y": 177,
+              "w": 149,
+              "h": 136
+            }
+          },
+          "lifecycle": {
+            "stale": false,
+            "generated_at": "2026-09-26T11:06:30.600919+00:00"
+          },
+          "stale": false,
+          "created_from_screenshot_sha256": "1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe",
+          "bbox_at_capture": {
+            "x": 540,
+            "y": 177,
+            "w": 149,
+            "h": 136
+          },
+          "generated_at": "2026-09-26T11:06:30.600919+00:00"
+        }
+      ],
+      "source": {
+        "source_image_id": "shot_1d96c65deada",
+        "screenshot_id": "shot_1d96c65deada",
+        "source_image_sha256": "1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe",
+        "source_image_ref": "canvas_tutorial_artifacts/context/base/base_screenshot.png"
+      }
+    }
+  ],
+  "markup_groups": [],
+  "feature_match_schema_version": 1,
+  "feature_matches": [],
+  "edges": [
+    {
+      "id": "7741d6c2-1fbd-4aba-a3a8-4091bd149784",
+      "source": {
+        "kind": "element",
+        "id": "2"
+      },
+      "target": {
+        "kind": "feature",
+        "id": "feat_5e5ae8e81011"
+      },
+      "edge_type": "association",
+      "description": ""
+    }
+  ],
+  "canvas_object_state": {
+    "hidden_ids": {
+      "element": [],
+      "feature": [],
+      "edge": []
+    },
+    "locked_objects": [],
+    "last_roi_element_id": "2"
+  },
+  "canvas_layer_state": {
+    "layers": [
+      {
+        "id": "base",
+        "visible": true,
+        "opacity": 1.0
+      },
+      {
+        "id": "cv",
+        "visible": true,
+        "opacity": 1.0
+      },
+      {
+        "id": "annotations",
+        "visible": true,
+        "opacity": 1.0
+      },
+      {
+        "id": "features",
+        "visible": true,
+        "opacity": 1.0
+      },
+      {
+        "id": "agent",
+        "visible": true,
+        "opacity": 1.0
+      },
+      {
+        "id": "measurements",
+        "visible": true,
+        "opacity": 1.0
+      }
+    ]
+  },
+  "cv_result_manifest_path": "canvas_tutorial_artifacts/manifests/result_manifest.json",
+  "save_profile": {
+    "project_target_by_mode": {
+      "general": "screph_cv",
+      "gui_automation": "screph_automate",
+      "industrial": "screph_cv",
+      "uav": "screph_cv",
+      "ground_robotics": "screph_cv"
+    },
+    "code_tool_mode": "codegen",
+    "open_code_tool_after_save": false,
+    "save_scope": "current_project",
+    "feature_output_profile": {
+      "mode": "full",
+      "coordinate_space": "screenshot_raw_px",
+      "include_color_formats": [
+        "rgb",
+        "hex",
+        "hsv"
+      ],
+      "include_assets": true,
+      "include_summary": true,
+      "include_owner_links": true,
+      "include_debug": false
+    },
+    "result_project": {
+      "agent_documents": {
+        "enabled": false,
+        "use_for_agent_handoff": true,
+        "detail_level": "balanced",
+        "archive_referenced_json": true,
+        "include_geometry": true,
+        "include_relations": true,
+        "include_visual_resource_catalog": true,
+        "include_cv_summaries": true,
+        "include_capture_context": false,
+        "include_ui_state": false,
+        "include_diagnostics": false,
+        "include_empty_sections": false,
+        "pretty_print": false,
+        "max_entities_per_section": 500,
+        "max_text_chars": 4000
+      },
+      "python_environment": {
+        "enabled": false,
+        "manager": "auto",
+        "python_version": "3.12.10",
+        "missing_component_action": "ask",
+        "dependency_versions": {
+          "numpy": "1.26.3",
+          "Pillow": "10.2.0",
+          "opencv-python": "4.9.0.80",
+          "pytesseract": "0.3.10",
+          "PyAutoGUI": "0.9.54",
+          "mss": "9.0.1",
+          "pywin32": "312",
+          "defusedxml": "0.7.1",
+          "hidapi": "0.15.0",
+          "torch": "2.6.0",
+          "torchvision": "0.21.0",
+          "pytorch-ignite": "0.5.5",
+          "ultralytics": "8.3.181",
+          "ultralytics-thop": "2.1.6",
+          "timm": "1.0.26",
+          "transformers": "4.41.2",
+          "huggingface-hub": "0.36.2",
+          "jsonschema": "4.26.0",
+          "referencing": "0.37.0"
+        },
+        "create_pyproject": true,
+        "create_requirements": true,
+        "sync_dependencies": false,
+        "allow_network": false,
+        "include_target_dependencies": true,
+        "include_ml_dependencies": false,
+        "setup_timeout_seconds": 900
+      }
+    }
+  },
+  "timeline_selection": {
+    "json_role": "timeline_selection_snapshot",
+    "schema_version": 1,
+    "schema_version_semver": "0.1.0",
+    "producer": "Screph",
+    "coordinate_contract": {
+      "space": "capture_timeline_frame_index",
+      "units": "frame",
+      "origin": "zero_based"
+    },
+    "active_selection_id": "",
+    "selections": []
+  },
+  "regions": {
+    "4e934c1f-e6cf-4812-a790-72261f592c9a": {
+      "image_path": "canvas_tutorial_artifacts/elements/element_1/views/entry_000__0.png",
+      "annotation": "0",
+      "kind": "element_view"
+    },
+    "bc4798c8-ce38-4c86-adff-27550cb46c9c": {
+      "annotation": "cv_result; mode=Edges; params=external",
+      "kind": "cv_result",
+      "cv_run_id": "run_cv_result__20260926_130447_487573",
+      "cv_metadata_path": "canvas_tutorial_artifacts/selections/sel_1__4e934c1f_26836961d005/runs/run_cv_7709249584ca/config_snapshot.json",
+      "image_path": "canvas_tutorial_artifacts/selections/sel_1__4e934c1f_26836961d005/runs/run_cv_7709249584ca/outputs/mask.png",
+      "output_kind": "mask"
+    },
+    "ff05784e-ed23-42a3-958c-c812d85f09f0": {
+      "image_path": "canvas_tutorial_artifacts/elements/element_2/views/entry_000__0.png",
+      "annotation": "0",
+      "kind": "element_view"
+    },
+    "6b24a354-1aa5-483f-9b55-bcff3888407c": {
+      "annotation": "cv_result; mode=Edges; params=external",
+      "kind": "cv_result",
+      "cv_run_id": "run_cv_result__20260926_130530_157637",
+      "cv_metadata_path": "canvas_tutorial_artifacts/selections/sel_2__ff05784e_3db3886e64c6/runs/run_cv_792afb8dcccc/config_snapshot.json",
+      "image_path": "canvas_tutorial_artifacts/selections/sel_2__ff05784e_3db3886e64c6/runs/run_cv_792afb8dcccc/outputs/mask.png",
+      "output_kind": "mask"
+    }
+  },
+  "metadata": {
+    "source_images_write_report": {
+      "status": "ok",
+      "artifacts_written": [
+        {
+          "kind": "full_source_image",
+          "ref": "context/base/base_screenshot.png",
+          "artifact_ref": "context/base/base_screenshot.png",
+          "path": "canvas_tutorial_artifacts/context/base/base_screenshot.png",
+          "role": "base_screenshot",
+          "mime": "image/png",
+          "sha256": "1d96c65deadaf93bf76bd0398c24e0582ce0b2f5976133fbb718d649f77075fe"
+        }
+      ],
+      "warnings": [],
+      "errors": []
+    },
+    "domain_write_report": {
+      "status": "ok",
+      "artifacts_written": [
+        {
+          "kind": "element_view",
+          "ref": "elements/element_1/views/entry_000__0.png",
+          "artifact_ref": "elements/element_1/views/entry_000__0.png",
+          "path": "canvas_tutorial_artifacts/elements/element_1/views/entry_000__0.png",
+          "role": "image_series"
+        },
+        {
+          "kind": "source_image",
+          "ref": "image_objects/e6d77f3344cdd81169def3f8fd765450ce9d110091db9c30a3f92dd5f130c35c.image.json",
+          "artifact_ref": "image_objects/e6d77f3344cdd81169def3f8fd765450ce9d110091db9c30a3f92dd5f130c35c.image.json",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\image_objects\\e6d77f3344cdd81169def3f8fd765450ce9d110091db9c30a3f92dd5f130c35c.image.json",
+          "role": "source"
+        },
+        {
+          "kind": "execution_recipe",
+          "ref": "selections/sel_1__4e934c1f_26836961d005/runs/run_cv_7709249584ca/execution_recipe.json",
+          "artifact_ref": "selections/sel_1__4e934c1f_26836961d005/runs/run_cv_7709249584ca/execution_recipe.json",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\selections\\sel_1__4e934c1f_26836961d005\\runs\\run_cv_7709249584ca\\execution_recipe.json",
+          "role": "execution_recipe"
+        },
+        {
+          "kind": "config_snapshot",
+          "ref": "selections/sel_1__4e934c1f_26836961d005/runs/run_cv_7709249584ca/config_snapshot.json",
+          "artifact_ref": "selections/sel_1__4e934c1f_26836961d005/runs/run_cv_7709249584ca/config_snapshot.json",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\selections\\sel_1__4e934c1f_26836961d005\\runs\\run_cv_7709249584ca\\config_snapshot.json",
+          "role": "config"
+        },
+        {
+          "kind": "metrics",
+          "ref": "selections/sel_1__4e934c1f_26836961d005/runs/run_cv_7709249584ca/metrics.json",
+          "artifact_ref": "selections/sel_1__4e934c1f_26836961d005/runs/run_cv_7709249584ca/metrics.json",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\selections\\sel_1__4e934c1f_26836961d005\\runs\\run_cv_7709249584ca\\metrics.json",
+          "role": "metrics"
+        },
+        {
+          "kind": "mask",
+          "ref": "selections/sel_1__4e934c1f_26836961d005/runs/run_cv_7709249584ca/outputs/mask.png",
+          "artifact_ref": "selections/sel_1__4e934c1f_26836961d005/runs/run_cv_7709249584ca/outputs/mask.png",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\selections\\sel_1__4e934c1f_26836961d005\\runs\\run_cv_7709249584ca\\outputs\\mask.png",
+          "role": "standard_output"
+        },
+        {
+          "kind": "canonical_source",
+          "ref": "image_objects/7fe43a881aae784919c20fa3cda0af9434c2b9fa587f9d2e69a0b4f8f2f179bd.png",
+          "artifact_ref": "image_objects/7fe43a881aae784919c20fa3cda0af9434c2b9fa587f9d2e69a0b4f8f2f179bd.png",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\image_objects\\7fe43a881aae784919c20fa3cda0af9434c2b9fa587f9d2e69a0b4f8f2f179bd.png",
+          "role": "source"
+        },
+        {
+          "kind": "source_image",
+          "ref": "image_objects/e6d77f3344cdd81169def3f8fd765450ce9d110091db9c30a3f92dd5f130c35c.image.json",
+          "artifact_ref": "image_objects/e6d77f3344cdd81169def3f8fd765450ce9d110091db9c30a3f92dd5f130c35c.image.json",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\image_objects\\e6d77f3344cdd81169def3f8fd765450ce9d110091db9c30a3f92dd5f130c35c.image.json",
+          "role": "source"
+        },
+        {
+          "kind": "contours_json",
+          "ref": "selections/sel_1__4e934c1f_26836961d005/runs/run_cv_7709249584ca/extra/contours_json.json",
+          "artifact_ref": "selections/sel_1__4e934c1f_26836961d005/runs/run_cv_7709249584ca/extra/contours_json.json",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\selections\\sel_1__4e934c1f_26836961d005\\runs\\run_cv_7709249584ca\\extra\\contours_json.json",
+          "role": "geometry"
+        },
+        {
+          "kind": "canonical_source",
+          "ref": "image_objects/7fe43a881aae784919c20fa3cda0af9434c2b9fa587f9d2e69a0b4f8f2f179bd.png",
+          "artifact_ref": "image_objects/7fe43a881aae784919c20fa3cda0af9434c2b9fa587f9d2e69a0b4f8f2f179bd.png",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\image_objects\\7fe43a881aae784919c20fa3cda0af9434c2b9fa587f9d2e69a0b4f8f2f179bd.png",
+          "role": "source"
+        },
+        {
+          "kind": "source_image",
+          "ref": "image_objects/e6d77f3344cdd81169def3f8fd765450ce9d110091db9c30a3f92dd5f130c35c.image.json",
+          "artifact_ref": "image_objects/e6d77f3344cdd81169def3f8fd765450ce9d110091db9c30a3f92dd5f130c35c.image.json",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\image_objects\\e6d77f3344cdd81169def3f8fd765450ce9d110091db9c30a3f92dd5f130c35c.image.json",
+          "role": "source"
+        },
+        {
+          "kind": "method_catalog_snapshot",
+          "ref": "selections/sel_1__4e934c1f_26836961d005/runs/run_cv_7709249584ca/extra/method_9fa33046b137.json",
+          "artifact_ref": "selections/sel_1__4e934c1f_26836961d005/runs/run_cv_7709249584ca/extra/method_9fa33046b137.json",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\selections\\sel_1__4e934c1f_26836961d005\\runs\\run_cv_7709249584ca\\extra\\method_9fa33046b137.json",
+          "role": "structured_result"
+        },
+        {
+          "kind": "returned_data",
+          "ref": "selections/sel_1__4e934c1f_26836961d005/runs/run_cv_7709249584ca/extra/returned_data.json",
+          "artifact_ref": "selections/sel_1__4e934c1f_26836961d005/runs/run_cv_7709249584ca/extra/returned_data.json",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\selections\\sel_1__4e934c1f_26836961d005\\runs\\run_cv_7709249584ca\\extra\\returned_data.json",
+          "role": "structured_result"
+        },
+        {
+          "kind": "element_view",
+          "ref": "elements/element_2/views/entry_000__0.png",
+          "artifact_ref": "elements/element_2/views/entry_000__0.png",
+          "path": "canvas_tutorial_artifacts/elements/element_2/views/entry_000__0.png",
+          "role": "image_series"
+        },
+        {
+          "kind": "source_image",
+          "ref": "image_objects/cc4404ab09584c8bc2855136110969ffb791375ebffbb0c96b47f492ef88a82a.image.json",
+          "artifact_ref": "image_objects/cc4404ab09584c8bc2855136110969ffb791375ebffbb0c96b47f492ef88a82a.image.json",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\image_objects\\cc4404ab09584c8bc2855136110969ffb791375ebffbb0c96b47f492ef88a82a.image.json",
+          "role": "source"
+        },
+        {
+          "kind": "execution_recipe",
+          "ref": "selections/sel_2__ff05784e_3db3886e64c6/runs/run_cv_792afb8dcccc/execution_recipe.json",
+          "artifact_ref": "selections/sel_2__ff05784e_3db3886e64c6/runs/run_cv_792afb8dcccc/execution_recipe.json",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\selections\\sel_2__ff05784e_3db3886e64c6\\runs\\run_cv_792afb8dcccc\\execution_recipe.json",
+          "role": "execution_recipe"
+        },
+        {
+          "kind": "config_snapshot",
+          "ref": "selections/sel_2__ff05784e_3db3886e64c6/runs/run_cv_792afb8dcccc/config_snapshot.json",
+          "artifact_ref": "selections/sel_2__ff05784e_3db3886e64c6/runs/run_cv_792afb8dcccc/config_snapshot.json",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\selections\\sel_2__ff05784e_3db3886e64c6\\runs\\run_cv_792afb8dcccc\\config_snapshot.json",
+          "role": "config"
+        },
+        {
+          "kind": "metrics",
+          "ref": "selections/sel_2__ff05784e_3db3886e64c6/runs/run_cv_792afb8dcccc/metrics.json",
+          "artifact_ref": "selections/sel_2__ff05784e_3db3886e64c6/runs/run_cv_792afb8dcccc/metrics.json",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\selections\\sel_2__ff05784e_3db3886e64c6\\runs\\run_cv_792afb8dcccc\\metrics.json",
+          "role": "metrics"
+        },
+        {
+          "kind": "mask",
+          "ref": "selections/sel_2__ff05784e_3db3886e64c6/runs/run_cv_792afb8dcccc/outputs/mask.png",
+          "artifact_ref": "selections/sel_2__ff05784e_3db3886e64c6/runs/run_cv_792afb8dcccc/outputs/mask.png",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\selections\\sel_2__ff05784e_3db3886e64c6\\runs\\run_cv_792afb8dcccc\\outputs\\mask.png",
+          "role": "standard_output"
+        },
+        {
+          "kind": "canonical_source",
+          "ref": "image_objects/7fe43a881aae784919c20fa3cda0af9434c2b9fa587f9d2e69a0b4f8f2f179bd.png",
+          "artifact_ref": "image_objects/7fe43a881aae784919c20fa3cda0af9434c2b9fa587f9d2e69a0b4f8f2f179bd.png",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\image_objects\\7fe43a881aae784919c20fa3cda0af9434c2b9fa587f9d2e69a0b4f8f2f179bd.png",
+          "role": "source"
+        },
+        {
+          "kind": "source_image",
+          "ref": "image_objects/cc4404ab09584c8bc2855136110969ffb791375ebffbb0c96b47f492ef88a82a.image.json",
+          "artifact_ref": "image_objects/cc4404ab09584c8bc2855136110969ffb791375ebffbb0c96b47f492ef88a82a.image.json",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\image_objects\\cc4404ab09584c8bc2855136110969ffb791375ebffbb0c96b47f492ef88a82a.image.json",
+          "role": "source"
+        },
+        {
+          "kind": "contours_json",
+          "ref": "selections/sel_2__ff05784e_3db3886e64c6/runs/run_cv_792afb8dcccc/extra/contours_json.json",
+          "artifact_ref": "selections/sel_2__ff05784e_3db3886e64c6/runs/run_cv_792afb8dcccc/extra/contours_json.json",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\selections\\sel_2__ff05784e_3db3886e64c6\\runs\\run_cv_792afb8dcccc\\extra\\contours_json.json",
+          "role": "geometry"
+        },
+        {
+          "kind": "canonical_source",
+          "ref": "image_objects/7fe43a881aae784919c20fa3cda0af9434c2b9fa587f9d2e69a0b4f8f2f179bd.png",
+          "artifact_ref": "image_objects/7fe43a881aae784919c20fa3cda0af9434c2b9fa587f9d2e69a0b4f8f2f179bd.png",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\image_objects\\7fe43a881aae784919c20fa3cda0af9434c2b9fa587f9d2e69a0b4f8f2f179bd.png",
+          "role": "source"
+        },
+        {
+          "kind": "source_image",
+          "ref": "image_objects/cc4404ab09584c8bc2855136110969ffb791375ebffbb0c96b47f492ef88a82a.image.json",
+          "artifact_ref": "image_objects/cc4404ab09584c8bc2855136110969ffb791375ebffbb0c96b47f492ef88a82a.image.json",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\image_objects\\cc4404ab09584c8bc2855136110969ffb791375ebffbb0c96b47f492ef88a82a.image.json",
+          "role": "source"
+        },
+        {
+          "kind": "method_catalog_snapshot",
+          "ref": "selections/sel_2__ff05784e_3db3886e64c6/runs/run_cv_792afb8dcccc/extra/method_9fa33046b137.json",
+          "artifact_ref": "selections/sel_2__ff05784e_3db3886e64c6/runs/run_cv_792afb8dcccc/extra/method_9fa33046b137.json",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\selections\\sel_2__ff05784e_3db3886e64c6\\runs\\run_cv_792afb8dcccc\\extra\\method_9fa33046b137.json",
+          "role": "structured_result"
+        },
+        {
+          "kind": "returned_data",
+          "ref": "selections/sel_2__ff05784e_3db3886e64c6/runs/run_cv_792afb8dcccc/extra/returned_data.json",
+          "artifact_ref": "selections/sel_2__ff05784e_3db3886e64c6/runs/run_cv_792afb8dcccc/extra/returned_data.json",
+          "path": "C:\\Screph\\demo\\recording\\canvas-tutorial\\ten-steps\\saved-and-reopened-copy\\final-model-workspace\\tour-ff114f49\\projects\\canvas_tutorial\\SCREPH_SOURCE_PROJECT\\canvas_tutorial_artifacts.__staging\\selections\\sel_2__ff05784e_3db3886e64c6\\runs\\run_cv_792afb8dcccc\\extra\\returned_data.json",
+          "role": "structured_result"
+        },
+        {
+          "kind": "feature_asset",
+          "ref": "features/feat_5e5ae8e81011__region/source_crop.png",
+          "artifact_ref": "features/feat_5e5ae8e81011__region/source_crop.png",
+          "path": "canvas_tutorial_artifacts/features/feat_5e5ae8e81011__region/source_crop.png",
+          "role": "source_crop"
+        },
+        {
+          "kind": "feature_mask",
+          "ref": "features/feat_5e5ae8e81011__region/mask.png",
+          "artifact_ref": "features/feat_5e5ae8e81011__region/mask.png",
+          "path": "canvas_tutorial_artifacts/features/feat_5e5ae8e81011__region/mask.png",
+          "role": "mask"
+        },
+        {
+          "kind": "feature_preview",
+          "ref": "features/feat_5e5ae8e81011__region/preview.png",
+          "artifact_ref": "features/feat_5e5ae8e81011__region/preview.png",
+          "path": "canvas_tutorial_artifacts/features/feat_5e5ae8e81011__region/preview.png",
+          "role": "preview"
+        }
+      ],
+      "warnings": [],
+      "errors": []
+    },
+    "feature_validation_report": {
+      "status": "ok",
+      "issue_count": 0,
+      "error_count": 0,
+      "warning_count": 0,
+      "feature_issues": [],
+      "feature_issue_summary": {
+        "status": "ok",
+        "feature_count": 1,
+        "issue_count": 0,
+        "error_count": 0,
+        "warning_count": 0,
+        "affected_feature_count": 0
+      }
+    },
+    "artifact_validation_report": {
+      "status": "ok",
+      "artifacts_checked": 24,
+      "hashes_checked": 15,
+      "paths_checked": 11,
+      "missing_artifacts_count": 0,
+      "missing_artifacts": [],
+      "hash_mismatches_count": 0,
+      "hash_mismatches": [],
+      "read_errors_count": 0,
+      "read_errors": [],
+      "absolute_paths_count": 0,
+      "absolute_paths": [],
+      "schema_errors_count": 0,
+      "schema_errors": [],
+      "consistency_errors_count": 0,
+      "consistency_errors": [],
+      "coordinate_errors_count": 0,
+      "coordinate_errors": [],
+      "asset_state_errors_count": 0,
+      "asset_state_errors": []
+    },
+    "save_diagnostics_summary": {
+      "status": "ok",
+      "issue_count": 0,
+      "reports_count": 4
+    }
+  }
+}

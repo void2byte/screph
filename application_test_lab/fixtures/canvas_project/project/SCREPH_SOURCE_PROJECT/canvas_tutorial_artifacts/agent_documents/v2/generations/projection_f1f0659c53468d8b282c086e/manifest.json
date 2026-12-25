@@ -1,0 +1,320 @@
+{
+  "$schema": "https://screph.local/schemas/screph-agent-document-archive-2.0.0.schema.json",
+  "agent_context": {
+    "ref": "canvas_tutorial_artifacts/agent_documents/v2/generations/projection_f1f0659c53468d8b282c086e/agent_context.json",
+    "sha256_bytes": "sha256:ab5679f6486339c5e6e809e001bbccbe1ece1940bd5b490496d43af00b2bae97",
+    "size_bytes": 27959
+  },
+  "archive_policy": {
+    "canonical_exact_bytes": true,
+    "content_addressed": true,
+    "cv_code_exact_bytes": true,
+    "referenced_json_exact_bytes": true
+  },
+  "canonical_sha256_bytes": "sha256:eb8c682e6fe5be275f32a1a81fd58ef5118c32dae6cf29b7977bd52fcdfb29bd",
+  "created_at": "2026-09-26T13:06:21.635771Z",
+  "json_role": "agent_document_archive_manifest",
+  "metrics": {
+    "agent_context_size_bytes": 27959,
+    "agent_context_to_canonical_ratio": 0.610432,
+    "archived_source_size_bytes": 149175,
+    "canonical_reduction_bytes": 17843,
+    "canonical_size_bytes": 45802,
+    "omitted_section_count": 13,
+    "truncated_field_count": 0,
+    "unavailable_source_document_count": 0
+  },
+  "profile_sha256_bytes": "sha256:28cf543eb99b4f29beb761ea4ac099563ae69dc18cb6633d73c111f24e24f922",
+  "projection_id": "projection_f1f0659c53468d8b282c086e",
+  "schema_version": "2.0.0",
+  "source_documents": [
+    {
+      "archive_ref": "canvas_tutorial_artifacts/agent_documents/v2/archive/sha256/eb/eb8c682e6fe5be275f32a1a81fd58ef5118c32dae6cf29b7977bd52fcdfb29bd.json",
+      "json_role": "canonical_project",
+      "media_type": "application/json",
+      "original_ref": "canvas_tutorial.json",
+      "original_refs": [
+        "canvas_tutorial.json"
+      ],
+      "required_for_cv_code": false,
+      "roles": [
+        "canonical_project"
+      ],
+      "sha256_bytes": "sha256:eb8c682e6fe5be275f32a1a81fd58ef5118c32dae6cf29b7977bd52fcdfb29bd",
+      "size_bytes": 45802,
+      "source_id": "source_a0a3e37af5d700fa223c81fc"
+    },
+    {
+      "archive_ref": "canvas_tutorial_artifacts/agent_documents/v2/archive/sha256/0f/0f338b6b13a3fc7d868b437fc8e21a0cf2d4f5656e0272933158a6b833d94e24.py",
+      "json_role": "cv_method_code",
+      "media_type": "text/x-python",
+      "original_ref": "canvas_tutorial_artifacts/cv_code/objects/0f338b6b13a3fc7d868b437fc8e21a0cf2d4f5656e0272933158a6b833d94e24",
+      "original_refs": [
+        "canvas_tutorial_artifacts/cv_code/objects/0f338b6b13a3fc7d868b437fc8e21a0cf2d4f5656e0272933158a6b833d94e24"
+      ],
+      "required_for_cv_code": true,
+      "roles": [
+        "cv_method_code"
+      ],
+      "sha256_bytes": "sha256:0f338b6b13a3fc7d868b437fc8e21a0cf2d4f5656e0272933158a6b833d94e24",
+      "size_bytes": 3206,
+      "source_id": "source_7dfc3e7cba9beb11d39dac15"
+    },
+    {
+      "archive_ref": "canvas_tutorial_artifacts/agent_documents/v2/archive/sha256/21/21e0ffb832fad6eb7e3936e981054d24c89a19c45819ed8d2ec389e0d56ac178.py",
+      "json_role": "cv_method_code",
+      "media_type": "text/x-python",
+      "original_ref": "canvas_tutorial_artifacts/cv_code/objects/21e0ffb832fad6eb7e3936e981054d24c89a19c45819ed8d2ec389e0d56ac178",
+      "original_refs": [
+        "canvas_tutorial_artifacts/cv_code/objects/21e0ffb832fad6eb7e3936e981054d24c89a19c45819ed8d2ec389e0d56ac178"
+      ],
+      "required_for_cv_code": true,
+      "roles": [
+        "cv_method_code"
+      ],
+      "sha256_bytes": "sha256:21e0ffb832fad6eb7e3936e981054d24c89a19c45819ed8d2ec389e0d56ac178",
+      "size_bytes": 786,
+      "source_id": "source_8dabc6cc5a290e70ad1e2200"
+    },
+    {
+      "archive_ref": "canvas_tutorial_artifacts/agent_documents/v2/archive/sha256/3e/3e13a792bad08f0512dc6df70ea01244d09f1b65126c0633707034613919b2fc.json",
+      "json_role": "cv_code_manifest",
+      "media_type": "application/json",
+      "original_ref": "canvas_tutorial_artifacts/cv_code/objects/3e13a792bad08f0512dc6df70ea01244d09f1b65126c0633707034613919b2fc",
+      "original_refs": [
+        "canvas_tutorial_artifacts/cv_code/objects/3e13a792bad08f0512dc6df70ea01244d09f1b65126c0633707034613919b2fc"
+      ],
+      "required_for_cv_code": true,
+      "roles": [
+        "cv_code_manifest"
+      ],
+      "sha256_bytes": "sha256:3e13a792bad08f0512dc6df70ea01244d09f1b65126c0633707034613919b2fc",
+      "size_bytes": 8370,
+      "source_id": "source_fe84b0f9767d3977078fcfd3"
+    },
+    {
+      "archive_ref": "canvas_tutorial_artifacts/agent_documents/v2/archive/sha256/45/4506b583ee4fee2c490ef57504f3327eb5c4e709b7f06980e5be1d125dc65dfb.py",
+      "json_role": "cv_method_code",
+      "media_type": "text/x-python",
+      "original_ref": "canvas_tutorial_artifacts/cv_code/objects/4506b583ee4fee2c490ef57504f3327eb5c4e709b7f06980e5be1d125dc65dfb",
+      "original_refs": [
+        "canvas_tutorial_artifacts/cv_code/objects/4506b583ee4fee2c490ef57504f3327eb5c4e709b7f06980e5be1d125dc65dfb"
+      ],
+      "required_for_cv_code": true,
+      "roles": [
+        "cv_method_code"
+      ],
+      "sha256_bytes": "sha256:4506b583ee4fee2c490ef57504f3327eb5c4e709b7f06980e5be1d125dc65dfb",
+      "size_bytes": 5653,
+      "source_id": "source_2e2f1b03dee890e3a5af1520"
+    },
+    {
+      "archive_ref": "canvas_tutorial_artifacts/agent_documents/v2/archive/sha256/56/564436dc6b8f43726c2d13e440fa3584b1c4a9445536813318ef55cf7a32b8bd.py",
+      "json_role": "cv_method_code",
+      "media_type": "text/x-python",
+      "original_ref": "canvas_tutorial_artifacts/cv_code/objects/564436dc6b8f43726c2d13e440fa3584b1c4a9445536813318ef55cf7a32b8bd",
+      "original_refs": [
+        "canvas_tutorial_artifacts/cv_code/objects/564436dc6b8f43726c2d13e440fa3584b1c4a9445536813318ef55cf7a32b8bd"
+      ],
+      "required_for_cv_code": true,
+      "roles": [
+        "cv_method_code"
+      ],
+      "sha256_bytes": "sha256:564436dc6b8f43726c2d13e440fa3584b1c4a9445536813318ef55cf7a32b8bd",
+      "size_bytes": 2552,
+      "source_id": "source_095cdb9de281b49135cb5caa"
+    },
+    {
+      "archive_ref": "canvas_tutorial_artifacts/agent_documents/v2/archive/sha256/5e/5e0eaa5629c23e6df4ed0ddcf1394b843fcc9d47b1ad05d086269c4d69a468ef.py",
+      "json_role": "cv_method_code",
+      "media_type": "text/x-python",
+      "original_ref": "canvas_tutorial_artifacts/cv_code/objects/5e0eaa5629c23e6df4ed0ddcf1394b843fcc9d47b1ad05d086269c4d69a468ef",
+      "original_refs": [
+        "canvas_tutorial_artifacts/cv_code/objects/5e0eaa5629c23e6df4ed0ddcf1394b843fcc9d47b1ad05d086269c4d69a468ef"
+      ],
+      "required_for_cv_code": true,
+      "roles": [
+        "cv_method_code"
+      ],
+      "sha256_bytes": "sha256:5e0eaa5629c23e6df4ed0ddcf1394b843fcc9d47b1ad05d086269c4d69a468ef",
+      "size_bytes": 2899,
+      "source_id": "source_a1a42775ea7aa7eb91e79b64"
+    },
+    {
+      "archive_ref": "canvas_tutorial_artifacts/agent_documents/v2/archive/sha256/66/66df686c40b883ccd0357d1fb09cb13e92f76dcda7d2f109185b9e957729bdf7.txt",
+      "json_role": "cv_code_resource",
+      "media_type": "text/plain",
+      "original_ref": "canvas_tutorial_artifacts/cv_code/objects/66df686c40b883ccd0357d1fb09cb13e92f76dcda7d2f109185b9e957729bdf7",
+      "original_refs": [
+        "canvas_tutorial_artifacts/cv_code/objects/66df686c40b883ccd0357d1fb09cb13e92f76dcda7d2f109185b9e957729bdf7"
+      ],
+      "required_for_cv_code": true,
+      "roles": [
+        "cv_code_resource"
+      ],
+      "sha256_bytes": "sha256:66df686c40b883ccd0357d1fb09cb13e92f76dcda7d2f109185b9e957729bdf7",
+      "size_bytes": 31,
+      "source_id": "source_1785ab9ff2e9c8d10dee8f8f"
+    },
+    {
+      "archive_ref": "canvas_tutorial_artifacts/agent_documents/v2/archive/sha256/66/66f73f47ca9fd6ff8a2216a207d401c457d7ca252d2de691b41ab2280a985f28.py",
+      "json_role": "cv_method_code",
+      "media_type": "text/x-python",
+      "original_ref": "canvas_tutorial_artifacts/cv_code/objects/66f73f47ca9fd6ff8a2216a207d401c457d7ca252d2de691b41ab2280a985f28",
+      "original_refs": [
+        "canvas_tutorial_artifacts/cv_code/objects/66f73f47ca9fd6ff8a2216a207d401c457d7ca252d2de691b41ab2280a985f28"
+      ],
+      "required_for_cv_code": true,
+      "roles": [
+        "cv_method_code"
+      ],
+      "sha256_bytes": "sha256:66f73f47ca9fd6ff8a2216a207d401c457d7ca252d2de691b41ab2280a985f28",
+      "size_bytes": 53,
+      "source_id": "source_59d7ffafef2876abb9a6019b"
+    },
+    {
+      "archive_ref": "canvas_tutorial_artifacts/agent_documents/v2/archive/sha256/8a/8ac22b2ce265c57f914b9fae9b9a94c1a298e0d97808b9b3391fe48d0483918b.py",
+      "json_role": "cv_method_code",
+      "media_type": "text/x-python",
+      "original_ref": "canvas_tutorial_artifacts/cv_code/objects/8ac22b2ce265c57f914b9fae9b9a94c1a298e0d97808b9b3391fe48d0483918b",
+      "original_refs": [
+        "canvas_tutorial_artifacts/cv_code/objects/8ac22b2ce265c57f914b9fae9b9a94c1a298e0d97808b9b3391fe48d0483918b"
+      ],
+      "required_for_cv_code": true,
+      "roles": [
+        "cv_method_code"
+      ],
+      "sha256_bytes": "sha256:8ac22b2ce265c57f914b9fae9b9a94c1a298e0d97808b9b3391fe48d0483918b",
+      "size_bytes": 324,
+      "source_id": "source_4db567338b4aa2150f9f7260"
+    },
+    {
+      "archive_ref": "canvas_tutorial_artifacts/agent_documents/v2/archive/sha256/96/967666eb4a0af5a8b489e8eebd3628f39e35e1e30c8c06a0c28a90f1e12a9d49.py",
+      "json_role": "cv_method_code",
+      "media_type": "text/x-python",
+      "original_ref": "canvas_tutorial_artifacts/cv_code/objects/967666eb4a0af5a8b489e8eebd3628f39e35e1e30c8c06a0c28a90f1e12a9d49",
+      "original_refs": [
+        "canvas_tutorial_artifacts/cv_code/objects/967666eb4a0af5a8b489e8eebd3628f39e35e1e30c8c06a0c28a90f1e12a9d49"
+      ],
+      "required_for_cv_code": true,
+      "roles": [
+        "cv_method_code"
+      ],
+      "sha256_bytes": "sha256:967666eb4a0af5a8b489e8eebd3628f39e35e1e30c8c06a0c28a90f1e12a9d49",
+      "size_bytes": 1210,
+      "source_id": "source_c5d99540da6152a7306ad250"
+    },
+    {
+      "archive_ref": "canvas_tutorial_artifacts/agent_documents/v2/archive/sha256/e0/e0179b18c0b7cf79c0b677a9817ae761f9a21641dc3983a5c7f1272653976fff.py",
+      "json_role": "cv_method_code",
+      "media_type": "text/x-python",
+      "original_ref": "canvas_tutorial_artifacts/cv_code/objects/e0179b18c0b7cf79c0b677a9817ae761f9a21641dc3983a5c7f1272653976fff",
+      "original_refs": [
+        "canvas_tutorial_artifacts/cv_code/objects/e0179b18c0b7cf79c0b677a9817ae761f9a21641dc3983a5c7f1272653976fff"
+      ],
+      "required_for_cv_code": true,
+      "roles": [
+        "cv_method_code"
+      ],
+      "sha256_bytes": "sha256:e0179b18c0b7cf79c0b677a9817ae761f9a21641dc3983a5c7f1272653976fff",
+      "size_bytes": 2986,
+      "source_id": "source_4fc8b57e815689cb2ac8cfab"
+    },
+    {
+      "archive_ref": "canvas_tutorial_artifacts/agent_documents/v2/archive/sha256/e5/e5ae4777fdefd2f6ccb4b85510d497d4d51e0df8bec7aa36a3fcf44a77418c4b.py",
+      "json_role": "cv_method_code",
+      "media_type": "text/x-python",
+      "original_ref": "canvas_tutorial_artifacts/cv_code/objects/e5ae4777fdefd2f6ccb4b85510d497d4d51e0df8bec7aa36a3fcf44a77418c4b",
+      "original_refs": [
+        "canvas_tutorial_artifacts/cv_code/objects/e5ae4777fdefd2f6ccb4b85510d497d4d51e0df8bec7aa36a3fcf44a77418c4b"
+      ],
+      "required_for_cv_code": true,
+      "roles": [
+        "cv_method_code"
+      ],
+      "sha256_bytes": "sha256:e5ae4777fdefd2f6ccb4b85510d497d4d51e0df8bec7aa36a3fcf44a77418c4b",
+      "size_bytes": 43,
+      "source_id": "source_1929d0f1fddc21250136952b"
+    },
+    {
+      "archive_ref": "canvas_tutorial_artifacts/agent_documents/v2/archive/sha256/eb/eb2a18580db1c5523d2b4bec81594e6a0c14c70be2d7e7a90792010d929f1a2f.py",
+      "json_role": "cv_method_code",
+      "media_type": "text/x-python",
+      "original_ref": "canvas_tutorial_artifacts/cv_code/objects/eb2a18580db1c5523d2b4bec81594e6a0c14c70be2d7e7a90792010d929f1a2f",
+      "original_refs": [
+        "canvas_tutorial_artifacts/cv_code/objects/eb2a18580db1c5523d2b4bec81594e6a0c14c70be2d7e7a90792010d929f1a2f"
+      ],
+      "required_for_cv_code": true,
+      "roles": [
+        "cv_method_code"
+      ],
+      "sha256_bytes": "sha256:eb2a18580db1c5523d2b4bec81594e6a0c14c70be2d7e7a90792010d929f1a2f",
+      "size_bytes": 2984,
+      "source_id": "source_52ed15e12188caaf505a4f83"
+    },
+    {
+      "archive_ref": "canvas_tutorial_artifacts/agent_documents/v2/archive/sha256/f0/f055acc9acf5e3329011f5ccb49bd616f6e185b8b6c308675cc1443a3ed82f2c.json",
+      "json_role": "cv_code_manifest",
+      "media_type": "application/json",
+      "original_ref": "canvas_tutorial_artifacts/cv_code/objects/f055acc9acf5e3329011f5ccb49bd616f6e185b8b6c308675cc1443a3ed82f2c",
+      "original_refs": [
+        "canvas_tutorial_artifacts/cv_code/objects/f055acc9acf5e3329011f5ccb49bd616f6e185b8b6c308675cc1443a3ed82f2c"
+      ],
+      "required_for_cv_code": true,
+      "roles": [
+        "cv_code_manifest"
+      ],
+      "sha256_bytes": "sha256:f055acc9acf5e3329011f5ccb49bd616f6e185b8b6c308675cc1443a3ed82f2c",
+      "size_bytes": 8368,
+      "source_id": "source_c6c226b81eac0ab286fe5f5c"
+    },
+    {
+      "archive_ref": "canvas_tutorial_artifacts/agent_documents/v2/archive/sha256/ff/ff766e422b6fe72f48e5210a7b43e422e4629385de53b8f12862880fa9cf6e94.py",
+      "json_role": "cv_method_code",
+      "media_type": "text/x-python",
+      "original_ref": "canvas_tutorial_artifacts/cv_code/objects/ff766e422b6fe72f48e5210a7b43e422e4629385de53b8f12862880fa9cf6e94",
+      "original_refs": [
+        "canvas_tutorial_artifacts/cv_code/objects/ff766e422b6fe72f48e5210a7b43e422e4629385de53b8f12862880fa9cf6e94"
+      ],
+      "required_for_cv_code": true,
+      "roles": [
+        "cv_method_code"
+      ],
+      "sha256_bytes": "sha256:ff766e422b6fe72f48e5210a7b43e422e4629385de53b8f12862880fa9cf6e94",
+      "size_bytes": 1988,
+      "source_id": "source_6c931f3ee9cf9ec6ef285705"
+    },
+    {
+      "archive_ref": "canvas_tutorial_artifacts/agent_documents/v2/archive/sha256/ba/ba8f78b8d5f301ad12a43d771c9bc40b329e264b43be250f23a37798dc9d3985.json",
+      "json_role": "cv_result_manifest",
+      "media_type": "application/json",
+      "original_ref": "canvas_tutorial_artifacts/manifests/result_manifest.json",
+      "original_refs": [
+        "canvas_tutorial_artifacts/manifests/result_manifest.json"
+      ],
+      "required_for_cv_code": false,
+      "roles": [
+        "cv_result_manifest"
+      ],
+      "sha256_bytes": "sha256:ba8f78b8d5f301ad12a43d771c9bc40b329e264b43be250f23a37798dc9d3985",
+      "size_bytes": 50467,
+      "source_id": "source_aa392c26f30d801e7d89ac50"
+    },
+    {
+      "archive_ref": "canvas_tutorial_artifacts/agent_documents/v2/archive/sha256/6a/6abfbe9d2401f11ff161ddcf269ad433e9fbee7bd793c7b9508bddf7dda3835b.json",
+      "json_role": "cv_code_delivery_index",
+      "media_type": "application/json",
+      "original_ref": "cv_delivery.json",
+      "original_refs": [
+        "cv_delivery.json"
+      ],
+      "required_for_cv_code": true,
+      "roles": [
+        "cv_code_delivery_index"
+      ],
+      "sha256_bytes": "sha256:6abfbe9d2401f11ff161ddcf269ad433e9fbee7bd793c7b9508bddf7dda3835b",
+      "size_bytes": 11453,
+      "source_id": "source_6a85c2c5dcd0b0e2d109e729"
+    }
+  ]
+}

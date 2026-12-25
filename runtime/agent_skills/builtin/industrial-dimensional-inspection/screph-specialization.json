@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.industrial.dimensional-inspection",
+  "name": "industrial-dimensional-inspection",
+  "title": "Geometric dimensions of parts",
+  "description": "Measure contours, rotated rectangles and circles with explicit units and an ambiguity check.",
+  "version": "0.2.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "industrial"
+  ],
+  "stages": [
+    "image_analysis",
+    "cv_authoring"
+  ],
+  "agents": [
+    "assistant"
+  ],
+  "files": {
+    "references/geometric-oracle.md": "b47acd083b2dac4bd4c0fd0768878c868775f43a693baeaaf367b5bace8984f6",
+    "references/recipe.md": "b471876d9c6d28660bfbce1232f2980ec89240600cbb12f9d6d408419818a236",
+    "SKILL.md": "7421f86880ba0153dbf6557eeccc8338546c130f97bbbc9f4874bfc85f351730"
+  }
+}

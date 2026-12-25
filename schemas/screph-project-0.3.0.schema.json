@@ -1,0 +1,503 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-project-0.3.0.schema.json",
+  "title": "Screph Canonical Project with Geometry V1",
+  "type": "object",
+  "required": [
+    "$schema",
+    "json_role",
+    "schema_version",
+    "project_info",
+    "artifact_root",
+    "coordinate_contract",
+    "canvas_object_state",
+    "canvas_layer_state"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://screph.local/schemas/screph-project-0.3.0.schema.json"
+    },
+    "json_role": { "const": "canonical_project" },
+    "image_identity_scheme": {
+      "description": "ADR-050: image identities are SHA-256 of normalized RGBA8888 pixels and size. Absent in projects written before the migration.",
+      "const": "rgba8888-sha256.v1"
+    },
+    "schema_version": { "const": "0.3.0" },
+    "project_info": { "$ref": "screph-project-0.2.0.schema.json#/properties/project_info" },
+    "artifact_root": { "$ref": "screph-project-0.2.0.schema.json#/properties/artifact_root" },
+    "coordinate_contract": { "$ref": "screph-project-0.2.0.schema.json#/$defs/coordinate_contract" },
+    "canvas_object_state": { "$ref": "screph-project-0.2.0.schema.json#/$defs/canvas_object_state" },
+    "canvas_layer_state": { "$ref": "screph-project-0.2.0.schema.json#/$defs/canvas_layer_state" },
+    "context": { "$ref": "screph-project-0.2.0.schema.json#/properties/context" },
+    "camera_calibration_library": { "$ref": "#/$defs/camera_calibration_library" },
+    "capture_context": {
+      "allOf": [
+        { "$ref": "screph-project-0.2.0.schema.json#/properties/capture_context" },
+        {
+          "properties": {
+            "capture_target": {
+              "type": "object",
+              "if": { "required": ["kind"], "properties": { "kind": { "const": "window" } } },
+              "then": { "$ref": "#/$defs/window_capture_target" }
+            }
+          }
+        }
+      ]
+    },
+    "save_profile": { "$ref": "screph-project-0.2.0.schema.json#/properties/save_profile" },
+    "timeline_selection": { "$ref": "screph-project-0.2.0.schema.json#/properties/timeline_selection" },
+    "source_images": {
+      "allOf": [
+        { "$ref": "screph-project-0.2.0.schema.json#/properties/source_images" },
+        { "items": {
+          "not": { "required": ["source_frame_ref", "source_frame_origin"] },
+          "properties": {
+          "source_frame_ref": { "$ref": "#/$defs/source_frame_ref" },
+          "source_frame_origin": { "$ref": "#/$defs/source_frame_ref" },
+          "preview_image_metadata": { "$ref": "#/$defs/preview_image_metadata" },
+          "frame_material_equivalence": { "$ref": "#/$defs/frame_material_equivalence" },
+          "preview_image_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        } } }
+      ]
+    },
+    "gui_elements": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/gui_element" }
+    },
+    "image_features": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/image_feature" }
+    },
+    "markup_groups": { "$ref": "screph-project-0.2.0.schema.json#/properties/markup_groups" },
+    "feature_matches": { "$ref": "screph-project-0.2.0.schema.json#/properties/feature_matches" },
+    "feature_operation_history": { "$ref": "screph-project-0.2.0.schema.json#/properties/feature_operation_history" },
+    "edges": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/edge" }
+    },
+    "regions": { "$ref": "screph-project-0.2.0.schema.json#/properties/regions" },
+    "tree_modules": { "$ref": "screph-project-0.2.0.schema.json#/properties/tree_modules" },
+    "metadata": { "$ref": "screph-project-0.2.0.schema.json#/properties/metadata" },
+    "cv_result_manifest_path": { "$ref": "screph-project-0.2.0.schema.json#/properties/cv_result_manifest_path" },
+    "temporal_markup": { "$ref": "#/$defs/temporal_markup_ref" },
+    "project_import": {
+      "type": "object",
+      "required": ["format", "artifact_ref", "receipt_ref", "sha256", "input_count", "root_element_id"],
+      "properties": {
+        "format": { "const": "screph.project-merge.v1" },
+        "artifact_ref": { "const": "import_receipt.json" },
+        "receipt_ref": { "type": "string", "minLength": 1 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "input_count": { "type": "integer", "minimum": 1 },
+        "root_element_id": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "sequence_experiment_library": {
+      "type": "object",
+      "required": [
+        "artifact_ref",
+        "content_hash",
+        "content_digest",
+        "schema_version",
+        "experiment_count",
+        "revision"
+      ],
+      "properties": {
+        "artifact_ref": { "const": "experiments/sequence_experiments.v2.json" },
+        "content_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "content_digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "schema_version": { "const": "sequence-experiment-library.v2" },
+        "experiment_count": { "type": "integer", "minimum": 0, "maximum": 128 },
+        "revision": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "cv_named_graph_artifact_library": { "$ref": "screph-project-0.2.0.schema.json#/properties/cv_named_graph_artifact_library" }
+  },
+  "additionalProperties": true,
+  "not": {
+    "required": ["feature_output_profile"]
+  },
+  "$defs": {
+    "source_frame_ref": {
+      "type": "object", "required": ["asset_id", "asset_revision_id"],
+      "properties": {
+        "asset_id": { "type": "string", "minLength": 1 },
+        "asset_revision_id": { "type": "string", "minLength": 1 },
+        "source_frame_ordinal": { "type": "integer", "minimum": 0 },
+        "pts_ns": { "type": "integer" },
+        "duration_ns": { "type": "integer", "minimum": 0 },
+        "member_revision_id": { "type": "string", "minLength": 1 }
+      }, "additionalProperties": false
+    },
+    "preview_image_metadata": {
+      "type": "object", "required": ["dots_per_meter_x", "dots_per_meter_y"],
+      "properties": {
+        "dots_per_meter_x": { "type": "integer", "minimum": 1 },
+        "dots_per_meter_y": { "type": "integer", "minimum": 1 }
+      }, "additionalProperties": false
+    },
+    "frame_material_equivalence": {
+      "type": "object",
+      "required": ["format", "previous_artifact_ref", "previous_file_sha256", "file_sha256", "normalized_rgba_sha256", "size_px"],
+      "properties": {
+        "format": { "const": "screph.frame-material-equivalence.v1" },
+        "previous_artifact_ref": { "type": "string", "minLength": 1 },
+        "previous_file_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "file_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "normalized_rgba_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "size_px": { "$ref": "screph-project-0.2.0.schema.json#/$defs/size_px" }
+      }, "additionalProperties": false
+    },
+    "camera_calibration_library": {
+      "type": "object",
+      "required": ["schema", "revision", "profiles", "bindings", "advanced_artifacts", "digest"],
+      "properties": {
+        "schema": { "const": "screph.camera-calibration-library.v1" },
+        "revision": { "type": "integer", "minimum": 0 },
+        "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "profiles": { "type": "array", "maxItems": 256, "items": {
+          "type": "object", "required": ["schema", "version", "id", "revision", "digest", "origin", "model", "image_size", "K", "D", "target", "report"],
+          "properties": {
+            "schema": { "const": "screph.camera-calibration-profile" },
+            "version": { "const": 2 },
+            "id": { "type": "string", "format": "uuid" },
+            "revision": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+            "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+            "origin": { "enum": ["solved", "external"] },
+            "model": { "enum": ["pinhole_brown5", "opencv_fisheye4"] },
+            "image_size": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 1, "maximum": 16384 } },
+            "K": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } } },
+            "D": { "type": "array", "minItems": 4, "maxItems": 5, "items": { "type": "number" } }
+          }
+        } },
+        "bindings": { "type": "array", "maxItems": 1024, "items": { "type": "object", "required": ["source_id", "source_revision", "camera_identity", "identity_basis", "lens_state", "geometry", "profile_ref"] } },
+        "advanced_artifacts": { "type": "array", "maxItems": 256, "items": { "type": "object" } }
+      },
+      "additionalProperties": false
+    },
+    "window_hint": {
+      "type": "object",
+      "required": ["provider", "title", "class_name"],
+      "properties": {
+        "provider": { "enum": ["win32", "x11"] },
+        "title": { "type": "string", "maxLength": 512, "pattern": "^[^\\u0000]*$" },
+        "class_name": { "type": "string", "maxLength": 512, "pattern": "^[^\\u0000]*$" }
+      },
+      "additionalProperties": false
+    },
+    "window_capture_target": {
+      "type": "object",
+      "required": ["kind", "coordinate_space", "rect", "window_hint", "provider", "source_id", "geometry_revision", "sequence", "captured_at_ns"],
+      "properties": {
+        "kind": { "const": "window" },
+        "coordinate_space": { "const": "screen_physical_px" },
+        "window_hint": { "$ref": "#/$defs/window_hint" },
+        "provider": { "enum": ["win32", "x11"] },
+        "source_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "geometry_revision": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 },
+        "sequence": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 },
+        "captured_at_ns": { "type": "integer", "minimum": 1, "maximum": 9223372036854775807 },
+        "rect": {
+          "type": "object",
+          "required": ["x", "y", "w", "h"],
+          "properties": {
+            "x": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 },
+            "y": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 },
+            "w": { "type": "integer", "minimum": 1 },
+            "h": { "type": "integer", "minimum": 1 }
+          },
+          "additionalProperties": false
+        },
+        "window_reference": false,
+        "reference": false,
+        "window_hwnd": false,
+        "hwnd": false,
+        "xid": false,
+        "window_process_id": false,
+        "window_class_name": false,
+        "window_title": false
+      }
+    },
+    "temporal_markup_ref": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "state",
+            "sidecar_schema_version",
+            "revision"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": "selector-temporal-markup-ref.v1"
+            },
+            "state": { "const": "empty" },
+            "sidecar_schema_version": { "const": 2 },
+            "revision": { "const": 0 }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "schema_version",
+            "state",
+            "sidecar_schema_version",
+            "revision",
+            "artifact_ref",
+            "content_hash"
+          ],
+          "properties": {
+            "schema_version": {
+              "const": "selector-temporal-markup-ref.v1"
+            },
+            "state": { "const": "present" },
+            "sidecar_schema_version": { "const": 2 },
+            "revision": { "type": "integer", "minimum": 0 },
+            "artifact_ref": {
+              "type": "string",
+              "pattern": "^[^/\\\\]+\\.temporal-markup\\.json$"
+            },
+            "content_hash": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "edge_endpoint": {
+      "type": "object",
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": { "enum": ["element", "feature", "dataset_model"] },
+        "id": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "edge": {
+      "type": "object",
+      "required": ["id", "source", "target", "edge_type"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "source": { "$ref": "#/$defs/edge_endpoint" },
+        "target": { "$ref": "#/$defs/edge_endpoint" },
+        "edge_type": { "enum": ["hierarchy", "association", "dataset_model"] },
+        "description": { "type": "string" },
+        "properties": { "type": "object", "properties": {
+          "dataset_model": { "$ref": "screph-dataset-model-relation-1.0.0.schema.json" }
+        } }
+      },
+      "allOf": [{
+        "if": {"properties": {"edge_type": {"const": "dataset_model"}}},
+        "then": {"required": ["properties"], "properties": {
+          "properties": {"required": ["dataset_model"]}
+        }},
+        "else": {"properties": {"properties": {"not": {"required": ["dataset_model"]}}}}
+      }],
+      "additionalProperties": false
+    },
+    "gui_element": {
+      "allOf": [
+        { "$ref": "screph-project-0.2.0.schema.json#/$defs/gui_element" },
+        {
+          "type": "object",
+          "required": ["bounding_box", "geometry"],
+          "properties": {
+            "bounding_box": { "$ref": "#/$defs/element_bbox" },
+            "geometry": { "$ref": "#/$defs/geometry_v1" },
+            "properties": {"type": "object", "properties": {
+              "learning_dataset": {"$ref": "screph-dataset-model-relation-1.0.0.schema.json#/$defs/dataset_binding"},
+              "cv_compute_binding": {"$ref": "screph-cv-compute-binding-1.0.0.schema.json"},
+              "learning_dataset_receipt": {"$ref": "screph-canvas-dataset-receipt-1.0.0.schema.json"},
+              "cv_compute_lifecycle": {"$ref": "screph-cv-compute-lifecycle-1.0.0.schema.json"},
+              "learning_annotation": {
+                "type": "object",
+                "required": ["format", "dataset_id", "class_id", "class_name"],
+                "properties": {
+                  "format": {"const": "screph.canvas-dataset-annotation.v1"},
+                  "dataset_id": {"type": "string", "pattern": "\\S"},
+                  "class_id": {"type": "string", "pattern": "\\S"},
+                  "class_name": {"type": "string", "pattern": "\\S"}
+                },
+                "additionalProperties": false
+              }
+            }, "dependentRequired": {"learning_annotation": ["learning_dataset"]}}
+          },
+          "not": {
+            "anyOf": [
+              { "required": ["geometry_type"] },
+              { "required": ["geometry_data"] }
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": ["element_type"],
+            "properties": { "element_type": { "const": "selection_area" } }
+          },
+          "then": {
+            "required": ["properties"],
+            "properties": {
+              "properties": {
+                "type": "object",
+                "required": ["semantic_role", "selection_area"],
+                "properties": {
+                  "semantic_role": { "const": "structural_container" },
+                  "selection_area": { "$ref": "#/$defs/selection_area_policy" }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "image_feature": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "display_id": { "type": "string", "pattern": "^[1-9][0-9]*$" },
+        "authoring_selector_mode": {
+          "enum": ["general", "gui_automation", "industrial", "uav", "ground_robotics"]
+        },
+        "kind": { "type": "string" },
+        "name": { "type": "string" },
+        "geometry": { "$ref": "#/$defs/geometry_v1" },
+        "source": { "$ref": "screph-project-0.2.0.schema.json#/$defs/image_feature/properties/source" },
+        "assets": { "$ref": "screph-project-0.2.0.schema.json#/$defs/image_feature/properties/assets" },
+        "description_human": { "type": "string" },
+        "properties": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "element_bbox": {
+      "type": "object",
+      "required": ["x1", "y1", "width", "height"],
+      "properties": {
+        "x1": { "type": "integer" },
+        "y1": { "type": "integer" },
+        "width": { "type": "integer", "minimum": 0 },
+        "height": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "geometry_v1": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "type",
+        "space",
+        "units",
+        "origin",
+        "bbox",
+        "closed",
+        "geometry_revision",
+        "source"
+      ],
+      "properties": {
+        "schema_version": { "const": "screph.geometry.v1" },
+        "type": { "enum": ["rect", "ellipse", "polygon", "polyline"] },
+        "space": { "type": "string", "minLength": 1 },
+        "units": { "const": "px" },
+        "origin": { "const": "top_left" },
+        "bbox": { "$ref": "#/$defs/geometry_bbox" },
+        "closed": { "type": "boolean" },
+        "geometry_revision": { "type": "integer", "minimum": 0 },
+        "source": {
+          "type": "object",
+          "required": ["revision"],
+          "properties": {
+            "revision": { "type": "string", "minLength": 1 },
+            "size_px": { "$ref": "screph-project-0.2.0.schema.json#/$defs/size_px" }
+          },
+          "additionalProperties": false
+        },
+        "points": {
+          "type": "array",
+          "maxItems": 8192,
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              { "type": "number" },
+              { "type": "number" }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "winding": { "const": "clockwise_screen" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "polygon" } } },
+          "then": {
+            "required": ["points", "winding"],
+            "properties": {
+              "points": { "minItems": 3 },
+              "closed": { "const": true }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "polyline" } } },
+          "then": {
+            "required": ["points"],
+            "properties": { "points": { "minItems": 2 } }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "enum": ["rect", "ellipse"] } } },
+          "then": { "not": { "required": ["points"] } }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "geometry_bbox": {
+      "type": "object",
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "w": { "type": "number", "minimum": 0 },
+        "h": { "type": "number", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "selection_area_policy": {
+      "type": "object",
+      "required": ["schema_version", "source_mode", "semantic_role", "auto_collect", "membership"],
+      "properties": {
+        "schema_version": { "const": 1 },
+        "source_mode": { "type": "string", "minLength": 1 },
+        "semantic_role": { "const": "structural_container" },
+        "auto_collect": {
+          "type": "object",
+          "required": ["elements", "features"],
+          "properties": {
+            "elements": { "type": "boolean" },
+            "features": { "type": "boolean" },
+            "image_series_via_children": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        },
+        "membership": {
+          "type": "object",
+          "required": ["contains_mode", "route_to_nearest_area", "route_features_to_nearest_child", "allow_nested_areas"],
+          "properties": {
+            "contains_mode": { "const": "full_geometry" },
+            "route_to_nearest_area": { "type": "boolean" },
+            "route_features_to_nearest_child": { "type": "boolean" },
+            "allow_nested_areas": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        },
+        "automation": { "type": "object" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

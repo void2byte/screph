@@ -1,0 +1,1 @@
+{"angle_deg":1.5,"case_ref":"affine-representative-euclidean-7311","fixture_kind":"representative","generator_ref":"tests.cv_fixtures.affine_sequences.v1","json_role":"screph_cv_quality_synthetic_source_case","model":"euclidean","scale":1.0,"schema_version":1,"seed":7311,"shear_x":0.0,"size":[128,96],"tx":4.0,"ty":2.0}

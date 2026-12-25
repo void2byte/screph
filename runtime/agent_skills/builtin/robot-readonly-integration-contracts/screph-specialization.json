@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "id": "screph.robot.readonly-integration-contracts",
+  "name": "robot-readonly-integration-contracts",
+  "title": "Read-only robotics integration",
+  "description": "Prepare code that reads typed robotics exports and checks read-only ROS/Nav2 contracts: exact allowlists/types, artifact integrity, frame/time/transform provenance and sidecars.",
+  "version": "0.2.0",
+  "skill_entry": "SKILL.md",
+  "modes": [
+    "ground_robotics"
+  ],
+  "stages": [
+    "code_authoring"
+  ],
+  "agents": [
+    "code"
+  ],
+  "files": {
+    "references/readonly-contracts.md": "a523ee95fa523c1405f3c26e987c4ab02e81d831e982d917595b5591b0298cda",
+    "references/recorded-clocks.md": "48ada368f076738aaa6ebcb23b74c6626fd9539dc12f9069a95d6a80e5df67ef",
+    "SKILL.md": "19878ac0c5a8dc4aa4e1c6c45189712ff03ed91ee54be660edc6fe73399c5366"
+  }
+}

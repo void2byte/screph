@@ -1,0 +1,1 @@
+{"case_ref":"scene-golden-single-cut-40501","fixture_kind":"golden","generator_ref":"tests.cv_fixtures.scene_boundary_sequences.v1","json_role":"screph_cv_quality_synthetic_scene_boundary_source_case","scene_levels":[20,235],"schema_version":1,"seed":40501,"segment_lengths":[4,4],"size":[96,64],"texture_strength":0}

@@ -1,0 +1,55 @@
+{
+  "schema": "screph.applied-cv-photos/1",
+  "assets": {
+    "coins": {
+      "file": "coins.png",
+      "sha256": "0e64a2a2b9970f51d7c468cf6fa3cbefcecf33a49c8f6ed4d335f24211498fb5",
+      "size_bytes": 3424534,
+      "title": "Монеты на фактурном коврике",
+      "width": 1536,
+      "height": 1024,
+      "kind": "generated_photograph",
+      "generator": "OpenAI imagegen (built-in)",
+      "generated_at": "2026-10-05",
+      "prompt": "Use case: photorealistic-natural. Asset type: raw photograph for a computer-vision lesson counting coins on a workbench. Create a natural high-resolution overhead photograph of exactly twelve separate real-looking circulated metal coins, mixed copper and silver tones, lying flat on a lightly textured dark charcoal felt mat. Arrange them loosely as four uneven rows of three coins, with clear small gaps between every coin and all coins fully visible. Different coin diameters, worn relief, tarnish, scratches, subtle side shadows and specular reflections, genuine nonuniform brightness within each coin. They should look like ordinary coins photographed with a camera, with complex embossed surfaces, not plain disks, game tokens, cartoon shapes, diagrams or segmentation masks. Lighting from a broad window at upper left, soft gradient over the mat. The darkest parts of some coins approach the brightness of the background, but their outer edges remain visually discernible. No hands or external props. No numbers or labels outside the coins. No overlays, bounding boxes or watermark. Landscape 3:2 framing; coins occupy most of the picture with a modest outer margin.",
+      "article_urls": [
+        "https://scikit-image.org/docs/stable/auto_examples/segmentation/plot_label.html",
+        "https://pyimagesearch.com/2021/04/28/opencv-thresholding-cv2-threshold/",
+        "https://docs.opencv.org/4.13.0/da/d53/tutorial_py_houghcircles.html"
+      ],
+      "processing": "Исходный PNG без изменения пикселей. Прямоугольные области и результаты обработки создаёт Screph во время показа."
+    },
+    "color": {
+      "file": "tomatoes.png",
+      "sha256": "ee2ce1282ffd9083842c79903153b077f3d575cacea8deea1f9d28467103014b",
+      "size_bytes": 2646048,
+      "title": "Красные, оранжевые и зелёные томаты",
+      "width": 1536,
+      "height": 1024,
+      "kind": "generated_photograph",
+      "generator": "OpenAI imagegen (built-in)",
+      "generated_at": "2026-10-05",
+      "prompt": "Use case: photorealistic-natural. Asset type: input photograph for an applied computer-vision tutorial, not an illustration of an algorithm. Create a believable overhead documentary photograph of a produce sorting workstation: ten real tomatoes, six ripe red tomatoes, two orange tomatoes and two green unripe tomatoes, loosely distributed across a scratched muted gray worktop. Natural varied sizes, irregular lobes, some green stems, small blemishes, glossy highlights, soft cast shadows and a gentle illumination gradient. A small piece of brown cardboard and green leaf near the edge add realistic distractors. All tomatoes must be fully inside the photograph, with small clear gaps between them, no overlapping fruits. The green and orange tomatoes are visibly distinct but still realistic; red tomatoes include both dark and brightly lit sides. Camera approximately perpendicular, sharp realistic photographic texture throughout, landscape 3:2 frame, no text, labels, overlays, bounding boxes, diagram, artificial flat colors or watermark. Show only the raw photograph.",
+      "article_urls": [
+        "https://learnopencv.com/color-spaces-in-opencv-cpp-python/"
+      ],
+      "processing": "Исходный PNG без изменения пикселей. Прямоугольные области и результаты обработки создаёт Screph во время показа."
+    },
+    "document": {
+      "file": "document.png",
+      "sha256": "8544cae9c4cb24044b6b60f99410bddfc1071d1242a159b993327f1a2cf810b1",
+      "size_bytes": 2576269,
+      "title": "Лист технической проверки при неравномерном освещении",
+      "width": 1536,
+      "height": 1024,
+      "kind": "generated_photograph",
+      "generator": "OpenAI imagegen (built-in)",
+      "generated_at": "2026-10-05",
+      "prompt": "Use case: photorealistic-natural. Asset type: raw camera photograph for a document preprocessing computer-vision demonstration. A realistic landscape close-up photograph of a slightly worn off-white printed maintenance checklist resting on a textured dark wooden desk, camera mostly overhead with only a subtle perspective skew. The sheet almost fills the image, with all four corners visible. Natural window light creates a broad soft shadow across the right half and a mild brightness gradient; the printed dark black text remains readable everywhere. Real paper fibers, subtle wrinkles and a faint coffee ring near one empty corner. No hands, pen or objects occluding text. The paper has a simple heading and 6 clearly separated rows of technical text. Exact printed text, in plain dark black sans-serif, not handwriting: 'MAINTENANCE CHECK' then 'Pump A   Pressure 2.4 bar', 'Valve B   Status CLOSED', 'Filter C   Replace 2026-11', 'Motor D   Speed 1450 rpm', 'Tank E   Level 68 percent', 'Operator   Shift 03'. It should look like a real photograph of an ordinary office printout, not a synthetic test chart or a UI screen. No annotations, image-processing masks, comparison panels, logos or watermark. Include fine text strokes and natural paper variations which make naive global thresholding imperfect. Landscape 3:2 photo.",
+      "article_urls": [
+        "https://docs.opencv.org/4.13.0/d7/d4d/tutorial_py_thresholding.html"
+      ],
+      "processing": "Исходный PNG без изменения пикселей. Прямоугольные области и результаты обработки создаёт Screph во время показа."
+    }
+  }
+}

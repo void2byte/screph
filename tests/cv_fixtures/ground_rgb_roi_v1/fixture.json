@@ -1,0 +1,152 @@
+{
+  "fixture_id": "ground-rgb-roi-box-v1",
+  "fixture_version": 1,
+  "evidence_kind": "synthetic_contract_fixture_not_user_scene",
+  "description_ru": "Схематический видимый ящик. Проверка offline RGB/ROI и element create; не детектор класса, опасности или проходимости.",
+  "origin": "generated_in_repository; no third-party media or user data",
+  "scope": "test data only; not a production schema, runtime, preset registration or readiness change",
+  "shape_hwc": [
+    64,
+    96,
+    3
+  ],
+  "dtype": "uint8",
+  "color_space": "RGB",
+  "pixel_digest_rule": "SHA-256 of decoded contiguous row-major RGB uint8 bytes; dimensions and channels fixed by shape_hwc; PNG file digest is separate",
+  "roi_xywh": [
+    16,
+    12,
+    64,
+    40
+  ],
+  "coordinate_convention": "source image pixels, top-left origin, x right/y down, half-open xywh; crop rgb[y:y+h,x:x+w]",
+  "recipe": {
+    "background_rgb": [
+      0,
+      0,
+      0
+    ],
+    "common_rectangles": [
+      {
+        "role": "outside_roi_distractor",
+        "xywh": [
+          2,
+          20,
+          10,
+          16
+        ],
+        "rgb": [
+          224,
+          160,
+          48
+        ]
+      },
+      {
+        "role": "inside_roi_small_noise",
+        "xywh": [
+          70,
+          42,
+          3,
+          3
+        ],
+        "rgb": [
+          255,
+          255,
+          255
+        ]
+      }
+    ],
+    "positive_only_rectangle": {
+      "role": "synthetic_visible_box",
+      "xywh": [
+        40,
+        24,
+        20,
+        16
+      ],
+      "rgb": [
+        224,
+        160,
+        48
+      ]
+    },
+    "operations": "fill background; fill common rectangles; positive case fills positive_only_rectangle; no RNG, resize, blur, alpha or external input"
+  },
+  "cv_recipe": {
+    "method_name": "Connected-Components",
+    "step_type": "connected_components",
+    "params": {
+      "thresh_method": "otsu",
+      "area_min": 100,
+      "area_max": 600,
+      "result_mode": "segmentation",
+      "output_mode": "binary"
+    },
+    "pixel_boundary": "decode RGB; convert to BGR once for the existing CV method; crop fixed ROI without resize; processing scale 1.0",
+    "algorithm_connectivity": 8,
+    "algorithm_connectivity_note": "existing low-level default, not an exposed method parameter"
+  },
+  "cases": [
+    {
+      "case_id": "positive",
+      "image": "positive.png",
+      "png_sha256": "a04671ebf1be68e035c19ce59690752f7c3fbe7fae1d5b5ccac857b4c679b9d5",
+      "decoded_rgb_sha256": "48093dee5c56913cecf7a63acf6390ab04c8a74b30343500875ca36329c33656",
+      "expected": {
+        "candidate_count": 1,
+        "contour_count": 1,
+        "mask_area_px2": 320,
+        "bbox_roi_xywh": [
+          24,
+          12,
+          20,
+          16
+        ],
+        "bbox_source_xywh": [
+          40,
+          24,
+          20,
+          16
+        ]
+      }
+    },
+    {
+      "case_id": "negative",
+      "image": "negative.png",
+      "png_sha256": "fba2769c317e96faf5f24893505f1bef1c06be6af053124ed82802c36436b1ad",
+      "decoded_rgb_sha256": "2fc8f643755fc4cbda6d76c36f1301c44b6818bb4c4093f9a4e4bc61168536e4",
+      "expected": {
+        "candidate_count": 0,
+        "contour_count": 0,
+        "mask_area_px2": 0,
+        "bbox_roi_xywh": null,
+        "bbox_source_xywh": null
+      }
+    }
+  ],
+  "shared_final_result": {
+    "operation": "one rectangle ScreenElement create after explicit user action, followed by save/close/reopen",
+    "positive_source_bbox_xywh": [
+      40,
+      24,
+      20,
+      16
+    ],
+    "positive_source_xyxy_half_open": [
+      40,
+      24,
+      60,
+      40
+    ],
+    "user_assigned_name": "Ящик",
+    "negative_new_elements": 0,
+    "comparison_note_ru": "Сравнить геометрию, число объектов, имя и тот же источник; generated IDs и mode-specific review/provenance не обязаны совпадать. General add_elements не создаёт Ground review; Ground source/evidence binding квалифицируется отдельно."
+  },
+  "qualification": {
+    "fixture_integrity": "defined",
+    "general_end_to_end": "not_run",
+    "ground_end_to_end": "not_run",
+    "general_vs_ground_benefit": "not_measured",
+    "installed_build": "not_run"
+  }
+}

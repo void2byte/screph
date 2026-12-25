@@ -1,0 +1,1 @@
+{"case_ref":"scene-representative-textured-two-cuts-40504","fixture_kind":"representative","generator_ref":"tests.cv_fixtures.scene_boundary_sequences.v1","json_role":"screph_cv_quality_synthetic_scene_boundary_source_case","scene_levels":[210,55,180],"schema_version":1,"seed":40504,"segment_lengths":[4,5,4],"size":[128,72],"texture_strength":24}

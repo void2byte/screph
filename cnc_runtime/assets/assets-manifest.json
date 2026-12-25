@@ -1,0 +1,27 @@
+{
+  "schema": "cnc-vision-assets.v1",
+  "assets": [
+    {
+      "file": "table-background-synthetic.png",
+      "sha256": "096cdfcc5b6967cf6f7fc6385cd76eb4b09cf545c3392bb91581e1a45fc19f75",
+      "origin": "OpenAI built-in image_gen",
+      "synthetic": true,
+      "metric_ground_truth": false
+    },
+    {
+      "file": "workpiece-transparent.png",
+      "sha256": "8603470d3ba12003d1a14a7a37addbd6571897570520e8da5e087c4ae91faf92",
+      "origin": "OpenAI built-in image_gen",
+      "synthetic": true,
+      "metric_ground_truth": false
+    },
+    {
+      "file": "clamp-blue-transparent.png",
+      "sha256": "d4d9e754a115c9d5f8d171d16a65d2cb76f7cd113d4a296bbb944805d6ca45a5",
+      "origin": "OpenAI built-in image_gen",
+      "synthetic": true,
+      "metric_ground_truth": false
+    }
+  ],
+  "note": "Photorealistic synthetic assets. Metric ground truth is defined by the separate deterministic compositor, not inferred from generated appearance."
+}

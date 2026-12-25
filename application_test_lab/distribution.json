@@ -1,0 +1,18 @@
+{
+  "format": "screph.demonstrations.distribution.v1",
+  "component_id": "com.screph.boteye.demonstrations",
+  "directories": [
+    "application_test_lab/fixtures/agent_annotation",
+    "application_test_lab/fixtures/applied_cv",
+    "application_test_lab/fixtures/recorded_agent",
+    "application_test_lab/fixtures/canvas_project",
+    "application_test_lab/fixtures/temporal_car",
+    "application_test_lab/fixtures/sequence_scenes",
+    "application_test_lab/assets"
+  ],
+  "files": [
+    "application_test_lab/fixtures/narration/NOTICE.md",
+    "application_test_lab/guided_tour/scenario.ru.json",
+    "application_test_lab/guided_tour/detector.py"
+  ]
+}

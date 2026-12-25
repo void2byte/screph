@@ -1,0 +1,247 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Standalone generated CV node. Inputs and results keep their original header."""
+from copy import deepcopy
+import hashlib
+import importlib
+import json
+import os
+from pathlib import Path
+
+from .processing import LatestFrameProcessor
+from .result_codec import SCHEMA, encode_json, project_bundle
+from .ros_image import decode_image, encode_image
+from .source_reader import SourceReader
+from .input_contract import validate_input, input_digest
+
+
+def verified_manifest():
+    root = Path(__file__).resolve().parent
+    raw = (root / "package_manifest.json").read_bytes()
+    if len(raw) > 4 * 1024 * 1024:
+        raise ValueError("Package manifest size exceeded")
+    manifest = json.loads(raw)
+    if manifest.get("schema") != "screph.ros.python-package.v1":
+        raise ValueError("Unexpected package manifest")
+    files = manifest.get("cv_files", {})
+    if not isinstance(files, dict) or not 1 <= len(files) <= 512:
+        raise ValueError("Invalid source inventory")
+    total = 0
+    for name, digest in files.items():
+        path = (root / name).resolve(strict=True)
+        if not path.is_relative_to(root) or path.is_symlink() or not path.is_file():
+            raise ValueError("Unsafe source file")
+        total += path.stat().st_size
+        if total > 64 * 1024 * 1024 or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise ValueError("CV source integrity mismatch: " + name)
+    return manifest, hashlib.sha256(raw).hexdigest()
+
+
+def main(args=None):
+    import rclpy
+    from rclpy.node import Node
+    from rclpy.executors import ExternalShutdownException
+    from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy
+    from rcl_interfaces.msg import ParameterDescriptor
+    from sensor_msgs.msg import Image, CompressedImage
+    from std_msgs.msg import Header
+    from std_msgs.msg import String
+    from std_srvs.srv import Trigger
+
+    manifest, manifest_hash = verified_manifest()
+    os.environ.setdefault("ROS_DOMAIN_ID", str(manifest["ros"]["domain_id"]))
+    rclpy.init(args=args)
+    node = None
+    processor = None
+    reader = None
+    try:
+        node = Node("screph_cv")
+        def parameter(name, default):
+            return node.declare_parameter(name, default, ParameterDescriptor(read_only=True)).value
+        selected = parameter("subject_id", manifest["default_subject_id"])
+        if selected not in manifest["subjects"]:
+            raise ValueError("Select one exact saved subject_id from ROS_PACKAGE.md")
+        contract = manifest["subjects"][selected]
+        defaults = manifest["ros"]
+        input_topic = parameter("input_topic", "")
+        result_topic = parameter("result_topic", defaults["result_topic"])
+        image_prefix = parameter("image_topic", defaults["image_topic"])
+        input_qos = parameter("input_qos", "")
+        output_qos = parameter("output_qos", defaults["output_qos"])
+        source = validate_input(json.loads(parameter("input_config", json.dumps(manifest["node_input"]))))
+        if source["mode"] in {"ros_interface", "ros_topic"}:
+            # Named CLI topic/QoS overrides remain explicit and observable.
+            if input_topic:
+                source["topic"] = input_topic
+            if input_qos:
+                source["qos"] = input_qos
+            source = validate_input(source)
+        source_hash_config = input_digest(source)
+        os.environ["OPENCV_IO_MAX_IMAGE_PIXELS"] = str(contract["input"]["shape"][0] * contract["input"]["shape"][1])
+        effective_topic = node.resolve_topic_name(source["topic"]) if source["mode"] in {"ros_interface", "ros_topic"} else None
+        def qos(value):
+            if value not in {"sensor_data", "reliable"}:
+                raise ValueError("QoS must be sensor_data or reliable")
+            return QoSProfile(depth=1, reliability=(ReliabilityPolicy.RELIABLE if value == "reliable"
+                              else ReliabilityPolicy.BEST_EFFORT), durability=DurabilityPolicy.VOLATILE)
+        modules = importlib.import_module(__package__ + ".cv_methods")
+        run = modules.CV_METHODS[selected]
+        if run.__module__ + ":" + run.__name__ != __package__ + "." + contract["entrypoint"]:
+            raise ValueError("CV callable identity mismatch")
+        image_topics = {row["key"]: image_prefix.rstrip("/") + "/port_" + hashlib.sha256(row["key"].encode()).hexdigest()[:12]
+                        for row in contract["outputs"] if row["kind"] in {"image", "mask"}}
+        image_publishers = {key: node.create_publisher(Image, topic, qos(output_qos)) for key, topic in image_topics.items()}
+        publisher = node.create_publisher(String, result_topic, qos(output_qos))
+        state = {"enabled": True, "published": 0, "errors": 0, "execution": 0, "shutdown_requested": False,
+                 "input_mode": source["mode"], "input_sha256": source_hash_config,
+                 "input_topic": effective_topic,
+                 "domain_id": node.context.get_domain_id()}
+
+        def process(frame):
+            pixels, _header, _source_hash, _sequence = frame
+            bundle = run(pixels)
+            if bundle.get("source") != contract["input"]:
+                raise ValueError("CV source contract changed")
+            return project_bundle(bundle, contract["outputs"], image_topics)
+        processor = LatestFrameProcessor(process)
+
+        def identity(header, source_hash, sequence):
+            return {"schema": SCHEMA, "project_id": manifest["project_id"],
+                    "canonical_sha256": manifest["canonical_sha256"], "subject_id": selected,
+                    "package_manifest_sha256": manifest_hash,
+                    "header": {"sec": header.stamp.sec, "nanosec": header.stamp.nanosec, "frame_id": header.frame_id},
+                    "source_sha256": source_hash, "source_shape": contract["input"]["shape"],
+                    "roi": contract["input"]["roi"], "execution": state["execution"], "executor_pid": os.getpid(),
+                    "input_mode": source["mode"], "input_sha256": source_hash_config, "input_topic": effective_topic,
+                    "input_sequence": sequence}
+
+        def submit_pixels(pixels, header, sequence=None):
+            import numpy as np
+            if pixels.dtype != np.uint8 or list(pixels.shape) != contract["input"]["shape"] or pixels.nbytes > 32 * 1024 * 1024:
+                raise ValueError("Frame shape differs from exact saved source contract")
+            processor.submit((pixels, deepcopy(header), hashlib.sha256(pixels.tobytes()).hexdigest(), sequence))
+
+        def receive(message):
+            if not state["enabled"]:
+                return
+            try:
+                encoding = "mono8" if len(contract["input"]["shape"]) == 2 else "bgr8"
+                if source["message_type"] == "sensor_msgs/msg/CompressedImage":
+                    import cv2
+                    import numpy as np
+                    if not 0 < len(message.data) <= 32 * 1024 * 1024:
+                        raise ValueError("Compressed input exceeds size limit")
+                    pixels = cv2.imdecode(np.frombuffer(bytes(message.data), dtype=np.uint8),
+                                         cv2.IMREAD_GRAYSCALE if encoding == "mono8" else cv2.IMREAD_COLOR)
+                    if pixels is None:
+                        raise ValueError("Invalid compressed input")
+                else:
+                    pixels = decode_image(message, output_encoding=encoding)
+                submit_pixels(pixels, message.header)
+            except Exception as exc:
+                state["errors"] += 1
+                node.get_logger().error("Rejected input frame: " + str(exc)[:1000])
+
+        def poll():
+            if reader is not None:
+                reader.reap_stopped()
+            if state["shutdown_requested"]:
+                node.context.try_shutdown()
+                return
+            if reader is not None and state["enabled"]:
+                event = reader.poll()
+                if event is not None:
+                    if event[0] == "frame":
+                        pixels, sequence, timestamp = event[1]
+                        header = Header()
+                        header.frame_id = source["frame_id"]
+                        header.stamp.sec, header.stamp.nanosec = divmod(timestamp, 1000000000)
+                        try:
+                            if len(contract["input"]["shape"]) == 2:
+                                import cv2
+                                pixels = cv2.cvtColor(pixels, cv2.COLOR_BGR2GRAY)
+                            submit_pixels(pixels, header, sequence)
+                        except Exception:
+                            state["errors"] += 1
+                            reader.acknowledge()
+                    elif event[0] == "error":
+                        state["errors"] += 1
+                        reader.request_stop()
+                        node.get_logger().error("Input acquisition failed")
+            ready = processor.poll()
+            if ready is None:
+                return
+            frame, result, error = ready
+            _pixels, header, source_hash, sequence = frame
+            state["execution"] += 1
+            envelope = identity(header, source_hash, sequence)
+            if error is not None:
+                state["errors"] += 1
+                envelope.update(status="error", error=error, ports={})
+                node.get_logger().error(error)
+            else:
+                ports, arrays = result
+                try:
+                    messages = {key: encode_image(array, encoding=ports[key]["encoding"], header=header,
+                                                 image_type=Image) for key, array in arrays.items()}
+                    envelope.update(status="ok", ports=ports)
+                    encode_json(envelope)
+                    for key, message in messages.items():
+                        image_publishers[key].publish(message)
+                except Exception as exc:
+                    state["errors"] += 1
+                    envelope.update(status="error", error=str(exc)[:1000], ports={})
+                    node.get_logger().error(str(exc)[:1000])
+            message = String()
+            message.data = encode_json(envelope)
+            publisher.publish(message)
+            state["published"] += 1
+            if reader is not None:
+                reader.acknowledge()
+
+        def stop(_request, response):
+            state["enabled"] = False
+            processor.stop()
+            if reader is not None:
+                reader.request_stop()
+            response.success, response.message = True, "Publication stopped; active CPU work will be drained on shutdown"
+            return response
+
+        def status(_request, response):
+            response.success = True
+            response.message = encode_json({**state, "pid": os.getpid(), "received": processor.received,
+                                            "dropped": processor.dropped, "completed": processor.completed,
+                                            "source_state": reader.state if reader else "ros_topic",
+                                            "source_pid": reader.pid if reader else None,
+                                            "source_forced_close": reader.forced_close if reader else False,
+                                            "source_cleanup_complete": reader.cleanup_complete if reader else not state["enabled"]})
+            return response
+        def shutdown(request, response):
+            stop(request, response)
+            state["shutdown_requested"] = True
+            return response
+        if source["mode"] in {"ros_interface", "ros_topic"}:
+            node.create_subscription(CompressedImage if source["message_type"].endswith("CompressedImage") else Image,
+                                     source["topic"], receive, qos(source["qos"]))
+        else:
+            reader = SourceReader(source)
+        node.create_timer(.02, poll)
+        node.create_service(Trigger, "~/stop", stop)
+        node.create_service(Trigger, "~/status", status)
+        node.create_service(Trigger, "~/shutdown", shutdown)
+        node.get_logger().info("Ready: " + selected + "; manifest=" + manifest_hash)
+        rclpy.spin(node)
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        if reader is not None:
+            reader.close()
+        if processor is not None:
+            processor.close()
+        if node is not None:
+            node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == "__main__":
+    main()

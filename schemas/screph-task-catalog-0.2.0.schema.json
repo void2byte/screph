@@ -1,0 +1,219 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.dev/schemas/screph-task-catalog-0.2.0.schema.json",
+  "title": "Screph CV task catalog document",
+  "description": "Strict catalog_document envelope. Recipe entries use the matching CV recipe 0.2.0 schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "json_role",
+    "schema_version",
+    "tasks",
+    "recipes"
+  ],
+  "properties": {
+    "json_role": {
+      "const": "screph_cv_task_catalog"
+    },
+    "schema_version": {
+      "const": "0.2.0"
+    },
+    "tasks": {
+      "type": "array",
+      "maxItems": 1024,
+      "items": {
+        "$ref": "#/$defs/task"
+      }
+    },
+    "recipes": {
+      "type": "array",
+      "maxItems": 1024,
+      "items": {
+        "$ref": "https://screph.dev/schemas/screph-cv-recipe-0.2.0.schema.json"
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._:-]*$",
+      "maxLength": 160
+    },
+    "semver": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.-]+)?$",
+      "maxLength": 80
+    },
+    "cv_mode": {
+      "enum": [
+        "general",
+        "gui_automation",
+        "industrial",
+        "uav",
+        "ground_robotics"
+      ]
+    },
+    "source_kind": {
+      "enum": [
+        "image",
+        "roi",
+        "image_pair",
+        "frame_range",
+        "series",
+        "action_bundle"
+      ]
+    },
+    "data_egress": {
+      "enum": [
+        "local_only",
+        "optional_network",
+        "required_network"
+      ]
+    },
+    "id_array": {
+      "type": "array",
+      "maxItems": 128,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/id"
+      }
+    },
+    "input_slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slot_id",
+        "source_kind"
+      ],
+      "properties": {
+        "slot_id": {
+          "$ref": "#/$defs/id"
+        },
+        "source_kind": {
+          "$ref": "#/$defs/source_kind"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "cardinality": {
+          "enum": [
+            "one",
+            "one_or_more",
+            "exactly_two"
+          ]
+        }
+      }
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "task_id",
+        "task_version",
+        "title",
+        "summary",
+        "category",
+        "cv_modes",
+        "input_slots",
+        "output_contract_id",
+        "recipe_ids",
+        "default_recipe_id"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "0.2.0"
+        },
+        "task_id": {
+          "$ref": "#/$defs/id"
+        },
+        "task_version": {
+          "$ref": "#/$defs/semver"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "category": {
+          "$ref": "#/$defs/id"
+        },
+        "cv_modes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/cv_mode"
+          }
+        },
+        "input_slots": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/input_slot"
+          }
+        },
+        "output_contract_id": {
+          "$ref": "#/$defs/id"
+        },
+        "recipe_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/id"
+          }
+        },
+        "default_recipe_id": {
+          "$ref": "#/$defs/id"
+        },
+        "maturity": {
+          "enum": [
+            "internal",
+            "deferred",
+            "experimental",
+            "preview",
+            "supported",
+            "deprecated"
+          ]
+        },
+        "review_policy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "required_capability_ids": {
+          "$ref": "#/$defs/id_array"
+        },
+        "optional_capability_ids": {
+          "$ref": "#/$defs/id_array"
+        },
+        "data_egress_ceiling": {
+          "$ref": "#/$defs/data_egress"
+        },
+        "tags": {
+          "type": "array",
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "documentation_ref": {
+          "type": "string",
+          "maxLength": 2048
+        }
+      }
+    }
+  }
+}

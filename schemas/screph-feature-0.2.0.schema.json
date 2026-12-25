@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-feature-0.2.0.schema.json",
+  "title": "Screph Primitive Image Feature with Geometry V1",
+  "type": "object",
+  "required": ["id", "kind"],
+  "properties": {
+    "id": { "$ref": "screph-feature-0.1.0.schema.json#/properties/id" },
+    "display_id": { "$ref": "screph-feature-0.1.0.schema.json#/properties/display_id" },
+    "kind": { "$ref": "screph-feature-0.1.0.schema.json#/properties/kind" },
+    "name": { "type": "string" },
+    "description_human": { "type": "string" },
+    "geometry": { "$ref": "screph-project-0.3.0.schema.json#/$defs/geometry_v1" },
+    "point": { "$ref": "screph-feature-0.1.0.schema.json#/$defs/point" },
+    "target_point": { "$ref": "screph-feature-0.1.0.schema.json#/$defs/point" },
+    "target_offset": { "type": "object" },
+    "color": { "type": "object" },
+    "summary": { "type": "object" },
+    "pattern": { "type": "object" },
+    "grid": { "type": "object" },
+    "diff": { "type": "object" },
+    "base_feature_id": { "type": "string" },
+    "compare_feature_id": { "type": "string" },
+    "assets": { "$ref": "screph-feature-0.1.0.schema.json#/properties/assets" },
+    "source": { "type": "object" },
+    "owner_element_id": { "type": "string" },
+    "authoring_selector_mode": { "$ref": "screph-feature-0.1.0.schema.json#/properties/authoring_selector_mode" },
+    "tags": { "$ref": "screph-feature-0.1.0.schema.json#/properties/tags" },
+    "properties": { "type": "object" },
+    "created_at": { "type": "string" },
+    "updated_at": { "type": "string" }
+  },
+  "additionalProperties": true,
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "pixel" } }, "required": ["kind"] },
+      "then": { "required": ["point"] }
+    },
+    {
+      "if": { "properties": { "kind": { "enum": ["region", "pattern"] } }, "required": ["kind"] },
+      "then": { "required": ["geometry"] }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "region_grid" } }, "required": ["kind"] },
+      "then": { "required": ["geometry", "grid"] }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "static_diff" } }, "required": ["kind"] },
+      "then": { "required": ["base_feature_id", "compare_feature_id"] }
+    }
+  ]
+}

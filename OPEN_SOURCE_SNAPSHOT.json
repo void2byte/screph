@@ -17178,8 +17178,8 @@
     },
     {
       "path": "screen_selector/capture/ui/screen_snip_overlay.py",
-      "bytes": 28668,
-      "sha256": "44fa72773751ff285e96c32c4d87706bb40debb2618f644e58870ca94b7f7265"
+      "bytes": 28530,
+      "sha256": "ee495c57938a5672e0929c81b16d7e638cfba5c163f1cf276625ce6a8632ed60"
     },
     {
       "path": "screen_selector/capture/ui/source_presentation.py",
@@ -25473,8 +25473,8 @@
     },
     {
       "path": "screen_selector/tray/hotkeys.py",
-      "bytes": 21507,
-      "sha256": "e5ba7da94d722181a9b34590aaeceac9ad814f596d40641956441442453d53c6"
+      "bytes": 21405,
+      "sha256": "633e6d9a1bba5e92a489a058c3919f213d30871c382b933bfe542f295c6c112f"
     },
     {
       "path": "screen_selector/tray/menu.py",
@@ -36042,6 +36042,11 @@
       "sha256": "365f74b21856a4b53d99b8618d027e29647f789592843be43f6ebf1ee1daa015"
     },
     {
+      "path": "tests/test_keyboard_hook_exit.py",
+      "bytes": 3694,
+      "sha256": "ce010e59ab3fe18382f01a9b298835385b3d9de79dba861339ecbff9f9dc74ae"
+    },
+    {
       "path": "tests/test_keyboard_keys.py",
       "bytes": 2720,
       "sha256": "aceab57efadcf9bbad5a727b952d939b6599b863ca2099780dde2af768bd6e6c"
@@ -41200,6 +41205,11 @@
       "path": "ui_common/job_progress.py",
       "bytes": 673,
       "sha256": "93d38192d01ed3414a3bffd8d0ae2dd5d63d68e1cce7a9e703c364d395320c99"
+    },
+    {
+      "path": "ui_common/keyboard_hook.py",
+      "bytes": 2444,
+      "sha256": "f02f41705622bc6ad331073e4330423446112107a03538ca9ad602bdc53ba91a"
     },
     {
       "path": "ui_common/keyboard_keys.py",

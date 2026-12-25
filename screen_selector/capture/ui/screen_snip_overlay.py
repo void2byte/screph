@@ -497,15 +497,12 @@ class _SnipSurface(QWidget):
 
 def _global_keyboard():
     """The Windows keyboard hook library, or ``None`` where global keys are not observed."""
-    from screph_process.platform_support import current_platform, supports_global_hotkeys
+    from ui_common.keyboard_hook import global_keyboard
 
-    if current_platform() != "windows" or not supports_global_hotkeys():
-        return None
     try:
-        import keyboard
+        return global_keyboard()
     except Exception:  # the library is optional: Esc then works only in the focused still
         return None
-    return keyboard
 
 
 class _GlobalEscape(QObject):

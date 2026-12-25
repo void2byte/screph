@@ -9,14 +9,9 @@ import weakref
 
 from screph_process.platform_support import current_platform, supports_global_hotkeys
 
-# Linux never imports keyboard (which can inspect raw input devices).
-if current_platform() == "windows" and supports_global_hotkeys():
-    import keyboard
-else:
-    keyboard = None
-
 from PySide6.QtCore import QCoreApplication, QObject, Signal, QMetaObject, Qt, Q_ARG, Slot, QThread, QTimer
 from shiboken6 import isValid
+from ui_common.keyboard_hook import global_keyboard
 from ui_common.shortcut_recording import (
     shortcut_recording_observer, shortcut_recording_snapshot,
 )
@@ -26,6 +21,7 @@ from .hotkey_session import (
 )
 
 logger = logging.getLogger(__name__)
+keyboard = global_keyboard()
 
 
 def _barrier_usable(barrier):

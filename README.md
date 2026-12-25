@@ -7,17 +7,68 @@ You can hand the annotation, the configured processing and the task description
 to a coding agent: it writes an application program that recognizes images and
 controls the mouse and keyboard.
 
-## Video overview
+## Screph video overview
 
-[**Screph — from an image to a working program**](https://youtu.be/COyBEuIvtJ8) · 16:53
+[**▶ Watch the full overview on YouTube · 16:53**](https://youtu.be/COyBEuIvtJ8)
 
-Jump to [object annotation](https://youtu.be/COyBEuIvtJ8?t=239),
-[computer vision](https://youtu.be/COyBEuIvtJ8?t=355) or
-[code and automation](https://youtu.be/COyBEuIvtJ8?t=669).
+**1. What Screph is for** · 1:41
 
-### Examples
+https://github.com/user-attachments/assets/e1a668bd-7f7f-4655-8524-9c18908f33fd
 
-| [Sort parts by size](https://youtu.be/_uaJHmuJcmw) · 5:15 | [Align CNC toolpaths with a camera](https://youtu.be/RX5qv1N1Fqw) · 5:43 |
+<details>
+<summary><strong>▶ Watch chapters 2–11 on GitHub</strong></summary>
+
+**2. From an image to a program** · 0:48
+
+https://github.com/user-attachments/assets/d75846bc-9a67-4fcd-bfde-b9e89dfa85be
+
+**3. Capture and timeline** · 1:31
+
+https://github.com/user-attachments/assets/a25f4eb3-3621-4f83-b11a-0937505bab15
+
+**4. Annotating objects on the canvas** · 1:56
+
+https://github.com/user-attachments/assets/080a3311-35c2-4b8c-821f-0373e8c8a916
+
+**5. Computer vision** · 2:28
+
+https://github.com/user-attachments/assets/45909b46-e308-43b5-a6e0-d82a912169f4
+
+**6. Training your own model** · 0:51
+
+https://github.com/user-attachments/assets/fa41d841-bbda-4b2c-8ad4-3b92c261df59
+
+**7. Working with an AI agent** · 1:54
+
+https://github.com/user-attachments/assets/2006aba6-38c0-4a13-9774-64a8096f5a4b
+
+**8. Code and automation** · 2:12
+
+https://github.com/user-attachments/assets/c9300ace-d541-4f5e-b227-15e885b4584a
+
+**9. Machines, robots and extensions** · 1:35
+
+https://github.com/user-attachments/assets/c916cddd-dd7a-43fb-97a7-bc2359e96d0d
+
+**10. Project files and privacy** · 1:23
+
+https://github.com/user-attachments/assets/48aa3733-254c-4908-80de-4c90c4c98f00
+
+**11. Your first project** · 0:33
+
+https://github.com/user-attachments/assets/572fe2e9-171b-44ee-a05a-edb35ec35f67
+
+</details>
+
+**YouTube chapters**
+
+- [▶ 3:59 · Annotating objects on the canvas](https://youtu.be/COyBEuIvtJ8?t=239)
+- [▶ 5:55 · Computer vision](https://youtu.be/COyBEuIvtJ8?t=355)
+- [▶ 11:09 · Code and automation](https://youtu.be/COyBEuIvtJ8?t=669)
+
+### Video examples on YouTube
+
+| [▶ Sort parts by size · 5:15](https://youtu.be/_uaJHmuJcmw) | [▶ Align CNC toolpaths with a camera · 5:43](https://youtu.be/RX5qv1N1Fqw) |
 | --- | --- |
 | [![Build a sorting extension with an AI agent](https://i.ytimg.com/vi/_uaJHmuJcmw/mqdefault.jpg)](https://youtu.be/_uaJHmuJcmw) | [![Use a camera to locate the workpiece](https://i.ytimg.com/vi/RX5qv1N1Fqw/mqdefault.jpg)](https://youtu.be/RX5qv1N1Fqw) |
 

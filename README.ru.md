@@ -7,17 +7,68 @@ Screph — настольная программа для захвата, раз
 агенту: он напишет прикладную программу, которая распознаёт изображение
 и управляет мышью и клавиатурой.
 
-## Видеообзор
+## Видеообзор Screph
 
-[**Screph — от изображения до работающей программы**](https://youtu.be/9Dq_WlVLXkQ) · 14:43
+[**▶ Смотреть обзор целиком на YouTube · 14:43**](https://youtu.be/9Dq_WlVLXkQ)
 
-Перейти к [разметке объектов](https://youtu.be/9Dq_WlVLXkQ?t=211),
-[компьютерному зрению](https://youtu.be/9Dq_WlVLXkQ?t=311) или
-[коду и автоматизации](https://youtu.be/9Dq_WlVLXkQ?t=580).
+**1. Какие задачи решает Screph** · 1:31
 
-### Примеры
+https://github.com/user-attachments/assets/d0b1dce5-cb0f-4f48-9ec3-c4cb93c66ae4
 
-| [Сортировка деталей по размеру](https://youtu.be/unCr4i2GInw) · 5:18 | [Привязка траекторий ЧПУ по камере](https://youtu.be/8aX697MCnFw) · 6:25 |
+<details>
+<summary><strong>▶ Смотреть главы 2–11 на GitHub</strong></summary>
+
+**2. От изображения до программы** · 0:44
+
+https://github.com/user-attachments/assets/f5f9c625-f7f7-4bf1-a84c-0c66273cba87
+
+**3. Захват и таймлайн** · 1:16
+
+https://github.com/user-attachments/assets/907c632d-98f8-42c0-bddc-ce293f4f6bbf
+
+**4. Разметка объектов на холсте** · 1:40
+
+https://github.com/user-attachments/assets/29a6f883-55a2-49f3-9bad-e787938600fa
+
+**5. Компьютерное зрение** · 2:08
+
+https://github.com/user-attachments/assets/c9cf6402-2cf7-4ada-9754-ce820e9cddb2
+
+**6. Обучение своей модели** · 0:48
+
+https://github.com/user-attachments/assets/4ca971e5-693d-49ed-85aa-f2c371021364
+
+**7. Работа с ИИ-агентом** · 1:34
+
+https://github.com/user-attachments/assets/cd97f587-0053-400e-b462-59d070aae979
+
+**8. Код и автоматизация** · 1:50
+
+https://github.com/user-attachments/assets/92ebe3b8-0360-40f7-8fe1-748fd31bc152
+
+**9. Станки, роботы и расширения** · 1:23
+
+https://github.com/user-attachments/assets/1e4a5a0e-b04c-4b9e-b1cb-bca154318bc7
+
+**10. Файлы проекта и конфиденциальность** · 1:17
+
+https://github.com/user-attachments/assets/31714720-6ae5-48d4-ba65-e6443de59435
+
+**11. Первый проект** · 0:32
+
+https://github.com/user-attachments/assets/933df7ea-939b-48bb-a376-4bced1ba8967
+
+</details>
+
+**Главы на YouTube**
+
+- [▶ 3:31 · Разметка объектов на холсте](https://youtu.be/9Dq_WlVLXkQ?t=211)
+- [▶ 5:11 · Компьютерное зрение](https://youtu.be/9Dq_WlVLXkQ?t=311)
+- [▶ 9:40 · Код и автоматизация](https://youtu.be/9Dq_WlVLXkQ?t=580)
+
+### Видеопримеры на YouTube
+
+| [▶ Сортировка деталей по размеру · 5:18](https://youtu.be/unCr4i2GInw) | [▶ Привязка траекторий ЧПУ по камере · 6:25](https://youtu.be/8aX697MCnFw) |
 | --- | --- |
 | [![Создание расширения для сортировки с ИИ-агентом](https://i.ytimg.com/vi/unCr4i2GInw/mqdefault.jpg)](https://youtu.be/unCr4i2GInw) | [![Определение положения заготовки по изображению с камеры](https://i.ytimg.com/vi/8aX697MCnFw/mqdefault.jpg)](https://youtu.be/8aX697MCnFw) |
 

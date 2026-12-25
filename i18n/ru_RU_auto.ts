@@ -994,12 +994,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../auth_core/auth_manager.py" line="1089"/>
-        <location filename="../auth_core/auth_manager.py" line="1134"/>
-        <source>Не удалось сохранить auth token</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../auth_core/auth_manager.py" line="1202"/>
         <location filename="../auth_core/auth_manager.py" line="1275"/>
         <source>Сервер вернул некорректный ответ</source>
@@ -86766,27 +86760,6 @@ Use free text or filters like:
         <location filename="../auth_core/auth_manager.py" line="916"/>
         <source>Ошибка выхода: {e}</source>
         <translation>Ошибка выхода: {e}</translation>
-    </message>
-    <message>
-        <location filename="../auth_core/auth_manager.py" line="1060"/>
-        <source>Ошибка открытия браузера: {e}</source>
-        <translation>Ошибка открытия браузера: {e}</translation>
-    </message>
-    <message>
-        <location filename="../auth_core/auth_manager.py" line="1099"/>
-        <source>Ошибка обработки callback</source>
-        <translation>Ошибка обработки callback</translation>
-    </message>
-    <message>
-        <location filename="../auth_core/auth_manager.py" line="1104"/>
-        <location filename="../auth_core/auth_manager.py" line="1149"/>
-        <source>Ошибка аутентификации: {e}</source>
-        <translation>Ошибка аутентификации: {e}</translation>
-    </message>
-    <message>
-        <location filename="../auth_core/auth_manager.py" line="1144"/>
-        <source>Неверные учетные данные</source>
-        <translation>Неверные учетные данные</translation>
     </message>
     <message>
         <location filename="../auth_core/auth_manager.py" line="1187"/>

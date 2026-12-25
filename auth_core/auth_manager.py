@@ -14,7 +14,6 @@ from settings_core.requirements import require_settings_manager
 from auth_core.oauth_client import create_oauth_client, ModernOAuthClient, FallbackOAuthClient
 from auth_core.secure_oauth_client import SecureOAuthClient, create_secure_oauth_client
 from auth_core.callback_server import ModernCallbackServer
-from auth_core.simple_web_auth import SimpleWebAuth
 from utils.environment import get_api_base_url
 from auth_core.device_auth_client import DeviceAuthClient
 from auth_core.oauth_pending_context import (
@@ -155,9 +154,6 @@ class ModernAuthManager(QObject):
         self.oauth_client: Optional[ModernOAuthClient | FallbackOAuthClient | SecureOAuthClient] = None
         self.secure_oauth_client: Optional[SecureOAuthClient] = None
         self.use_secure_flow = True  # Use the secure flow by default
-        
-        # Simple web authentication
-        self.simple_web_auth = SimpleWebAuth()
         
         # Callback server (only for the legacy flow)
         self._callback_server: Optional[ModernCallbackServer] = None
@@ -874,7 +870,6 @@ class ModernAuthManager(QObject):
         """Sign out with clearing of all data"""
         self._invalidate_auth_operations()
         self._current_auth_data.clear()
-        self.simple_web_auth.logout()
         try:
             # Clear credentials before optional client cleanup can fail.
             self._clear_tokens()
@@ -1044,112 +1039,6 @@ class ModernAuthManager(QObject):
         """Destructor for automatic cleanup"""
         self.stop()
     
-    # Simple web authentication methods
-    
-    def open_simple_auth_page(self) -> bool:
-        """Opens a simple authentication page in the browser
-
-        Returns:
-            True if the browser was opened successfully
-        """
-        try:
-            callback_url = "screph://auth/simple"
-            return self.simple_web_auth.open_auth_page(callback_url)
-        except Exception as e:
-            logger.error(f"Error opening simple authentication: {e}")
-            self.auth_error.emit(self.tr("Ошибка открытия браузера: {e}").format(e=e))
-            return False
-    
-    def handle_simple_auth_callback(self, callback_data: str) -> bool:
-        """Handles the callback from simple web authentication
-
-        Args:
-            callback_data: Data from the callback URL
-
-        Returns:
-            True if authentication succeeded
-        """
-        try:
-            if self.simple_web_auth.handle_callback(callback_data):
-                # Update the session data
-                self._current_auth_data = {
-                    'access_token': self.simple_web_auth.get_token(),
-                    'user_info': self.simple_web_auth.get_user_info(),
-                    'auth_type': 'simple_web'
-                }
-                
-                # Save the token securely
-                if self.simple_web_auth.get_token():
-                    if not self._save_tokens(
-                        access_token=self.simple_web_auth.get_token(), origin=self.simple_web_auth.base_url
-                    ):
-                        raise RuntimeError(QCoreApplication.translate(
-                            "AccountMessages",
-                            "Не удалось сохранить auth token",
-                        ))
-                
-                # Notify about successful authentication
-                self.auth_success.emit(self._current_auth_data)
-                self._reset_profile_refresh_backoff()
-                self._emit_account_updated(self._current_auth_data.get('user_info', {}))
-                
-                logger.info("Simple web authentication succeeded")
-                return True
-            else:
-                self.auth_error.emit(self.tr("Ошибка обработки callback"))
-                return False
-                
-        except Exception as e:
-            logger.error(f"Error handling the simple callback: {e}")
-            self.auth_error.emit(self.tr("Ошибка аутентификации: {e}").format(e=e))
-            return False
-    
-    def authenticate_simple_direct(self, username: str, password: str) -> bool:
-        """Direct authentication through the API without a browser
-
-        Args:
-            username: User name
-            password: Password
-
-        Returns:
-            True if authentication succeeded
-        """
-        try:
-            if self.simple_web_auth.authenticate_direct(username, password):
-                # Update the session data
-                self._current_auth_data = {
-                    'access_token': self.simple_web_auth.get_token(),
-                    'user_info': self.simple_web_auth.get_user_info(),
-                    'auth_type': 'simple_direct'
-                }
-                
-                # Save the token securely
-                if self.simple_web_auth.get_token():
-                    if not self._save_tokens(
-                        access_token=self.simple_web_auth.get_token(), origin=self.simple_web_auth.base_url
-                    ):
-                        raise RuntimeError(QCoreApplication.translate(
-                            "AccountMessages",
-                            "Не удалось сохранить auth token",
-                        ))
-                
-                # Notify about successful authentication
-                self.auth_success.emit(self._current_auth_data)
-                self._reset_profile_refresh_backoff()
-                self._emit_account_updated(self._current_auth_data.get('user_info', {}))
-                
-                logger.info("Direct simple authentication succeeded")
-                return True
-            else:
-                self.auth_error.emit(self.tr("Неверные учетные данные"))
-                return False
-                
-        except Exception as e:
-            logger.error(f"Direct authentication error: {e}")
-            self.auth_error.emit(self.tr("Ошибка аутентификации: {e}").format(e=e))
-            return False
-
-
     def login_with_device_flow(self, scope: str = "profile support diagnostics") -> None:
         """Start RFC 8628 without doing network I/O in the GUI thread."""
         if self._stopping:

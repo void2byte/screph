@@ -9,7 +9,6 @@ from .callback_server import ModernCallbackServer, SecureAuthHandler, create_sel
 from .device_auth_client import DeviceAuthClient
 from .oauth_client import FallbackOAuthClient, ModernOAuthClient, create_oauth_client
 from .secure_oauth_client import SecureOAuthClient, create_secure_oauth_client
-from .simple_web_auth import SimpleWebAuth
 
 __all__ = [
     "DeviceAuthClient",
@@ -19,7 +18,6 @@ __all__ = [
     "ModernOAuthClient",
     "SecureAuthHandler",
     "SecureOAuthClient",
-    "SimpleWebAuth",
     "create_oauth_client",
     "create_secure_oauth_client",
     "create_self_signed_cert",

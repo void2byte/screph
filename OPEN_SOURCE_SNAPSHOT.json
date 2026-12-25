@@ -6563,13 +6563,13 @@
     },
     {
       "path": "auth_core/__init__.py",
-      "bytes": 889,
-      "sha256": "2cc2bc810835a658d816c201d53897decd13012069394e7dba4fb1c06e1a5c7f"
+      "bytes": 825,
+      "sha256": "f2af8cba72be2fccc06bcfb453797216e1268287e1ad63c916eac42f703e5c54"
     },
     {
       "path": "auth_core/auth_manager.py",
-      "bytes": 57890,
-      "sha256": "b4f29fd51c35e6089779363ecb4545d67c9adb43b3afa6b444ee54edf59e64ef"
+      "bytes": 53176,
+      "sha256": "be35365ca26d6783b1f9b842a3c0a34743d960c4d34573b85455236dc463daca"
     },
     {
       "path": "auth_core/callback_server.py",
@@ -6615,11 +6615,6 @@
       "path": "auth_core/secure_oauth_client.py",
       "bytes": 11888,
       "sha256": "be77383615836bfccb18c1c7699282719071f10fac6ae53b68fc8067c636dbeb"
-    },
-    {
-      "path": "auth_core/simple_web_auth.py",
-      "bytes": 7025,
-      "sha256": "7806ec2fdce3cfb366322c908524ce67e236953c5a3940cb3d461e25362d3e7d"
     },
     {
       "path": "auth_core/tls_policy.py",
@@ -9338,23 +9333,23 @@
     },
     {
       "path": "i18n/en_US_auto.qm",
-      "bytes": 4949385,
-      "sha256": "18d8307a30e60ebfb8bcefaccec508de55ac927f6aed14927bc5cb9f8a56b9c3"
+      "bytes": 4948671,
+      "sha256": "b5c0405bd6371a8aef1bdba62e93d944764d2b6a7e45df5b4564b8f2b4c326cc"
     },
     {
       "path": "i18n/en_US_auto.ts",
-      "bytes": 7635817,
-      "sha256": "4bd95baa207e4206df66f94d00fa90f24a204b7c5a30dd9de97fb412957fd7be"
+      "bytes": 7634493,
+      "sha256": "58ac8d03c1fe213899a3a1f5eb14c7b88dd21f97aebc70ada7ca0a984462bcd5"
     },
     {
       "path": "i18n/ru_RU_auto.qm",
-      "bytes": 4062461,
-      "sha256": "89970b4cbc142395f6b4e4fa664eed7532636f92601ba722c460e34a0f52d166"
+      "bytes": 4061890,
+      "sha256": "cb0c8b9387184a5034bb9d6851590f7116873bcf3685b065509d9d8a3109d7e6"
     },
     {
       "path": "i18n/ru_RU_auto.ts",
-      "bytes": 8144384,
-      "sha256": "3aa4c089868b124e7663869c135f6dad9480c3f59958ceeaa887a95dd0b157a0"
+      "bytes": 8142996,
+      "sha256": "238dd01d6a0a3490a94602e7cd60125b841ff8468fee79c39599a640d0b98dd8"
     },
     {
       "path": "i18n/tools/apply_tr_from_report.py",
@@ -9408,13 +9403,13 @@
     },
     {
       "path": "i18n/zh_CN_auto.qm",
-      "bytes": 3702141,
-      "sha256": "0c77047065c2d7837f8419239e6665cfeb6100a7192d9db0e0c1b5fb5be81d5a"
+      "bytes": 3701603,
+      "sha256": "85f1c5966b55de4fc58315d30edda7bbdb96b590450843bf56802890e15f1cef"
     },
     {
       "path": "i18n/zh_CN_auto.ts",
-      "bytes": 7539207,
-      "sha256": "0d2868f94582801f44ed0d86ff5df623969bbcaee88acb44585cbd29c26052fc"
+      "bytes": 7537903,
+      "sha256": "a61e87be4d5a791650724660ec9b975b47957e312f4db09b851aa311882a3876"
     },
     {
       "path": "ide_interaction/__init__.py",

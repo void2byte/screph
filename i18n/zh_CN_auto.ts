@@ -968,12 +968,6 @@
         <translation>无法保存旧版授权令牌</translation>
     </message>
     <message>
-        <location filename="../auth_core/auth_manager.py" line="1089" />
-        <location filename="../auth_core/auth_manager.py" line="1134" />
-        <source>Не удалось сохранить auth token</source>
-        <translation>无法保存授权令牌</translation>
-    </message>
-    <message>
         <location filename="../auth_core/auth_manager.py" line="1202" />
         <location filename="../auth_core/auth_manager.py" line="1275" />
         <source>Сервер вернул некорректный ответ</source>
@@ -86996,27 +86990,6 @@ Use free text or filters like:
         <location filename="../auth_core/auth_manager.py" line="916" />
         <source>Ошибка выхода: {e}</source>
         <translation>退出登录时出错：{e}</translation>
-    </message>
-    <message>
-        <location filename="../auth_core/auth_manager.py" line="1060" />
-        <source>Ошибка открытия браузера: {e}</source>
-        <translation>打开浏览器时出错：{e}</translation>
-    </message>
-    <message>
-        <location filename="../auth_core/auth_manager.py" line="1099" />
-        <source>Ошибка обработки callback</source>
-        <translation>回调处理错误</translation>
-    </message>
-    <message>
-        <location filename="../auth_core/auth_manager.py" line="1104" />
-        <location filename="../auth_core/auth_manager.py" line="1149" />
-        <source>Ошибка аутентификации: {e}</source>
-        <translation>身份验证错误：{e}</translation>
-    </message>
-    <message>
-        <location filename="../auth_core/auth_manager.py" line="1144" />
-        <source>Неверные учетные данные</source>
-        <translation>凭据无效</translation>
     </message>
     <message>
         <location filename="../auth_core/auth_manager.py" line="1187" />

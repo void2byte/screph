@@ -968,12 +968,6 @@
         <translation>Could not save the legacy auth token</translation>
     </message>
     <message>
-        <location filename="../auth_core/auth_manager.py" line="1089" />
-        <location filename="../auth_core/auth_manager.py" line="1134" />
-        <source>Не удалось сохранить auth token</source>
-        <translation>Could not save the auth token</translation>
-    </message>
-    <message>
         <location filename="../auth_core/auth_manager.py" line="1202" />
         <location filename="../auth_core/auth_manager.py" line="1275" />
         <source>Сервер вернул некорректный ответ</source>
@@ -86997,27 +86991,6 @@ You have signed in successfully.</translation>
         <location filename="../auth_core/auth_manager.py" line="916" />
         <source>Ошибка выхода: {e}</source>
         <translation>Sign-out error: {e}</translation>
-    </message>
-    <message>
-        <location filename="../auth_core/auth_manager.py" line="1060" />
-        <source>Ошибка открытия браузера: {e}</source>
-        <translation>Error opening the browser: {e}</translation>
-    </message>
-    <message>
-        <location filename="../auth_core/auth_manager.py" line="1099" />
-        <source>Ошибка обработки callback</source>
-        <translation>Callback processing error</translation>
-    </message>
-    <message>
-        <location filename="../auth_core/auth_manager.py" line="1104" />
-        <location filename="../auth_core/auth_manager.py" line="1149" />
-        <source>Ошибка аутентификации: {e}</source>
-        <translation>Authentication error: {e}</translation>
-    </message>
-    <message>
-        <location filename="../auth_core/auth_manager.py" line="1144" />
-        <source>Неверные учетные данные</source>
-        <translation>Invalid credentials</translation>
     </message>
     <message>
         <location filename="../auth_core/auth_manager.py" line="1187" />

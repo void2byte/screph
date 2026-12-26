@@ -20,7 +20,6 @@ from .roles import llm_feature_for_role
 from .answer_stream import AgentAnswerStream
 from .application_guidance import APPLICATION_WORK_GUIDANCE
 from .image_payload import AgentImageError, prepare_image_payload
-from ..redaction import redact_context_payload
 from .prompt_payload import render_chat_prompt
 from .run_ledger import AgentRunLedger
 from ..semantic_intent import (
@@ -63,17 +62,6 @@ def run_agent_llm_chat_request(
     try:
         progress(QCoreApplication.translate("AgentMessages", "Агент проверяет handoff payload."))
         handoff = build_llm_handoff_payload(request)
-        if handoff.has_redactions:
-            compact_report = handoff.compact_report()
-            logger.warning(
-                "agent.llm_handoff_redaction_applied request_id=%s reasons=%s",
-                request.request_id,
-                compact_report.get("by_reason"),
-            )
-            progress(QCoreApplication.translate(
-                "AgentMessages",
-                "Агент скрывает чувствительные поля перед отправкой модели.",
-            ))
         progress(QCoreApplication.translate("AgentMessages", "Агент готовит запрос к модели."))
         profile_service = LLMProfileService(settings_manager=settings_manager)
         connection_service = LLMConnectionService(profile_service=profile_service)
@@ -115,8 +103,7 @@ def run_agent_llm_chat_request(
             prepare_image_payload(request, should_stop=should_stop)
         )
         if image_manifest:
-            handoff = replace(handoff, payload={**handoff.payload, "delivered_images":
-                redact_context_payload(image_manifest, policy=handoff.policy).payload})
+            handoff = replace(handoff, payload={**handoff.payload, "delivered_images": image_manifest})
         system_prompt = _system_prompt(request, agent_role=agent_role, action_registry=action_registry)
         if skill_turn is not None:
             system_prompt += "\n" + skill_turn.prompt_catalog()
@@ -195,14 +182,11 @@ def run_agent_llm_chat_request(
             "semantic_intent_confidence_threshold": float(
                 normalized["semantic_intent_confidence_threshold"]
             ),
-            "llm_handoff_redaction": handoff.compact_report(),
             "prompt": prompt_measurements,
             "delivered_images": handoff.payload.get("delivered_images", {}),
         }
         warnings = list(normalized["warnings"])
         warnings.extend(str(item) for item in tuple(response.warnings or ()) if str(item))
-        if handoff.has_redactions:
-            warnings.append("agent.llm_handoff_redaction_applied")
         return AgentChatResult(
             request_id=request.request_id,
             session_id=request.session_id,
@@ -218,7 +202,6 @@ def run_agent_llm_chat_request(
                 "bridge": "LLMRuntimeRouter",
                 "agent_role": agent_role,
                 "llm_feature": llm_feature,
-                "llm_handoff_redaction": handoff.compact_report(),
             },
             created_at=_now_iso(),
         )

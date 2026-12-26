@@ -10,7 +10,8 @@ from shiboken6 import isValid
 
 from ai_agent.conversations.coordination import conversation_coordinator
 from ai_agent.settings_access import AIAgentSettingsAccess
-from .compact_chat import AgentCompactChat, compact_chat_geometry, compact_response
+from ui_common.placement import free_place
+from .compact_chat import AgentCompactChat, compact_response
 from .compact_chat_host import code_focus_rect, code_presentation_host
 
 
@@ -291,8 +292,8 @@ class AgentCompactChatController(QObject):
             avoid = QRect()
         else:
             avoid = self._target_rect()
-        geometry = compact_chat_geometry(screen.availableGeometry(), owner.frameGeometry(),
-                                         avoid, overlay.sizeHint(), overlay.minimumSizeHint())
+        geometry = free_place(screen.availableGeometry(), owner.frameGeometry(),
+                              avoid, overlay.sizeHint(), overlay.minimumSizeHint())
         if geometry is None:
             overlay.hide()
             return False

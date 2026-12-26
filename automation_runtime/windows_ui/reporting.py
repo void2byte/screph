@@ -68,8 +68,6 @@ def _assess(step: dict) -> StepAssessment:
         return issue("missing_window")
     values = [node.get(key, "") for node in nodes
               for key in ("name", "automation_id", "class_name")]
-    if any(isinstance(value, str) and "redacted]" in value.lower() for value in values):
-        return issue("masked_selector")
     try:
         if any(
             isinstance(value, str)

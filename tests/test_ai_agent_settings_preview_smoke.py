@@ -154,7 +154,7 @@ def test_settings_dependencies_explain_issue_filters_reported_issues():
         assert result.status is ActionStatus.PREVIEW
         assert result.preview_payload["issue_count"] == 1
         assert result.preview_payload["latest_issue"]["key"] == "ai_agent.enabled"
-        assert result.preview_payload["latest_issue"]["fallback_value"] == "***"
+        assert result.preview_payload["latest_issue"]["fallback_value"] is True
         assert result.preview_payload["severity_counts"] == {"error": 1}
         assert result.preview_payload["context_summary"]["latest_issue_reason"] == (
             "SettingsValidationError"

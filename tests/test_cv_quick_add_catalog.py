@@ -58,6 +58,9 @@ def test_quick_add_search_rejects_unrelated_preprocess_aliases():
 def test_task_search_is_projected_from_operation_descriptors():
     catalog = get_graph_node_catalog()
     cases = (
+        ("VLM request", "ai_request"),
+        ("модель общего назначения", "ai_request"),
+        ("описать изображение", "ai_request"),
         ("что изменилось", "before_after_diff"),
         ("посчитать объекты", "connected_components"),
         ("найти иконку", "template_match"),
@@ -97,11 +100,13 @@ def test_temporal_catalog_exposes_typed_stream_nodes_with_state_badges():
     assert catalog["temporal_event_builder"].outputs[0].kind == "event_series"
     assert all(
         catalog[node_type].category == "temporal"
-        and catalog[node_type].runtime_supported is False
         and catalog[node_type].runtime_note
         for node_type in (
             "source_frame_stream", "temporal_window", "temporal_motion_detector",
-            "temporal_tracker", "temporal_track_association",
+            "temporal_tracker", "temporal_stabilizer", "temporal_track_association",
             "temporal_event_builder", "temporal_reduce",
         )
     )
+    assert {key for key, entry in catalog.items() if entry.category == "temporal" and entry.runtime_supported} == {
+        "source_frame_stream", "temporal_motion_detector", "temporal_stabilizer", "temporal_tracker",
+    }

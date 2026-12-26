@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import logging
 from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication
@@ -28,10 +29,23 @@ class ModelAccess:
     account: bool = False
     failed: bool = False  # the check itself did not succeed: another one may
 
+    @property
+    def issue(self) -> str:
+        """Only show a problem outside the dialogue, never a successful sign-in's email."""
+        return "" if self.state == READY else self.text
+
 
 def model_access(settings, backend: BackendDescriptor, *, source: str = "", profile_id: str = "",
                  role: str = "agent") -> ModelAccess:
     """Reads only what is known already. ``source`` and ``profile_id``: those of a dialogue, else the chosen ones."""
+    try:
+        return _read(settings, backend, source, profile_id, role)
+    except Exception:
+        logging.getLogger(__name__).exception("Could not check the model connection for %s", backend.id)
+        return ModelAccess(UNCHECKED, translate("ScrephAgentGroup", "Не удалось проверить подключение к модели."))
+
+
+def _read(settings, backend: BackendDescriptor, source: str, profile_id: str, role: str) -> ModelAccess:
     if backend is CODEX:
         if (source or selected_source(settings)) != "chatgpt":
             return ModelAccess(READY, translate("ScrephAgentGroup", "Модели Codex берутся из OpenCodex."))

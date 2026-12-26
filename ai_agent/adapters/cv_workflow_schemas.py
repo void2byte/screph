@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 
-from screen_selector.cv.programmable.contracts import KINDS as _OPERATION_KINDS
+from screen_selector.cv.programmable.contracts import AI_INPUT_KINDS, AI_OUTPUT_KINDS, KINDS as _OPERATION_KINDS
 
 
 _EMPTY = {"type": "object", "properties": {}, "additionalProperties": False}
@@ -38,15 +38,46 @@ _CONTRACT = {"type": "object", "additionalProperties": False,
              "properties": {"version": {"const": 1},
                             "inputs": {"type": "array", "minItems": 1, "maxItems": len(_OPERATION_KINDS), "items": _PORT},
                             "outputs": {"type": "array", "minItems": 1, "maxItems": len(_OPERATION_KINDS), "items": _PORT}}}
+
+
+def _named_ports(kinds, *, inputs):
+    properties = {**_PORT["properties"], "kind": {"enum": list(kinds)}}
+    if not inputs:
+        properties["optional"] = {"const": False}
+    return {"type": "array", "minItems": 1, "items": {**_PORT, "properties": properties}}
+
+
+_AI_GRAPH_SETTINGS = {
+    "contract": {
+        **_CONTRACT,
+        "properties": {"version": {"const": 1},
+                       "inputs": _named_ports(AI_INPUT_KINDS, inputs=True),
+                       "outputs": _named_ports(AI_OUTPUT_KINDS, inputs=False)},
+    },
+    "instruction": {"type": "string", "maxLength": 4096},
+}
+_GRAPH_PARAMS = {**_PARAMS, "properties": {
+    **_PARAMS["properties"], **_AI_GRAPH_SETTINGS,
+    **{key: {**_SCALAR, "maxLength": 4096} for key in ("path", "text", "expected")},
+}}
 _CODE_SETTINGS = {"timeout_seconds": {"type": "number", "minimum": 0.1, "maximum": 300},
                   "memory_limit_mb": {"type": "integer", "minimum": 128, "maximum": 8192},
                   "title": {"type": "string", "maxLength": 120}}
+_PUBLICATION = {
+    "source": {"type": "string", "minLength": 1, "maxLength": 65536},
+    "expected_source_revision": {"type": "integer", "minimum": 0},
+}
+_GRAPH_PUBLICATION = {
+    "type": "object", "additionalProperties": False,
+    "required": ["op", "node_id", *_PUBLICATION],
+    "properties": {"op": {"const": "publish_code"}, "node_id": _KEY, **_PUBLICATION},
+}
 _GRAPH_NODE = {
     "oneOf": [
         _KEY,
         {"type": "object", "additionalProperties": False, "required": ["node_type"],
          "properties": {"node_type": _KEY, "title": {"type": "string", "maxLength": 120},
-                        "params": _PARAMS, "seed_image_id": _KEY}},
+                        "params": _GRAPH_PARAMS, "seed_image_id": _KEY}},
     ]
 }
 _PIPELINE_OPERATION = {
@@ -57,8 +88,7 @@ _PIPELINE_OPERATION = {
                   "items": {"$ref": "#/$defs/linear_step"}},
         "step": _KEY, "step_id": _KEY,
         "params": {"$ref": "#/$defs/step_params"}, "enabled": {"type": "boolean"},
-        "source": {"type": "string", "minLength": 1, "maxLength": 65536},
-        "expected_source_revision": {"type": "integer", "minimum": 0},
+        **_PUBLICATION,
         "contract": _CONTRACT, **_CODE_SETTINGS,
     },
 }
@@ -67,7 +97,7 @@ _GRAPH_OPERATION = {
     "properties": {
         "op": {"enum": ["add_node", "insert_node", "remove_node", "remove_type", "update_node", "connect", "disconnect", "disconnect_edge", "move_node", "auto_layout"]},
         "node_id": _KEY, "node_type": _KEY, "edge_id": _KEY, "as": _KEY,
-        "title": {"type": "string", "maxLength": 120}, "params": _PARAMS,
+        "title": {"type": "string", "maxLength": 120}, "params": _GRAPH_PARAMS,
         "enabled": {"type": "boolean"},
         "source_node_id": _KEY, "source_port_key": _KEY,
         "target_node_id": _KEY, "target_port_key": _KEY,
@@ -94,8 +124,10 @@ _SCHEMAS = {
     },
     "cv.review_pipeline_code": {
         "type": "object", "additionalProperties": False,
-        "required": ["step_id", "source_digest", "source_contract_digest"],
-        "properties": {"step_id": _KEY,
+        # Both digests and exactly one target. Provider tools disallow root oneOf.
+        "required": ["source_digest", "source_contract_digest"],
+        "minProperties": 3, "maxProperties": 3,
+        "properties": {"step_id": _KEY, "node_id": _KEY,
                        "source_digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
                        "source_contract_digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
     },
@@ -107,7 +139,8 @@ _SCHEMAS = {
     },
     "cv.patch_graph_spec": {
         "type": "object", "additionalProperties": False, "required": ["operations"],
-        "properties": {"operations": {"type": "array", "minItems": 1, "maxItems": 32, "items": _GRAPH_OPERATION}},
+        "properties": {"operations": {"type": "array", "minItems": 1, "maxItems": 32,
+                                      "items": {"oneOf": [_GRAPH_OPERATION, _GRAPH_PUBLICATION]}}},
     },
 }
 

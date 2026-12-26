@@ -30,6 +30,11 @@ movement. After the click, verify the effect on a fresh frame. If the list has
 disappeared, find the control that opens it again and check the state of the item before
 repeating.
 
+To halve the requested pointer travel time for one action, wrap it in
+`with straightened_motion(0, duration_factor=0.5):`. The positive finite factor
+scales the device's movement duration, including drags. Device pacing and step
+limits still apply. Click intervals and pauses stay unchanged.
+
 Use the resources of the current Code scope and the selected owner environment; preparing
 code does not grant new permission to launch or to send input. External algorithm sources
 do not replace the supplied API contract.

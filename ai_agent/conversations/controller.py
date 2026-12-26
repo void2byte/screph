@@ -11,15 +11,14 @@ from screph_storage import ArchiveError
 
 from ..backends.contracts import API_KEY, CHATGPT_ACCOUNT, SCREPH_BACKENDS
 from ..chat.session_storage import is_archived, mark_opened, restore_dialogue
-from ..chat.workspace_store import AgentWorkspaceStore, session_title
+from ..chat.workspace_store import AgentWorkspaceStore
 from ..chat.task_state import AgentTaskState
-from ..external.activity import client_title
+from .history import history_row
 from .roi_sessions import in_history, with_connected_agent
 from .service import conversation_service
 from .store import ConversationStore
 
 logger = logging.getLogger(__name__)
-_BACKEND_NAMES = {backend.id: backend.title for backend in SCREPH_BACKENDS}
 
 
 def payment(settings, backend_id, profile_id=""):
@@ -123,14 +122,19 @@ class ConversationController:
     def open(self, session_id):
         w = self.workspace
         from .coordination import conversation_coordinator
+        # A controlled window has no Selector and cannot attach a Canvas object.
+        # Keep the conversation in the Selector and let the task keep its writer.
+        task = w.chat_tab.task_window(session_id) if w.chat_tab is not None else None
         if session_id == w.store.session_id:
-            if w.history_read_only and not self._beside:  # Its task may run in another window.
+            if task is None and w.history_read_only and not self._beside:
                 conversation_coordinator().focus(session_id, requester=w)
             self.show_own()
+            if task is not None:
+                w._task_interaction.show_task_page(task)
             return
         # Focusing an existing owner neither switches this store nor cancels
         # this task. The service validates the scope and prevents a second writer.
-        if conversation_coordinator().focus(session_id, requester=w):
+        if task is None and conversation_coordinator().focus(session_id, requester=w):
             return
         # Only IDs from this application's index can select a local store.
         selected = next((row for row in self.rows(limit=10_000) if row["session_id"] == session_id), None)
@@ -162,6 +166,8 @@ class ConversationController:
                                        mirror_project_history=w.store.mirror_project_history)
         self._switch(store, read_only=(with_connected_agent(meta)
                                        or processing and getattr(w.runtime, "roi_target", None) is None))
+        if task is not None and w.store.session_id == session_id:
+            w._task_interaction.show_task_page(task)
 
     def shows(self, conversation_id):
         """Whether the messages of this connected agent are on the screen."""
@@ -265,6 +271,7 @@ class ConversationController:
     def close(self):
         """The window is closing: a dialogue on its way back stays returned, but nothing opens."""
         self._returning = ""
+        self.workspace.views.history_panel.cancel_search()
 
     def select_backend(self, backend_id):
         w = self.workspace
@@ -386,7 +393,6 @@ class ConversationController:
         w.show_history(read_only=read_only)
         w.context = context
         coordinator.window_switched(w, old_session_id)
-        w.views.session_label.setText(store.session_id)
         w._pending_chat_turns.clear()
         w._pending_stream_messages.clear()
         w.set_invocation_context(w.context)
@@ -404,12 +410,13 @@ class ConversationController:
             w._readonly_processing_history()
         w.conversation_changed.emit(store.session_id)
 
-    def rows(self, *, limit=100):
+    def rows(self, *, limit=100, indexed=None):
         w = self.workspace
         current = w._session_metadata()
         # Scope before the visible limit, so newer chats in other projects cannot
         # crowd this project's history out of the navigation list.
-        indexed = w.store.list_sessions(limit=10_000, archived=True)
+        if indexed is None:
+            indexed = w.store.list_sessions(limit=10_000, archived=True)
         scoped = [row for row in indexed if in_history(current, row.get("metadata", {}))]
         # The limit bounds the files read for a row; an archived row is complete without them.
         visible = [row for row in scoped if not row.get("archived")][:limit]
@@ -430,18 +437,16 @@ class ConversationController:
         w.follow_field()
         self.show_models(binding)
         w._sync_skill_button()
-        rows = self.history_rows()
+        indexed = w.store.list_sessions(limit=10_000, archived=True)
+        rows = self.history_rows(indexed)
         self.title = next((row["title"] for row in rows if row["id"] == w.store.session_id), "")
         self.payment = payment(w._agent_settings_manager(), binding["backend_id"], binding["profile_id"])
-        w.views.history_panel.render(rows, shown)
+        w.views.history_panel.present(rows, shown, indexed, w.store.sessions_root, w._session_metadata())
         conversation_coordinator().dialogues_changed.emit()
         w.views.history_panel.set_busy(w.conversation_navigation_locked() or w.is_chat_busy() or w._delegated_execution.waiter.active
                                       or getattr(w, "_coordination_managed", False), allow_navigation=True)
         # A history on screen takes no requests, and the shared selector saves the role's model at once.
-        reads = w.history_read_only
-        w.views.conversation_controls.setVisible(not reads)
         selector = w.views.llm_model_selector
-        selector.setVisible(binding["backend_id"] != "codex" and not reads)
         if binding["backend_id"] == "openhands":
             selector.set_local_selection((binding["profile_id"], binding["model_id"]), excluded_sources=("chatgpt_account",))
         else:
@@ -451,33 +456,15 @@ class ConversationController:
         w = self.workspace
         # Codex in its own application and a dialogue led by somebody else need no model here.
         applies = not w.history_read_only and not w.views.external_surface
-        w.views.show_model_access(binding or ConversationStore(w.store).read(), role=w._llm_selector_role(),
-                                  applies=applies)
+        binding = binding or ConversationStore(w.store).read()
+        w.views.conversation_controls.set_displayed(applies)
+        w.views.llm_model_selector.setVisible(applies and binding["backend_id"] != "codex")
+        w.views.show_model_access(binding, role=w._llm_selector_role(), applies=applies)
 
     def _models_changed(self):
         self.show_models()
         self.workspace.views.llm_model_selector.refresh()
 
-    def history_rows(self):
+    def history_rows(self, indexed=None):
         """Project existing local conversation records without changing native history."""
-        w = self.workspace
-        rows = self.rows()
-        result = []
-        for row in rows:
-            if row.get("archived"):
-                title, binding = row["title"], row
-            else:
-                store = AgentWorkspaceStore(sessions_root=w.store.sessions_root,
-                                           session_id=row["session_id"], mirror_project_history=False)
-                title = session_title(store.paths, row)
-                binding = ConversationStore(store).read()
-            subtitle = (client_title(binding["agent"]) if binding["backend_id"] == "external"
-                        else _BACKEND_NAMES[binding["backend_id"]])
-            if row.get("archived"):
-                subtitle = QCoreApplication.translate("AgentWorkspaceWindow", "{agent} · в архиве").format(agent=subtitle)
-            result.append({"id": row["session_id"],
-                           "title": title or QCoreApplication.translate("AgentWorkspaceWindow", "Новый диалог"),
-                           "category": row.get("metadata", {}).get("category", ""),
-                           "subtitle": subtitle,
-                           "date": str(row.get("updated_at") or row.get("created_at") or "")[:10]})
-        return result
+        return [history_row(self.workspace.store.sessions_root, row) for row in self.rows(indexed=indexed)]

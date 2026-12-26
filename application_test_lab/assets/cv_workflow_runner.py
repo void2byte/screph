@@ -11,8 +11,8 @@ import cv2
 import numpy as np
 
 
-def main():
-    root = Path(__file__).resolve().parent
+def main(project_directory=None):
+    root = Path(project_directory).resolve() if project_directory is not None else Path(__file__).resolve().parent
     sys.path.insert(0, str(root))  # The delivered project also works under python -I.
     manifest = json.loads((root / "demo-inputs.json").read_text(encoding="utf-8"))
     image = cv2.imread(str(root / manifest["image"]), cv2.IMREAD_COLOR)

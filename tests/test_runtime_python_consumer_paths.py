@@ -155,9 +155,8 @@ def test_programmable_cv_builds_spec_with_selected_python(python_paths, tmp_path
     executable = code_process._resolve_python_executable(str(python_paths.selected))
     spec = code_process._launch_spec(
         executable=executable, worker_root=tmp_path,
-        source_path=tmp_path / "source.py", source_bytes=b"pass\n",
-        input_manifest=tmp_path / "input.json", output_root=tmp_path / "output",
-        timeout_seconds=1, memory_limit_mb=256,
+        work_root=tmp_path, identity={"request_id": "a" * 32, "worker_sha256": "b" * 64, "source_sha256": "c" * 64},
+        timeout_seconds=1, memory_limit_mb=256, native_payload=False,
     )
     assert spec.executable == str(python_paths.selected)
     assert spec.argv[:2] == ("-I", "-B")

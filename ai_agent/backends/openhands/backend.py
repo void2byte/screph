@@ -20,7 +20,6 @@ from ...chat.transient_images import approved_image_refs
 from ...chat.llm_handoff import build_llm_handoff_payload
 from ...chat.application_guidance import MCP_DOMAIN_GUIDANCE
 from ...conversations.native_history import require_image_history_access
-from ...redaction import redact_context_payload
 from ...tools.service import AgentApplicationToolService
 from .errors import OpenHandsAgentError, error_answer
 from .model import resolve_model
@@ -77,7 +76,6 @@ class OpenHandsBackend:
                 image_refs = approved_image_refs(request.as_dict()["attachment_context"]) if image_path else ()
                 require_image_history_access(row, request, handoff.policy,
                                              vision=llm.vision_is_active(), new_images=bool(image_path))
-                manifest = redact_context_payload(manifest, policy=handoff.policy).payload
                 prompt = {key: value for key, value in handoff.payload.items()
                           if key not in {"recent_messages", "session_summary", "task_memory"}}
                 prompt["application_receipts"] = handoff.payload.get("task_memory", {}).get("decisions", [])
@@ -170,7 +168,7 @@ class OpenHandsBackend:
                     conversation.run()
                     if messages is None or stopped() or service.proposals:
                         break
-                    if written := messages.take(handoff.policy):
+                    if written := messages.take():
                         conversation.send_message(primitives["Message"](
                             role="user", content=[primitives["TextContent"](text=written)]))
                         messages.accepted()

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QCoreApplication, QT_TRANSLATE_NOOP
 
-from .models import GraphNodeSpec, GraphSpec
+from .models import GraphNodeSpec, GraphSpec, graph_node_is_active_for_spec
 
 
 EXTRACT_CONTOURS_NODE_TYPE = "extract_contours"
@@ -26,10 +26,11 @@ def is_extract_contours_node(node: GraphNodeSpec | None) -> bool:
 def extract_contours_input_mode(spec: GraphSpec, node_id: str) -> str:
     """Return the mode selected by the node's enabled incoming connection."""
     target_id = str(node_id or "").strip()
+    active_nodes = {node.id for node in spec.nodes if graph_node_is_active_for_spec(spec, node)}
     connected_ports = {
         str(getattr(edge, "target_port_key", "") or "").strip()
         for edge in tuple(getattr(spec, "edges", ()) or ())
-        if bool(getattr(edge, "enabled", True))
+        if edge.enabled and edge.source_node_id in active_nodes
         and str(getattr(edge, "target_node_id", "") or "").strip()
         == target_id
         and str(getattr(edge, "target_port_key", "") or "").strip()

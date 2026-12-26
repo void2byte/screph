@@ -80,7 +80,8 @@ def build_workspace_session_summary(
     timeline = store.load_timeline(limit=max(1, int(timeline_limit)))
     snapshots = store.load_context_snapshots(limit=max(1, int(context_snapshot_limit)))
     artifact_refs = store.load_artifact_refs(limit=1_000)
-    existing = store.load_session_summary()
+    # A continuation can run while the preceding turn publishes its summary.
+    # The session owns identity and creation time, even on the first turn.
     session_payload = _load_json_object(store.paths.session_json)
     now = _now_iso()
     all_roles = _roles_from_rows(messages=messages, timeline=timeline)
@@ -123,7 +124,7 @@ def build_workspace_session_summary(
         action_count=len(actions),
     )
     return AgentSessionSummary(
-        id=str(existing.get("id") or f"summary_{store.session_id}"),
+        id=f"summary_{store.session_id}",
         session_id=store.session_id,
         title=title,
         summary=summary,
@@ -148,7 +149,7 @@ def build_workspace_session_summary(
             "role_counts": dict(Counter(all_roles)),
             "task_memory": task_memory,
         },
-        created_at=str(existing.get("created_at") or now),
+        created_at=str(session_payload.get("created_at") or now),
         updated_at=now,
     )
 

@@ -82,18 +82,14 @@ def test_derived_recipe_requires_revisions_and_explicit_pipeline_crop_nodes():
     }
 
 
-def test_recipe_rejects_secrets_and_result_contract_keeps_full_recipe():
-    with pytest.raises(ValueError, match="Secret-like"):
-        _builder().build_single(
-            recipe_id="secret", cv_mode="general",
-            lineage=CVExecutionLineage("source.png", 2, 3), input_contract=_input(),
-            method_key="contrast", params={"api_key": "do-not-store"},
-        )
+def test_recipe_preserves_json_fields_and_result_contract_keeps_full_recipe():
+    params = {"alpha": 1.2, "api_key": "example", "options": {"access_token": "fixture"}}
     graph = _builder().build_single(
         recipe_id="result", cv_mode="general",
         lineage=CVExecutionLineage("source.png", 2, 3), input_contract=_input(),
-        method_key="contrast", params={"alpha": 1.2},
+        method_key="contrast", params=params,
     )
+    assert graph.nodes[1].steps[0].params == params
     snapshot = ConfigSnapshot(execution_recipe_graph=graph.to_dict())
     assert ConfigSnapshot.from_dict(snapshot.to_dict()).execution_recipe_graph == graph.to_dict()
     run = CvRunRecord("run", "selection", "single", execution_recipe_ref="recipes/result.json")

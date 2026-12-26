@@ -152,6 +152,11 @@ class PresentationPipelineEditor(QWidget):
             self.down_btn.setText(self.tr("↓"))
         self._reload_steps(param_text_drafts=text_drafts)
 
+    @property
+    def committed_spec(self) -> PipelineSpec:
+        """The current scheme for read-only access on the GUI thread."""
+        return self._committed_spec
+
     def get_spec(self) -> PipelineSpec:
         return clone_pipeline_spec(self._committed_spec)
 

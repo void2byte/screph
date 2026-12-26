@@ -69,7 +69,19 @@ def materialize_ros_package_files(*, delivery, sources: dict[str, bytes],
     resources = resource_files("ros_integration.package_templates")
     for name in ("node", "processing", "result_codec", "open_screph", "source_reader"):
         result[f"{module}/{name}.py"] = resources.joinpath(name + ".py.txt").read_bytes()
-    result[f"{module}/input_contract.py"] = resource_files("ros_integration").joinpath("node_input.py").read_bytes()
+    from runtime.native_payload import payload_files
+    native = payload_files("ros-export")
+    if native is None:
+        result[f"{module}/input_contract.py"] = resource_files("ros_integration").joinpath("node_input.py").read_bytes()
+    else:
+        expected_native = {"input_contract.cpython-312-x86_64-linux-gnu.so"}
+        if set(native) != expected_native or any(not isinstance(data, bytes) for data in native.values()):
+            raise ValueError("Invalid ROS native dependency inventory")
+        if any(not data.startswith(b"\x7fELF") for data in native.values()):
+            raise ValueError("ROS native dependency is not an ELF module")
+        if sum(map(len, native.values())) > 48 * 1024 * 1024:
+            raise ValueError("ROS native dependency budget exceeded")
+        result.update({f"{module}/{name}": data for name, data in native.items()})
     # Use the same reviewed, source-delivered adapter and license as Code's skill.
     from .export import _skill_files
     skill = _skill_files()
@@ -85,6 +97,12 @@ def materialize_ros_package_files(*, delivery, sources: dict[str, bytes],
                 "cv_files": {name: hashlib.sha256(data).hexdigest() for name, data in sources.items()}}
     result[f"{module}/package_manifest.json"] = _json(manifest)
     result[f"{module}/__init__.py"] = b'"""Generated standalone ROS CV program."""\n'
+    if native is not None:
+        from runtime.native_payload import ABI_GUARD_SOURCE
+        result[f"{module}/__init__.py"] += ABI_GUARD_SOURCE
+        manifest["native_runtime"] = {"implementation": "cpython", "python": "3.12", "platform": "linux", "machine": "x86_64"}
+        manifest["native_files"] = {name: hashlib.sha256(data).hexdigest() for name, data in native.items()}
+        result[f"{module}/package_manifest.json"] = _json(manifest)
     result[f"{base}/resource/{package_name}"] = b""
     result[f"{base}/setup.cfg"] = f"[develop]\nscript_dir=$base/lib/{package_name}\n[install]\ninstall_scripts=$base/lib/{package_name}\n".encode()
     result[f"{base}/setup.py"] = (
@@ -92,7 +110,7 @@ def materialize_ros_package_files(*, delivery, sources: dict[str, bytes],
         "from glob import glob\n"
         f"package_name = {package_name!r}\n"
         "setup(name=package_name, version='0.1.0', packages=find_packages(),\n"
-        " package_data={'': ['*.json', '*.txt']},\n"
+        " package_data={'': ['*.json', '*.txt', '*.so']},\n"
         " data_files=[('share/ament_index/resource_index/packages', ['resource/' + package_name]),\n"
         " ('share/' + package_name, ['package.xml', 'LICENSE', 'THIRD_PARTY_NOTICES.md']),\n"
         " ('share/' + package_name + '/launch', glob('launch/*.launch.py')),\n"
@@ -147,7 +165,7 @@ def materialize_ros_package_files(*, delivery, sources: dict[str, bytes],
         "                            '--profile', LaunchConfiguration('profile')], output='screen', shell=False)])\n"
     ).encode()
     result[f"{base}/THIRD_PARTY_NOTICES.md"] = (
-        "# Source and runtime dependencies\n\nGenerated Screph adapter and copied first-party CV sources: AGPL-3.0-only; see LICENSE.\n"
+        "# Source and runtime dependencies\n\nGenerated Screph adapter and first-party CV implementation: AGPL-3.0-only; see LICENSE.\n"
         "No ROS, NumPy or OpenCV binary is bundled. Install compatible ROS distribution packages and the CV requirements in the target environment.\n"
         "ROS packages retain their own licenses; NumPy and OpenCV distributions include their own license/notice files and native dependencies.\n"
         "Record exact versions and qualification results before distributing a binary environment.\n"

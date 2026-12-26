@@ -26,11 +26,13 @@ from shiboken6 import isValid
 
 from application_plugins.window_kinds import mark_window
 from ai_agent.chat import AgentArtifactConsentState, AgentChatResult, AgentInvocationContext, AgentWorkspaceStore, AgentWorkspaceState, AgentWorkspaceStateError, AgentWorkspaceStateStore, build_workspace_chat_request, compact_chat_request, inspect_workspace_artifact_consent, proposed_actions_from_chat_result, resolve_agent_role, write_workspace_session_summary
+from ai_agent.chat.workspace_state import WORKSPACE_TAB_IDS
 from ai_agent.chat.session_storage import is_archived, mark_opened
 from ai_agent.chat.task_state import AgentTaskState
 from ai_agent.chat.usage import AgentUsageAccumulator
 from ai_agent.ui.chat_execution import AgentChatExecution
 from ai_agent.ui.delegated_execution import DelegatedTaskExecution
+from ai_agent.chat.task_grant import TASK_MODES
 from ai_agent.ui.queued_messages import QueuedMessages
 from ai_agent.ui.task_interaction import AgentTaskInteraction
 from ai_agent.ui.workspace_views import AgentWorkspaceViews
@@ -48,7 +50,6 @@ from ai_agent.conversations.subject import (
     concerns_canvas, follows_selection, of_open_project, refresh_subject, same_subject, saved_subject,
     selection_context, settle_subject,
 )
-from ai_agent.redaction import build_redaction_policy, redact_context_payload
 from ai_agent.settings_access import agent_refusal, agent_refusal_text
 from ai_agent.ui.action_card import (
     action_record_edit_task,
@@ -84,8 +85,6 @@ from .workspace_records import (
     _chat_turn_title,
     _compact_chat_result_payload,
     _compact_context_snapshot,
-    _compact_redaction_report,
-    _context_allowed_path_prefixes,
     _mapping,
     _mark_preview_required_after_restart,
     _opaque_token_digest,
@@ -96,7 +95,6 @@ from .workspace_records import (
     _proposed_action_requires_confirmation,
     _record_has_preview_token_digest,
     _record_requires_repreview,
-    _redacted_process_context_payload,
     _revert_token_from_record,
     _revert_token_from_result,
     _stored_action_request_payload,
@@ -164,7 +162,7 @@ class AgentWorkspaceWindow(QWidget):
         self._region_review = None
         self._chat_execution = AgentChatExecution(runtime, self)
         self._controlled_window_closed = False
-        self._project_moves: list[tuple[ConversationProject, str]] = []  # saves waiting for the end of a turn
+        self._project_moves: list[tuple[ConversationProject, str, bool]] = []  # saves waiting for the end of a turn
         self._pending_log_pages = {}
         from runtime.qt_jobs import QtJobController
         self._continuation_history_job = QtJobController(self)
@@ -470,18 +468,8 @@ class AgentWorkspaceWindow(QWidget):
         return AgentWorkspaceStore()
 
     def _restore_active_tab(self, active_tab: str) -> None:
-        tab_ids = (
-            "chat",
-            "hints",
-            "actions",
-            "sessions",
-            "timeline",
-            "context",
-            "artifacts",
-            "settings",
-        )
         try:
-            index = tab_ids.index(str(active_tab or "chat"))
+            index = WORKSPACE_TAB_IDS.index(str(active_tab or "chat"))
         except ValueError:
             logger.error("agent.workspace.active_tab_invalid tab=%s", active_tab)
             index = 0
@@ -490,18 +478,8 @@ class AgentWorkspaceWindow(QWidget):
     def _save_workspace_state(self) -> None:
         if self.history_read_only and not self.connected_dialogue:
             return  # The next start opens the window's own dialogue, which accepts requests.
-        tab_ids = (
-            "chat",
-            "hints",
-            "actions",
-            "sessions",
-            "timeline",
-            "context",
-            "artifacts",
-            "settings",
-        )
         index = self.views.tabs.currentIndex()
-        active_tab = tab_ids[index] if 0 <= index < len(tab_ids) else "chat"
+        active_tab = WORKSPACE_TAB_IDS[index] if 0 <= index < len(WORKSPACE_TAB_IDS) else "chat"
         try:
             if self.history_read_only:
                 state = replace(self.state_store.load(), connected_session_id=self.store.session_id)
@@ -517,7 +495,7 @@ class AgentWorkspaceWindow(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         self.views = AgentWorkspaceViews(
             runtime=self.runtime, settings_manager=self._agent_settings_manager(),
-            role=self._llm_selector_role(), session_id=self.store.session_id,
+            role=self._llm_selector_role(),
             allow_frame_attachment=getattr(self.context, "competence", "") != "model_training",
             parent=self,
         )
@@ -546,20 +524,15 @@ class AgentWorkspaceWindow(QWidget):
             agent="assistant",
             task_kind_getter=lambda: self._skill_task_kind(),
         )
-        self.skills_controller.button.hide()
-        self.views.skills_action.triggered.connect(self.skills_controller.button.click)
+        self.views.skills_action.triggered.connect(self.skills_controller.open)
         self.views.conversation_controls.backend.currentIndexChanged.connect(self._sync_skill_button)
         self._sync_skill_button()
         self.queued_messages = QueuedMessages(self)
         self.views.stop_btn.stop_requested.connect(self.stop_by_person)
         self.views.send_btn.send_requested.connect(self.submit_task)
-        self.views.clear_input_btn.clicked.connect(self.views.task_edit.clear)
         self.views.llm_model_selector.selection_changed.connect(
             self._on_llm_model_selection_changed
         )
-        self.views.session_search_btn.clicked.connect(self._refresh_sessions_view)
-        self.views.session_refresh_btn.clicked.connect(self._clear_session_search)
-        self.views.session_search_edit.returnPressed.connect(self._refresh_sessions_view)
         self.views.hints_filter_edit.textChanged.connect(self._refresh_hints_view)
         self.views.hints_filter_clear_btn.clicked.connect(self._clear_hints_filter)
         self.views.hints_refresh_btn.clicked.connect(self._refresh_hints_view)
@@ -568,11 +541,15 @@ class AgentWorkspaceWindow(QWidget):
         self.views.hints_list.chat_requested.connect(self._open_hint_in_chat)
         self.views.hints_list.dismiss_requested.connect(self._dismiss_hint)
         self.views.actions_list.apply_requested.connect(self._apply_action_record)
-        self.views.actions_list.approve_requested.connect(self._approve_action_record)
-        self.views.actions_list.reject_requested.connect(self._reject_action_record)
+        review = self._task_interaction.review_card
+        self.views.actions_list.approve_requested.connect(
+            lambda record: review(record, type(self)._approve_action_record))
+        self.views.actions_list.reject_requested.connect(
+            lambda record: review(record, type(self)._reject_action_record))
         self.views.actions_list.revert_requested.connect(self._revert_action_record)
         self.views.actions_list.edit_requested.connect(self._edit_action_record)
-        self.views.actions_list.inspect_requested.connect(self._inspect_region_record)
+        self.views.actions_list.inspect_requested.connect(
+            lambda record: review(record, type(self)._inspect_region_record))
         self.views.actions_list.frame_requested.connect(self._open_history_frame)
         self.views.frame_requested.connect(self._open_history_frame)
         self.views.settings_view.settings_changed.connect(
@@ -587,7 +564,6 @@ class AgentWorkspaceWindow(QWidget):
 
     def _sync_skill_button(self):
         enabled = self.views.conversation_controls.backend.currentData() in {"custom", "codex", "openhands"}
-        self.skills_controller.button.setEnabled(enabled)
         self.views.skills_action.setEnabled(enabled)
 
     def _open_history_frame(self, frame):
@@ -696,7 +672,10 @@ class AgentWorkspaceWindow(QWidget):
         if messages.queue is not None and messages.queue.held:
             return replace(row, state="failed" if messages.queue.held in (FAILED, INTERRUPTED) else "stopped",
                            waiting=messages.queue.waiting, resume=messages.go_on)
-        return replace(row, hint=messages.reads() if messages.queue is not None else "")
+        if messages.queue is None:
+            return row
+        hint, needs_model = messages.reads()
+        return replace(row, hint=hint, needs_model=needs_model)
 
     def show_subagent(self, operation_id: str) -> None:
         show_agent_workspace(self)
@@ -787,7 +766,7 @@ class AgentWorkspaceWindow(QWidget):
         self._append_context_snapshot(reason="invocation_context")
         self._refresh_actions_view()
         self._refresh_context_view()
-        self._refresh_sessions_view()
+        self._refresh_history()
 
     def _skill_task_kind(self):
         from runtime.agent_skills import task_kind_for_competence
@@ -864,9 +843,11 @@ class AgentWorkspaceWindow(QWidget):
             return
         self.retranslate_ui()
         text = self.views.task_edit.toPlainText()
-        if not text.strip() and self._task_state.request is not None:
-            text = self._task_state.request.text
-        self.submit_task_text(text, input_channel="external")
+        if text.strip() or self.views.frame_attachment.frames:
+            self.submit_task_text(text, input_channel="external")
+        else:
+            self.views.status_label.setText(self.tr("Напишите задачу для Codex Desktop в этом диалоге."))
+            self.views.task_edit.setFocus()
 
     def _say_objects_stay(self) -> None:
         self.views.status_label.setText(self.tr(
@@ -964,10 +945,10 @@ class AgentWorkspaceWindow(QWidget):
         """Admit an explicit local application-control task through ordinary owners.
 
         The control host supplies a dedicated workspace and store. Consent is
-        scoped to this task; the redaction policy remains authoritative.
+        scoped to this task and respects the current image settings.
         ``conversation``: the dialogue of the connected agent, which can stop the task and keeps what it has done.
         """
-        if execution not in {"external", "embedded"} or mode not in {"manual", "adaptive", "delegated"}:
+        if execution not in {"external", "embedded"} or mode not in TASK_MODES:
             raise ValueError("agent.control.invalid_execution")
         if not objective.strip() or self._task_state.task_id or self.is_chat_busy():
             raise ValueError("agent.control.task_unavailable")
@@ -1011,7 +992,8 @@ class AgentWorkspaceWindow(QWidget):
                                    "delegated_output_root": str(path.resolve())})
         self.views.task_mode_combo.setCurrentIndex(self.views.task_mode_combo.findData(mode))
         if artifact_consent and getattr(self.runtime, "canvas_frame_attachment", None) is not None:
-            policy = build_redaction_policy(settings, artifact_consent_granted=True)
+            from ai_agent.chat.artifact_consent import build_artifact_policy
+            policy = build_artifact_policy(settings, artifact_consent_granted=True)
             if policy.allow_images and policy.default_payload_mode in {"text_with_images", "selected_full_context"}:
                 self.views.frame_attachment.capture()
         try:
@@ -1292,7 +1274,6 @@ class AgentWorkspaceWindow(QWidget):
         context_snapshot = self._append_context_snapshot(
             reason="user_message",
             message_id=str(user_message.get("id") or ""),
-            artifact_consent_granted=consent_granted,
         )
         context_snapshot_id = str(context_snapshot.get("id") or "")
         chat_request = build_workspace_chat_request(
@@ -1331,6 +1312,7 @@ class AgentWorkspaceWindow(QWidget):
                 chat_request, mode="manual" if getattr(self, "_coordination_managed", False)
                 else str(self.views.task_mode_combo.currentData()),
             )
+            self.views.task_mode_combo.set_full_access_available(self._delegated_execution.permission_policy.full_access)
             # Failed image admission must not become a user turn in history.
             user_message, chat_request = self.queued_messages.begin(
                 chat_request, text=text, input_channel=input_channel, metadata={
@@ -1397,7 +1379,7 @@ class AgentWorkspaceWindow(QWidget):
             if getattr(self, "_controlled_execution", "") == "external"
             else self.tr("Агент обрабатывает запрос..."))
         self.views.set_chat_input_enabled(False, can_stop=True)
-        self._refresh_sessions_view()
+        self._refresh_history()
         self._refresh_timeline_view()
 
         try:
@@ -1729,7 +1711,7 @@ class AgentWorkspaceWindow(QWidget):
         self._write_session_summary()
         self._refresh_actions_view()
         self._refresh_context_view()
-        self._refresh_sessions_view()
+        self._refresh_history()
         self._refresh_timeline_view()
 
 
@@ -1749,7 +1731,7 @@ class AgentWorkspaceWindow(QWidget):
         self._refresh_hints_view()
         self._refresh_actions_view()
         self._refresh_context_view()
-        self._refresh_sessions_view()
+        self._refresh_history()
         self._refresh_timeline_view()
         self.queued_messages.schedule()
 
@@ -1800,6 +1782,7 @@ class AgentWorkspaceWindow(QWidget):
                 pending_record_ids=set(self._pending_preview_tokens),
             )
         self.views.actions_list.set_records(records)
+        self._task_interaction.follow_review(records)
 
     def _refresh_hints_view(self) -> None:
         pruned = self._prune_stale_hints_for_inbox()
@@ -1963,7 +1946,7 @@ class AgentWorkspaceWindow(QWidget):
                 self.tr("Подсказки очищены: {count}.").format(count=count)
             )
             self._refresh_hints_view()
-            self._refresh_sessions_view()
+            self._refresh_history()
             self._refresh_timeline_view()
             self._refresh_settings_view()
         except Exception as exc:
@@ -2008,8 +1991,8 @@ class AgentWorkspaceWindow(QWidget):
                 try:
                     if "context" in pending:
                         self._refresh_context_view()
-                    if "sessions" in pending:
-                        self._refresh_sessions_view()
+                    if "history" in pending:
+                        self._refresh_history()
                 except Exception:
                     logger.exception("agent.workspace.history_panels_refresh_failed")
 
@@ -2019,47 +2002,20 @@ class AgentWorkspaceWindow(QWidget):
             return
         if self._defer_log_page(self.views.context_view, self._refresh_context_view):
             return
-        context_payload = self._context_payload()
-        current_context_result = redact_context_payload(
-            context_payload,
-            policy=self._redaction_policy_for_payload(context_payload),
-        )
         recent_snapshots = self.store.load_context_snapshots(limit=20)
         payload = {
-            "current_context": current_context_result.payload,
-            "task_memory": redact_context_payload(
-                self._task_state.snapshot(),
-                policy=build_redaction_policy(getattr(self.runtime, "settings", None)),
-            ).payload,
+            "current_context": self._context_payload(),
+            "task_memory": self._task_state.snapshot(),
             "context_snapshots_dir": str(self.store.paths.context_snapshots_dir),
             "recent_snapshots": [_compact_context_snapshot(snapshot) for snapshot in recent_snapshots],
         }
-        if self._show_redaction_report():
-            payload["current_redaction_report"] = current_context_result.report
-            payload["redaction_reports"] = [
-                _compact_redaction_report(snapshot) for snapshot in recent_snapshots
-            ]
         self.views.set_context(payload)
 
-    def _clear_session_search(self) -> None:
-        self.views.session_search_edit.clear()
-        self._refresh_sessions_view()
-
-    def _refresh_sessions_view(self) -> None:
+    def _refresh_history(self) -> None:
         if self._history_scope_depth:
-            self._history_scope_pending |= {"sessions"}
+            self._history_scope_pending |= {"history"}
             return
-        if self._defer_log_page(self.views.tabs.widget(3), self._refresh_sessions_view):
-            return
-        query = self.views.session_search_edit.text().strip()
-        rows = (
-            self.store.search_sessions(query, limit=100)
-            if query
-            else self.store.list_sessions(limit=100, archived=True)
-        )
-        self.views.set_sessions(rows)
-        if hasattr(self, "conversations"):
-            self.conversations.refresh()
+        self.conversations.refresh()
 
     def _may_decide(self) -> bool:
         """An action of a connected agent waits in the window of its task; a card beside it leads there."""
@@ -2134,7 +2090,7 @@ class AgentWorkspaceWindow(QWidget):
                     self.tr("Запрос Screph Code перенесён в диалог агента.")
                 )
                 self._refresh_hints_view()
-                self._refresh_sessions_view()
+                self._refresh_history()
                 self._refresh_timeline_view()
                 return
             context_payload = self._context_payload()
@@ -2182,7 +2138,7 @@ class AgentWorkspaceWindow(QWidget):
             self._refresh_transcript_view()
             self._refresh_hints_view()
             self._refresh_actions_view()
-            self._refresh_sessions_view()
+            self._refresh_history()
             self._refresh_timeline_view()
         except Exception as exc:
             logger.exception("agent.workspace.accept_hint_failed")
@@ -2229,7 +2185,7 @@ class AgentWorkspaceWindow(QWidget):
                 self.tr("Подсказка перенесена в поле запроса диалога.")
             )
             self._refresh_hints_view()
-            self._refresh_sessions_view()
+            self._refresh_history()
             self._refresh_timeline_view()
         except Exception as exc:
             logger.exception("agent.workspace.open_hint_in_chat_failed")
@@ -2275,7 +2231,7 @@ class AgentWorkspaceWindow(QWidget):
             )
             self.views.status_label.setText(self.tr("Подсказка скрыта."))
             self._refresh_hints_view()
-            self._refresh_sessions_view()
+            self._refresh_history()
             self._refresh_timeline_view()
         except Exception as exc:
             logger.exception("agent.workspace.dismiss_hint_failed")
@@ -2311,7 +2267,7 @@ class AgentWorkspaceWindow(QWidget):
             self.views.status_label.setText(
                 self.tr("Действие перенесено в поле запроса для редактирования.")
             )
-            self._refresh_sessions_view()
+            self._refresh_history()
             self._refresh_timeline_view()
         except Exception as exc:
             logger.exception("agent.workspace.edit_action_record_failed")
@@ -2410,7 +2366,7 @@ class AgentWorkspaceWindow(QWidget):
                     # Only projections wait until the end. Approval precedes
                     # the owner call; result records follow it, even on Stop.
                     self._write_session_summary(store=approval_store)
-            self._refresh_sessions_view()
+            self._refresh_history()
             return result
         except Exception as exc:
             logger.exception("agent.workspace.approve_action_failed")
@@ -2497,7 +2453,7 @@ class AgentWorkspaceWindow(QWidget):
                 decision="rejected",
                 request=request,
             )
-            self._task_state.decide(request.request_id, decision="rejected")
+            self._task_state.decide(request.request_id, decision="rejected", kind=request.kind)
             if self._controlled_conversation is not None:
                 self._controlled_conversation.record_decision(applied=False)
             elif not self._task_state.live:
@@ -2506,7 +2462,7 @@ class AgentWorkspaceWindow(QWidget):
             self._restore_chat_input_after_terminal_decision()
             self.views.status_label.setText(self.tr("Действие отклонено."))
             self._refresh_actions_view()
-            self._refresh_sessions_view()
+            self._refresh_history()
             self._refresh_timeline_view()
         except Exception as exc:
             logger.exception("agent.workspace.reject_action_failed")
@@ -2605,10 +2561,7 @@ class AgentWorkspaceWindow(QWidget):
         if not self._task_state.task_id:
             return
         self._task_state.delegation = self._delegated_execution.summary()
-        memory = redact_context_payload(
-            self._task_state.snapshot(), policy=build_redaction_policy(getattr(self.runtime, "settings", None))
-        ).payload
-        self.store.write_task_memory(memory)
+        self.store.write_task_memory(self._task_state.snapshot())
         if refresh_view:
             self._refresh_context_view()
 
@@ -2642,7 +2595,7 @@ class AgentWorkspaceWindow(QWidget):
         for item in pending:
             self._discard_pending_preview_token(item)
         discard_context = getattr(self.runtime, "discard_tool_previews", None)
-        if callable(discard_context):
+        if callable(discard_context) and not self.history_read_only:
             discard_context(session_id=self.store.session_id)
 
     def _resolve_pending_tool_preview(self, record, pending, request):
@@ -2859,7 +2812,7 @@ class AgentWorkspaceWindow(QWidget):
         self.queued_messages.follow_project(previous, path)
         known = self._project_moves[-1][1] if self._project_moves else str(self.context.project_path or "")
         if known == previous.path and (whole or self.has_live_task()):
-            self._project_moves.append((previous, path))
+            self._project_moves.append((previous, path, whole))
             if not self._chat_execution.turn_running:
                 self._finish_project_moves()
 
@@ -2869,9 +2822,15 @@ class AgentWorkspaceWindow(QWidget):
         from ..conversations.store import ConversationStore
 
         moves, self._project_moves = self._project_moves, []
-        for previous, path in moves:
+        for previous, path, whole in moves:
             if not self.history_read_only and previous.owns(self.store.load_session_metadata()):
                 ConversationStore(self.store).accept_project_save(previous.path, path)
+                task = self._task_state
+                if (whole and previous.document and not previous.path and path
+                        and task.phase == "awaiting_confirmation" and task.request is not None):
+                    self.runtime.accept_preview_first_save(
+                        session_id=self.store.session_id, turn_id=task.request.request_id,
+                        task_id=task.task_id, path=path)
             self.context = replace(self.context, project_path=path)
             if self.has_live_task():
                 self._task_state.accept_saved_project(path)
@@ -2977,7 +2936,6 @@ class AgentWorkspaceWindow(QWidget):
         reason: str,
         message_id: str = "",
         action_id: str = "",
-        artifact_consent_granted: bool = False,
     ) -> dict[str, Any]:
         if self.history_read_only:
             return {}
@@ -2988,27 +2946,7 @@ class AgentWorkspaceWindow(QWidget):
             message_id=message_id,
             action_id=action_id,
             metadata={"source": "workspace"},
-            redaction_policy=self._redaction_policy_for_payload(
-                payload,
-                artifact_consent_granted=artifact_consent_granted,
-            ),
         )
-
-    def _redaction_policy_for_payload(
-        self,
-        payload: Mapping[str, Any],
-        *,
-        artifact_consent_granted: bool = False,
-    ):
-        return build_redaction_policy(
-            getattr(self.runtime, "settings", None),
-            allowed_absolute_path_prefixes=_context_allowed_path_prefixes(payload),
-            artifact_consent_granted=artifact_consent_granted,
-        )
-
-    def _show_redaction_report(self) -> bool:
-        settings = getattr(self.runtime, "settings", None)
-        return bool(getattr(settings, "show_redaction_report", True))
 
     def _attachment_retention_mode(self) -> str:
         settings = getattr(self.runtime, "settings", None)
@@ -3361,7 +3299,7 @@ class AgentWorkspaceWindow(QWidget):
             self._write_session_summary(store=store)
         self._refresh_actions_view()
         if refresh_summary:
-            self._refresh_sessions_view()
+            self._refresh_history()
         self._refresh_timeline_view()
         return record
 
@@ -3487,7 +3425,7 @@ class AgentWorkspaceWindow(QWidget):
                 status=str(chat_result.status or "completed"),
                 message_id=str(agent_message.get("id") or ""),
                 action_id=str(_mapping(action_record).get("id") or ""),
-                context_snapshot=_redacted_process_context_payload(context_payload),
+                context_snapshot=dict(context_payload),
                 action_plan={
                     "request": compact_request,
                     "chat_result": _compact_chat_result_payload(

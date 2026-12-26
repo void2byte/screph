@@ -23,13 +23,13 @@ from screen_selector.cv.pipeline.models import (
 
 EXPECTED_PIPELINE_GRAPH_CORPUS_HASHES = {
     "plan49-linear-image-chain-v1": (
-        "95971c4074e498b1470acab12bc58421fcc1834b3e0d4d1e19bebae77db09b1b"
+        "d46862ddd5cf7098373891b02c6b3f0472a273f4d7d541b8bbcd048f1efc8906"
     ),
     "plan49-linear-mask-to-image-v1": (
-        "2d7969e54ca25c9cdfae5d95962a894caecfb398ce95accd8b0282706d80f00e"
+        "5283467b792badf46ccc871953804f4ee1c851eb9b1f9a9ff5d9ee5a5991fd18"
     ),
     "plan49-branched-merge-v1": (
-        "b72fad71aa1ecc8d1f7593113b7f4fb84a74e84ab538d69a8df0958b0686ff3a"
+        "8a451f0620bf938889aa0f86dd093190c2884824161c7b03883eab43316eda36"
     ),
 }
 
@@ -170,8 +170,8 @@ def _branched_merge_case() -> PipelineGraphCorpusCase:
         edges=(
             ("source", "image", "gamma-a", "image"),
             ("source", "image", "gamma-b", "image"),
-            ("gamma-a", "image", "merge", "image_a"),
-            ("gamma-b", "image", "merge", "image_b"),
+            ("gamma-a", "image", "merge", "images"),
+            ("gamma-b", "image", "merge", "images"),
             ("merge", "image", "result", "image"),
         ),
     )

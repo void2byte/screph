@@ -13,12 +13,12 @@ from .contracts import (
     AgentChatRequest,
     AgentInvocationContext,
 )
-from .artifact_consent import artifacts_allowed_by_policy, artifact_policy_for_policy
-from .artifact_consent import collect_context_artifact_refs
+from .artifact_consent import (
+    artifacts_allowed_by_policy, artifact_policy_for_policy, build_artifact_policy, collect_context_artifact_refs,
+)
 from .roles import resolve_agent_role
 from .session_summary import build_workspace_session_summary, compact_session_summary
 from .workspace_store import AgentWorkspaceStore
-from ..redaction import build_redaction_policy
 
 
 @dataclass(frozen=True)
@@ -106,7 +106,7 @@ def build_attachment_context(
     artifact_consent_granted: bool = False,
     consent_covers_reads: bool = False,
 ) -> AgentAttachmentContext:
-    policy = build_redaction_policy(
+    policy = build_artifact_policy(
         settings,
         artifact_consent_granted=artifact_consent_granted,
     )
@@ -193,9 +193,6 @@ def compact_chat_request(request: AgentChatRequest) -> dict[str, Any]:
     payload = request.as_dict()
     metadata = _mapping(payload.get("metadata"))
     attachment_context = _mapping(payload.get("attachment_context"))
-    context_snapshot = _mapping(payload.get("context_snapshot"))
-    report = _mapping(context_snapshot.get("redaction_report"))
-    summary = _mapping(report.get("summary"))
     agent_role = _mapping(metadata.get("agent_role"))
     return {
         "request_id": payload.get("request_id", ""),
@@ -242,10 +239,6 @@ def compact_chat_request(request: AgentChatRequest) -> dict[str, Any]:
                 "artifact_policy",
                 "",
             ),
-        },
-        "redaction": {
-            "has_redactions": bool(report.get("has_redactions")),
-            "summary": summary,
         },
     }
 

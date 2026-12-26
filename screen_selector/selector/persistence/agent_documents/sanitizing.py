@@ -1,14 +1,13 @@
-"""Agent documents: sanitizing."""
+"""Bound selected document values by the projection profile."""
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any, Mapping
 
-from .contracts import _PATH_KEY_PARTS, MAX_NESTED_ITEMS, _ProjectionAudit
+from .contracts import MAX_NESTED_ITEMS, _ProjectionAudit
 
 
-def _sanitize(
+def _bounded_value(
     value: object,
     *,
     path: str,
@@ -27,10 +26,7 @@ def _sanitize(
         result: dict[str, Any] = {}
         for key, child in value.items():
             key_text = str(key)
-            if _is_absolute_path_field(key_text, child):
-                audit.removed_absolute_paths += 1
-                continue
-            projected = _sanitize(
+            projected = _bounded_value(
                 child,
                 path=f"{path}.{key_text}",
                 profile=profile,
@@ -48,7 +44,7 @@ def _sanitize(
             audit.truncate(path)
             items = items[:MAX_NESTED_ITEMS]
         return [
-            _sanitize(
+            _bounded_value(
                 child,
                 path=f"{path}[{index}]",
                 profile=profile,
@@ -73,16 +69,6 @@ def _bounded_text(
         return text
     audit.truncate(path)
     return text[:limit]
-
-
-def _is_absolute_path_field(key: str, value: object) -> bool:
-    if not isinstance(value, str):
-        return False
-    key_lower = key.lower()
-    if not any(part in key_lower for part in _PATH_KEY_PARTS):
-        return False
-    candidate = Path(value)
-    return bool(candidate.is_absolute() or candidate.drive)
 
 
 def _drop_empty(value: Mapping[str, Any]) -> dict[str, Any]:

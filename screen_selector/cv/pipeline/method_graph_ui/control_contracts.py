@@ -12,7 +12,8 @@ from collections.abc import Mapping
 import numpy as np
 
 from ...programmable.value_paths import pointer_tokens, scalar_at_path
-from .data_operation_contracts import DATA_OPERATIONS, validate_data_operation_params
+from ...methods.core.schema import Choice, ParamDef
+from .data_operation_contracts import DATA_OPERATIONS, MASK_OPERATIONS, VALUE_TYPES, validate_data_operation_params
 
 
 CONDITIONAL_KINDS = {
@@ -49,6 +50,39 @@ def control_defaults(node_type: str) -> dict | None:
     if node_type in CONDITIONAL_KINDS:
         return {}
     return None
+
+
+def control_parameters(node_type: str) -> tuple[ParamDef, ...]:
+    """Describe the fields validated here, including graph-only operations."""
+    defaults = control_defaults(node_type)
+    if not defaults:
+        return ()
+
+    def field(name, kind, **metadata):
+        return ParamDef(name, name, kind, defaults[name], **metadata)
+
+    def choice(name, options):
+        return field(name, "choice", choices=tuple(Choice(key, key) for key in options))
+
+    if node_type == "const_bool":
+        return (field("value", "bool"),)
+    if node_type == "logic_boolean":
+        return (choice("operator", LOGIC_OPERATORS),)
+    if node_type == "mask_combine":
+        return (choice("operation", MASK_OPERATIONS),)
+    if node_type == "image_blend":
+        return (field("percent_b", "float", min_value=0, max_value=100, suffix="%"),)
+    if node_type == "condition_text":
+        return (choice("operator", TEXT_OPERATORS), field("text", "str"), field("ignore_case", "bool"))
+    if node_type in {"extract_value", "condition_value"}:
+        path = field("path", "str", help="JSON Pointer, e.g. /scores/0. Use an empty path for the root.")
+        if node_type == "extract_value":
+            return (path, choice("value_type", VALUE_TYPES))
+        return (path, choice("operator", COMPARISONS),
+                field("expected", "json", help="Use eq or ne for text, boolean or null. Ordering requires numbers."))
+    threshold = (field("threshold", "float", min_value=0, max_value=100, suffix="%")
+                 if node_type == "condition_mask" else field("threshold", "int", min_value=0, max_value=2**31 - 1))
+    return (choice("operator", COMPARISONS), threshold)
 
 
 def _number(value: object) -> bool:

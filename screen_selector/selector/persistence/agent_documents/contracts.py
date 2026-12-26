@@ -57,17 +57,15 @@ MAX_RESOURCE_OWNERS = 8
 _SHA256_RE = re.compile(r"^(?:sha256:)?([0-9a-fA-F]{64})$")
 
 
-_ARCHIVE_OBJECT_RE = re.compile(r"^[0-9a-f]{64}\.(?:json|py|txt)$")
+_ARCHIVE_OBJECT_RE = re.compile(r"^[0-9a-f]{64}\.(?:json|py|txt|so)$")
 
 
 _MEDIA_SUFFIXES = {
     "application/json": ".json",
     "text/x-python": ".py",
     "text/plain": ".txt",
+    "application/octet-stream": ".so",
 }
-
-
-_PATH_KEY_PARTS = ("path", "file", "directory", "dir")
 
 
 class AgentDocumentAdapterError(ValueError):

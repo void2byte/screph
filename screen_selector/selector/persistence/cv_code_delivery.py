@@ -121,12 +121,12 @@ def _publish_immutable(store: ArtifactStore, ref: str, data: bytes, media_type: 
             raise CVProjectDeliveryError(f"Immutable CV source has changed: {ref}")
 
 
-def build_cv_project_delivery(project_path: str | Path) -> CVProjectDelivery:
+def build_cv_project_delivery(project_path: str | Path, *, native_payload: dict[str, bytes] | None = None) -> CVProjectDelivery:
     from .current_project_lock import current_project_lock
 
     path = Path(project_path).absolute()
     with current_project_lock(path):
-        return _build_cv_project_delivery(path)
+        return _build_cv_project_delivery(path, native_payload=native_payload)
 
 
 def update_project_cv_delivery_profile(project_path: str | Path, profile_payload: Mapping) -> None:
@@ -144,7 +144,7 @@ def update_project_cv_delivery_profile(project_path: str | Path, profile_payload
         _atomic_write_json(path, payload)
 
 
-def _build_cv_project_delivery(path: Path) -> CVProjectDelivery:
+def _build_cv_project_delivery(path: Path, *, native_payload: dict[str, bytes] | None = None) -> CVProjectDelivery:
     from .project_job import check_cancelled
 
     canonical_bytes = _read(path, 32 * 1024 * 1024)
@@ -165,7 +165,7 @@ def _build_cv_project_delivery(path: Path) -> CVProjectDelivery:
         captured = capture_project_subjects(payload, project_dir=path.parent)
         for subject in captured:
             check_cancelled()
-            bundle = generate_bundle(subject)
+            bundle = generate_bundle(subject, native_payload=native_payload)
             if not bundle.ready:
                 raise CVProjectDeliveryError("; ".join(str(i) for i in bundle.issues))
             manifest = dict(bundle.manifest)
@@ -211,8 +211,8 @@ def _build_cv_project_delivery(path: Path) -> CVProjectDelivery:
     records = []
     for name, data in sorted(source_files.items()):
         check_cancelled()
-        media = "text/x-python" if name.endswith(".py") else "application/json" if name.endswith(".json") else "text/plain"
-        role = "cv_method_code" if name.endswith(".py") else "cv_code_manifest" if name.endswith("manifest.json") else "cv_code_resource"
+        media = "application/octet-stream" if name.endswith(".so") else "text/x-python" if name.endswith(".py") else "application/json" if name.endswith(".json") else "text/plain"
+        role = "cv_dependencies" if name.endswith(".so") else "cv_method_code" if name.endswith(".py") else "cv_code_manifest" if name.endswith("manifest.json") else "cv_code_resource"
         # Flat content addressing avoids duplicating the package tree below a
         # long Windows project path and deduplicates shared algorithm sources.
         artifact_ref = f"cv_code/objects/{_hash(data)}"
@@ -292,10 +292,10 @@ def load_cv_project_delivery(project_path: str | Path) -> CVProjectDelivery:
         total += len(data)
         if total > MAX_DELIVERY_BYTES or type(item["size_bytes"]) is not int or len(data) != item["size_bytes"] or _hash(data) != item["sha256"]:
             raise CVProjectDeliveryError("CV source integrity verification failed")
-        media = "text/x-python" if target.endswith(".py") else "application/json" if target.endswith(".json") else "text/plain"
+        media = "application/octet-stream" if target.endswith(".so") else "text/x-python" if target.endswith(".py") else "application/json" if target.endswith(".json") else "text/plain"
         if item["media_type"] != media:
             raise CVProjectDeliveryError("CV source media type mismatch")
-        role = "cv_method_code" if target.endswith(".py") else "cv_code_manifest" if target.endswith("manifest.json") else "cv_code_resource"
+        role = "cv_dependencies" if target.endswith(".so") else "cv_method_code" if target.endswith(".py") else "cv_code_manifest" if target.endswith("manifest.json") else "cv_code_resource"
         if item["semantic_role"] != role:
             raise CVProjectDeliveryError("CV source semantic role mismatch")
         entries.append(CVDeliveredFile(source=source, **item))

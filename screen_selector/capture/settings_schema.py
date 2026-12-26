@@ -120,9 +120,6 @@ CAPTURE_USER_DEFAULTS: dict[str, Any] = {
             "save_diagnostics_in_manifest": True,
             "provider_fallback": "disabled",
         },
-        "privacy": {
-            "redaction_enabled": False,
-        },
         "action_cv": {
             "delegate_labeling_llm": False,
             "auto_run_on_recording_stop": True,
@@ -177,7 +174,6 @@ _CHOICES: dict[str, tuple[Any, ...]] = {
     ),
     "capture.automation_context.agent_export_mode": (
         "unfiltered",
-        "redacted",
         "disabled",
     ),
     "capture.input_diagnostics.provider_fallback": ("auto", "disabled"),

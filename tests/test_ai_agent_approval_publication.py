@@ -46,6 +46,23 @@ def approval_window(tmp_path, qtbot, monkeypatch):
     return window, runtime, store, record, resumed, errors
 
 
+def test_continuation_does_not_read_the_summary_being_replaced(tmp_path, monkeypatch):
+    from ai_agent.chat.request_builder import read_workspace_chat_history
+
+    store = AgentWorkspaceStore(sessions_root=tmp_path, session_id="parallel-summary")
+    store.ensure_session()
+    before = summary_module.write_workspace_session_summary(store)
+
+    def replacing_summary():
+        raise PermissionError("Previous turn is publishing session_summary.json")
+
+    monkeypatch.setattr(store, "load_session_summary", replacing_summary)
+    history = read_workspace_chat_history(store, "cv")
+    after = summary_module.build_workspace_session_summary(store)
+    assert history.summary
+    assert (after.id, after.created_at) == (before.id, before.created_at)
+
+
 def publication_spy(monkeypatch, store):
     indexes, summaries = [], []
     refresh = store.refresh_session_index

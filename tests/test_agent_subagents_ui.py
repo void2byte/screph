@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QLabel, QMenu, QPushButton, QVBoxLayout, QWidget
 from shiboken6 import isValid
 
 from ai_agent.ui.subagents import SubagentsPanel
+from ui_common.agents_stop import StopAllAgentsButton
 
 
 class Workspace(QWidget):
@@ -18,6 +19,7 @@ class Child(QWidget):
         super().__init__(None, Qt.WindowType.Window)
         self.close_calls = 0
         self.views = SimpleNamespace()
+        self.views.stop_all_button = StopAllAgentsButton(self)
         layout = QVBoxLayout(self)
         for name in ("history_panel", "conversation_controls", "llm_model_selector", "codex_desktop_btn",
                      "reopen_codex_btn", "compact_chat_btn", "task_mode_combo", "composer_frame"):
@@ -26,6 +28,7 @@ class Child(QWidget):
             setattr(self.views, name, widget)
             layout.addWidget(widget)
         self.views.composer_menu = QMenu(self)
+        self.views.conversation_controls.set_displayed = self.views.conversation_controls.setVisible
         self.views.conversation_controls.options_menu = QMenu(self)
         self.views.composer_menu.addMenu(self.views.conversation_controls.options_menu)
         self.review = QPushButton("Review owner proposal", self)

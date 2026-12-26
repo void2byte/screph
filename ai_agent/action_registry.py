@@ -213,10 +213,10 @@ _DEFAULT_ACTION_SPECS: tuple[ActionSpec, ...] = (
     ),
     ActionSpec(
         kind="cv.review_pipeline_code", competence="cv",
-        title="Review published linear CV code",
-        summary="Authorize the exact published source and data contract before local code execution. The host applies the selected permission profile; model parameters cannot grant trust.",
+        title="Review published CV code",
+        summary="Authorize the exact published source and data contract for one step_id (linear) or node_id (graph) before local execution. The host applies the selected permission profile; model parameters cannot grant trust.",
         risk_level=ActionRiskLevel.HIGH, permission_required=True,
-        required_input_keys=("step_id", "source_digest", "source_contract_digest"),
+        required_input_keys=("source_digest", "source_contract_digest"),
     ),
     ActionSpec(
         kind="cv.repair_graph",
@@ -237,6 +237,7 @@ _DEFAULT_ACTION_SPECS: tuple[ActionSpec, ...] = (
         kind="cv.patch_graph_spec",
         competence="cv",
         title="Patch current CV graph spec",
+        summary="For a python_code node read cv.describe_operation(category='node', key='python_code'). Use publish_code with node_id, expected_source_revision (0 for a new node) and source. Connect the declared ports in the same batch, then request cv.review_pipeline_code separately.",
         risk_level=ActionRiskLevel.MEDIUM,
         permission_required=True,
         required_input_keys=("operations",),

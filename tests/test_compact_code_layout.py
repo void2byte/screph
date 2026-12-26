@@ -71,7 +71,7 @@ def test_hint_filter_uses_space_between_count_and_compact_actions(qtbot, monkeyp
     monkeypatch.setattr(LLMConnectionService, "list_available_models", lambda *args, **kwargs: [])
     runtime = _FakeWorkspaceActionRuntime()
     view = AgentWorkspaceViews(runtime=runtime, settings_manager=runtime.settings_manager,
-        role="agent", session_id="layout-test", allow_frame_attachment=False)
+        role="agent", allow_frame_attachment=False)
     view.retranslate_ui()
     view.history_panel.hide()
     view.tabs.setCurrentIndex(1)

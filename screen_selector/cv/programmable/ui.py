@@ -9,7 +9,7 @@ import json
 from typing import Any
 import weakref
 
-from PySide6.QtCore import QEvent, Signal
+from PySide6.QtCore import QEvent, QSignalBlocker, Signal
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
     QPushButton, QPlainTextEdit, QVBoxLayout, QWidget,
@@ -22,7 +22,7 @@ from ui_common.agent_dialogs import mark_human_only
 
 from .editor_dialog import CodeMethodEditorDialog
 from .ui_ports import ContractPortMatrix
-from .contracts import KINDS
+from .contracts import AI_INPUT_KINDS, AI_OUTPUT_KINDS, KINDS
 from .ui_jobs import CodeGenerationJob
 from .voice_input import VoiceTranscriptController
 
@@ -48,7 +48,6 @@ class ProgrammableOperationSettingsWidget(QWidget):
         self._wide_layout = wide_layout
         self._panel = panel
         self._params = self._default_params(params)
-        self._connected = True
         self._closed = False
         self._loading = False
         self._ports_edited = False
@@ -83,13 +82,11 @@ class ProgrammableOperationSettingsWidget(QWidget):
         self._form.addRow(self._instruction_label(), self.instruction_edit)
 
         self.input_ports = ContractPortMatrix(
-            title=self.tr("Входы"),
-            kinds=KINDS if self._operation_type == "python_code" else tuple(k for k in KINDS if k != "values"),
-            inputs=True, parent=self,
+            kinds=KINDS if self._operation_type == "python_code" else AI_INPUT_KINDS,
+            inputs=True, allow_lists=self._operation_type == "python_code", parent=self,
         )
-        output_kinds = KINDS if self._operation_type == "python_code" else ("contours", "detections", "elements", "text")
         self.output_ports = ContractPortMatrix(
-            title=self.tr("Выходы"), kinds=output_kinds, inputs=False, parent=self,
+            kinds=KINDS if self._operation_type == "python_code" else AI_OUTPUT_KINDS, inputs=False, parent=self,
         )
         if self._wide_layout:
             ports = QWidget(self)
@@ -153,7 +150,7 @@ class ProgrammableOperationSettingsWidget(QWidget):
         else:
             self._generation = None
 
-        self.allow_upload = QCheckBox(self.tr("Разрешить загрузку изображения для запроса к ИИ"), self)
+        self.allow_upload = QCheckBox(self.tr("Разрешить отправку изображений и масок модели"), self)
         self.allow_upload.setObjectName("cvProgrammableAllowImageUpload")
         self.trusted_code = QCheckBox(self.tr("Исходный код проверен мной"), self)
         self.trusted_code.setObjectName("cvProgrammableTrustedCode")
@@ -241,6 +238,7 @@ class ProgrammableOperationSettingsWidget(QWidget):
                 widget.blockSignals(True); widget.setPlainText(str(value or "")) if isinstance(widget, QPlainTextEdit) else widget.setText(str(value or "")); widget.blockSignals(False)
             self.input_ports.set_ports(inputs)
             self.output_ports.set_ports(outputs)
+            self._sync_port_editing()
             self.model_selector.set_local_selection((
                 str(self._params.get("profile_id") or ""),
                 str(self._params.get("model_id") or ""),
@@ -255,6 +253,22 @@ class ProgrammableOperationSettingsWidget(QWidget):
             self._set_status(self.tr("Настройте операцию. Запуск доступен в панели компьютерного зрения."))
         finally:
             self._loading = False
+
+    def _sync_port_editing(self) -> None:
+        from .contracts import ContractError, source_ports
+        declared = {}
+        source = self._params.get("source")
+        if self._operation_type == "python_code" and source:
+            try:
+                declared = source_ports(source)
+            except ContractError as exc:
+                self._set_status(str(exc))
+        for side, matrix in (("inputs", self.input_ports), ("outputs", self.output_ports)):
+            matrix.setEnabled(side not in declared)
+            matrix.setToolTip(
+                self.tr("Эти порты задаёт код. Измените {name} в редакторе и сохраните код.").format(name=side.upper())
+                if side in declared else ""
+            )
 
     def get_params(self) -> dict:
         result = deepcopy(self._params)
@@ -288,14 +302,10 @@ class ProgrammableOperationSettingsWidget(QWidget):
     def _on_ports_changed(self) -> None:
         if not self._loading:
             self._ports_edited = True
+            if self._operation_type == "python_code":
+                with QSignalBlocker(self.trusted_code):
+                    self.trusted_code.setChecked(False)
         self._emit_changed()
-
-    def set_connected(self, connected: bool) -> None:
-        self._connected = bool(connected)
-        if self._operation_type == "python_code" and hasattr(self, "generate_button"):
-            self.generate_button.setEnabled(self._connected and not self._generation.is_running)
-        if not self._connected:
-            self._set_status(self.tr("Подключите хотя бы один вход графа, чтобы сгенерировать код."))
 
     def _emit_changed(self, *_args) -> None:
         if not self._closed and not self._loading:
@@ -335,10 +345,6 @@ class ProgrammableOperationSettingsWidget(QWidget):
 
     def _publish_source(self, source: str) -> bool:
         current = self.get_params()
-        error = self._contract_error(current)
-        if error:
-            self._set_status(self.tr("Исправьте порты: {error}").format(error=error))
-            return False
         try:
             from .contracts import publish_source, validate_published_source
             if source == current.get("source"):
@@ -351,21 +357,19 @@ class ProgrammableOperationSettingsWidget(QWidget):
             published = dict(publish_source(current, source))
             if (source != current.get("source")
                     or published["source_contract_digest"] != current.get("source_contract_digest")):
-                from PySide6.QtCore import QSignalBlocker
                 published["trusted_code"] = False
                 with QSignalBlocker(self.trusted_code):
                     self.trusted_code.setChecked(False)
             self._params = published
+            self._load_params()
         except Exception as exc:
             self._set_status(self.tr("Не удалось сохранить код: {error}").format(error=exc))
             return False
-        self._set_status(self.tr("Код сохранён. Проверка структуры пройдена."))
+        self._set_status(self.tr("Код сохранён. Входы и выходы обновлены."))
         self._emit_changed()
         return True
 
     def _generate(self) -> None:
-        if not self._connected:
-            self._set_status(self.tr("Для генерации подключите хотя бы один вход графа.")); return
         if self._generation is None or self._generation.is_running:
             return
         current = self.get_params()
@@ -394,7 +398,8 @@ class ProgrammableOperationSettingsWidget(QWidget):
     def _on_generation_finished(self, result) -> None:
         if self._closed:
             return
-        self.cancel_generate_button.hide(); self.set_connected(self._connected)
+        self.cancel_generate_button.hide()
+        self.generate_button.setEnabled(True)
         if result.status is not JobStatus.SUCCEEDED:
             self._set_status(self.tr("Код не сгенерирован: {error}").format(error=getattr(getattr(result, "error", None), "message", self.tr("операция отменена")))); return
         value = dict(result.value or {})
@@ -476,12 +481,12 @@ class ProgrammableOperationSettingsWidget(QWidget):
     def _instruction_label(self) -> str:
         if self._operation_type == "python_code":
             return self.tr("Задача для кода")
-        return self.tr("Инструкция для ИИ")
+        return self.tr("Инструкция для модели")
 
     def _instruction_placeholder(self) -> str:
         if self._operation_type == "python_code":
             return self.tr("Опишите задачу для кода.")
-        return self.tr("Опишите инструкцию для ИИ.")
+        return self.tr("Что нужно проверить на изображении? Например, сравните снимки и опишите изменения.")
 
     def _settings_manager(self):
         return getattr(getattr(self._panel, "mw", None), "settings_manager", None)
@@ -530,6 +535,7 @@ class ProgrammableOperationSettingsWidget(QWidget):
                 label.setText(text)
         self.input_ports.retranslate_ui()
         self.output_ports.retranslate_ui()
+        self._sync_port_editing()
         self.model_selector.setToolTip(self.tr("Выбор сохраняется только в этой операции."))
         if self._operation_type == "python_code":
             self.edit_source_button.setText(self.tr("Открыть код"))
@@ -539,7 +545,7 @@ class ProgrammableOperationSettingsWidget(QWidget):
             if code_label is not None:
                 code_label.setText(self.tr("Код"))
         else:
-            self.allow_upload.setText(self.tr("Разрешить загрузку изображения для запроса к ИИ"))
+            self.allow_upload.setText(self.tr("Разрешить отправку изображений и масок модели"))
         self.timeout_seconds.setSuffix(self.tr(" с"))
         self.memory_limit.setSuffix(self.tr(" МБ"))
         self.trusted_code.setText(self.tr("Исходный код проверен мной"))

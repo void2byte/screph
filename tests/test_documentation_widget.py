@@ -455,6 +455,19 @@ def test_demonstrations_tab_reuses_catalog_and_preserves_reader_and_selection(ta
     assert player.stops == 1 and group.run_button.isEnabled()
 
 
+def test_cv_help_links_the_graph_and_programmable_card_demonstrations(tab, qtbot):
+    view, _languages, _service = tab
+    controls = view.related_demonstrations
+    _select_section(view, qtbot, "cv_gui_manual", "Processing graph")
+    assert controls.choices.currentData() == "demo.cv-graph"
+    _select_section(view, qtbot, "cv_gui_manual", "Operation categories")
+    assert controls.choices.findData("demo.cv-code-method") >= 0
+    model_index = controls.choices.findData("demo.cv-ai-method")
+    assert model_index >= 0
+    assert "VLM" in controls.choices.itemText(model_index)
+    assert not view._demonstration_player.starts
+
+
 def test_topic_rechecks_missing_assets_before_launch(tab, qtbot, monkeypatch):
     view, _languages, _service = tab
     controls = view.related_demonstrations

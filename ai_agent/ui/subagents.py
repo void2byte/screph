@@ -228,7 +228,7 @@ class SubagentsPanel(QWidget):
         views = child.views
         views.history_panel.hide()
         views.stop_all_button.set_needed(True)
-        views.conversation_controls.hide()
+        views.conversation_controls.set_displayed(False)
         views.composer_menu.removeAction(views.conversation_controls.options_menu.menuAction())
         views.llm_model_selector.hide()
         views.codex_desktop_btn.hide()

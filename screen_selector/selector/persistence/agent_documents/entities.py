@@ -7,7 +7,7 @@ from typing import Any, Iterable, Mapping
 from .contracts import MAX_NESTED_ITEMS, _ProjectionAudit
 from .io import _safe_resource_ref
 from .resources import _resource_refs_from_value
-from .sanitizing import _drop_empty, _sanitize, _sequence
+from .sanitizing import _drop_empty, _bounded_value, _sequence
 
 
 def _project_section(
@@ -67,7 +67,7 @@ def _project_element(
     if detail in {"balanced", "audit"}:
         for key in ("ocr_text", "ocr_confidence", "tags"):
             if key in item:
-                result[key] = _sanitize(
+                result[key] = _bounded_value(
                     item[key],
                     path=f"{path}.{key}",
                     profile=profile,
@@ -82,7 +82,7 @@ def _project_element(
         if visuals:
             result["visuals"] = visuals
     if detail == "audit" and isinstance(item.get("properties"), Mapping):
-        result["properties"] = _sanitize(
+        result["properties"] = _bounded_value(
             item["properties"],
             path=f"{path}.properties",
             profile=profile,
@@ -135,7 +135,7 @@ def _project_feature(
     if str(profile["detail_level"]) == "audit":
         for key in ("parameters", "properties", "outputs"):
             if key in item:
-                result[key] = _sanitize(
+                result[key] = _bounded_value(
                     item[key],
                     path=f"{path}.{key}",
                     profile=profile,
@@ -158,7 +158,7 @@ def _project_generic_entity(
         if key in {"geometry", "bounding_box", "bbox"}:
             continue
         if key in item:
-            result[key] = _sanitize(
+            result[key] = _bounded_value(
                 item[key],
                 path=f"{path}.{key}",
                 profile=profile,
@@ -213,7 +213,7 @@ def _compact_geometry(
             "revision",
         )
         result = {
-            key: _sanitize(
+            key: _bounded_value(
                 value[key],
                 path=f"{path}.{key}",
                 profile=profile,
@@ -227,7 +227,7 @@ def _compact_geometry(
                 result[key] = value[key]
         return _drop_empty(result)
     if fallback not in (None, "", [], {}):
-        return _sanitize(
+        return _bounded_value(
             fallback,
             path=f"{path}.bbox",
             profile=profile,
@@ -257,7 +257,7 @@ def _project_image_series(
             "output_kind",
         ):
             if key in entry:
-                item[key] = _sanitize(
+                item[key] = _bounded_value(
                     entry[key],
                     path=f"{path}[{index}].{key}",
                     profile=profile,
@@ -295,7 +295,7 @@ def _project_source_images(
             "used_by",
         ):
             if key in item:
-                compact[key] = _sanitize(
+                compact[key] = _bounded_value(
                     item[key],
                     path=f"source_images[{index}].{key}",
                     profile=profile,

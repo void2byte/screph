@@ -720,7 +720,8 @@ def _collect_resources(
             )
             if (descriptor.sha256_bytes != "sha256:" + file.sha256
                     or descriptor.size_bytes != file.size_bytes
-                    or descriptor.media_type != file.media_type or descriptor.kind != "document"):
+                    or descriptor.media_type != file.media_type
+                    or descriptor.kind != ("binary" if file.semantic_role == "cv_dependencies" else "document")):
                 raise ResourceHashMismatchError("CV source changed during handoff capture")
             resources[descriptor.resource_id] = descriptor
     # Image views are descriptors plus a bounded sibling dependency closure.

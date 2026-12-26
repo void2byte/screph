@@ -158,8 +158,9 @@ class MethodFlowInspectorMethods:
             lines.extend(
                 QCoreApplication.translate('MethodFlowInspectorTools', "- {key}: {kind}{optional}").format(
                     key=port.key,
-                    kind=port.kind,
-                    optional=QCoreApplication.translate('MethodFlowInspectorTools', " (необязательный)") if port.optional else "",
+                    kind=port.kind + (" ×N" if port.multi_input else ""),
+                    optional=QCoreApplication.translate('MethodFlowInspectorTools', " (необязательный)")
+                    if (port.key in node_report.optional_input_ports if node_report else port.optional) else "",
                 )
                 for port in node.inputs
             )
@@ -189,28 +190,28 @@ class MethodFlowInspectorMethods:
             lines.append(
                 QCoreApplication.translate('MethodFlowInspectorTools', "- доступные входы: ")
                 + (
-                    ", ".join(sorted(str(item) for item in (getattr(node_report, "available_inputs", set()) or set())))
+                    ", ".join(sorted(node_report.connected_input_ports))
                     or QCoreApplication.translate('MethodFlowInspectorTools', "нет")
                 )
             )
             lines.append(
                 QCoreApplication.translate('MethodFlowInspectorTools', "- обязательные входы: ")
                 + (
-                    ", ".join(sorted(str(item) for item in (getattr(node_report, "required_inputs", set()) or set())))
+                    ", ".join(sorted(node_report.required_input_ports))
                     or QCoreApplication.translate('MethodFlowInspectorTools', "нет")
                 )
             )
             lines.append(
                 QCoreApplication.translate('MethodFlowInspectorTools', "- необязательные входы: ")
                 + (
-                    ", ".join(sorted(str(item) for item in (getattr(node_report, "optional_inputs", set()) or set())))
+                    ", ".join(sorted(node_report.optional_input_ports))
                     or QCoreApplication.translate('MethodFlowInspectorTools', "нет")
                 )
             )
             lines.append(
                 QCoreApplication.translate('MethodFlowInspectorTools', "- выходы: ")
                 + (
-                    ", ".join(sorted(str(item) for item in (getattr(node_report, "outputs", set()) or set())))
+                    ", ".join(port.key for port in node.outputs)
                     or QCoreApplication.translate('MethodFlowInspectorTools', "нет")
                 )
             )

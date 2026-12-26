@@ -28,31 +28,6 @@ _WORKLOAD_FAMILIES = {
     "soak",
 }
 _PROCEDURE_STATES = {"cold", "warm"}
-_FORBIDDEN_PARAMETER_KEYS = {
-    "access_token",
-    "api_key",
-    "apikey",
-    "auth_token",
-    "computer_name",
-    "cwd",
-    "dir",
-    "directory",
-    "environment",
-    "home",
-    "home_dir",
-    "host",
-    "host_name",
-    "hostname",
-    "path",
-    "passwd",
-    "password",
-    "private_key",
-    "secret",
-    "user",
-    "username",
-}
-_FORBIDDEN_KEY_PARTS = {"passwd", "password", "private", "secret", "token"}
-_FORBIDDEN_KEY_SUFFIXES = ("_dir", "_directory", "_home", "_host", "_path", "_user", "_username")
 _SHA256_RE = re.compile(r"sha256:[0-9a-f]{64}\Z")
 
 JSONScalar = str | int | float | bool | None
@@ -97,40 +72,13 @@ def _normalize_parameters(value: Mapping[str, JSONScalar], field_name: str) -> P
     normalized: list[tuple[str, JSONScalar]] = []
     for raw_key, raw_value in dict(value or {}).items():
         key = _required_text(raw_key, f"{field_name} key")
-        lowered = key.lower().replace("-", "_")
-        key_parts = {part for part in lowered.split("_") if part}
-        if (
-            lowered in _FORBIDDEN_PARAMETER_KEYS
-            or key_parts & _FORBIDDEN_KEY_PARTS
-            or lowered.endswith(_FORBIDDEN_KEY_SUFFIXES)
-        ):
-            raise ValueError(f"{field_name} contains forbidden sensitive key: {key}")
         if raw_value is not None and not isinstance(raw_value, (str, int, float, bool)):
             raise TypeError(f"{field_name}.{key} must be a JSON scalar")
         if isinstance(raw_value, float) and not math.isfinite(raw_value):
             raise ValueError(f"{field_name}.{key} must be finite")
-        if isinstance(raw_value, str) and _looks_like_sensitive_path(raw_value):
-            raise ValueError(f"{field_name}.{key} must use an artifact/profile ID, not a local path")
         normalized.append((key, raw_value))
     normalized.sort(key=lambda item: item[0])
     return tuple(normalized)
-
-
-def _looks_like_sensitive_path(value: str) -> bool:
-    text = str(value or "").strip()
-    lowered = text.lower()
-    return bool(
-        lowered.startswith("file:")
-        or text.startswith(("/", "\\", "~/", "~\\"))
-        or re.match(r"^[a-zA-Z]:[\\/]", text)
-    )
-
-
-def _required_portable_text(value: object, field_name: str) -> str:
-    text = _required_text(value, field_name)
-    if _looks_like_sensitive_path(text):
-        raise ValueError(f"{field_name} must be portable and must not contain a local path")
-    return text
 
 
 def _required_digest(value: object, field_name: str) -> str:
@@ -208,7 +156,7 @@ class CVPerformanceHostProfile:
             object.__setattr__(
                 self,
                 name,
-                _required_portable_text(getattr(self, name), name),
+                _required_text(getattr(self, name), name),
             )
         object.__setattr__(self, "logical_cpu_count", _positive_int(self.logical_cpu_count, "logical_cpu_count"))
         object.__setattr__(self, "ram_bytes", _positive_int(self.ram_bytes, "ram_bytes"))
@@ -343,7 +291,7 @@ class CVPerformanceEnvironmentRecord:
         object.__setattr__(
             self,
             "record_id",
-            _required_portable_text(self.record_id, "record_id"),
+            _required_text(self.record_id, "record_id"),
         )
         object.__setattr__(
             self,
@@ -462,7 +410,7 @@ def capture_stdlib_host_profile(
     font_point_size: float,
     background_load_profile: str,
 ) -> CVPerformanceHostProfile:
-    """Capture non-sensitive stdlib facts; hardware/UI facts stay explicit."""
+    """Capture selected stdlib facts; hardware/UI facts stay explicit."""
 
     return CVPerformanceHostProfile(
         profile_id=profile_id,

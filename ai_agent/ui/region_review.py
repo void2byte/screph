@@ -39,10 +39,12 @@ class AgentRegionReviewDialog(QDialog):
         self.view.setObjectName("agentRegionReviewImage")
         self.names = QListWidget(splitter)
         self.names.setObjectName("agentRegionReviewList")
+        self.names.setWordWrap(True)
+        self.names.setResizeMode(QListWidget.ResizeMode.Adjust)
+        self.names.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         splitter.addWidget(self.view)
         splitter.addWidget(self.names)
-        splitter.setStretchFactor(0, 3)
-        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([550, 250])
         layout.addWidget(splitter, 1)
         colors = ("#ffbf69", "#00b6a0", "#5cabff", "#ee85b5", "#b9db6b")
         for index, row in enumerate(rows):
@@ -82,7 +84,12 @@ class AgentRegionReviewDialog(QDialog):
         for index, row in enumerate(self._rows):
             props = row["properties"]["agent_region"]
             label = props["class_label"] or row["name"]
-            self.names.addItem(f"{index + 1}. {label}\n{purposes[props['purpose']]} · {shapes[row['geometry']['type']]}\n{row['properties'].get('type_id', '')}")
+            bounds = GeometryV1.from_payload(row["geometry"]).bounds
+            box = f"({bounds.left:g}, {bounds.top:g}) · {bounds.width:g} × {bounds.height:g} px"
+            text = (f"{index + 1}. {label}\n{purposes[props['purpose']]} · {shapes[row['geometry']['type']]}\n"
+                    f"{row['properties'].get('type_id', '')}\n{box}")
+            self.names.addItem(text)
+            self.names.item(index).setToolTip(text)
 
     def showEvent(self, event):
         super().showEvent(event)

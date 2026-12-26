@@ -1,15 +1,18 @@
-"""Closed first-party source registry; emits exact registered source statements.
+"""Closed first-party registry for exact source or installed native dependencies.
 
 AST is used only to select a finite function/helper closure and its imports.
 No callable inspection, arbitrary module import, expression evaluation or rewriting
-of numerical code is involved. Unsupported import edges fail before publication.
+of numerical code is involved. Native exports use the validated payload and its
+source digests without reopening implementation sources.
 """
 from __future__ import annotations
 
 import ast
 from dataclasses import dataclass
+import json
+import re
 
-from .contracts import CVCodeError, MAX_SOURCE_BYTES, digest
+from .contracts import CVCodeError, MAX_SOURCE_BYTES, MAX_NATIVE_DEPENDENCY_BYTES, digest
 
 
 @dataclass(frozen=True)
@@ -39,9 +42,43 @@ OPERATIONS = {
 
 _SOURCE_MODULES = frozenset({"preprocess", "frame_operations", "mask_ops", "color", "contours", "edges"})
 _EXTERNAL_IMPORTS = frozenset({"__future__", "typing", "dataclasses", "numpy", "cv2", "math"})
+NATIVE_EXTENSION_SUFFIX = ".cpython-312-x86_64-linux-gnu.so"
 
 
-def build_source_closure(step_types: set[str]) -> tuple[dict[str, bytes], dict[str, dict]]:
+def _native_closure(payload: dict[str, bytes]) -> tuple[dict[str, bytes], dict[str, dict]]:
+    """Use the installed, integrity-checked whole numerical package without source reads."""
+    expected = {name + NATIVE_EXTENSION_SUFFIX for name in ("algorithms", "_runtime", "_trace")} | {"provenance.json"}
+    if set(payload) != expected or any(not isinstance(data, bytes) for data in payload.values()):
+        raise CVCodeError("invalid_native_dependency", "The installed CV native dependency inventory is incomplete.")
+    if any(not data.startswith(b"\x7fELF") for name, data in payload.items() if name.endswith(".so")):
+        raise CVCodeError("invalid_native_dependency", "The installed CV native dependency is not an ELF module.")
+    if sum(map(len, payload.values())) > MAX_NATIVE_DEPENDENCY_BYTES:
+        raise CVCodeError("native_dependency_limit", "CV native dependencies exceed their byte limit.")
+    provenance = json.loads(payload["provenance.json"])
+    paths = {f"vision/cv_algorithms/{module}.py" for module in _SOURCE_MODULES} | {
+        "screen_selector/cv/code_export/portable_runtime.py", "screen_selector/cv/code_export/portable_trace.py"}
+    sources = provenance.get("sources", {}) if isinstance(provenance, dict) else {}
+    if (not isinstance(provenance, dict) or provenance.get("schema") != "screph.native-export-provenance.v1"
+            or not isinstance(sources, dict) or set(sources) != paths
+            or any(not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value) for value in sources.values())):
+        raise CVCodeError("invalid_native_dependency", "The installed CV native provenance is invalid.")
+    algorithm = "algorithms" + NATIVE_EXTENSION_SUFFIX
+    source_map = {module: {"source": f"vision/cv_algorithms/{module}.py",
+                          "source_sha256": sources[f"vision/cv_algorithms/{module}.py"],
+                          "sha256": digest(payload[algorithm]), "file": algorithm,
+                          "role": "native_dependency", "symbols": {}}
+                  for module in sorted(_SOURCE_MODULES)}
+    return dict(payload), source_map
+
+
+def build_source_closure(step_types: set[str], *, native_payload: dict[str, bytes] | None = None) -> tuple[dict[str, bytes], dict[str, dict]]:
+    for step_type in step_types:
+        if step_type not in OPERATIONS:
+            raise CVCodeError("unsupported_operation", f"No portable source binding for {step_type}.")
+    from runtime.native_payload import payload_files
+    payload = payload_files("cv-export") if native_payload is None else native_payload
+    if payload is not None:
+        return _native_closure(payload)
     from utils.app_paths import get_resource_file
     root = get_resource_file("vision", "cv_algorithms")
     requested: dict[str, set[str]] = {"mask_ops": {"apply_mask_to_image", "mask_coverage"}}

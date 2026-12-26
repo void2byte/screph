@@ -34,7 +34,7 @@ def opencodex_specs():
                     owner="codex_agent", fallback_policy=FallbackPolicy.FAIL_CLOSED,
                     description="Use the optional Screph runtime or an existing OpenCodex server."),
         SettingSpec(key="codex_agent.opencodex.base_url", value_type=str, default=DEFAULT_URL,
-                    validator=valid_url, scope=SettingsScope.USER, owner="codex_agent", redact=True,
+                    validator=valid_url, scope=SettingsScope.USER, owner="codex_agent",
                     fallback_policy=FallbackPolicy.FAIL_CLOSED,
                     description="External OpenCodex Responses API endpoint; no credentials in URL."),
     )

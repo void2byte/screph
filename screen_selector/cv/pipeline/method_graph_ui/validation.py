@@ -17,13 +17,14 @@ from .extract_contours_contract import (
     is_extract_contours_node,
 )
 from .models import (
+    UNIQUE_NODE_TYPES,
     GraphEdgeSpec,
     GraphNodeSpec,
     GraphSpec,
     graph_node_is_active_for_spec,
     resolve_graph_output_binding,
 )
-from .execution_scope import collect_dependency_ids
+from .execution_scope import active_graph_edges, collect_dependency_ids
 from .reference_inputs import REFERENCE_IMAGE_PORTS
 from ...methods.core.presentation_policy import (
     CVPresentationEligibility,
@@ -43,6 +44,7 @@ class GraphNodeValidationReport:
     available_inputs: Set[str] = field(default_factory=set)
     required_inputs: Set[str] = field(default_factory=set)
     optional_inputs: Set[str] = field(default_factory=set)
+    connected_input_ports: Set[str] = field(default_factory=set)
     required_input_ports: Set[str] = field(default_factory=set)
     optional_input_ports: Set[str] = field(default_factory=set)
     outputs: Set[str] = field(default_factory=set)
@@ -74,12 +76,6 @@ class _LineageState:
 
 
 _IMAGE_DERIVED_KINDS = {"mask", "contours", "detections", "elements", "text"}
-_UNIQUE_NODE_TYPES = {
-    "source_image",
-    "source_point_prompt",
-    "source_frame_stream",
-    "result_output",
-}
 
 
 def analyze_presentation_graph_spec(spec: GraphSpec) -> CVPresentationEligibility:
@@ -89,7 +85,7 @@ def analyze_presentation_graph_spec(spec: GraphSpec) -> CVPresentationEligibilit
     required_ids = None
     if str(spec.execution_family or "frame") == "frame" and binding.result_node_id:
         required_ids = collect_dependency_ids(
-            (binding.result_node_id, binding.preview_node_id), _enabled_edges(spec)
+            (binding.result_node_id, binding.preview_node_id), active_graph_edges(spec)
         )
     found = 0
     for index, node in enumerate(tuple(getattr(spec, "nodes", ()) or ())):
@@ -134,28 +130,10 @@ def _normalize_role(role) -> str:
     return str(getattr(role, "value", role) or "").strip()
 
 
-def _port_map(node: GraphNodeSpec, descriptor, *, outputs: bool) -> Dict[str, object]:
-    attr = "outputs" if outputs else "inputs"
-    # The method registry is the live contract. Persisted node port snapshots
-    # are presentation data and may be stale or only partially populated.
-    ports = getattr(descriptor, attr, ()) or getattr(node, attr, ())
-    if node is not None and node.node_type in {"graph_subgraph", "roi_map", "graph_repeat", "graph_input"}:
-        from .composition_contracts import composition_ports
-        try:
-            ports = composition_ports(node.node_type, node.params)[1 if outputs else 0]
-        except (ValueError, TypeError):
-            ports = ()
-    if node is not None and node.node_type in {"python_code", "ai_request"}:
-        from ...programmable.contracts import resolve_contract
-        try:
-            ports = getattr(resolve_contract(node.params, node.node_type), attr)
-        except ValueError:
-            ports = ()
-    return {
-        str(getattr(port, "key", "") or "").strip(): port
-        for port in (ports or ())
-        if str(getattr(port, "key", "") or "").strip()
-    }
+def _port_map(node: GraphNodeSpec, *, outputs: bool) -> Dict[str, object]:
+    # Reconciliation has already resolved instance ports, including empty
+    # interfaces. A catalog default must never overwrite that resolution.
+    return {port.key: port for port in (node.outputs if outputs else node.inputs)}
 
 
 def _clone_lineage(entry: _LineageState | None, *, kind: str | None = None) -> _LineageState:
@@ -379,13 +357,6 @@ def _derive_output_lineages(
     if "mask" in output_kinds:
         if node_type == "reroute_mask" and mask_entry is not None:
             output_mask_lineage = _clone_lineage(mask_entry, kind="mask")
-        elif node_type in {"if_mask", "merge_mask"}:
-            output_mask_lineage = _make_lineage(
-                "mask",
-                producer_node_ids={node_id},
-                image_anchor_ids=set(base_image_anchors),
-                mask_anchor_ids={node_id},
-            )
         else:
             output_mask_lineage = _make_lineage(
                 "mask",
@@ -458,9 +429,7 @@ def _derive_output_lineages(
                     or base_image_anchors
                 ),
             )
-        elif kind == "point_prompt":
-            result[port_key] = _make_lineage(kind, producer_node_ids={node_id})
-        elif kind == "bool":
+        elif kind in {"point_prompt", "bool"}:
             result[port_key] = _make_lineage(kind, producer_node_ids={node_id})
         else:
             result[port_key] = _make_lineage(
@@ -480,34 +449,20 @@ def _enabled_nodes(spec: GraphSpec) -> List[GraphNodeSpec]:
     ]
 
 
-def _enabled_edges(spec: GraphSpec) -> List[GraphEdgeSpec]:
-    active_node_ids = {
-        str(node.id or "")
-        for node in _enabled_nodes(spec)
-    }
-    return [
-        edge
-        for edge in (spec.edges or [])
-        if isinstance(edge, GraphEdgeSpec)
-        and bool(edge.enabled)
-        and str(edge.source_node_id or "") in active_node_ids
-        and str(edge.target_node_id or "") in active_node_ids
-    ]
-
-
 def analyze_graph_spec(spec: GraphSpec) -> GraphValidationReport:
     """Block only errors on selected output paths; retain other diagnostics."""
     report = _analyze_complete_graph_spec(spec)
     if str(spec.execution_family or "frame") != "frame":
         return report
     binding = resolve_graph_output_binding(spec)
+    active_edges = active_graph_edges(spec)
     required_ids = collect_dependency_ids(
-        (binding.result_node_id, binding.preview_node_id), _enabled_edges(spec)
+        (binding.result_node_id, binding.preview_node_id), active_edges
     )
     required_spec = replace(
         spec,
         nodes=[node for node in spec.nodes if node.id in required_ids],
-        edges=[edge for edge in spec.edges if edge.target_node_id in required_ids],
+        edges=[edge for edge in active_edges if edge.target_node_id in required_ids],
     )
     required = _analyze_complete_graph_spec(required_spec)
     report.compatible = required.compatible
@@ -572,7 +527,7 @@ def _analyze_complete_graph_spec(spec: GraphSpec) -> GraphValidationReport:
         incoming_edges[node.id] = []
         outgoing_edges[node.id] = []
         node_type = str(getattr(node, "node_type", "") or "").strip()
-        if node_type in _UNIQUE_NODE_TYPES:
+        if node_type in UNIQUE_NODE_TYPES:
             unique_node_ids_by_type.setdefault(node_type, []).append(node.id)
 
     for node_type, node_ids in unique_node_ids_by_type.items():
@@ -617,7 +572,7 @@ def _analyze_complete_graph_spec(spec: GraphSpec) -> GraphValidationReport:
                     "Graph output binding preview_node_id must reference a "
                     f'preview_output node, got "{preview_node.node_type}".'
                 )
-    for edge in _enabled_edges(spec):
+    for edge in active_graph_edges(spec):
         edge_id = str(getattr(edge, "id", "") or "").strip()
         if not edge_id:
             report.compatible = False
@@ -669,9 +624,9 @@ def _analyze_complete_graph_spec(spec: GraphSpec) -> GraphValidationReport:
                 node_report.compatible = False
                 node_report.issues.append(str(exc))
                 report.compatible = False
-            if not incoming_edges.get(node.id):
+            if node.node_type == "ai_request" and not incoming_edges.get(node.id):
                 node_report.compatible = False
-                node_report.issues.append("A custom method requires at least one connected input.")
+                node_report.issues.append("A VLM request requires at least one connected input.")
                 report.compatible = False
 
         if descriptor is None:
@@ -680,28 +635,10 @@ def _analyze_complete_graph_spec(spec: GraphSpec) -> GraphValidationReport:
             report.compatible = False
             continue
 
-        source_ports = _port_map(node, descriptor, outputs=True)
-        target_ports = _port_map(node, descriptor, outputs=False)
-        node_report.required_inputs = {
-            _normalize_kind(port.kind)
-            for port in target_ports.values()
-            if not bool(getattr(port, "optional", False))
-        }
-        node_report.optional_inputs = {
-            _normalize_kind(port.kind)
-            for port in target_ports.values()
-            if bool(getattr(port, "optional", False))
-        }
-        node_report.required_input_ports = {
-            str(port_key)
-            for port_key, port in target_ports.items()
-            if not bool(getattr(port, "optional", False))
-        }
-        node_report.optional_input_ports = {
-            str(port_key)
-            for port_key, port in target_ports.items()
-            if bool(getattr(port, "optional", False))
-        }
+        source_ports = _port_map(node, outputs=True)
+        target_ports = _port_map(node, outputs=False)
+        node_report.required_input_ports = {key for key, port in target_ports.items() if not port.optional}
+        node_report.optional_input_ports = set(target_ports) - node_report.required_input_ports
         node_report.outputs = {
             _normalize_kind(port.kind)
             for port in source_ports.values()
@@ -714,31 +651,10 @@ def _analyze_complete_graph_spec(spec: GraphSpec) -> GraphValidationReport:
             node_report.warnings.append(
                 "Execution is modeled but not wired into runtime yet."
             )
-        if bool(getattr(descriptor, "terminal", False)):
-            downstream_method_ids = sorted(
-                str(target_node.id or "")
-                for edge in outgoing_edges.get(node.id, [])
-                for target_node in (node_by_id.get(edge.target_node_id),)
-                if target_node is not None
-                and _normalize_role(getattr(target_node, "role", ""))
-                == "method"
-            )
-            if downstream_method_ids:
-                node_report.compatible = False
-                node_report.issues.append(
-                    "Terminal method cannot feed downstream method nodes: "
-                    + ", ".join(downstream_method_ids)
-                    + "."
-                )
-                report.compatible = False
-
         for edge in outgoing_edges.get(node.id, []):
             source_port = source_ports.get(edge.source_port_key)
             target_node = node_by_id.get(edge.target_node_id)
-            target_descriptor = (
-                catalog.get(target_node.node_type) if target_node is not None else None
-            )
-            target_port_map = _port_map(target_node, target_descriptor, outputs=False)
+            target_port_map = _port_map(target_node, outputs=False)
             target_port = target_port_map.get(edge.target_port_key)
 
             if source_port is None:
@@ -764,10 +680,7 @@ def _analyze_complete_graph_spec(spec: GraphSpec) -> GraphValidationReport:
 
         for edge in incoming_edges.get(node.id, []):
             source_node = node_by_id.get(edge.source_node_id)
-            source_descriptor = (
-                catalog.get(source_node.node_type) if source_node is not None else None
-            )
-            source_port_map = _port_map(source_node, source_descriptor, outputs=True)
+            source_port_map = _port_map(source_node, outputs=True)
             source_port = source_port_map.get(edge.source_port_key)
             if source_port is not None:
                 node_report.incoming_kinds.add(_normalize_kind(source_port.kind))
@@ -776,8 +689,9 @@ def _analyze_complete_graph_spec(spec: GraphSpec) -> GraphValidationReport:
         for edge in incoming_edges.get(node.id, []):
             incoming_by_port.setdefault(str(edge.target_port_key or ""), []).append(edge)
 
+        node_report.connected_input_ports = set(incoming_by_port) & set(target_ports)
         reference_binding = REFERENCE_IMAGE_PORTS.get(node.node_type)
-        if reference_binding is not None:
+        if reference_binding is not None and reference_binding[0] in target_ports:
             reference_port, path_param = reference_binding
             if not str(node.params.get(path_param, "") or "").strip():
                 node_report.required_input_ports.add(reference_port)
@@ -800,8 +714,6 @@ def _analyze_complete_graph_spec(spec: GraphSpec) -> GraphValidationReport:
                 )
                 node_report.required_input_ports = {input_mode}
                 node_report.optional_input_ports = {inactive_mode}
-                node_report.required_inputs = {input_mode}
-                node_report.optional_inputs = {inactive_mode}
                 if input_mode == EXTRACT_CONTOURS_IMAGE_MODE:
                     node_report.notes.append(
                         "Advanced image mode is active: grayscale, blur and Canny "
@@ -809,7 +721,6 @@ def _analyze_complete_graph_spec(spec: GraphSpec) -> GraphValidationReport:
                     )
             else:
                 node_report.required_input_ports = set()
-                node_report.required_inputs = set()
                 node_report.compatible = False
                 report.compatible = False
                 if input_mode == EXTRACT_CONTOURS_CONFLICT_MODE:
@@ -827,6 +738,8 @@ def _analyze_complete_graph_spec(spec: GraphSpec) -> GraphValidationReport:
             node_report.required_input_ports.add("b")
             node_report.optional_input_ports.discard("b")
 
+        node_report.required_inputs = {target_ports[k].kind for k in node_report.required_input_ports if k in target_ports}
+        node_report.optional_inputs = {target_ports[k].kind for k in node_report.optional_input_ports if k in target_ports}
         missing_ports = {
             port_key
             for port_key in node_report.required_input_ports
@@ -907,8 +820,8 @@ def _analyze_complete_graph_spec(spec: GraphSpec) -> GraphValidationReport:
         if node is None or descriptor is None or node_report is None:
             continue
 
-        input_ports = _port_map(node, descriptor, outputs=False)
-        output_ports = _port_map(node, descriptor, outputs=True)
+        input_ports = _port_map(node, outputs=False)
+        output_ports = _port_map(node, outputs=True)
         incoming_lineages_by_kind: Dict[str, List[_LineageState]] = {}
         for edge in incoming_edges.get(node_id, []):
             reference_binding = REFERENCE_IMAGE_PORTS.get(node.node_type)

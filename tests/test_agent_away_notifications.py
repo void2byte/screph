@@ -76,12 +76,13 @@ def test_review_of_a_hidden_program_waits_on_the_actions_page_without_a_second_n
     assert not window.isVisible()
     owner.show()
     qtbot.waitUntil(lambda: window.isVisible() and window.views.tabs.currentIndex() == 2)
-    assert window._task_interaction._review_popup is None and not beeps
+    assert not beeps
     _finish_review(window)
 
     _await_review(window, "second")
     assert len(_titles(tray)) == 1 and beeps == [True]
-    assert window._task_interaction._review_popup.isVisible()
+    assert window.views.actions_scroll.isVisible()
+    assert not getattr(window, "_non_blocking_dialogs", ())
     _finish_review(window)
 
 

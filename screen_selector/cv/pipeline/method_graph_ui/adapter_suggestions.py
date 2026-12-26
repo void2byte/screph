@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .catalog import GraphNodeDescriptor, get_graph_node_catalog, graph_spec_cv_mode
-from .models import GraphNodeSpec, GraphSpec
+from .catalog import GraphNodeDescriptor, get_graph_node_authoring_catalog, graph_spec_cv_mode
+from .execution_scope import active_graph_edges
+from .models import GraphSpec
 
 
 @dataclass(frozen=True)
@@ -41,16 +42,6 @@ def _normalize_kind(kind) -> str:
     return str(getattr(kind, "value", kind) or "").strip()
 
 
-def _port_map(node: GraphNodeSpec | None, descriptor: GraphNodeDescriptor | None, *, outputs: bool):
-    attr = "outputs" if outputs else "inputs"
-    ports = getattr(node, attr, ()) or getattr(descriptor, attr, ())
-    return {
-        str(getattr(port, "key", "") or "").strip(): port
-        for port in (ports or ())
-        if str(getattr(port, "key", "") or "").strip()
-    }
-
-
 def _find_adapter_ports(
     descriptor: GraphNodeDescriptor,
     *,
@@ -83,18 +74,12 @@ def suggest_connection_adapter_candidates(
     if not normalized_target_node_id or not normalized_target_port_key:
         return []
 
-    catalog = get_graph_node_catalog(graph_spec_cv_mode(spec))
-    node_by_id = {
-        str(getattr(node, "id", "") or "").strip(): node
-        for node in (spec.nodes or [])
-        if str(getattr(node, "id", "") or "").strip()
-    }
+    catalog = get_graph_node_authoring_catalog(graph_spec_cv_mode(spec), execution_family=spec.execution_family)
+    node_by_id = {node.id: node for node in spec.nodes}
     target_node = node_by_id.get(normalized_target_node_id)
     if target_node is None:
         return []
-    target_descriptor = catalog.get(str(getattr(target_node, "node_type", "") or "").strip())
-    target_ports = _port_map(target_node, target_descriptor, outputs=False)
-    target_port = target_ports.get(normalized_target_port_key)
+    target_port = next((p for p in target_node.inputs if p.key == normalized_target_port_key), None)
     if target_port is None:
         return []
 
@@ -105,10 +90,8 @@ def suggest_connection_adapter_candidates(
 
     incoming_edges = [
         edge
-        for edge in (spec.edges or [])
-        if bool(getattr(edge, "enabled", True))
-        and str(getattr(edge, "target_node_id", "") or "").strip() == normalized_target_node_id
-        and str(getattr(edge, "target_port_key", "") or "").strip() != normalized_target_port_key
+        for edge in active_graph_edges(spec)
+        if edge.target_node_id == normalized_target_node_id and edge.target_port_key != normalized_target_port_key
     ]
 
     candidates: list[tuple[int, str, GraphAdapterCandidate]] = []
@@ -116,9 +99,7 @@ def suggest_connection_adapter_candidates(
         source_node = node_by_id.get(str(getattr(edge, "source_node_id", "") or "").strip())
         if source_node is None:
             continue
-        source_descriptor = catalog.get(str(getattr(source_node, "node_type", "") or "").strip())
-        source_ports = _port_map(source_node, source_descriptor, outputs=True)
-        source_port = source_ports.get(str(getattr(edge, "source_port_key", "") or "").strip())
+        source_port = next((p for p in source_node.outputs if p.key == edge.source_port_key), None)
         if source_port is None:
             continue
         source_kind = _normalize_kind(getattr(source_port, "kind", ""))

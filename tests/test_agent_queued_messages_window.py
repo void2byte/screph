@@ -14,7 +14,6 @@ from ai_agent.chat.workspace_state import AgentWorkspaceStateStore
 from ai_agent.chat.workspace_store import AgentWorkspaceStore
 from ai_agent.conversations.coordination import conversation_coordinator
 from ai_agent.conversations.service import ConversationProject, conversation_service
-from ai_agent.redaction import RedactionPolicy
 from ai_agent.ui import workspace
 from ai_agent.ui.workspace import AgentWorkspaceWindow
 from llm.core.contracts import LLMInvokeResponse, LLMUsage
@@ -51,7 +50,7 @@ class Runtime(_FakeWorkspaceActionRuntime):
             except Empty:
                 continue
             if order == "step":
-                self.taken.append(request.messages.take(RedactionPolicy()))
+                self.taken.append(request.messages.take())
                 request.messages.accepted()
             else:
                 return AgentChatResult(request.request_id, request.session_id, order, "Ответ")
@@ -124,8 +123,8 @@ def test_enter_sends_while_the_agent_works_and_the_message_starts_the_next_reque
     chat.write("Первое")
     chat.works()
     assert not chat.views.stop_btn.isHidden() and not chat.views.send_btn.busy
-    assert chat.views.task_edit.isEnabled() and chat.views.clear_input_btn.isEnabled()
-    assert not chat.views.conversation_controls.isEnabled()
+    assert chat.views.task_edit.isEnabled() and chat.views.clear_input_action.isEnabled()
+    assert not chat.views.conversation_controls.backend.isEnabled()
 
     chat.write("Второе")
 
@@ -409,6 +408,8 @@ def test_a_message_waits_for_the_decision_and_goes_with_the_continuation(
         return LLMInvokeResponse(text, call.profile_id, call.model_id, usage=LLMUsage(20, 10, 30))
 
     provider[0].invoke = invoke
+    mode = window.views.task_mode_combo
+    mode.setCurrentIndex(mode.findData("manual"))
     window.submit_task_text(commands.request.text)
     qtbot.waitUntil(lambda: window._task_state.phase == "awaiting_confirmation" and not window.is_chat_busy(),
                     timeout=30_000)

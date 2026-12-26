@@ -380,12 +380,16 @@ def _clip_frame_to_roi_shape(
             copy=False,
         )
         frame.mask = clipped_mask
-        contours, _hierarchy = cv2.findContours(
-            np.where(clipped_mask > 0, 255, 0).astype(np.uint8),
-            cv2.RETR_EXTERNAL,
-            cv2.CHAIN_APPROX_SIMPLE,
-        )
-        frame.contours = list(contours or ())
+        # A graph can route contours and a mask from different branches. Clipping
+        # the raster must neither replace filtered geometry nor add an output
+        # the graph (or a Python method) did not declare.
+        if frame.contours is None and frame.data.get("declared_result_kinds") is None:
+            contours, _hierarchy = cv2.findContours(
+                np.where(clipped_mask > 0, 255, 0).astype(np.uint8),
+                cv2.RETR_EXTERNAL,
+                cv2.CHAIN_APPROX_SIMPLE,
+            )
+            frame.contours = list(contours or ())
     frame.metrics = {
         **dict(frame.metrics or {}),
         "roi_shape_mask_applied": True,

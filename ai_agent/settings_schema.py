@@ -82,7 +82,6 @@ AI_AGENT_USER_DEFAULTS: dict[str, Any] = {
             "allow_artifacts": False,
             "require_per_turn_artifact_consent": True,
             "attachment_retention_mode": "metadata_only",
-            "show_redaction_report": True,
         },
         "llm": {
             "routing_mode": "shared_agent_competence_roles",

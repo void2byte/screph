@@ -14,7 +14,7 @@ from ai_agent.conversations.service import ConversationProject, ConversationServ
 from ai_agent.external import message_tools
 from ai_agent.external.message_tools import (
     INBOX, MAX_PICTURE_BYTES, REPLY, RESOLVE, MessageTools, _REFUSALS, message_catalog, with_mark)
-from ai_agent.external.refusals import ControlRefusal
+from ai_agent.external.refusals import ControlRefusal, explanation
 from runtime.agent_hosts.mcp_server import McpCall, McpClient, McpToolResult
 from ui_common.context_picker.contracts import TargetRef
 from ui_common.context_picker.objects import ObjectFacts, ObjectOwners, message_object, object_address
@@ -32,7 +32,7 @@ class Frames:
     """The owner of the objects: frames of an open project by their key."""
 
     def __init__(self):
-        self.frames, self.calls = {}, 0
+        self.frames, self.calls, self.visited = {}, 0, []
 
     def project_id(self):
         return "menu"
@@ -42,6 +42,7 @@ class Frames:
 
     def read(self, targets):
         self.calls += 1
+        self.visited.extend(targets)
         names = [self.frames.get(json.loads(item.key)[2]) for item in targets]
         return [name and ObjectFacts("frame", f"Рамка «{name}»", {"name": name}) for name in names]
 
@@ -136,6 +137,19 @@ def test_an_answer_names_only_real_addresses(service, call, frames):
     assert answer["status"] == "completed" and answer["reply_id"].startswith(answer["conversation_id"])
 
 
+def test_result_references_are_checked_before_saving_the_reply(service, call, frames):
+    frames.frames = {"a": "Вход"}
+    mid = send(service, objects=[{"number": 1, **frames.sent("a")[0]}])
+    address = call(INBOX)["events"][0]["objects"][0]["address"]
+    args = dict(outcome="done", text="Готово", idempotency_key="same", message_id=mid)
+    for bad, code in ((7, "object_unknown"), ("7", "object_address_invalid"), ("x", "object_address_invalid")):
+        assert refused(call, REPLY, results=[{"object": bad, "status": "done"}], **args)[0] == "agent.control." + code
+    assert call(INBOX)["events"][0]["message_id"] == mid
+    args["results"] = [{"object": ref, "status": "done"} for ref in (1, address)]
+    saved = call(REPLY, **args)
+    assert call(REPLY, **args) == saved
+
+
 def test_objects_are_read_as_they_are_now(service, call, frames):
     frames.frames = {"a": "Вход", "b": "Выход"}
     objects = [{"number": number, **row} for number, row in enumerate(frames.sent("a", "b"), 1)]
@@ -161,13 +175,53 @@ def test_a_large_set_is_read_in_parts_and_nothing_is_missing(service, call, fram
     first = call(RESOLVE, message_id=message)
     assert first["objects_left"] == [2] and "first_member" in first["next"]
     names, member, frames.calls = [], 1, 0
+    frames.visited.clear()
     while member:
-        (row,) = call(RESOLVE, message_id=message, objects=[1], first_member=member)["objects"]
-        assert row["state"] == "same" and len(json.dumps(row, ensure_ascii=False)) < 25_000
+        packet = call(RESOLVE, message_id=message, objects=[1], first_member=member)
+        (row,) = packet["objects"]
+        assert row["state"] == "same" and len(json.dumps(packet, ensure_ascii=False)) <= 24_000
         names += [item["facts"]["name"] for item in row["members"]]
         member = row.get("next_member")
     assert names == [native * 20 for native in natives]
+    assert len(frames.visited) == 300
     assert frames.calls < 20  # one read of the owner for an answer, not one for an object
+    frames.frames[natives[-1]] = "Updated after the first page"
+    last = call(RESOLVE, message_id=message, objects=[1], first_member=300)["objects"][0]
+    assert last["state"] == "changed" and last["members"][0]["facts"]["name"] == frames.frames[natives[-1]]
+
+
+def test_long_question_and_original_are_recoverable_without_duplicating_them(service, call):
+    mid = send(service, "Ц" * 12000)
+    call(INBOX)
+    question = call(REPLY, message_id=mid, outcome="question", idempotency_key="q", text="Ы" * 12000)
+    answer = service.send(question["conversation_id"], "Я" * 12000, answers=question["reply_id"])
+    packet = call(INBOX)
+    assert len(json.dumps(packet, ensure_ascii=False)) <= 24000
+    event, = packet["events"]
+    assert event["message_id"] == answer and event["text"] == "Я" * 12000
+    for key, symbol in (("message_ref", "Ц"), ("question_ref", "Ы")):
+        ref = event["reply_to"][key]
+        assert call(RESOLVE, read_ref=ref)["text"] == symbol * 12000
+        assert "conversation_in_use" in refused(call, RESOLVE, client=OTHER, read_ref=ref)[0]
+
+
+def test_a_long_escaped_message_is_delivered_once_and_read_to_the_end(service, call):
+    text = 'Я\n"\t' * 4000
+    mid = send(service, text)
+    ref = {"id": mid, "field": "text", "offset": 0}
+    assert "message_unknown" in refused(call, RESOLVE, read_ref=ref)[0]
+    packet = call(INBOX)
+    assert len(json.dumps(packet, ensure_ascii=False)) <= 24000
+    event, = packet["events"]
+    result, ref = event["text"], event["text_ref"]
+    while ref:
+        page = call(RESOLVE, read_ref=ref)
+        assert len(json.dumps(page, ensure_ascii=False)) <= 24000
+        result += page["text"]
+        ref = page.get("next_ref")
+    assert result == text and not call(INBOX, cursor=packet["cursor"])["events"]
+    service.project = ConversationProject(path="C:/other/project.json")
+    assert "conversation_unknown" in refused(call, RESOLVE, read_ref=event["text_ref"])[0]
 
 
 def test_objects_by_address(call, frames):
@@ -207,7 +261,11 @@ def test_every_refusal_of_the_rules_is_explained():
     text = "".join(Path(module.__file__).read_text(encoding="utf-8") for module in (message_log, service_module))
     codes = set(re.findall(r'MessageRefused\(\s*"(\w+[^_"])"', text)) | {"message_answered", "message_withdrawn"}
     for_the_person = {"question_unknown", "question_closed"}
-    assert codes - for_the_person == set(_REFUSALS)
+    shared = {code for code in codes if explanation("agent.control." + code)}
+    assert codes - for_the_person - shared == set(_REFUSALS) - shared
+    for code in shared:
+        public = explanation("agent.control." + code)
+        assert public["message"] and public["next"]
 
 
 def test_tools_fit_what_clients_accept():

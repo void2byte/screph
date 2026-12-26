@@ -1366,6 +1366,10 @@ class CVMethodFlowWorkspace(QWidget):
         self._schedule_method_flow_save()
         if active_authoring_scope(self._panel) is not None:
             return
+        # Hydrating an element's binding changes the displayed graph, but
+        # contributes no unsaved parameter edit or automatic calculation.
+        if getattr(self._panel, "_restoring_selection_analysis_state", False):
+            return
         setattr(self._panel, "_params_dirty", True)
         request_recalculate = getattr(
             self._panel,

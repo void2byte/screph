@@ -151,6 +151,77 @@ def test_ai_request_rejects_detection_record_without_known_geometry():
                       route=_route(), invoke=lambda request: pytest.fail("must not dispatch"))
 
 
+def test_geometry_selection_distinguishes_same_id_from_two_named_inputs():
+    contract = OperationContract(
+        (OperationPort("left", "detections"), OperationPort("right", "detections")),
+        (OperationPort("keep", "detections"), OperationPort("drop", "detections")),
+    )
+    left = {"id": "button", "bbox": [1, 2, 3, 4]}
+    right = {"id": "button", "bbox": [21, 22, 23, 24]}
+
+    def invoke(request):
+        ports = json.loads(request.user_prompt)["inputs"]["ports"]
+        assert ports["left"]["items"][0]["id"] == "left:button"
+        assert ports["right"]["items"][0]["id"] == "right:button"
+        return _Response(json.dumps({"status": "selected", "outputs": {
+            "keep": {"selected_ids": ["right:button"]}, "drop": {"selected_ids": ["left:button"]},
+        }}))
+
+    result = execute_ai_request("Select", {"left": [left], "right": [right]}, contract,
+                                route=_route(), invoke=invoke)
+    assert result.outputs["keep"][0] is right
+    assert result.outputs["drop"][0] is left
+    assert left["id"] == right["id"] == "button"
+    with pytest.raises(AIRequestError, match="unknown or duplicate"):
+        execute_ai_request("Select", {"left": [left], "right": [right]}, contract, route=_route(),
+                           invoke=_invoke({"status": "selected", "outputs": {
+                               "keep": {"selected_ids": ["button"]}, "drop": {"selected_ids": []},
+                           }}))
+
+
+def test_graph_routes_multiple_images_and_text_outputs_with_one_model_call(monkeypatch):
+    from types import SimpleNamespace
+    from llm.core.image_inputs import image_input_paths
+    from screen_selector.cv.methods.core.types import CVFrame
+    from screen_selector.cv.pipeline.method_graph_ui.catalog import build_graph_node
+    from screen_selector.cv.pipeline.method_graph_ui.compiler import compile_graph_spec
+    from screen_selector.cv.pipeline.method_graph_ui.graph_runtime import run_method_flow_on_frame_traced
+    from screen_selector.cv.pipeline.method_graph_ui.models import GraphOutputBinding, GraphSpec, new_graph_edge
+    from screen_selector.cv.programmable import llm_execution
+    from screen_selector.cv.programmable.contracts import default_params
+
+    contract = OperationContract(
+        tuple(OperationPort(name, "image") for name in ("left", "center", "right")),
+        (OperationPort("detail", "text"), OperationPort("summary", "text")),
+    )
+    params = dict(default_params("ai_request"), instruction="Compare", allow_image_upload=True,
+                  contract=contract.to_dict())
+    graph = GraphSpec(
+        nodes=[build_graph_node("source_image", node_id="src"),
+               build_graph_node("ai_request", node_id="ask", params=params),
+               build_graph_node("result_output", node_id="out")],
+        edges=[new_graph_edge("src", "image", "ask", port.key) for port in reversed(contract.inputs)]
+              + [new_graph_edge("ask", "summary", "out", "text")],
+        output_binding=GraphOutputBinding(result_node_id="out"),
+    )
+    assert not compile_graph_spec(graph).linear_pipeline_exportable
+    paths = []
+
+    def invoke(request, route, callback):
+        paths.extend(image_input_paths(request))
+        ports = json.loads(request.user_prompt)["inputs"]["ports"]
+        assert [ports[p.key]["attachment_index"] for p in contract.inputs] == [0, 1, 2]
+        return _Response(json.dumps({"status": "selected", "outputs": {"detail": "a", "summary": "b"}}))
+
+    monkeypatch.setattr(model_route, "prepare_route", lambda *a, **k: _route(image=True))
+    monkeypatch.setattr(llm_execution, "_invoke", invoke)
+    panel = SimpleNamespace(_allow_custom_execution=True, mw=SimpleNamespace(settings_manager=object()))
+    frame, _ = run_method_flow_on_frame_traced(CVFrame.from_roi_image(np.zeros((8, 8, 3), np.uint8)),
+                                               graph, panel=panel)
+    assert frame.text == "b", frame.issue_data()
+    assert len(paths) == 3 and not any(p.exists() for p in paths)
+
+
 @pytest.mark.parametrize("ids", [["unknown"], ["a", "a"]])
 def test_ai_request_rejects_unknown_or_duplicate_geometry_ids(ids):
     contract = OperationContract((OperationPort("items", "detections"),), (OperationPort("kept", "detections"),))

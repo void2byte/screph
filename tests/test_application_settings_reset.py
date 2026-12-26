@@ -42,7 +42,6 @@ def test_preview_is_read_only_then_all_three_defaults_and_one_history_operation_
                  "ai_agent.context.allow_images": True,
                  "pearai.bridge_extension_consent": "accepted",
                  "agent_handoff.retention_background_enabled": False,
-                 "capture.privacy.redaction_enabled": True,
                  "codex_agent.account_profile": {"mode": "existing", "home": "C:/user-account"},
                  "cv_panel.method_flow.authored_draft": {"nodes": [{"user": "draft"}]},
                  "user_extension.unregistered": "keep"}

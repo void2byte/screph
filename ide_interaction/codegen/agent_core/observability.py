@@ -1,4 +1,4 @@
-"""Durable, redacted Screph-side telemetry for OpenHands turns."""
+"""Durable, bounded Screph-side telemetry for OpenHands turns."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping
 
-from .staged_artifacts import redact_diagnostic_text
 
 
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
@@ -23,26 +22,26 @@ def _bounded_id(value: object, *, name: str) -> str:
     return normalized
 
 
-def _redact_payload(value: Any, *, depth: int = 0) -> Any:
+def _bounded_payload(value: Any, *, depth: int = 0) -> Any:
     if depth > 8:
         return "[TRUNCATED]"
     if isinstance(value, str):
-        return redact_diagnostic_text(value)[:4096]
+        return value[:4096]
     if isinstance(value, bool) or value is None:
         return value
     if isinstance(value, (int, float)):
         return value
     if isinstance(value, Mapping):
         return {
-            str(key)[:128]: _redact_payload(item, depth=depth + 1)
+            str(key)[:128]: _bounded_payload(item, depth=depth + 1)
             for key, item in list(value.items())[:128]
         }
     if isinstance(value, (list, tuple)):
         return [
-            _redact_payload(item, depth=depth + 1)
+            _bounded_payload(item, depth=depth + 1)
             for item in list(value)[:256]
         ]
-    return redact_diagnostic_text(str(value))[:4096]
+    return str(value)[:4096]
 
 
 def persist_codegen_turn_artifact(
@@ -73,7 +72,7 @@ def persist_codegen_turn_artifact(
     )
     root.mkdir(parents=True, exist_ok=True)
     target = root / f"{safe_turn_id}.json"
-    payload = _redact_payload(
+    payload = _bounded_payload(
         {
             "schema": "screph.codegen.agent.turn.v1",
             "recorded_at": datetime.now(timezone.utc).isoformat(),

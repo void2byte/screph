@@ -77,21 +77,20 @@ def owned_code_candidate(tmp_path, monkeypatch):
         prepared=prepared, context=context)
 
 
-def test_host_candidate_resolves_redacted_display_through_current_exact_owner(owned_code_candidate):
-    from ai_agent.redaction import redact_context_payload
+def test_host_candidate_resolves_display_through_current_exact_owner(owned_code_candidate):
     from application_test_lab.journeys.code_candidate_receipt import resolve_code_candidate
     fixture = owned_code_candidate
-    receipt = redact_context_payload(fixture.receipt).payload
+    receipt = dict(fixture.receipt)
     observation = {"kind": "project.handoff_status", "completion_status": "completed",
         "observed_state": "terminal", "result_observed": True, "delivery_id": fixture.delivery_id,
-        "runnable_candidate": {"path": "[REDACTED_ABSOLUTE_PATH:main.py]", "workspace": "[REDACTED_ABSOLUTE_PATH:sample]",
+        "runnable_candidate": {"path": str(fixture.primary), "workspace": str(fixture.workspace),
             "sha256": fixture.digest, "qualification": "changed_file_only"}}
     window = SimpleNamespace(runtime=SimpleNamespace(action_router=SimpleNamespace(
         adapters={"project_workflow": fixture.adapter})))
     candidate = resolve_code_candidate(window, saved_receipt=receipt, observation=observation)
     assert candidate == {"path": str(fixture.primary), "workspace": str(fixture.workspace),
                          "sha256": fixture.digest, "qualification": "changed_file_only"}
-    assert receipt["canonical_path"].startswith("[REDACTED_ABSOLUTE_PATH")
+    assert receipt["canonical_path"] == str(fixture.project)
     # Display fields grant no authority, even if they name another existing file.
     observation["runnable_candidate"].update(path=str(fixture.project), workspace=str(fixture.root))
     assert resolve_code_candidate(window, saved_receipt=receipt, observation=observation) == candidate
@@ -312,9 +311,8 @@ def test_status_exposes_only_journalled_primary_file_candidate(tmp_path, monkeyp
 
     monkeypatch.setattr("ide_interaction.agent_handoff_v2.control_store.ControlStore", Store)
     spec = project_workflow_specs()[2]
-    from ai_agent.redaction import redact_context_payload
     request = ActionRequest(kind=spec.kind, context=context,
-                            input_payload={"saved_receipt": redact_context_payload(receipt).payload, "delivery_id": "delivery"})
+                            input_payload={"saved_receipt": dict(receipt), "delivery_id": "delivery"})
     status = adapter.apply(request, spec)
     assert status.status is ActionStatus.APPLIED
     assert status.output_payload["result_text"] == "Generated the program."
@@ -329,7 +327,7 @@ def test_status_exposes_only_journalled_primary_file_candidate(tmp_path, monkeyp
 
 @pytest.mark.parametrize("completion_status", ["failed", "cancelled"])
 @pytest.mark.parametrize("apply", [False, True])
-def test_status_exposes_redacted_terminal_details_without_assistant_text(owned_code_candidate, completion_status, apply):
+def test_status_exposes_bounded_terminal_details_without_assistant_text(owned_code_candidate, completion_status, apply):
     fixture = owned_code_candidate
     report = {**fixture.result, "success": False, "assistant_text": "",
         "details": ("Codex server_overloaded; password=private-password api_key=private-key "
@@ -346,7 +344,7 @@ def test_status_exposes_redacted_terminal_details_without_assistant_text(owned_c
     assert observed["completion_status"] == completion_status and observed["result_text"] == ""
     assert observed["result_details"].startswith("Codex server_overloaded;")
     assert len(observed["result_details"]) == 4096
-    assert all(secret not in observed["result_details"]
+    assert all(secret in observed["result_details"]
                for secret in ("private-password", "private-key", "private-bearer-token"))
     assert observed["workspace_changes"] == report["workspace_changes"]
     assert observed["runnable_candidate"] is None
@@ -515,7 +513,6 @@ def test_existing_source_root_handoff_binds_declared_workspace_and_real_code_mai
     from ide_interaction.codegen.pro_agent_server import handle_codegen_send_task_v2
     from screen_selector.selector.application import code_tool_service, project_save_flow_service
     from screen_selector.selector.application.code_tool_service import CodeToolDispatchResult
-    from ai_agent.redaction import redact_context_payload
 
     _root, canvas, adapter, _context = _fixture(tmp_path)
     workspace = tmp_path / "existing-project"
@@ -586,7 +583,7 @@ def test_existing_source_root_handoff_binds_declared_workspace_and_real_code_mai
 
     monkeypatch.setattr(code_tool_service, "send_code_context", send)
     spec = project_workflow_specs()[1]
-    arguments = {"saved_receipt": redact_context_payload(receipt).payload,
+    arguments = {"saved_receipt": dict(receipt),
         "objective": "Complete the saved project program.", "expected_revision": "a" * 64}
     request = ActionRequest(spec.kind, input_payload=arguments, context=context)
     preview = adapter.preview(request, spec)
@@ -653,12 +650,11 @@ def saved_owner(tmp_path):
     return root, canvas, adapter, context, project, receipt
 
 
-def test_redacted_saved_path_roundtrips_through_same_owner_and_preview(saved_owner, monkeypatch):
-    from ai_agent.redaction import redact_context_payload
+def test_saved_path_roundtrips_through_same_owner_and_preview(saved_owner, monkeypatch):
     from ai_agent.contracts import ActionResult
     root, _canvas, adapter, context, project, receipt = saved_owner
-    displayed = redact_context_payload(receipt).payload
-    assert displayed["canonical_path"].startswith("[REDACTED_ABSOLUTE_PATH")
+    displayed = dict(receipt)
+    assert displayed["canonical_path"] == str(project)
     assert displayed["receipt_id"] == receipt["receipt_id"]
     assert adapter._verify_receipt(displayed, root) == receipt
     seen = []
@@ -671,7 +667,6 @@ def test_redacted_saved_path_roundtrips_through_same_owner_and_preview(saved_own
     args = {"saved_receipt": displayed, "objective": "Produce a program", "expected_revision": "a" * 64}
     preview = adapter.preview(ActionRequest(spec.kind, input_payload=args, context=context), spec)
     assert preview.status is ActionStatus.PREVIEW
-    # Display redaction may differ between preparation and apply. Authority does not.
     applied = adapter.apply(ActionRequest(spec.kind, input_payload={**args, "saved_receipt": receipt},
         context=context, preview_token=preview.preview_token), spec)
     assert applied.status is ActionStatus.APPLIED
@@ -733,15 +728,14 @@ def test_new_handoff_requires_current_generation_but_old_status_keeps_exact_snap
         adapter._verify_receipt(receipt, root)
 
 
-def test_cancel_redacted_exact_owned_receipt_after_source_deletion(saved_owner):
+def test_cancel_exact_owned_receipt_after_source_deletion(saved_owner):
     from threading import Event
-    from ai_agent.redaction import redact_context_payload
     root, _canvas, adapter, _context, project, receipt = saved_owner
     cancellation = Event()
     dispatch = {"saved_receipt": dict(receipt), "root": str(root), "cancellation": cancellation}
     adapter._dispatches["owned-token"] = dispatch
     adapter._remember_delivery("owned-delivery", dispatch)
-    display = redact_context_payload(receipt).payload
+    display = dict(receipt)
     assert not adapter.cancel_owned_handoff({"saved_receipt": {**display, "manifest_sha256": "changed"}, "dispatch_token": "owned-token"})
     assert not adapter.cancel_owned_handoff({"saved_receipt": display, "delivery_id": "foreign-delivery"})
     assert not cancellation.is_set()
@@ -768,10 +762,9 @@ def test_receipt_capacity_rejects_new_identity_without_evicting_owned_cancel(sav
     assert cancellation.is_set()
 
 
-def test_waiter_stop_preserves_redacted_opaque_identity_after_source_deletion(saved_owner, qtbot):
+def test_waiter_stop_preserves_opaque_identity_after_source_deletion(saved_owner, qtbot):
     from threading import Event
     from PySide6.QtWidgets import QWidget
-    from ai_agent.redaction import redact_context_payload
     from ai_agent.ui.task_job_wait import AgentTaskJobWait
     root, _canvas, adapter, context, project, receipt = saved_owner
     cancellation = Event()
@@ -784,7 +777,7 @@ def test_waiter_stop_preserves_redacted_opaque_identity_after_source_deletion(sa
         registry=SimpleNamespace(get=lambda kind: spec if kind == spec.kind else None),
         adapters={"project_workflow": adapter}))
     waiter = AgentTaskJobWait(window)
-    displayed = redact_context_payload(receipt).payload
+    displayed = dict(receipt)
     waiter.start(spec.kind, {"saved_receipt": displayed, "delivery_id": "owned-delivery"})
     assert waiter.observation["arguments"]["saved_receipt"]["receipt_id"] == receipt["receipt_id"]
     project.unlink()

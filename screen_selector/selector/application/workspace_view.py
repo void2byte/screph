@@ -38,7 +38,7 @@ def workspace_view(window) -> dict:
             "id": str(canvas.data_manager.current_project_id or ""),
             "name": str(canvas.current_project_name or ""),
             "unsaved": bool(not window.project_undo_service.is_clean or window.unsaved_changes)},
-        "shown_frame": _shown_frame(canvas),
+        "shown_frame": _shown_frame(canvas, window.screen_capture_widget),
         **_selection(canvas),
         "timeline_ranges": [
             {"start_frame": start, "end_frame": end}
@@ -62,14 +62,15 @@ def _open_tabs(window):
     return {"tab": tab, "side_panel": panel}
 
 
-def _shown_frame(canvas):
+def _shown_frame(canvas, capture):
     source = canvas.image_source
     if source is None:
         return None
     address = str(source.frame_ref or "")
     place = (frame_places(canvas, [address])[address] if address
              else {"frame_ref": None, "clip_id": None, "frame_index": None})
-    return {**place, "image_ref": str(source.source_ref or ""), "width": source.width, "height": source.height}
+    return {**place, "frame_count": capture.get_frame_count() if place["frame_index"] is not None else None,
+            "image_ref": str(source.source_ref or ""), "width": source.width, "height": source.height}
 
 
 def _selection(canvas):
@@ -95,6 +96,5 @@ def _selection(canvas):
 
 def _processing_node(panel):
     """The step or graph node selected in the processing tab."""
-    selected = panel.preview_selection.active_stage_id()
-    return next(({"id": identity, "title": title} for identity, title in panel.preview_selection.stages()
-                 if identity == selected), None)
+    stage = panel.preview_selection.active_stage()
+    return {"id": stage[0], "title": stage[1]} if stage is not None else None

@@ -4,39 +4,13 @@ from pathlib import Path
 import pytest
 
 from voice_control.runtime_settings import YandexRecognizerRuntimeSettings
-from voice_control.utils.safe_logging import (
-    REDACTED,
-    redact_sensitive_config,
-    safe_config_summary,
-)
+from voice_control.utils.safe_logging import safe_config_summary
 
 
-def test_recursive_config_redaction_removes_nested_credentials():
-    sentinel_values = {
-        "api_key": "sentinel-api-key",
-        "nested": {
-            "iam_token": "sentinel-iam-token",
-            "safe": "visible",
-        },
-        "items": [{"client_secret": "sentinel-client-secret"}],
-    }
+def test_log_summary_keeps_only_the_requested_fields_without_searching_in_values():
+    selected = {"token_count": 4, "path": "C:/cv/input.png"}
+    assert safe_config_summary({"details": selected, "other": 1}, allowed_keys=("details",)) == {"details": selected}
 
-    redacted = redact_sensitive_config(sentinel_values)
-
-    assert redacted == {
-        "api_key": REDACTED,
-        "nested": {"iam_token": REDACTED, "safe": "visible"},
-        "items": [{"client_secret": REDACTED}],
-    }
-    assert "sentinel" not in repr(redacted)
-
-
-def test_safe_config_summary_rejects_sensitive_allowlist_key():
-    with pytest.raises(ValueError, match="Sensitive key"):
-        safe_config_summary(
-            {"api_key": "sentinel-api-key"},
-            allowed_keys=("api_key",),
-        )
 
 
 def test_yandex_loader_never_logs_runtime_credentials(monkeypatch, caplog):

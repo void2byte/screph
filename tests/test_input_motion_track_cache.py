@@ -68,6 +68,35 @@ def test_all_tracks_are_prepared_once_per_source_and_factor(monkeypatch, tmp_pat
     assert emulator._prepared_database is None
 
 
+def test_motion_duration_scales_only_selected_move_and_drag_without_rebuilding(monkeypatch):
+    monkeypatch.setattr(motion.desktop, 'list_monitors', lambda: [{'rect': (0, 0, 300, 300)}])
+    emulator = relative_input.RelativeInputEmulator()
+    monkeypatch.setattr(emulator, 'refresh_windows_mouse_tuning', lambda **_: None)
+    emulator._tracks = (_track(60),)
+    emulator.set_mouse_speed_factor(.5)
+    database = emulator._prepared_database
+    monkeypatch.setattr(relative_input, '_prepare_track_database', lambda *_: pytest.fail('rebuilt track database'))
+
+    def duration(drag=None):
+        plan = emulator._commands_for_delta((60, 0), (100, 100), duration_seconds=drag)
+        reports = plan.commands if drag is None else plan
+        assert sum(dx for dx, _, _ in reports) == 60
+        assert all(delay >= 3 and max(abs(x), abs(y)) <= motion.HID_REPORT_MAX_MOVE_STEP for x, y, delay in reports)
+        return sum(row[2] for row in reports)
+
+    assert (duration(), duration(.72)) == (180, 360)
+    with motion.straightened_motion(0, duration_factor=.5):
+        assert motion.current_motion()['duration_factor'] == .5
+        assert (duration(), duration(.72)) == (90, 180)
+        with pytest.raises(RuntimeError), motion.straightened_motion(0, duration_factor=2):
+            assert duration() == 360
+            raise RuntimeError
+        assert duration() == 90
+    assert motion.current_motion() is None
+    assert (duration(), duration(.72)) == (180, 360)
+    assert emulator._prepared_database is database and emulator._mouse_speed_factor == .5
+
+
 @pytest.mark.parametrize('delta', [(32, 0), (120, -75), (16, 12)])
 def test_projection_uses_cached_clock_and_checks_physical_steps(monkeypatch, delta):
     factor = 1 / 10.4

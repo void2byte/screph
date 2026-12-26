@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from concurrent.futures import Future
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from itertools import count
@@ -46,6 +47,7 @@ class MessageRecipient:
     answered_at: str = field(default="", compare=False)
     chat_id: str = field(default="", compare=False)  # of its chat in Claude Code
     chat_name: str = field(default="", compare=False)  # then ``title`` is the same
+    configure_model: Callable[[], None] | None = None
 
 
 @dataclass(frozen=True, slots=True)

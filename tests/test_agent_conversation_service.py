@@ -273,7 +273,41 @@ def test_a_task_of_a_closed_program_ends_and_its_changes_are_named(service, tmp_
     assert after["task_id"] == ""
     assert [event["event"] for event in after["events"]] == ["message", "task_ended"]
     assert after["events"][0]["tasks"] == [
-        {"task_id": "t1", "open": False, "ended": "program_closed", "changes": []}]
+        {"task_id": "t1", "open": False, "ended": "program_closed", "changes": [], "result_unknown": True}]
+
+
+def test_a_previous_receipt_does_not_confirm_a_new_change_on_the_same_message(service):
+    _code, message = begin(service)
+    service.inbox(CLAUDE)
+    service.open_task(CLAUDE, "t1", message_id=message)
+    service.begin_change("t1")
+    service.record_change("t1", "canvas.move_objects", "applied")
+    service.begin_change("t1")
+    task, = service.inbox(CLAUDE)["events"][0]["tasks"]
+    assert task["changes"] == [{"action": "canvas.move_objects", "status": "applied", "count": 1}]
+    assert task["result_unknown"]
+    service.record_change("t1", "canvas.move_objects", "failed")
+    task, = service.inbox(CLAUDE)["events"][0]["tasks"]
+    assert "result_unknown" not in task and len(task["changes"]) == 2
+
+
+def test_changes_belong_to_the_message_named_at_the_start_of_the_action(service):
+    code, first = begin(service)
+    second = service.send(code, "Второе")
+    service.inbox(CLAUDE)
+    service.open_task(CLAUDE, "t1", message_id=first)
+    service.begin_change("t1")
+    service.reply(CLAUDE, key="2", outcome="working", message_id=second, task_id="t1")
+    service.record_change("t1", "canvas.move_objects", "applied")
+    left, right = service.inbox(CLAUDE)["events"]
+    assert left["tasks"][0]["changes"] == [{"action": "canvas.move_objects", "status": "applied", "count": 1}]
+    assert right["tasks"][0]["changes"] == [] and right["tasks"][0]["other_work_after_delivery"]
+    service.begin_change("t1")
+    service.record_change("t1", "canvas.remove", "blocked")
+    left, right = service.inbox(CLAUDE)["events"]
+    assert left["tasks"][0]["other_work_after_delivery"] and len(left["tasks"][0]["changes"]) == 1
+    assert right["tasks"][0]["changes"] == [{"action": "canvas.remove", "status": "blocked", "count": 1}]
+    assert service.state(code)["messages"][second]["changes"] == [("canvas.remove", "blocked")]
 
 
 def test_a_large_message_gives_its_text_and_first_objects(service, monkeypatch):

@@ -10,6 +10,7 @@ CODE_SCHEMA_VERSION = "2.0.0"
 GENERATOR_VERSION = "screph.cv.python.2"
 MAX_OPERATIONS = 128
 MAX_SOURCE_BYTES = 4 * 1024 * 1024
+MAX_NATIVE_DEPENDENCY_BYTES = 48 * 1024 * 1024
 
 
 def canonical_bytes(value: Any) -> bytes:

@@ -20,6 +20,13 @@ class CVOperationDiscovery:
 # A small task index for existing operations. Keep claims tied to their actual
 # inputs and CVResult payloads; a detection or mask is not saved markup.
 _DISCOVERY = {
+    'ai_request': CVOperationDiscovery(
+        aliases=('VLM request', 'vision language model', 'describe image', 'мультимодальная модель',
+                 'описать изображение', 'сравнить снимки', 'модель общего назначения'),
+        purpose='Попросить модель общего назначения с поддержкой изображений описать область или сравнить снимки.',
+        result='Текстовый ответ или выбор объектов из подключённых входов.',
+        limitation='Для передачи изображений и масок выберите модель с поддержкой изображений и разрешите отправку.',
+    ),
     'gui_circular_progress': CVOperationDiscovery(
         aliases=('circular progress', 'module activity', 'кольцевой прогресс', 'активность модуля', 'дуга'),
         purpose='Измерить локальный контраст светлой или зелёной дуги круглого индикатора интерфейса.',

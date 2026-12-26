@@ -8,11 +8,11 @@ from typing import Callable
 
 from llm.core.contracts import LLMInvokeRequest
 
-from .contracts import ContractError, validate_source
+from .contracts import (
+    ContractError, MAX_SOURCE_BYTES, OperationContract, publish_source, python_code_authoring_contract,
+)
 from .llm_execution import AIRequestError, _bounded_text, _check_cancel, _invoke
 from .model_route import PreparedModelRoute
-
-_MAX_SOURCE_BYTES = 64 * 1024
 
 
 @dataclass(frozen=True)
@@ -23,7 +23,7 @@ class GeneratedCode:
 
 def generate_code(
     instruction: str,
-    contract,
+    contract: OperationContract,
     *,
     source: str = "",
     route: PreparedModelRoute,
@@ -34,19 +34,22 @@ def generate_code(
     if route.role != "codegen":
         raise AIRequestError("invalid_route", "Python code generation requires a codegen model route")
     _check_cancel(cancel_requested)
+    params = {"contract": contract.to_dict()}
+    guidance = python_code_authoring_contract(params)
     prompt = json.dumps(
         {
             "instruction": _bounded_text(instruction, 4096),
-            "existing_source": _bounded_text(source, _MAX_SOURCE_BYTES) if source else "",
-            "contract": _contract_payload(contract),
+            "existing_source": _bounded_text(source, MAX_SOURCE_BYTES) if source else "",
+            "contract": params["contract"],
+            "port_rules": guidance["port_rules"],
+            "coordinates": guidance["coordinates"],
+            "payloads": guidance["payloads"],
             "requirements": [
                 "Return JSON object with exactly source and summary.",
-            "source defines def process(inputs): and returns a dict keyed only by declared output ports.",
-                "Use only numpy/cv2 supplied by the managed runtime.",
+                "Define def process(inputs). Use the existing ports unless the task calls for a different interface. "
+                "To change the interface, declare INPUTS and/or OUTPUTS at module level.",
+                "Import dependencies explicitly. Prefer numpy and cv2 unless the task calls for other installed libraries.",
                 "Do not read files, use network, invoke tools, or assume implicit inputs.",
-                "Image inputs are uint8 BGR HWC; mask inputs are uint8 HW.",
-                "Contours are lists or numpy arrays shaped Nx1x2; detection and element inputs are JSON records; text is str.",
-                "Use the exact declared port keys. Geometry outputs are current working pixel space inherited from the connected input; do not rescale or change the coordinate frame. Preserve raster dimensions.",
             ],
         },
         ensure_ascii=False,
@@ -79,23 +82,13 @@ def generate_code(
         raise AIRequestError("invalid_json", "Python code generator response is not valid JSON") from exc
     if not isinstance(payload, dict) or set(payload) != {"source", "summary"}:
         raise AIRequestError("invalid_response", "Python code generator response must contain source and summary only")
-    generated = _bounded_text(payload["source"], _MAX_SOURCE_BYTES)
+    generated = _bounded_text(payload["source"], MAX_SOURCE_BYTES)
     summary = _bounded_text(payload["summary"], 4096)
     try:
-        validate_source(generated)
+        publish_source(params, generated)
     except ContractError as exc:
         raise AIRequestError("invalid_source", "Generated source does not meet the Python code operation contract") from exc
     return GeneratedCode(source=generated, summary=summary)
-
-
-def _contract_payload(contract) -> dict:
-    serializer = getattr(contract, "to_dict", None)
-    if not callable(serializer):
-        raise AIRequestError("invalid_contract", "Python code generation requires a serializable operation contract")
-    payload = serializer()
-    if not isinstance(payload, dict):
-        raise AIRequestError("invalid_contract", "Python code generation contract is invalid")
-    return payload
 
 
 def _generation_response_format(route: PreparedModelRoute) -> dict[str, object]:
@@ -111,7 +104,7 @@ def _generation_response_format(route: PreparedModelRoute) -> dict[str, object]:
                 "additionalProperties": False,
                 "required": ["source", "summary"],
                 "properties": {
-                    "source": {"type": "string", "maxLength": _MAX_SOURCE_BYTES},
+                    "source": {"type": "string", "maxLength": MAX_SOURCE_BYTES},
                     "summary": {"type": "string", "maxLength": 4096},
                 },
             },

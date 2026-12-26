@@ -89,20 +89,33 @@ def _contract(panel, category, key):
         definition = get_step_definitions_from_registry(cv_mode=mode).get(key) if method is not None else None
         if method is not None and definition is None:
             raise _DescriptionBlocked("agent.cv.operation_contract_unavailable")
-        definitions = tuple(definition.params) if definition is not None else ()
+        from screen_selector.cv.pipeline.method_graph_ui.control_contracts import control_parameters
+        definitions = tuple(definition.params) if definition is not None else control_parameters(key)
         defaults = dict(descriptor.default_params)
         source = "pipeline.method_graph_ui.catalog"
-        schema_available = definition is not None
+        schema_available = definition is not None or bool(definitions)
     if len(definitions) > MAX_PARAMETERS or len(defaults) > MAX_PARAMETERS:
         raise _DescriptionBlocked("agent.cv.operation_contract_too_large")
     step_type = str(getattr(method, "step_type", "") or "")
+    if step_type == "python_code":
+        from .cv_pipeline_authoring import PROTECTED_CODE_PARAMS
+        from .cv_workflow_schemas import _CODE_SETTINGS
+    elif step_type == "ai_request" and category == "node":
+        from .cv_workflow_schemas import _AI_GRAPH_SETTINGS
     properties, parameters = {}, []
     names = set()
     for parameter in definitions:
         if not parameter.name or parameter.name in names:
             raise _DescriptionBlocked("agent.cv.operation_contract_unavailable")
         names.add(parameter.name)
-        constraint = _parameter_schema(parameter, step_type=step_type)
+        constraint = _parameter_schema(parameter, step_type=step_type or key)
+        if step_type == "python_code":
+            if parameter.name in PROTECTED_CODE_PARAMS:
+                constraint = None
+            elif category in {"step", "node"}:
+                constraint = _CODE_SETTINGS.get(parameter.name)
+        elif step_type == "ai_request" and category == "node":
+            constraint = _AI_GRAPH_SETTINGS.get(parameter.name, constraint)
         if constraint is not None:
             properties[parameter.name] = constraint
         parameters.append({**asdict(parameter), "agent_editable": constraint is not None})

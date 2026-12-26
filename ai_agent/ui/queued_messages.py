@@ -207,9 +207,9 @@ class QueuedMessages(QObject):
     def _carry_out(self, message_id: str, command: str) -> None:
         if command not in ("edit", "withdraw"):  # what is attached opens in any dialogue, also one that is only read
             attached = self.window.views.messages[message_id]["metadata"]
-            if refusal := open_link(command, objects=attached.get("objects", ()), images=attached.get("images", ()),
-                                    files=self.window.store.paths.attachment_files_dir):
-                self.window.views.status_label.setText(refusal)
+            open_link(command, parent=self.window, report=self.window.views.status_label.setText,
+                      objects=attached.get("objects", ()), images=attached.get("images", ()),
+                      files=self.window.store.paths.attachment_files_dir)
         elif self.queue is None:
             return
         elif command == "edit":
@@ -596,21 +596,23 @@ class QueuedMessages(QObject):
         settings = AIAgentSettingsAccess(self.window.runtime.settings_manager).load()
         return settings.require_artifact_consent and takes_images(settings, row["backend_id"])
 
-    def reads(self, message_id: str = "") -> str:
-        """When the agent reads this message of another window, or one that comes from there now."""
+    def reads(self, message_id: str = "") -> tuple[str, bool]:
+        """When the agent reads the message and whether to offer the model connections."""
         if message_id:
             mark = self.queue.marks()[message_id]
             if mark.in_work or not mark.open:
-                return self.tr("прочтёт сразу")
-            return self._waits_for(mark) or self.tr("прочтёт на ближайшем шаге")
+                return self.tr("прочтёт сразу"), False
+            return self._waits_for(mark) or self.tr("прочтёт на ближайшем шаге"), False
         if self.queue.held == ALL_STOPPED:
-            return self.tr("ждёт кнопки «Разрешить продолжить»")
+            return self.tr("ждёт кнопки «Разрешить продолжить»"), False
         if not self.window.has_live_task():  # what a stop of this agent or a failure holds goes on with a new message
-            return (self.tr("ждёт вашего разрешения в диалоге") if self._history_asks()
-                    else self.tr("прочтёт сразу"))
+            if self._history_asks():
+                return self.tr("ждёт вашего разрешения в диалоге"), False
+            issue = self.window.views.model_access.access.issue
+            return issue or self.tr("прочтёт сразу"), bool(issue)
         return self._needs_first() or (
             self.tr("прочтёт на ближайшем шаге, а с картинками — после текущей работы") if self.queue.joinable
-            else self.tr("ждёт конца текущей работы"))
+            else self.tr("ждёт конца текущей работы")), False
 
     def _waits_for(self, mark: MessageMark) -> str:
         if reason := self.reason:

@@ -948,10 +948,7 @@ def _settings_issues() -> list[dict[str, Any]]:
     try:
         from settings_core.issues import get_settings_issue_reporter
 
-        return [
-            issue.as_dict(redact_fallback=True)
-            for issue in get_settings_issue_reporter().issues()
-        ]
+        return [issue.as_dict() for issue in get_settings_issue_reporter().issues()]
     except Exception:
         logger.exception("agent.settings.issues_read_failed")
         return []
@@ -1037,7 +1034,7 @@ def _read_setting_value(settings_manager: Any, spec: SettingSpec) -> dict[str, A
     return {
         "available": True,
         "is_redacted": bool(spec.redact),
-        "current": "***" if spec.redact else _safe_setting_value(value),
+        "current": _safe_setting_value(value),
         "validation_status": validation_status,
         "validation_error": validation_error,
         "value_type": type(value).__name__,

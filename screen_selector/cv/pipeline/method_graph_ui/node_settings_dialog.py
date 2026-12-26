@@ -253,12 +253,6 @@ class AdvancedMethodNodeSettingsDialog(QDialog):
                 parent=self,
                 wide_layout=True,
             )
-            has_incoming_edge = any(
-                bool(edge.enabled)
-                and str(edge.target_node_id or "") == str(self._node.id or "")
-                for edge in tuple(getattr(self._graph_spec, "edges", ()) or ())
-            )
-            self._programmable_widget.set_connected(has_incoming_edge)
             self._programmable_widget.save_requested.connect(
                 self._save_programmable_method
             )

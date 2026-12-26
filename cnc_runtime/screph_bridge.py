@@ -35,6 +35,29 @@ def read_json(path):
     path=Path(path)
     if path.stat().st_size>1024*1024:raise ValueError("JSON слишком велик")
     return json.loads(path.read_text(encoding="utf-8"))
+
+def _child_command(python, module, arguments, runtime_destination, *, native=False):
+    """Keep the selected interpreter and the caller's existing process owner."""
+    if module not in ('screph_child', 'vision_processor_child'):
+        raise ValueError('Unknown CNC Runtime child')
+    if not native:
+        return [str(python), '-I', '-B', str(Path(__file__).with_name(module + '.py')), *map(str, arguments)]
+    extension = 'cnc_runtime.cpython-312-x86_64-linux-gnu.so'
+    package_file = Path(sys.modules['cnc_runtime'].__file__).resolve()
+    candidates = (package_file.parent, Path(__file__).resolve().parent.parent)
+    runtime_root = next((p for p in candidates if (p / extension).is_file()), None)
+    if runtime_root is None:
+        # The application executable owns a validated sidecar. Its staged copy
+        # shares the request/Processor temporary directory and cleanup lifetime.
+        from runtime.native_payload import stage_payload
+        runtime_root = stage_payload('cnc-runtime', runtime_destination)
+        if runtime_root is None:
+            raise ValueError('CNC Runtime native payload is missing from this application installation')
+    from .distribution import NATIVE_ABI_GUARD
+    bootstrap = (NATIVE_ABI_GUARD + '\nsys.path.insert(0, ' + repr(str(Path(runtime_root).resolve())) + ')\n'
+                 + 'from cnc_runtime.' + module + ' import main\nmain()\n')
+    return [str(python), '-I', '-B', '-c', bootstrap, *map(str, arguments)]
+
 def inspect_package(root):
     root=Path(root).resolve();m=read_json(root/"manifest.json")
     if m.get("json_role")!="cv_code_manifest" or m.get("schema_version")!="2.0.0":
@@ -96,9 +119,11 @@ def run_package(root,port,frame,expected_digest,approved=False,timeout=6):
             if sha(data)!=record["sha256"]:raise ValueError("Схема изменилась при копировании")
             p.write_bytes(data)
         np.save(temp/"frame.npy",frame,allow_pickle=False)
-        child=Path(__file__).with_name("screph_child.py")
-        r=subprocess.run([sys.executable,"-I",str(child),str(package),str(temp/"frame.npy"),
-                          str(temp/"mask.npy"),port],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=timeout)
+        command=_child_command(sys.executable,'screph_child',
+                               [package,temp/'frame.npy',temp/'mask.npy',port],temp/'runtime',
+                               native='__compiled__' in globals() and sys.platform=='linux')
+        r=subprocess.run(command,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=timeout)
+        if r.returncode==78:raise ValueError('Native CNC Runtime requires CPython 3.12 on Linux x86_64; select a compatible Python environment')
         if r.returncode:raise ValueError("Процесс Screph завершился с ошибкой; проверьте схему в Screph")
         if (temp/"mask.npy").stat().st_size>MAX_BYTES:raise ValueError("CV output budget")
         mask=np.load(temp/"mask.npy",allow_pickle=False)

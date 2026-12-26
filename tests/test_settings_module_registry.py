@@ -90,7 +90,7 @@ def test_settings_registry_includes_screen_selector_provider_keys():
     assert registry.get("capture.automation_context.agent_export_mode") is not None
     assert registry.get("capture.timeline.show_action_track") is not None
     assert registry.get("capture.input_diagnostics.provider_fallback") is not None
-    assert registry.get("capture.privacy.redaction_enabled") is not None
+    assert registry.get("capture.privacy.redaction_enabled") is None
     assert registry.get("cv.panel.auto_recalculate_result") is not None
     replacement = registry.get("cv.panel.confirm_method_replacement")
     assert replacement is not None and replacement.value_type is bool and replacement.default is True
@@ -249,7 +249,6 @@ def test_provider_defaults_include_selector_missing_defaults():
     assert get_nested(defaults, "capture.timeline.show_action_track") is True
     assert get_nested(defaults, "capture.timeline.show_derived_before") is True
     assert get_nested(defaults, "capture.input_diagnostics.provider_fallback") == "disabled"
-    assert get_nested(defaults, "capture.privacy.redaction_enabled") is False
     assert get_nested(defaults, "cv.panel.auto_recalculate_result") is True
     assert get_nested(defaults, "cv.autotune.mode") == "llm_only"
     assert get_nested(defaults, "cv.autotune.llm.enabled") is True
@@ -387,7 +386,7 @@ def test_capture_provider_rejects_invalid_source_and_fps():
     assert scope_spec.validate("active_monitor") == "active_monitor"
     assert scope_spec.validate("selected_monitor") == "selected_monitor"
     assert scope_spec.validate("selected_window") == "selected_window"
-    assert export_mode_spec.validate("redacted") == "redacted"
+    assert export_mode_spec.validate("unfiltered") == "unfiltered"
     assert fallback_spec.validate("disabled") == "disabled"
     try:
         fps_spec.validate(0)

@@ -91,14 +91,30 @@ def test_unknown_key_is_explicit_and_never_falls_back_to_current_method(cv, cate
     assert "defaults" not in result.output_payload
 
 
-def test_structural_node_preserves_catalog_defaults_without_guessing_a_parameter_schema(cv):
+def test_constant_exposes_its_boolean_setting(cv):
     result = describe(cv, "node", "const_bool")
     assert result.status is ActionStatus.APPLIED, result
     assert result.output_payload["defaults"] == {"value": False}
-    assert not result.output_payload["parameter_schema_available"]
-    assert result.output_payload["parameters"] == []
+    assert result.output_payload["parameter_schema_available"]
+    assert result.output_payload["editable_patch_schema"]["properties"] == {"value": {"type": "boolean"}}
     assert result.output_payload["outputs"][0]["kind"] == "bool"
     assert result.output_payload["definition_source"] == "pipeline.method_graph_ui.catalog"
+
+
+def test_graph_control_schemas_describe_the_owner_defaults(cv):
+    from jsonschema import Draft202012Validator
+    from screen_selector.cv.pipeline.method_graph_ui.control_contracts import (
+        DATA_OPERATIONS, PREDICATE_KINDS, control_defaults,
+    )
+
+    for key in (*DATA_OPERATIONS, *PREDICATE_KINDS, "logic_boolean", "const_bool"):
+        output = describe(cv, "node", key).output_payload
+        schema = output["editable_patch_schema"]
+        defaults = control_defaults(key)
+        assert output["parameter_schema_available"]
+        assert set(schema["properties"]) == set(defaults) == {row["name"] for row in output["parameters"]}
+        assert all(row["agent_editable"] for row in output["parameters"])
+        Draft202012Validator(schema).validate(defaults)
 
 
 def test_structured_rules_have_resolvable_owner_constraints(cv):

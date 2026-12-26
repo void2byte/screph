@@ -90,7 +90,6 @@ def get_ros_provider() -> SettingsProvider:
             key=f"ros_integration.{name}", value_type=type(default), default=default,
             choices=choices, validator=validator, scope=SettingsScope.USER,
             owner="ros_integration", fallback_policy=FallbackPolicy.FAIL_CLOSED,
-            redact=name in {"python_executable", "project_path", "screph_executable", "screph_arguments", "node_input"},
             description=descriptions[name],
         ))
     return SettingsProvider(owner="ros_integration", specs=tuple(specs))

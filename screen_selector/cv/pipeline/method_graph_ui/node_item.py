@@ -139,21 +139,17 @@ class _NodeItem(QGraphicsObject):
     def _find_display_port(self, port_key: str, *, is_output: bool) -> tuple[int, dict[str, Any] | None]:
         normalized_key = str(port_key or "").strip()
         display_ports = self._display_output_ports() if is_output else self._display_input_ports()
-        fallback_index = 0
         for idx, port_info in enumerate(display_ports):
-            match_keys = {str(item or "").strip() for item in (port_info.get("match_keys") or set()) if str(item or "").strip()}
-            if normalized_key and normalized_key in match_keys:
+            if normalized_key == port_info["key"]:
                 return idx, port_info
-            if normalized_key and normalized_key == str(port_info.get("key") or "").strip():
-                return idx, port_info
-            if idx == 0:
-                fallback_index = idx
-        if display_ports:
-            return fallback_index, display_ports[fallback_index]
-        return 0, None
+        return -1, None
 
     def port_anchor(self, port_key: str, *, is_output: bool) -> QPointF:
-        port_index, _port_info = self._find_display_port(port_key, is_output=is_output)
+        port_index, port = self._find_display_port(port_key, is_output=is_output)
+        # Keep a stale wire visible at the edge of the card without visually
+        # attaching it to a different port after the interface changed.
+        if port is None:
+            return QPointF(self.boundingRect().right() if is_output else 0.0, self.header_h)
         y = self._ports_top() + port_index * self.line_h + (self.line_h * 0.5)
         x = self.boundingRect().right() - 10.0 if is_output else 10.0
         return QPointF(x, y)
@@ -332,17 +328,7 @@ class _NodeItem(QGraphicsObject):
         return str(self._port_highlights.get((str(direction or ""), str(port_key or ""))) or "")
 
     def _display_port_highlight_mode(self, *, direction: str, port_info: dict[str, Any]) -> str:
-        normalized_direction = str(direction or "")
-        keys = [
-            str(item or "").strip()
-            for item in (port_info.get("match_keys") or {port_info.get("key")})
-            if str(item or "").strip()
-        ]
-        for key in keys:
-            mode = self._port_highlight_mode(direction=normalized_direction, port_key=key)
-            if mode:
-                return mode
-        return ""
+        return self._port_highlight_mode(direction=direction, port_key=port_info["key"])
 
     def _missing_required_inputs(self) -> set[str]:
         return {
@@ -653,7 +639,8 @@ class _NodeItem(QGraphicsObject):
                 elif not is_output and port_key in self._missing_required_inputs():
                     border = QColor(230, 101, 101)
                     radius += 1.0
-                if bool(port.get("optional", False)):
+                required = self._validation_entry.get("required_input_ports", ())
+                if port["optional"] and (is_output or port_key not in required):
                     color = QColor(color.red(), color.green(), color.blue(), 175)
                 painter.setPen(QPen(border, 1.4))
                 painter.setBrush(QBrush(color))

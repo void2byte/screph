@@ -72,7 +72,6 @@ def _files(tmp_path):
                 "recording_strategy": "action_sequence",
                 "storage_mode": "automatic",
                 "event_stream": {"provider": "raw_input"},
-                "redaction": {"state": "enabled", "enabled": True},
             }
         ),
         encoding="utf-8",

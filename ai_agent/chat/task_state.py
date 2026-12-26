@@ -10,7 +10,6 @@ from dataclasses import asdict, replace
 from typing import Any
 
 from ..contracts import ActionResult
-from ..redaction import redact_context_payload
 from ..runtime_session import RuntimeAttachmentRef
 from .contracts import AgentChatRequest, AgentChatResult
 from .fact_memory import AgentFactMemory
@@ -94,7 +93,7 @@ class AgentTaskState:
 
     def decide(
         self, action_id: str, *, decision: str, result: ActionResult | None = None,
-        retry_blocked: bool = False,
+        retry_blocked: bool = False, kind: str = "",
     ) -> bool:
         if (
             self.phase != "awaiting_confirmation"
@@ -114,7 +113,7 @@ class AgentTaskState:
                 "action_id": action_id,
                 "decision": decision,
                 "status": status,
-                "kind": str(getattr(result, "kind", "")),
+                "kind": str(result.kind if result is not None else kind),
                 "error_code": str(getattr(result, "error_code", "")),
                 "message": str(getattr(result, "message", "")),
                 "output": _outcome_summary(result),
@@ -237,15 +236,30 @@ def _outcome_summary(result: ActionResult | None) -> dict[str, Any]:
     """
     payload = dict(result.output_payload) if result else {}
     summary = {}
+    if result is not None and result.kind in {
+        "cv.patch_graph_spec", "cv.patch_pipeline_spec", "cv.review_pipeline_code",
+    }:
+        # A later review needs the exact published identity. Never include the
+        # source, authority tokens or graph snapshots in continuation history.
+        fields = ("node_id", "step_id", "revision", "source_digest", "source_contract_digest",
+                  "trusted_code", "reviewed")
+
+        def identity(receipt):
+            return {key: receipt[key] for key in fields if key in receipt}
+
+        if payload.get("code_publications"):
+            summary["code_publications"] = [identity(item) for item in payload["code_publications"]]
+        if payload.get("review_receipt"):
+            summary["review_receipt"] = identity(payload["review_receipt"])
     if result is not None and result.kind == "project.save_current":
         # Save and optional Code publication have separate outcomes. Keep the
         # owner's warning in continuation/status as well as action history;
         # neither diagnostics nor a saved path grant Handoff authority.
-        summary.update(redact_context_payload({key: payload[key] for key in (
+        summary.update({key: payload[key] for key in (
             "canonical_committed", "saved_project_path", "save_diagnostics", "reason",
             "handoff_available", "warning",
             "handoff_prepared",
-        ) if key in payload}).payload)
+        ) if key in payload})
     if isinstance(payload.get("operation"), str):
         summary["operation"] = payload["operation"][:80]
     if type(payload.get("count")) is int:

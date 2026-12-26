@@ -2,8 +2,9 @@
 Information tab for the speech recognition graphical interface.
 """
 
-import logging
 import html
+import logging
+from pathlib import Path
 from typing import Any, Optional
 
 from PySide6.QtWidgets import (
@@ -22,29 +23,11 @@ from PySide6.QtGui import QDesktopServices
 logger = logging.getLogger(__name__)
 
 
-_SENSITIVE_CONFIG_KEY_PARTS = (
-    "api_key",
-    "provider_api_key",
-    "iam_token",
-    "token",
-    "secret",
-    "password",
-    "service_account_json",
-    "voice_api_key_override",
-)
+_RECOGNITION_FIELDS = ("model", "language", "sample_rate", "mode", "punctuation_enabled", "punctuation_model_path")
 
 _DOC_URLS = {
     "vosk": "https://alphacephei.com/vosk/",
 }
-
-
-def _mask_secret(value: Any) -> str:
-    secret = str(value or "")
-    if not secret:
-        return ""
-    if len(secret) <= 4:
-        return "*" * max(4, len(secret))
-    return "*" * (len(secret) - 4) + secret[-4:]
 
 
 class InfoTab(QWidget):
@@ -162,43 +145,22 @@ class InfoTab(QWidget):
             type_label = self.tr("Тип")
             config_label = self.tr("Конфигурация")
             model_path_label = self.tr("Путь к модели (Vosk)")
-            api_key_label = self.tr("API ключ (Yandex/Google)")
-            json_key_label = self.tr("JSON ключ (Google)")
-            specified_label = self.tr("Указан")
-
-            config_details = "<br>".join(
-                [
-                    f"&nbsp;&nbsp;{html.escape(str(k))}: "
-                    f"{self._format_config_value(str(k), v, specified_label)}"
-                    for k, v in config.items()
-                ]
-            )
+            config_details = []
+            for key in _RECOGNITION_FIELDS:
+                value = config[key] if key in config else getattr(recognizer, key, None)
+                if type(value) in (str, int, float, bool):
+                    config_details.append(f"&nbsp;&nbsp;{key}: {html.escape(str(value))}")
             info_str = (
                 f"<b>{html.escape(type_label)}:</b> "
                 f"{html.escape(recognizer_name)}<br>"
             )
-            info_str += f"<b>{html.escape(config_label)}:</b><br>{config_details}"
-
-            if hasattr(recognizer, "model_path") and getattr(
-                recognizer, "model_path", None
-            ):
+            if config_details:
+                info_str += f"<b>{html.escape(config_label)}:</b><br>" + "<br>".join(config_details)
+            model_path = getattr(recognizer, "model_path", None) or config.get("model_path")
+            if isinstance(model_path, (str, Path)) and model_path:
                 info_str += (
                     f"<br><b>{html.escape(model_path_label)}:</b> "
-                    f"{html.escape(str(recognizer.model_path))}"
-                )
-
-            api_key = getattr(recognizer, "api_key", None)
-            if api_key:
-                info_str += (
-                    f"<br><b>{html.escape(api_key_label)}:</b> "
-                    f"{html.escape(_mask_secret(api_key))}"
-                )
-            elif hasattr(recognizer, "service_account_json") and getattr(
-                recognizer, "service_account_json", None
-            ):
-                info_str += (
-                    f"<br><b>{html.escape(json_key_label)}:</b> "
-                    f"{html.escape(specified_label)}"
+                    f"{html.escape(str(model_path))}"
                 )
 
             self.recognizer_info_text.setHtml(info_str.replace("\n", "<br>"))
@@ -210,17 +172,6 @@ class InfoTab(QWidget):
                 self.tr("Распознаватель не выбран или не инициализирован.")
             )
             logger.info("InfoTab: Recognizer is not determined.")
-
-    def _format_config_value(
-        self,
-        key: str,
-        value: Any,
-        specified_label: str,
-    ) -> str:
-        key_lower = str(key or "").lower()
-        if any(part in key_lower for part in _SENSITIVE_CONFIG_KEY_PARTS):
-            return html.escape(specified_label if value else "—")
-        return html.escape(str(value))
 
     def _open_docs(self, provider_id: str) -> None:
         url = _DOC_URLS.get(str(provider_id or "").strip())

@@ -34,8 +34,7 @@ class SettingsIssue:
         default_factory=lambda: datetime.now(timezone.utc).isoformat()
     )
 
-    def as_dict(self, *, redact_fallback: bool = False) -> dict[str, Any]:
-        fallback_value = "***" if redact_fallback else self.fallback_value
+    def as_dict(self) -> dict[str, Any]:
         severity = (
             self.severity.value
             if isinstance(self.severity, Enum)
@@ -50,7 +49,7 @@ class SettingsIssue:
             "path": self.path,
             "reason": self.reason,
             "details": self.details,
-            "fallback_value": fallback_value,
+            "fallback_value": self.fallback_value,
             "user_action": self.user_action,
             "timestamp": self.timestamp,
         }

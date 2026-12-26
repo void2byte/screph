@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 from PySide6.QtCore import QObject, Signal
-from PySide6.QtWidgets import QMessageBox, QPushButton
+from PySide6.QtWidgets import QMessageBox
 
 
 def _mentions(text):
@@ -25,19 +25,12 @@ class SkillChatController(QObject):
         self.browser_ports = browser_ports
         self.agent = agent
         self.task_kind_getter = task_kind_getter
-        self.button = QPushButton(parent)
-        self.button.setObjectName("chatSkillsButton")
-        self.button.clicked.connect(self.open)
         self._dialog = None
         self._selection = {}
         self._scope = ""
         self._task_kind_scope = None
-        self.retranslate_ui()
 
     def retranslate_ui(self):
-        self.button.setText(self.tr("Навыки"))
-        self.button.setToolTip(self.tr("Выбрать, включить или создать навык агента"))
-        self.button.setAccessibleName(self.tr("Навыки агента"))
         if self._dialog is not None:
             self._dialog.retranslate_ui()
 

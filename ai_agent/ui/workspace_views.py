@@ -29,18 +29,18 @@ from ai_agent.model_access import UNCHECKED
 from .history_timeline import render_history_timeline
 from ui_common.agent_chat.composer import ChatComposer, ChatComposerFrame, ChatSubmitButton
 from ui_common.agent_chat.controls import ChatChoiceCombo, ChatIconButton, ChatMenuButton
-from ui_common.agent_chat.footer import ChatFooterLayout
+from ui_common.agent_chat.footer import ChatFooter
 from ui_common.agent_chat.transcript_view import ChatTranscriptView
-from ui_common.agent_chat.history_panel import ChatHistoryPanel
+from .dialogue_history import AgentHistoryPanel
 from ui_common.agents_stop import StopAllAgentsButton
 from ui_common.icons import themed_icon
 from ui_common.voice_input import MessageDictation
 from .action_card import AgentActionRecordList, AgentHintList
 from .frame_attachment import AgentFrameAttachment
 from .model_access_line import ModelAccessLine
+from .task_mode import TaskModeCombo
 from .workspace_records import (
     _compact_attachment_record,
-    _compact_session_row,
     _format_count_map,
 )
 from .demo_links import DemonstrationLinkHandler
@@ -78,7 +78,6 @@ class AgentWorkspaceViews(QWidget):
         runtime,
         settings_manager,
         role: str,
-        session_id: str,
         allow_frame_attachment: bool,
         parent=None,
     ):
@@ -97,7 +96,7 @@ class AgentWorkspaceViews(QWidget):
         self.history_splitter = QSplitter(Qt.Orientation.Horizontal, self)
         self.history_splitter.setObjectName("agentWorkspaceHistorySplitter")
         self.history_splitter.setChildrenCollapsible(False)
-        self.history_panel = ChatHistoryPanel(self.history_splitter)
+        self.history_panel = AgentHistoryPanel(self.history_splitter)
         self._narrow = False  # in the tab of a panel
         self._column_folded = {False: False, True: True}  # by ``_narrow``: each place has its own
         self._window_columns = [240, 760]
@@ -106,7 +105,7 @@ class AgentWorkspaceViews(QWidget):
         self.history_splitter.addWidget(content)
         self.history_splitter.setStretchFactor(0, 0)
         self.history_splitter.setStretchFactor(1, 1)
-        self.history_splitter.setSizes(self._window_columns)
+        self._placed_columns = False
         outer.addWidget(self.history_splitter)
         layout = QVBoxLayout(content)
         layout.setContentsMargins(12, 12, 12, 12)
@@ -122,10 +121,6 @@ class AgentWorkspaceViews(QWidget):
         self.title_label = QLabel(self)
         self.title_label.setWordWrap(True)
         self.title_label.setStyleSheet("font-weight:600; color:palette(window-text);")
-        self.session_label = QLabel(session_id, self)
-        self.session_label.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByMouse
-        )
         header.addWidget(self.title_label)
         self._task_kind = TaskKind.PROGRAM
         self.task_kind_label = QLabel(self)
@@ -225,11 +220,11 @@ class AgentWorkspaceViews(QWidget):
             Qt.ScrollBarPolicy.ScrollBarAsNeeded
         )
         self.composer_frame.setObjectName("agentWorkspaceComposer")
-        self.composer_footer = ChatFooterLayout()
+        self.composer_footer = ChatFooter(self.composer_frame)
         self.composer_menu_button = ChatMenuButton(self.composer_frame)
         self.composer_menu_button.setObjectName("agentComposerTools")
         self.composer_menu = self.composer_menu_button.menu()
-        self.composer_footer.leading.addWidget(self.composer_menu_button)
+        self.composer_footer.add(self.composer_menu_button, leading=True)
         self.send_btn = ChatSubmitButton(
             self.composer_frame,
             translate=lambda text: QCoreApplication.translate("AgentWorkspaceWindow", text),
@@ -241,8 +236,6 @@ class AgentWorkspaceViews(QWidget):
         )
         self.stop_btn.set_busy(True)
         self.stop_btn.hide()
-        self.clear_input_btn = QPushButton(self.composer_frame)
-        self.clear_input_btn.hide()
         from llm.ui.role_model_selector import RoleLlmModelSelector
 
         self.llm_model_selector = RoleLlmModelSelector(
@@ -262,10 +255,11 @@ class AgentWorkspaceViews(QWidget):
         )
         from .conversation_controls import ConversationControls
         self.conversation_controls = ConversationControls(settings_manager, self.composer_frame)
-        self.composer_footer.trailing.addWidget(self.conversation_controls)
-        self.composer_footer.trailing.addWidget(self.llm_model_selector)
-        self.composer_footer.trailing.addWidget(self.stop_btn)
-        self.composer_footer.trailing.addWidget(self.send_btn)
+        self.composer_footer.add(self.conversation_controls.backend, priority=1)
+        self.composer_footer.add(self.conversation_controls.model, priority=2)
+        self.composer_footer.add(self.llm_model_selector, priority=2, field=self.llm_model_selector.combo)
+        self.composer_footer.add(self.stop_btn)
+        self.composer_footer.add(self.send_btn)
         chat_layout.addWidget(self.transcript_view, 1)
         self.frame_attachment = AgentFrameAttachment(runtime, self.composer_frame, compact=True)
         self.frame_attachment.changed.connect(self._sync_attached)
@@ -283,16 +277,14 @@ class AgentWorkspaceViews(QWidget):
         self.composer_menu.addMenu(self.conversation_controls.options_menu)
         self.clear_input_action = self.composer_menu.addAction("")
         self.clear_input_action.setIcon(themed_icon("trash"))
-        self.clear_input_action.triggered.connect(self.clear_input_btn.click)
+        self.clear_input_action.setObjectName("agentClearDraft")
+        self.clear_input_action.triggered.connect(self.task_edit.clear)
         self.composer_frame.content_layout.addWidget(self.frame_attachment)
         self.composer_frame.content_layout.addWidget(self.task_edit)
-        self.task_mode_combo = ChatChoiceCombo(self.composer_frame)
-        self.task_mode_combo.setObjectName("agent_workspace_task_mode")
-        for mode, glyph in (("manual", "hand"), ("adaptive", "assistant"), ("delegated", "ai_agent")):
-            self.task_mode_combo.addItem(themed_icon(glyph), "", mode)
+        self.task_mode_combo = TaskModeCombo(settings_manager, self.composer_frame)
         self.task_mode_combo.setVisible(allow_frame_attachment)
-        self.composer_footer.leading.addWidget(self.task_mode_combo)
-        self.composer_frame.content_layout.addLayout(self.composer_footer)
+        self.composer_footer.add(self.task_mode_combo, leading=True, priority=3)
+        self.composer_frame.content_layout.addWidget(self.composer_footer)
         self.model_access = ModelAccessLine(settings_manager, chat_tab)
         chat_layout.addWidget(self.model_access)
         chat_layout.addWidget(self.composer_frame)
@@ -341,23 +333,6 @@ class AgentWorkspaceViews(QWidget):
         self.continue_edits_btn.hide()
         layout.addWidget(self.continue_edits_btn)
 
-        sessions_tab = QWidget(self.tabs)
-        sessions_layout = QVBoxLayout(sessions_tab)
-        sessions_layout.setContentsMargins(0, 0, 0, 0)
-        sessions_layout.setSpacing(8)
-        sessions_search_row = QHBoxLayout()
-        self.session_search_edit = QLineEdit(sessions_tab)
-        self.session_search_btn = QPushButton(sessions_tab)
-        self.session_refresh_btn = QPushButton(sessions_tab)
-        sessions_search_row.addWidget(self.session_search_edit, 1)
-        sessions_search_row.addWidget(self.session_search_btn)
-        sessions_search_row.addWidget(self.session_refresh_btn)
-        self.sessions_view = QPlainTextEdit(sessions_tab)
-        self.sessions_view.setReadOnly(True)
-        sessions_layout.addLayout(sessions_search_row)
-        sessions_layout.addWidget(self.sessions_view, 1)
-        self.tabs.addTab(sessions_tab, "")
-
         self.timeline_view = QTextBrowser(self.tabs)
         self._timeline_links = {}
         self.timeline_view.setOpenLinks(False)
@@ -379,13 +354,14 @@ class AgentWorkspaceViews(QWidget):
             settings_manager,
             self.tabs,
         )
+        self.settings_view.permissions.permission_changed.connect(self.task_mode_combo.refresh_permissions)
         self.tabs.addTab(self.settings_view, "")
 
         self.details_button = WorkspacePageMenu(
             self.tabs,
-            ((sessions_tab, "log"), (self.timeline_view, "timer"), (self.context_view, "hierarchy"),
+            ((self.timeline_view, "timer"), (self.context_view, "hierarchy"),
              (self.artifacts_view, "folder"), (self.settings_view, "sliders")),
-            (self.session_label, self.context_chips_label), self,
+            (self.context_chips_label,), self,
         )
         header.addWidget(self.details_button)
         self._task_kind_caption = self.details_button.add_caption(self.task_kind_label)
@@ -406,7 +382,6 @@ class AgentWorkspaceViews(QWidget):
 
         self.actions_scroll.setObjectName("agent_workspace_actions_scroll")
         self.artifacts_view.setObjectName("agent_workspace_artifacts_view")
-        self.clear_input_btn.setObjectName("agent_workspace_clear_input_btn")
         self.context_chips_label.setObjectName(
             "agent_workspace_context_chips_label"
         )
@@ -422,15 +397,6 @@ class AgentWorkspaceViews(QWidget):
         self.hints_scroll.setObjectName("agent_workspace_hints_scroll")
         self.send_btn.setObjectName("agent_workspace_send_btn")
         self.stop_btn.setObjectName("agent_workspace_stop_btn")
-        self.session_label.setObjectName("agent_workspace_session_label")
-        self.session_refresh_btn.setObjectName(
-            "agent_workspace_session_refresh_btn"
-        )
-        self.session_search_btn.setObjectName("agent_workspace_session_search_btn")
-        self.session_search_edit.setObjectName(
-            "agent_workspace_session_search_edit"
-        )
-        self.sessions_view.setObjectName("agent_workspace_sessions_view")
         self.status_label.setObjectName("agent_workspace_status_label")
         self.tabs.setObjectName("agent_workspace_tabs")
         self.task_edit.setObjectName("agent_workspace_task_edit")
@@ -448,6 +414,14 @@ class AgentWorkspaceViews(QWidget):
         self.history_panel.folded.connect(self.stop_all_button.set_needed)
         self.stop_all_button.set_needed(False)
         agent_list.dialogue_opened.connect(self._leave_column)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        # Once the splitter has a real width, the history can have its requested share of it.
+        if not self._placed_columns:
+            self._placed_columns = True
+            if not self._narrow and not self.history_panel.is_folded():
+                self.history_splitter.setSizes(self._window_columns)
 
     def keep_columns(self) -> None:
         """The widths in the window, before a panel squeezes them."""
@@ -493,6 +467,10 @@ class AgentWorkspaceViews(QWidget):
 
     def show_dialogue(self) -> None:
         self.tabs.setCurrentIndex(0)
+        self._leave_column()
+
+    def show_actions(self) -> None:
+        self.tabs.setCurrentWidget(self.actions_scroll)
         self._leave_column()
 
     @property
@@ -560,8 +538,8 @@ class AgentWorkspaceViews(QWidget):
     def add_dictation(self, recorder: Any) -> None:
         """``recorder``: the ``UIManager`` of the Selector window this chat belongs to."""
         self._recorder = recorder
-        self.dictation = MessageDictation(self.task_edit, recorder, self.composer_frame)
-        self.composer_footer.leading.addWidget(self.dictation.button)
+        self.dictation = MessageDictation(self.task_edit, recorder, self.composer_frame, send_button=self.send_btn)
+        self.composer_footer.add(self.dictation.button, leading=True)
         self.dictation.recording_changed.connect(self._sync_sending)
         self.dictation.refused.connect(self.status_label.setText)
 
@@ -594,6 +572,8 @@ class AgentWorkspaceViews(QWidget):
     def _sync_header(self) -> None:
         """What belongs to the Screph agent leaves the header of another agent's dialogue."""
         own = not self._connected_dialogue
+        self.title_label.setText(QCoreApplication.translate("AgentWorkspaceWindow", "Агент MCP")
+                                 if not own else QCoreApplication.translate("AgentWorkspaceWindow", "Агент Screph"))
         self.task_kind_label.setVisible(own and not self._narrow)
         self._task_kind_caption.setVisible(own and self._narrow)
         self.codex_desktop_btn.setVisible(own and not self._narrow)
@@ -615,8 +595,7 @@ class AgentWorkspaceViews(QWidget):
         self._external_surface = external
         self._sync_desktop_notice()
         enabled = self._chat_enabled and not external
-        self.conversation_controls.setEnabled(enabled)
-        self.conversation_controls.options_menu.setEnabled(enabled)
+        self.conversation_controls.set_editable(enabled)
         self.llm_model_selector.setEnabled(enabled)
 
     def set_external_reopen_available(self, available: bool) -> None:
@@ -627,12 +606,12 @@ class AgentWorkspaceViews(QWidget):
 
     def retranslate_ui(self) -> None:
         self.desktop_notice.setText(QCoreApplication.translate("AgentWorkspaceWindow",
-            "Codex Desktop: выберите модель и отправляйте сообщения вручную в Codex. "
-            "Итог появится здесь после передачи агентом через подключение Screph; текст в Codex автоматически не копируется. "
-            "Если итога нет, попросите агента передать его в Screph или скопируйте вручную."))
+            "В Codex Desktop выберите модель и отправляйте сообщения вручную. "
+            "Агент вернёт результат через подключение Screph. Текст ответа автоматически не копируется. "
+            "Если ответа здесь нет, попросите агента передать его или скопируйте вручную."))
         self.desktop_notice.setAccessibleName(QCoreApplication.translate("AgentWorkspaceWindow",
             "Ручная отправка и возврат результата из Codex Desktop"))
-        reopen_label = QCoreApplication.translate("AgentWorkspaceWindow", "Открыть Codex")
+        reopen_label = QCoreApplication.translate("AgentWorkspaceWindow", "Снова открыть черновик")
         self.reopen_codex_btn.setText(reopen_label)
         self.reopen_codex_btn.setAccessibleName(reopen_label)
         self.reopen_codex_btn.setToolTip(QCoreApplication.translate("AgentWorkspaceWindow",
@@ -643,13 +622,15 @@ class AgentWorkspaceViews(QWidget):
             QCoreApplication.translate("AgentWorkspaceWindow", "Вернуться в Screph") if self._external_surface
             else QCoreApplication.translate("AgentWorkspaceWindow", "Перейти в Codex"))
         self.codex_desktop_btn.setToolTip(QCoreApplication.translate("AgentWorkspaceWindow",
-            "Выбрать среду для новых задач. Codex получает инструменты Screph; остановка в Screph отзывает доступ."))
+            "Вернуть этот диалог в Screph и отозвать подключение задачи.") if self._external_surface else
+            QCoreApplication.translate("AgentWorkspaceWindow",
+            "Открыть черновик этого диалога в Codex Desktop. Отправьте его в Codex. "
+            "Выбор действует в этом диалоге. Для переписки с подключённым агентом выберите его в списке агентов."))
         self.history_panel.retranslate_ui()
         self._name_place()
         self.conversation_controls.retranslate_ui()
         self.frame_attachment.retranslate_ui()
         self.search_button.set_label(QCoreApplication.translate("AgentWorkspaceWindow", "Найти в диалоге"))
-        self.session_label.setAccessibleName(QCoreApplication.translate("AgentWorkspaceWindow", "Идентификатор диалога"))
         tools_text = QCoreApplication.translate("AgentWorkspaceWindow", "Вложения и инструменты")
         self.composer_menu_button.set_label(tools_text)
         self.attach_action.setText(QCoreApplication.translate("AgentWorkspaceWindow", "Приложить выделенное"))
@@ -661,7 +642,7 @@ class AgentWorkspaceViews(QWidget):
             "AgentWorkspaceWindow", "Освободить Selector и показывать ответ агента в компактном чате"))
         self.compact_chat_btn.setAccessibleName(QCoreApplication.translate(
             "AgentWorkspaceWindow", "Открыть компактный чат агента"))
-        self.title_label.setText(QCoreApplication.translate("AgentWorkspaceWindow", "Агент"))
+        self._sync_header()
         self.set_task_kind(self._task_kind)
         self.usage_button.setAccessibleName(
             QCoreApplication.translate("AgentWorkspaceWindow", "Статистика токенов диалога")
@@ -674,30 +655,11 @@ class AgentWorkspaceViews(QWidget):
         )
         self.send_btn.retranslate_ui()
         self.stop_btn.retranslate_ui()
-        for index, label in enumerate((
-            QCoreApplication.translate("AgentWorkspaceWindow", "Пошагово"),
-            QCoreApplication.translate("AgentWorkspaceWindow", "По усмотрению агента"),
-            QCoreApplication.translate("AgentWorkspaceWindow", "Полное делегирование"),
-        )):
-            self.task_mode_combo.setItemText(index, label)
+        self.task_mode_combo.retranslate_ui()
         self.continue_edits_btn.setText(QCoreApplication.translate(
             "AgentWorkspaceWindow", "Продолжить с моими изменениями"))
         self.continue_edits_btn.setToolTip(QCoreApplication.translate(
             "AgentWorkspaceWindow", "Отменить неприменённое предложение, перечитать проект после ваших правок и продолжить ту же задачу."))
-        self.task_mode_combo.setAccessibleName(QCoreApplication.translate(
-            "AgentWorkspaceWindow", "Режим выполнения задачи"))
-        self.task_mode_combo.setToolTip(QCoreApplication.translate(
-            "AgentWorkspaceWindow",
-            "Пошагово: просмотр каждого изменения. По усмотрению агента: агент выбирает, когда нужен ваш ответ. "
-            "Полное делегирование: агент продолжает до результата и обращается к вам при необходимости. "
-            "В двух последних режимах разрешены изменения разметки, настройка и проверка обработки, "
-            "сохранение проекта и передача выбранному кодовому агенту без подтверждения каждого шага. "
-            "До 64 изменений в течение часа; действуют лимиты модели. "
-            "Остановить можно в любой момент. Управление рабочим столом и установка компонентов сюда не входят."
-        ))
-        self.clear_input_btn.setText(
-            QCoreApplication.translate("AgentWorkspaceWindow", "Очистить")
-        )
         self.llm_model_selector.combo.setToolTip(
             QCoreApplication.translate(
                 "AgentWorkspaceWindow", "Модель этого диалога"
@@ -712,27 +674,14 @@ class AgentWorkspaceViews(QWidget):
         self.tabs.setTabText(
             2, QCoreApplication.translate("AgentWorkspaceWindow", "Действия")
         )
-        self.tabs.setTabText(
-            3, QCoreApplication.translate("AgentWorkspaceWindow", "Диалоги")
-        )
-        self.tabs.setTabText(
-            4, QCoreApplication.translate("AgentWorkspaceWindow", "Хронология")
-        )
-        self.tabs.setTabText(
-            5, QCoreApplication.translate("AgentWorkspaceWindow", "Контекст")
-        )
-        self.tabs.setTabText(
-            6, QCoreApplication.translate("AgentWorkspaceWindow", "Артефакты")
-        )
-        self.tabs.setTabText(
-            7, QCoreApplication.translate("AgentWorkspaceWindow", "Настройки")
-        )
+        for page, title in (
+            (self.timeline_view, QCoreApplication.translate("AgentWorkspaceWindow", "Хронология")),
+            (self.context_view, QCoreApplication.translate("AgentWorkspaceWindow", "Контекст")),
+            (self.artifacts_view, QCoreApplication.translate("AgentWorkspaceWindow", "Артефакты")),
+            (self.settings_view, QCoreApplication.translate("AgentWorkspaceWindow", "Настройки")),
+        ):
+            self.tabs.setTabText(self.tabs.indexOf(page), title)
         self.details_button.retranslate_ui()
-        self.session_search_edit.setPlaceholderText(
-            QCoreApplication.translate("AgentWorkspaceWindow", "Поиск по диалогам")
-        )
-        set_compact_icon(self.session_search_btn, QCoreApplication.translate("AgentWorkspaceWindow", "Найти диалоги"), glyph="search")
-        set_compact_icon(self.session_refresh_btn, QCoreApplication.translate("AgentWorkspaceWindow", "Сбросить поиск и показать все диалоги"), glyph="filter-clear")
         self.hints_filter_edit.setPlaceholderText(
             QCoreApplication.translate(
                 "AgentWorkspaceWindow", "Фильтр: source, event, action"
@@ -860,15 +809,6 @@ class AgentWorkspaceViews(QWidget):
             json.dumps(payload, ensure_ascii=False, indent=2, default=str)
         )
 
-    def set_sessions(self, rows: Sequence[Mapping[str, Any]]) -> None:
-        text = "\n\n".join(_compact_session_row(row) for row in rows)
-        self.sessions_view.setPlainText(
-            text
-            or QCoreApplication.translate(
-                "AgentWorkspaceWindow", "Диалоги не найдены."
-            )
-        )
-
     def set_timeline(
         self,
         events: Sequence[Mapping[str, Any]],
@@ -913,14 +853,13 @@ class AgentWorkspaceViews(QWidget):
         writes = enabled or self.takes_messages()
         self.codex_desktop_btn.setEnabled(enabled)
         self.history_panel.set_busy(not enabled, allow_navigation=True)
-        self.conversation_controls.setEnabled(enabled and not self._external_surface)
-        self.conversation_controls.options_menu.setEnabled(enabled and not self._external_surface)
+        self.conversation_controls.set_editable(enabled and not self._external_surface)
         self.llm_model_selector.setEnabled(enabled and not self._external_surface)
         self.task_edit.setEnabled(writes)
         self.stop_btn.setVisible(can_stop)
         self.stop_btn.set_available(True)
         self._sync_sending()
-        self.clear_input_btn.setEnabled(writes)
         self.clear_input_action.setEnabled(writes)
         self.task_mode_combo.setEnabled(enabled and not can_stop)
+        self.task_mode_combo.refresh_permissions()
     usage_requested = Signal()

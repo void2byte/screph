@@ -1,4 +1,4 @@
-"""Words dictated to the agent always reach the unsent message, whatever ended the recording."""
+"""The checkmark sends a voice message. A stop alone opens the compact transcript for review."""
 
 from types import SimpleNamespace
 
@@ -27,10 +27,11 @@ def dictation(host, monkeypatch, tmp_path):
     del host.manager.auto_finalize_if_pending  # The real rule: a visible recording is finished, not replaced.
     host.window.tools_panel = SimpleNamespace(
         shortcut_service=get_shortcut_service(SettingsAdapter(tmp_path / "keys.json")))
-    host.context, host.staged = object(), []
+    host.context, host.staged, host.sent = object(), [], []
     monkeypatch.setattr(hooks_module, "agent_ui_hooks", lambda: SimpleNamespace(
         prepare_selector_voice_task=lambda _window: host.context,
-        stage_selector_voice_task=lambda _window, text, *, voice_context: host.staged.append((text, voice_context))))
+        stage_selector_voice_task=lambda _window, text, *, voice_context, send: (
+            host.sent if send else host.staged).append((text, voice_context))))
     host.handler.agent_task_ready.connect(host.manager._on_agent_voice_task_ready)
     host.manager.start_agent_voice_task()
     host.widget = host.handler.widget
@@ -56,7 +57,7 @@ def _press(target, key, *, virtual_key=0, text="", repeat=False, modifiers=Qt.Ke
 ENDS = {
     "canvas key again": lambda d: d.manager.start_agent_voice_task(),
     "key in the recording window": lambda d: _press(d.widget, RUSSIAN_EF, virtual_key=0x41, text="ф"),
-    "enter or window change": lambda d: d.widget.annotation_finalize_requested.emit(),
+    "checkmark": lambda d: d.widget.annotation_finalize_requested.emit(),
     "escape": lambda d: _press(d.widget, Qt.Key.Key_Escape),
     "click on canvas": lambda d: d.manager.auto_finalize_if_pending(),
     "silence": lambda d: None,
@@ -66,7 +67,7 @@ ENDS = {
 
 @pytest.mark.parametrize("end", ENDS)
 @pytest.mark.parametrize("change", ["none", "frame deleted", "other project"])
-def test_the_end_of_a_recording_moves_its_words_to_the_draft_once(dictation, qtbot, end, change):
+def test_only_the_checkmark_sends_and_stop_keeps_the_editor(dictation, qtbot, end, change):
     if change == "frame deleted":
         del dictation.canvas.elements_map["1"]
     elif change == "other project":
@@ -78,7 +79,16 @@ def test_the_end_of_a_recording_moves_its_words_to_the_draft_once(dictation, qtb
     dictation.widget.handles[0].cancel.assert_not_called()  # Recorded sound still has to be recognized.
     _finish(dictation)
 
-    assert dictation.staged == [(WORDS, dictation.context)]
+    if end in ("canvas key again", "key in the recording window", "silence") and change != "other project":
+        assert dictation.widget.isVisible() and dictation.widget.message_mode
+        assert not dictation.staged and not dictation.sent and dictation.widget.text == WORDS
+        dictation.widget.text = "Исправлено"
+        dictation.widget.annotation_finalize_requested.emit()
+        assert dictation.sent == [("Исправлено", dictation.context)] and not dictation.staged
+    elif end == "checkmark" and change != "other project":
+        assert dictation.sent == [(WORDS, dictation.context)] and not dictation.staged
+    else:
+        assert dictation.staged == [(WORDS, dictation.context)] and not dictation.sent
     qtbot.wait(300)  # A restart of the recording was scheduled 200 ms after its end.
     assert len(dictation.widget.handles) == 1
     assert dictation.handler.current_request is None and not dictation.widget.isVisible()
@@ -90,8 +100,10 @@ def test_a_failed_recording_keeps_the_words_recognized_before_the_failure(dictat
     dictation.handler.recognition_error.connect(errors.append)
     dictation.widget.text = WORDS
 
+    dictation.widget.annotation_finalize_requested.emit()
     _finish(dictation, status, text="")
 
+    assert not dictation.sent
     assert dictation.staged == [(WORDS, dictation.context)]
     assert bool(errors) is (status is VoiceTerminalStatus.FAILED)
 

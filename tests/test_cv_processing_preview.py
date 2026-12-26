@@ -4,7 +4,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QEvent, Qt, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, Qt, QTranslator, Signal
 from PySide6.QtGui import QColor, QImage, QPixmap
 from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QListWidget, QVBoxLayout, QWidget
 from shiboken6 import isValid
@@ -33,6 +33,10 @@ class LinearEditor(QWidget):
             self.steps_list.addItem(step.id)
             self.steps_list.item(self.steps_list.count() - 1).setData(Qt.ItemDataRole.UserRole, step.id)
         self.steps_list.setCurrentRow(0)
+
+    @property
+    def committed_spec(self):
+        return self._spec
 
     def get_spec(self):
         return self._spec
@@ -100,7 +104,7 @@ class Panel(QWidget):
         self.pipeline_graph_editor = QWidget(self)
         self.pipeline_graph_editor.graph_view = GraphView(self.pipeline_graph_editor)
         self.pipeline_graph_editor.changed = self.pipeline_graph_editor.graph_view.selectionChanged
-        self.pipeline_graph_editor.get_graph_spec = lambda: SimpleNamespace(nodes=[
+        self.pipeline_graph_editor.committed_spec = SimpleNamespace(nodes=[
             SimpleNamespace(id="a", title="First", node_type="canny"),
             SimpleNamespace(id="b", title="Second", node_type="canny"),
         ])
@@ -197,6 +201,60 @@ def publish(panel, *, runtime="chain", trace=None, final=None):
 
 def color(panel):
     return panel.selection.image.pixelColor(0, 0).name() if panel.selection.image is not None else None
+
+
+def test_active_stage_follows_editing_selection_and_mode(panel):
+    selection = panel.selection
+    assert selection.active_stage() is None
+    panel.mode_box.setCurrentIndex(panel.mode_box.findData(UI_MODE_PIPELINE_LINEAR, MODE_KEY_ROLE))
+    first, second = selection.stages()
+    assert selection.active_stage() == first
+    selection.editing_stage(UI_MODE_PIPELINE_LINEAR, "b")
+    assert selection.active_stage() == second
+    panel.mode_box.setCurrentIndex(panel.mode_box.findData(UI_MODE_PIPELINE_GRAPH, MODE_KEY_ROLE))
+    assert selection.active_stage() == ("a", "First")
+    selection.editing_stage(UI_MODE_PIPELINE_GRAPH, "b")
+    assert selection.active_stage() == ("b", "Second")
+    selection.finish_editing_stage(UI_MODE_PIPELINE_GRAPH, "b")
+    assert selection.active_stage() == ("a", "First")
+    selection.editing_stage(UI_MODE_PIPELINE_GRAPH, "removed")
+    assert selection.active_stage() == ("a", "First")
+    panel.pipeline_graph_editor.graph_view.select_node("")
+    assert selection.active_stage() is None
+    panel.mode_box.setCurrentIndex(panel.mode_box.findData(UI_MODE_PIPELINE_LINEAR, MODE_KEY_ROLE))
+    panel.pipeline_linear_editor.steps_list.setCurrentRow(-1)
+    assert selection.active_stage() is None
+
+
+def test_active_stage_reads_one_definition_in_current_language(panel, monkeypatch):
+    from screen_selector.cv.methods.core import registry
+
+    class Translator(QTranslator):
+        def translate(self, context, text, disambiguation=None, n=-1):
+            return "Translated edges" if context == "CVOperationNames" and text == "Edges (Canny)" else ""
+
+    panel.mode_box.setCurrentIndex(panel.mode_box.findData(UI_MODE_PIPELINE_LINEAR, MODE_KEY_ROLE))
+    panel.pipeline_linear_editor.steps_list.setCurrentRow(1)
+    original = panel.selection.active_stage()
+    lookup = registry.get_method_by_step_type
+    calls = []
+
+    def lookup_one(step_type, *, cv_mode):
+        calls.append((step_type, cv_mode))
+        return lookup(step_type, cv_mode=cv_mode)
+
+    translator = Translator()
+    QCoreApplication.installTranslator(translator)
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(panel.pipeline_linear_editor, "get_spec", lambda: pytest.fail("copied scheme"))
+            patch.setattr(registry, "get_all_methods", lambda **kwargs: pytest.fail("read registry"))
+            patch.setattr(registry, "get_method_by_step_type", lookup_one)
+            assert panel.selection.active_stage() == ("b", "Translated edges")
+            assert calls == [("canny", panel.pipeline_linear_editor.committed_spec.cv_mode)]
+    finally:
+        QCoreApplication.removeTranslator(translator)
+    assert panel.selection.active_stage() == original
 
 
 @pytest.mark.parametrize("mode,runtime", ((UI_MODE_PIPELINE_LINEAR, "chain"), (UI_MODE_PIPELINE_GRAPH, "graph")))
@@ -383,6 +441,9 @@ def test_graph_fullscreen_commits_through_authority_and_rejects_foreign_changes(
     host.mutate_graph_spec(lambda spec: spec.nodes.append(build_graph_node("canny", node_id="b")))
     host.graph_view.select_node("b")
     panel.mode_box.setCurrentIndex(2)
+    with monkeypatch.context() as patch:
+        patch.setattr(host, "get_graph_spec", lambda: pytest.fail("copied graph"))
+        assert panel.selection.active_stage()[0] == "b"
     publish(panel, runtime="graph")
     dialog = host._create_node_settings_dialog("b")
     qtbot.addWidget(dialog)
@@ -401,6 +462,7 @@ def test_graph_fullscreen_commits_through_authority_and_rejects_foreign_changes(
     qtbot.waitUntil(lambda: bool(popup.status_label.text()))
     assert host._find_node_by_id("b").params["threshold1"] == 81
     assert host._find_node_by_id("b").title == "Foreign change"
+    assert panel.selection.active_stage() == ("b", "Foreign change")
     assert warnings == []
     popup.close()
     assert dialog.preview_settings.parentWidget() is dialog

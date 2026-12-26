@@ -30,58 +30,12 @@ class StagedArtifactLimits:
 
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _UNSAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
-_TEXT_SUFFIXES = {
-    "",
-    ".bat",
-    ".cfg",
-    ".conf",
-    ".css",
-    ".csv",
-    ".html",
-    ".ini",
-    ".js",
-    ".json",
-    ".jsx",
-    ".log",
-    ".md",
-    ".ps1",
-    ".py",
-    ".sh",
-    ".sql",
-    ".toml",
-    ".ts",
-    ".tsx",
-    ".txt",
-    ".xml",
-    ".yaml",
-    ".yml",
-}
-_SECRET_PATTERNS = (
-    re.compile(r"(?i)(authorization\s*:\s*bearer\s+)[^\s]+"),
-    re.compile(
-        r"(?i)((?:api[_-]?key|access[_-]?token|secret|password)\s*[:=]\s*)"
-        r"[^\s,;]+"
-    ),
-    re.compile(r"\bsk-[A-Za-z0-9_-]{16,}\b"),
-)
-
-
 def _safe_component(value: str, *, fallback: str) -> str:
     normalized = str(value or "").strip()
     if _SAFE_ID_RE.fullmatch(normalized):
         return normalized
     cleaned = _UNSAFE_NAME_RE.sub("_", normalized).strip("._-")[:96]
     return cleaned or fallback
-
-
-def redact_diagnostic_text(value: str) -> str:
-    text = str(value or "")
-    for index, pattern in enumerate(_SECRET_PATTERNS):
-        if index < 2:
-            text = pattern.sub(r"\1[REDACTED]", text)
-        else:
-            text = pattern.sub("[REDACTED]", text)
-    return text
 
 
 class StagedArtifactManager:
@@ -220,15 +174,7 @@ class StagedArtifactManager:
                 )
             destination = target_root / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
-            if source.suffix.lower() in _TEXT_SUFFIXES:
-                content = source.read_text(encoding="utf-8", errors="replace")
-                destination.write_text(
-                    redact_diagnostic_text(content),
-                    encoding="utf-8",
-                    newline="\n",
-                )
-            else:
-                shutil.copy2(source, destination)
+            shutil.copy2(source, destination)
             staged.append(destination)
         return target_root, tuple(staged)
 
@@ -256,5 +202,4 @@ __all__ = [
     "StagedArtifactLimitError",
     "StagedArtifactLimits",
     "StagedArtifactManager",
-    "redact_diagnostic_text",
 ]

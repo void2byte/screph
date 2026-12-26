@@ -59,8 +59,9 @@ def prepare_selector_voice_task(main_window: Any) -> SelectorVoiceTaskContext:
                                     canvas.geometry_source_revision_token())
 
 
-def stage_selector_voice_task(main_window: Any, text: str, *, voice_context: SelectorVoiceTaskContext):
-    """Add dictated words to the unsent message and show it: recognition can err, so only the user sends it."""
+def stage_selector_voice_task(main_window: Any, text: str, *, voice_context: SelectorVoiceTaskContext,
+                              send: bool = False):
+    """Only a checkmark for the same project sends. Salvaged words remain available for correction."""
     runtime = ensure_selector_agent_runtime(main_window)
     canvas, history = main_window.canvas_controller, main_window.project_undo_service
     same_project = (voice_context.canvas_ref() is canvas and voice_context.history_ref() is history
@@ -76,7 +77,10 @@ def stage_selector_voice_task(main_window: Any, text: str, *, voice_context: Sel
     else:
         window = open_agent_workspace(main_window, runtime=runtime, context=(
             voice_context.context if unchanged else build_selector_context(main_window)))
-        window.set_initial_task(text, repeat=True)
+        if send and unchanged:
+            window.submit_initial_task(text)
+        else:
+            window.set_initial_task(text, repeat=True)
     if not same_project:
         notice = QCoreApplication.translate(
             "SelectorAgentIntegration", "Во время записи открылся другой проект. "

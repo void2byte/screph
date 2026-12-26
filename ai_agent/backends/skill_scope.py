@@ -2,8 +2,7 @@
 
 
 def skill_project_path(request, context):
-    # Worker requests contain a redacted model payload. The host-captured
-    # context remains authoritative for local filesystem scope.
+    # The host-captured context is authoritative for local filesystem scope.
     if context is not None:
         return str(getattr(context, "project_path", "") or "")
     return str(request.context_snapshot.get("payload", {}).get("project_path") or "")

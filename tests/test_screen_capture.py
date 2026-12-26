@@ -19,7 +19,15 @@ class _DummyTranslationManager:
         del widget
 
 
+class _DummyView(QObject):
+    storage_settings_clicked = Signal()
+
+    def bind_clip_groups(self, controller):
+        self.clip_group_controller = controller
+
+
 class _DummyController(QObject):
+    timeline_selection_changed = Signal()
     frame_captured = Signal(object)
     frame_selected = Signal(int)
     media_import_state_changed = Signal(object)
@@ -36,6 +44,7 @@ class _DummyController(QObject):
     def __init__(self, parent, translation_manager, *, settings_manager=None):
         super().__init__(parent)
         del translation_manager, settings_manager
+        self.view = _DummyView(self)
         self.recording = False
         self.paused = False
         self.frame_count = 0
@@ -129,12 +138,25 @@ class ScreenCaptureTests(unittest.TestCase):
             _DummyController,
         )
         self._controller_patch.start()
+        self.addCleanup(self._controller_patch.stop)
+        plugins = patch("screen_selector.capture.plugin_host.install_capture_plugins")
+        plugins.start()
+        self.addCleanup(plugins.stop)
         self.widget = ScreenCaptureWidget(_DummyTranslationManager())
+
+    def test_capture_forwards_storage_and_timeline_requests(self):
+        requests = []
+        self.widget.storage_settings_requested.connect(lambda: requests.append("storage"))
+        self.widget.timeline_selection_changed.connect(lambda: requests.append("selection"))
+        self.widget.controller.view.storage_settings_clicked.emit()
+        self.widget.controller.timeline_selection_changed.emit()
+        self.assertEqual(requests, ["storage", "selection"])
 
     def test_initial_state(self):
         self.assertFalse(self.widget.is_recording())
         self.assertEqual(self.widget.get_frame_count(), 0)
         self.assertTrue(self.widget.compact_mode)
+        self.assertIs(self.widget.controller.view.clip_group_controller, self.widget.controller)
         self.assertEqual(self.widget.controller.compact_mode_calls, [True])
 
     def test_recording_control(self):
@@ -177,10 +199,9 @@ class ScreenCaptureTests(unittest.TestCase):
         )
 
     def tearDown(self):
-        self.widget.close()
+        self.widget.cleanup()
         self.widget.deleteLater()
         self.app.processEvents()
-        self._controller_patch.stop()
 
 
 if __name__ == "__main__":

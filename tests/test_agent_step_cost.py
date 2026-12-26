@@ -151,7 +151,7 @@ def _save_step_records(window, store, count):
         store.append_timeline_event(kind="step-audit", metadata={"index": index})
         window._write_session_summary()
         window._refresh_context_view()
-        window._refresh_sessions_view()
+        window._refresh_history()
 
 
 @pytest.mark.parametrize("records", [1, 8])
@@ -163,7 +163,7 @@ def test_history_is_published_once_however_many_records_a_step_saves(step_window
         assert len(store.load_timeline()) == records  # the audit itself is immediate
         assert published == [] and listed == []
 
-    assert published == [True] and listed.count(100) == 1
+    assert published == [True] and listed == [10_000]
     assert store.load_session_index()["timeline_count"] == records
     assert store.load_session_summary()["session_id"] == store.session_id
 
@@ -175,7 +175,7 @@ def test_finished_agent_turn_is_one_history_publication(step_window, monkeypatch
 
     window._on_chat_worker_finished("turn")
 
-    assert published == [True] and listed.count(100) == 1
+    assert published == [True] and listed == [10_000]
     assert store.load_session_index()["timeline_count"] == 3
 
 
@@ -187,10 +187,10 @@ def test_failed_step_still_publishes_what_was_saved(step_window):
             _save_step_records(window, store, 2)
             raise ValueError("owner failure")
 
-    assert published == [True] and listed.count(100) == 1
+    assert published == [True] and listed == [10_000]
     assert store.load_session_index()["timeline_count"] == 2
-    window._refresh_sessions_view()
-    assert listed.count(100) == 2  # later refreshes are not left deferred
+    window._refresh_history()
+    assert listed == [10_000, 10_000]  # later refreshes are not left deferred
 
 
 def test_passive_hint_readers_do_not_start_the_pro_agent_every_step(monkeypatch):

@@ -38,7 +38,10 @@ def test_bootstrap_routes_task_catalog_read_review_and_stop(commands, qapp, qtbo
         def task(tool, arguments=None, identity=task_id):
             return payload(remote(qtbot, lambda: client.tool("screph_app_task_tool", {
                 "task_id": identity, "tool": tool, "arguments": arguments or {}})))
-        assert task("screph_context")["task"] == "Inspect and rename an element"
+        context = task("screph_context")
+        assert context["task"] == "Inspect and rename an element"
+        assert "screph_app_inbox" in context["application_instructions"]
+        assert "screph_app_reply" in context["application_instructions"]
         assert "canvas.query_elements" in {row["name"] for row in task("screph_catalog")["tools"]}
         query = task("screph_call", {"name": "canvas.query_elements", "arguments": {
             "conditions": [{"metric": "diagonal", "operator": "lt", "value": 10}]}})["output"]

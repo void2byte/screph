@@ -118,7 +118,7 @@ def test_windows_ui_preserves_press_identity_through_grouping_and_export(tmp_pat
         capture_after_delay_ms=0, min_ms_between_action_frames=0,
         classify_mouse_clicks=True, group_text_input=grouped_text,
     )
-    settings.update_automation_context_settings(capture_windows_ui=True, agent_export_mode="redacted")
+    settings.update_automation_context_settings(capture_windows_ui=True, agent_export_mode="unfiltered")
     observer = _FakeWindowsUiObserver()
     index = ActionFrameIndex()
     stream = PollingUserActionEventStream(input_provider=_FakeInputProvider([_snapshot(10, 20)]))
@@ -156,11 +156,11 @@ def test_windows_ui_preserves_press_identity_through_grouping_and_export(tmp_pat
         frames = [r for r in index.records() if r.event_id == "evt_1"]
         assert frames and all(r.uia["status"] == "ok" for r in frames)
         exported = (folder / "agent/context.json").read_text(encoding="utf-8")
-        assert "Private window label" not in exported and "Private ancestor" not in exported
+        assert "Private window label" in exported and "Private ancestor" in exported
         agent_context = json.loads(exported)
         assert "windows_ui_guidance" in agent_context
         agent_uia = next(s["event"]["uia"] for s in agent_context["steps"] if "uia" in s["event"])
-        assert agent_uia["ancestors"][0]["automation_id"] == "[text_redacted]"
+        assert agent_uia["ancestors"][0]["automation_id"] == "editor"
         assert "Windows UI: ok" in (folder / "agent/context_summary.md").read_text(encoding="utf-8")
     finally:
         controller.cleanup()
@@ -444,8 +444,7 @@ def test_action_sequence_controller_captures_event_frames_without_fps_timer(
     )
     assert automation_manifest["profile"] == "event_frames"
     assert automation_manifest["event_stream"]["resolved_provider"] == "polling"
-    assert automation_manifest["redaction"]["enabled"] is False
-    assert automation_manifest["redaction"]["raw_text_exported"] is True
+    assert "redaction" not in automation_manifest
     raw_events = (automation_dir / "raw" / "events_000001.jsonl").read_text(
         encoding="utf-8"
     )
@@ -454,16 +453,7 @@ def test_action_sequence_controller_captures_event_frames_without_fps_timer(
         encoding="utf-8"
     )
     assert '"key": "A"' in agent_context
-    assert "[key_redacted]" not in agent_context
-    redaction_report = json.loads(
-        (automation_dir / "redaction" / "redaction_report.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    assert redaction_report["enabled"] is False
-    assert redaction_report["state"] == "disabled"
-    assert redaction_report["masked_item_count"] == 0
-    assert redaction_report["agent_export_allowed"] is True
+    assert not (automation_dir / "redaction").exists()
     automation_diagnostics = json.loads(
         (automation_dir / "diagnostics.json").read_text(encoding="utf-8")
     )
@@ -1162,7 +1152,7 @@ def test_capture_ui_close_retains_timed_frame_until_background_save(
             owner.deleteLater()
 
 
-def test_automation_context_redacts_sensitive_agent_fields(tmp_path):
+def test_automation_context_preserves_recorded_fields_without_scanning(tmp_path):
     exporter = AutomationContextExporter()
     result = exporter.export(
         tmp_path,
@@ -1196,8 +1186,7 @@ def test_automation_context_redacts_sensitive_agent_fields(tmp_path):
             "storage_mode": "ram_images",
         },
         event_stream_diagnostics={"provider": "test"},
-        redaction_enabled=True,
-        agent_export_mode="redacted",
+        agent_export_mode="unfiltered",
     )
 
     raw_events = result.raw_events_path.read_text(encoding="utf-8")
@@ -1205,37 +1194,10 @@ def test_automation_context_redacts_sensitive_agent_fields(tmp_path):
     assert "Payroll Q2.xlsx" in raw_events
 
     agent_context = result.agent_context_path.read_text(encoding="utf-8")
-    assert "hunter2" not in agent_context
-    assert "token=abc123" not in agent_context
-    assert "Payroll Q2.xlsx" not in agent_context
-    assert "C:/Users/Alice" not in agent_context
-    assert "https://secret.example" not in agent_context
-    assert "[key_redacted]" in agent_context
-    assert "[text_redacted]" in agent_context
-    assert "[clipboard_redacted]" in agent_context
-    assert "[window_title_redacted]" in agent_context
-    assert "[path_redacted]" in agent_context
-    assert "[url_redacted]" in agent_context
-    assert "[password_field_redacted]" in agent_context
-    assert "app.exe" in agent_context
-    assert "title_hash" in agent_context
-
-    report = json.loads(result.redaction_report_path.read_text(encoding="utf-8"))
-    reasons = {item["reason"] for item in report["masked_items"]}
-    assert report["profile"] == "strict"
-    assert report["state"] == "masked"
-    assert report["raw_text_exported"] is False
-    assert report["raw_clipboard_exported"] is False
-    assert "typed_key_default_strict" in reasons
-    assert "clipboard_default_strict" in reasons
-    assert "window_title_default_strict" in reasons
-    assert "path_default_strict" in reasons
-    assert "url_default_strict" in reasons
-    assert "password_field_default_strict" in reasons
-
+    for text in ("hunter2", "token=abc123", "Payroll Q2.xlsx", "C:/Users/Alice", "https://secret.example", "app.exe"):
+        assert text in agent_context
     diagnostics = json.loads(result.diagnostics_path.read_text(encoding="utf-8"))
-    assert diagnostics["redaction"]["state"] == "masked"
-    assert diagnostics["redaction"]["masked_item_count"] == report["masked_item_count"]
+    assert "redaction" not in diagnostics
 
 
 def test_automation_context_can_export_unfiltered_only_when_explicit(tmp_path):
@@ -1266,10 +1228,6 @@ def test_automation_context_can_export_unfiltered_only_when_explicit(tmp_path):
     assert "hunter2" in agent_context
     assert "token=abc123" in agent_context
     assert "Payroll Q2.xlsx" in agent_context
-    report = json.loads(result.redaction_report_path.read_text(encoding="utf-8"))
-    assert report["enabled"] is False
-    assert report["state"] == "disabled"
-    assert report["masked_item_count"] == 0
 
 
 def test_automation_context_disables_agent_export_by_default(tmp_path):

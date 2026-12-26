@@ -930,7 +930,6 @@ class CaptureAgentAdapter:
                     "path": str(payload.get("path") or ""),
                     "step_count": int(payload.get("step_count") or 0),
                     "event_count": int(payload.get("event_count") or 0),
-                    "redaction_state": str(payload.get("redaction_state") or ""),
                 },
             },
         )

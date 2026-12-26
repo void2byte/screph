@@ -15,7 +15,7 @@ from tests.test_ai_agent_task_lifecycle import window_for
 
 @pytest.mark.parametrize("mode,permission,automatic", [
     ("manual", "full_access", False), ("delegated", "confirm", False),
-    ("adaptive", "full_access", True), ("delegated", "full_access", True),
+    ("manual", "confirm", False), ("delegated", "full_access", True),
 ])
 def test_new_registered_owner_action_needs_no_grant_allowlist(commands, tmp_path, qtbot, mode, permission, automatic):
     commands.settings.set_setting("codex_agent.permission_mode", permission)

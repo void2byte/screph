@@ -31,7 +31,8 @@ from ui_common.agents_stop import agents_stop_port
 from .action_card import action_title
 from .agent_messages import AgentMessages, MessageRecipient, agent_messages
 from .message_captions import age, clock
-from .screph_dialogues import agents_places, open_agent_settings, open_agents_window
+from .screph_dialogues import (
+    agents_places, default_model_issue, open_agent_settings, open_agents_window, open_model_connections)
 
 logger = logging.getLogger(__name__)
 translate = QCoreApplication.translate
@@ -78,6 +79,7 @@ class AgentFacts:
     on_screen: frozenset[str] = frozenset()     # sessions and numbers of dialogues
     seen: Mapping[str, str] = field(default_factory=dict)  # when a dialogue was on screen last
     since: str = ""                # answers before it are not new
+    model_issue: str = ""          # of the next dialogue
 
 
 def agent_rows(facts: AgentFacts, commands: "AgentCommands") -> tuple[AgentRow, ...]:
@@ -178,6 +180,8 @@ def _screph_row(facts: AgentFacts, dialogue: LiveDialogue, keys: Mapping[int, st
     if facts.all_stopped or dialogue.state == "stopped":
         return replace(row, detail=_stopped(dialogue.waiting), act=dialogue.resume or row.act,
                        command=RESUME if dialogue.resume and not facts.all_stopped else "")
+    if dialogue.needs_model:
+        return replace(row, group=AWAY, command=SETTINGS, act=open_model_connections)
     if dialogue.state == "failed" or not parent and _is_new(facts, dialogue.key, dialogue.failed_at):
         return replace(row, group=WAITS, detail=translate("AgentRoster", "работа прервалась, ответа нет"),
                        new_answer=False, command=RESUME if dialogue.resume else "", act=dialogue.resume or row.act)
@@ -189,6 +193,9 @@ def _idle_row(facts: AgentFacts, commands: "AgentCommands") -> AgentRow:
     if not facts.screph_enabled:
         return AgentRow(SCREPH, AWAY, name, name, translate("AgentRoster", "выключен"), place, SETTINGS,
                         open=lambda window: open_agent_settings(), act=open_agent_settings)
+    if facts.model_issue and not facts.all_stopped:
+        return AgentRow(SCREPH, AWAY, name, f"{name} · {place}", facts.model_issue, place, SETTINGS,
+                        open=commands.open_screph, act=open_model_connections)
     return AgentRow(SCREPH, FREE, name, f"{name} · {place}",
                     _stopped(0) if facts.all_stopped else translate("AgentRoster", "свободен"), place,
                     open=commands.open_screph)
@@ -323,6 +330,7 @@ class AgentRoster(QObject):
         self._since = datetime.now(timezone.utc).isoformat()
         self._stale = True  # the conversations of connected agents may have changed
         self._lists: list = []
+        self._model_issue: str | None = None
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(REFRESH_MS)
@@ -351,6 +359,7 @@ class AgentRoster(QObject):
     def watch(self, shown_list) -> None:
         """While this list is on screen, the times in the rows go on."""
         self._lists.append(shown_list)
+        self._model_issue = None
         self._look.start()
         self.schedule()
 
@@ -366,6 +375,7 @@ class AgentRoster(QObject):
         return {agent.chat_id: agent for agent in self._messages.connected if agent.chat_id and agent.state != "away"}
 
     def _look_again(self) -> None:
+        self._model_issue = None
         self._lists = [item for item in self._lists if isValid(item) and item.isVisible()]
         if self._lists:
             self.schedule()
@@ -396,7 +406,11 @@ class AgentRoster(QObject):
         if place := next(iter(agents_places()), None):
             settings = place[1].settings_manager
             access = AIAgentSettingsAccess(settings)
-            facts = replace(facts, screph_enabled=access.load().enabled, access=access.connected_agents_enabled(),
+            enabled = access.load().enabled
+            if self._lists and enabled and self._model_issue is None:
+                self._model_issue = default_model_issue(settings)
+            facts = replace(facts, screph_enabled=enabled, access=access.connected_agents_enabled(),
+                            model_issue=self._model_issue or "",
                             screph_payment=default_payment(settings))
         return facts
 

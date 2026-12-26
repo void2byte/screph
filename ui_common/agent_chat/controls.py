@@ -5,7 +5,7 @@ from PySide6.QtCore import QEvent, QPointF, QSize, Qt
 from PySide6.QtGui import QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QComboBox, QMenu, QSizePolicy, QStyle, QStyleOptionComboBox,
-    QStylePainter, QToolButton, QToolTip, QVBoxLayout, QWidget, QWidgetAction,
+    QStyledItemDelegate, QStylePainter, QToolButton, QToolTip, QVBoxLayout, QWidget, QWidgetAction,
 )
 
 from ui_common.icons import themed_icon
@@ -28,6 +28,9 @@ class ChatChoiceCombo(QComboBox):
             "QComboBox::drop-down { border: none; width: 16px; }"
             "QComboBox::down-arrow { image: none; }"
         )
+        # The native combo delegate can paint highlighted text over the normal
+        # dark background. Use the item view's paired selection palette roles.
+        self.setItemDelegate(QStyledItemDelegate(self))
         self.currentTextChanged.connect(self.updateGeometry)
 
     def display_text(self):

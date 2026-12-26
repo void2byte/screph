@@ -22,7 +22,6 @@ from runtime.agent_skills.tools import SKILL_GUIDANCE
 from .codex_conversation import CodexConversationBinding
 from .codex_tools import CodegenCodexTools
 from .contracts import CodegenChatResult
-from .staged_artifacts import redact_diagnostic_text
 from .workspace_context import CodegenWorkspaceContext
 from .workspace_recovery import WorkspaceChangeJournal
 
@@ -209,7 +208,7 @@ class CodexCodegenChatBackend(CodegenWorkspaceContext):
             error_code = str(getattr(exc, "code", "codegen_codex_failed"))
             if execution.cancelled() and error_code != "handoff_integrity_changed":
                 error_code = "cancelled" if should_stop and should_stop() else "budget_exceeded"
-            error = redact_diagnostic_text(str(exc))
+            error = str(exc)
             if error_code == "cancelled" == getattr(exc, "code", ""):
                 # The chat recognizes a stop by this text and then keeps the partial answer.
                 error = "Отменено пользователем"
@@ -250,7 +249,7 @@ class CodexCodegenChatBackend(CodegenWorkspaceContext):
                     latency_ms=round((time.monotonic() - started) * 1000), status="ok" if success else "error",
                     error_code=error_code))
             except Exception as exc:
-                recovery["usage_persistence_error"] = redact_diagnostic_text(str(exc))
+                recovery["usage_persistence_error"] = str(exc)
         return CodegenChatResult(success=success, text=text, details=error,
             profile_id=status.get("profile_id", ""), profile_label=status.get("profile_label", ""),
             provider=status.get("provider", ""), model=status.get("model", ""), usage=usage,

@@ -78,7 +78,6 @@ class AIAgentSettingsViewModel:
     allow_artifacts: bool = False
     require_artifact_consent: bool = True
     attachment_retention_mode: str = "metadata_only"
-    show_redaction_report: bool = True
     codegen_review_enabled: bool = True
     automation_execution_enabled: bool = True
     support_prepare_diagnostics_enabled: bool = True
@@ -219,11 +218,6 @@ class AIAgentSettingsViewModel:
                 settings_manager,
                 "ai_agent.context.attachment_retention_mode",
                 "metadata_only",
-            ),
-            show_redaction_report=_get_bool(
-                settings_manager,
-                "ai_agent.context.show_redaction_report",
-                True,
             ),
             codegen_review_enabled=_get_bool(
                 settings_manager,
@@ -379,7 +373,6 @@ class AIAgentSettingsViewModel:
                         self.require_artifact_consent
                     ),
                     "attachment_retention_mode": self.attachment_retention_mode,
-                    "show_redaction_report": self.show_redaction_report,
                 },
                 "competencies": {
                     key: {"enabled": bool(self.competencies_map.get(key, True))}

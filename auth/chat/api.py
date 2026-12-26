@@ -2,7 +2,6 @@ import json
 import logging
 import os
 import random
-import re
 import time
 from urllib.parse import urljoin, urlparse
 from pathlib import Path
@@ -40,11 +39,6 @@ ALLOWED_ATTACHMENT_MIME_TYPES = {
 }
 
 RETRYABLE_STATUS_CODES = {408, 429, 500, 502, 503, 504}
-SENSITIVE_KEY_RE = re.compile(
-    r"(?i)(authorization|access[_-]?token|refresh[_-]?token|guest[_-]?token|"
-    r"x-guest-chat-key)=([^&\s]+)"
-)
-TOKEN_VALUE_RE = re.compile(r"(?i)\b(Bearer|Token)\s+[A-Za-z0-9._~+/=-]+")
 
 
 class SupportChatApiError(RuntimeError):
@@ -61,7 +55,7 @@ class SupportChatApiError(RuntimeError):
         self.code = str(code or "").strip()
         self.status_code = status_code
         self.retryable = bool(retryable)
-        self.debug_detail = redact_sensitive(debug_detail)
+        self.debug_detail = debug_detail
 
     @property
     def should_suspend_polling(self) -> bool:
@@ -87,12 +81,6 @@ class SupportChatApiError(RuntimeError):
             retryable=bool(data.get("retryable", False)),
             debug_detail=str(data.get("debug_detail") or ""),
         )
-
-
-def redact_sensitive(value: object) -> str:
-    text = str(value or "")
-    text = TOKEN_VALUE_RE.sub(r"\1 <redacted>", text)
-    return SENSITIVE_KEY_RE.sub(r"\1=<redacted>", text)
 
 
 def get_default_api_base_url() -> str:
@@ -401,8 +389,8 @@ class SupportChatHttpClient:
                     "AccountMessages",
                     "Не удалось загрузить вложение целиком в пределах 8 МБ.",
                 ),
-                code="attachment_preview_invalid", debug_detail=str(exc),
-            ) from exc
+                code="attachment_preview_invalid", debug_detail=type(exc).__name__,
+            ) from None
         finally:
             response.close()
 
@@ -530,11 +518,11 @@ class SupportChatHttpClient:
             except requests.Timeout as exc:
                 last_exc = exc
                 logger.warning(
-                    "Support chat HTTP timeout: operation=%s attempt=%s/%s detail=%s",
+                    "Support chat HTTP timeout: operation=%s attempt=%s/%s error_type=%s",
                     operation,
                     attempt,
                     attempts,
-                    redact_sensitive(exc),
+                    type(exc).__name__,
                 )
                 if attempt < attempts:
                     _sleep_before_retry(attempt)
@@ -543,11 +531,9 @@ class SupportChatHttpClient:
                 last_exc = exc
                 if _is_local_https_protocol_mismatch(self.base_url, exc):
                     logger.error(
-                        "Support chat local API protocol mismatch: base_url=%s "
-                        "operation=%s detail=%s",
-                        self.base_url,
+                        "Support chat local API protocol mismatch: operation=%s error_type=%s",
                         operation,
-                        redact_sensitive(exc),
+                        type(exc).__name__,
                     )
                     raise SupportChatApiError(
                         "Local API is not serving HTTPS on the configured URL. "
@@ -555,13 +541,13 @@ class SupportChatHttpClient:
                         "development server.",
                         code="local_dev_https_protocol_mismatch",
                         retryable=True,
-                        debug_detail=f"{type(exc).__name__}: {exc}",
-                    ) from exc
+                        debug_detail=type(exc).__name__,
+                    ) from None
                 if isinstance(exc, requests.exceptions.SSLError):
                     logger.error(
-                        "Support chat TLS verification failed: operation=%s detail=%s",
+                        "Support chat TLS verification failed: operation=%s error_type=%s",
                         operation,
-                        redact_sensitive(exc),
+                        type(exc).__name__,
                     )
                     local_dev = self.base_url == "https://127.0.0.1:8000" and is_development()
                     message = (
@@ -581,14 +567,14 @@ class SupportChatHttpClient:
                         message,
                         code="tls_verification_failed",
                         retryable=False,
-                        debug_detail=f"{type(exc).__name__}: {exc}",
-                    ) from exc
+                        debug_detail=type(exc).__name__,
+                    ) from None
                 logger.warning(
-                    "Support chat HTTP request failed: operation=%s attempt=%s/%s detail=%s",
+                    "Support chat HTTP request failed: operation=%s attempt=%s/%s error_type=%s",
                     operation,
                     attempt,
                     attempts,
-                    redact_sensitive(exc),
+                    type(exc).__name__,
                 )
                 if attempt < attempts:
                     _sleep_before_retry(attempt)
@@ -599,15 +585,15 @@ class SupportChatHttpClient:
                 translate("AccountMessages", "Сервер долго не отвечает. Попробуйте ещё раз."),
                 code="timeout",
                 retryable=True,
-                debug_detail=f"{type(last_exc).__name__}: {last_exc}",
-            ) from last_exc
+                debug_detail=type(last_exc).__name__,
+            )
         if last_exc is not None:
             raise SupportChatApiError(
                 translate("AccountMessages", "Не удалось подключиться к серверу чата."),
                 code="network_error",
                 retryable=True,
-                debug_detail=f"{type(last_exc).__name__}: {last_exc}",
-            ) from last_exc
+                debug_detail=type(last_exc).__name__,
+            )
         raise SupportChatApiError(translate("AccountMessages", "Ошибка запроса к серверу."), code="request_failed")
 
     def _read_json_response(self, response) -> Dict[str, Any]:
@@ -618,8 +604,8 @@ class SupportChatHttpClient:
         except (ValueError, ServerClientError, requests.RequestException) as exc:
             raise SupportChatApiError(
                 translate("AccountMessages", "Сервер вернул некорректный JSON."), code="invalid_json",
-                debug_detail=f"{type(exc).__name__}: {exc}",
-            ) from exc
+                debug_detail=type(exc).__name__,
+            ) from None
         if not isinstance(payload, dict):
             raise SupportChatApiError(
                 translate("AccountMessages", "Сервер вернул некорректный JSON."), code="invalid_json_shape",
@@ -675,8 +661,8 @@ class SupportChatHttpClient:
         except (ValueError, ServerClientError) as exc:
             raise SupportChatApiError(
                 translate("AccountMessages", "Адрес чата или вложения не относится к серверу API."),
-                code="invalid_api_url", debug_detail=str(exc),
-            ) from exc
+                code="invalid_api_url", debug_detail=type(exc).__name__,
+            ) from None
         return url
 
 

@@ -37,7 +37,7 @@ CANONICAL_CAPTURE_MODES = frozenset({"automatic"})
 RECORDING_STRATEGIES = frozenset({"timed", "action_sequence"})
 USER_ACTION_PROVIDERS = frozenset({"disabled", "ll_hooks", "raw_input", "polling"})
 ACTION_BEFORE_STRATEGIES = frozenset({"previous_after", "ring_buffer", "sync_hook"})
-AUTOMATION_AGENT_EXPORT_MODES = frozenset({"unfiltered", "redacted", "disabled"})
+AUTOMATION_AGENT_EXPORT_MODES = frozenset({"unfiltered", "disabled"})
 INPUT_PROVIDER_FALLBACK_POLICIES = frozenset({"auto", "disabled"})
 CAPTURE_SCOPE_MODES = frozenset(
     {
@@ -360,13 +360,6 @@ class InputDiagnosticsSettings:
 
 
 @dataclass
-class CapturePrivacySettings:
-    """Privacy policy for automation-context exports."""
-
-    redaction_enabled: bool = False
-
-
-@dataclass
 class ActionCvConsumerSettings:
     """Settings for post-recording action-based CV labeling."""
 
@@ -405,7 +398,6 @@ class CaptureSettings(QObject):
     automation_context_settings_changed = Signal(object)
     action_timeline_settings_changed = Signal(object)
     input_diagnostics_settings_changed = Signal(object)
-    privacy_settings_changed = Signal(object)
     action_cv_consumer_settings_changed = Signal(object)
 
     def __init__(self, parent=None, *, settings_manager=None):
@@ -425,7 +417,6 @@ class CaptureSettings(QObject):
         self._automation_context_settings = AutomationContextSettings()
         self._action_timeline_settings = ActionTimelineSettings()
         self._input_diagnostics_settings = InputDiagnosticsSettings()
-        self._privacy_settings = CapturePrivacySettings()
         self._action_cv_consumer_settings = ActionCvConsumerSettings()
         self._settings_store_path = (
             _SETTINGS_MANAGER_PATH
@@ -1157,28 +1148,6 @@ class CaptureSettings(QObject):
         }
 
     @property
-    def privacy_settings(self) -> CapturePrivacySettings:
-        return self._privacy_settings
-
-    def update_privacy_settings(
-        self,
-        redaction_enabled: Optional[bool] = None,
-    ) -> None:
-        changed = False
-        settings = self._privacy_settings
-        if (
-            redaction_enabled is not None
-            and bool(redaction_enabled) != settings.redaction_enabled
-        ):
-            settings.redaction_enabled = bool(redaction_enabled)
-            changed = True
-
-        if changed:
-            self.privacy_settings_changed.emit(settings)
-            logger.info("Capture privacy settings updated: %s", settings)
-            self._save_to_file()
-
-    @property
     def action_cv_consumer_settings(self) -> ActionCvConsumerSettings:
         return self._action_cv_consumer_settings
 
@@ -1461,9 +1430,6 @@ class CaptureSettings(QObject):
                     self._input_diagnostics_settings.provider_fallback
                 ),
             },
-            "privacy_settings": {
-                "redaction_enabled": self._privacy_settings.redaction_enabled,
-            },
             "action_cv_consumer_settings": {
                 "delegate_labeling_llm": (
                     self._action_cv_consumer_settings.delegate_labeling_llm
@@ -1682,12 +1648,6 @@ class CaptureSettings(QObject):
                 provider_fallback=input_diagnostics.get("provider_fallback"),
             )
 
-        if "privacy_settings" in settings:
-            privacy = settings["privacy_settings"]
-            self.update_privacy_settings(
-                redaction_enabled=privacy.get("redaction_enabled"),
-            )
-
         if "action_cv_consumer_settings" in settings:
             action_cv = settings["action_cv_consumer_settings"]
             self.update_action_cv_consumer_settings(
@@ -1809,7 +1769,6 @@ class CaptureSettings(QObject):
         automation_context_defaults = defaults["automation_context_settings"]
         action_timeline_defaults = defaults["action_timeline_settings"]
         input_diagnostics_defaults = defaults["input_diagnostics_settings"]
-        privacy_defaults = defaults["privacy_settings"]
         action_cv_defaults = defaults["action_cv_consumer_settings"]
         return {
             "fps": manager.get_setting(
@@ -2227,13 +2186,6 @@ class CaptureSettings(QObject):
                     expected_type=str,
                 ),
             },
-            "privacy_settings": {
-                "redaction_enabled": manager.get_setting(
-                    "capture.privacy.redaction_enabled",
-                    privacy_defaults["redaction_enabled"],
-                    expected_type=bool,
-                ),
-            },
             "action_cv_consumer_settings": {
                 "delegate_labeling_llm": manager.get_setting(
                     "capture.action_cv.delegate_labeling_llm",
@@ -2453,7 +2405,6 @@ def _provider_values(settings: dict) -> tuple[tuple[str, object], ...]:
     automation_context_settings = settings["automation_context_settings"]
     action_timeline_settings = settings["action_timeline_settings"]
     input_diagnostics_settings = settings["input_diagnostics_settings"]
-    privacy_settings = settings["privacy_settings"]
     action_cv_consumer_settings = settings["action_cv_consumer_settings"]
     return (
         ("capture.fps", settings["fps"]),
@@ -2693,10 +2644,6 @@ def _provider_values(settings: dict) -> tuple[tuple[str, object], ...]:
         (
             "capture.input_diagnostics.provider_fallback",
             input_diagnostics_settings["provider_fallback"],
-        ),
-        (
-            "capture.privacy.redaction_enabled",
-            privacy_settings["redaction_enabled"],
         ),
         (
             "capture.action_cv.delegate_labeling_llm",

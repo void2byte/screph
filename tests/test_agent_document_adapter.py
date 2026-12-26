@@ -641,6 +641,27 @@ def test_agent_document_profile_rejects_ambiguous_scalar_types():
         normalize_save_profile(payload)
 
 
+def test_selected_capture_fields_keep_paths_and_resource_catalog_stays_in_project(tmp_path):
+    settings = save_profile_to_dict(_profile())
+    settings["result_project"]["agent_documents"]["include_capture_context"] = True
+    profile = normalize_save_profile(settings)
+    project, _, _ = _write_project(tmp_path / "project", profile=profile)
+    payload = json.loads(project.read_text(encoding="utf-8"))
+    fields = {"path": str(tmp_path / "not-a-resource.png"), "profile": "/work/example",
+              "direction": "C:/labels/direction", "directory": "/examples/one"}
+    payload["capture_context"] = {"fields": [fields, {"path": str(project.parent / "local.png")}]}
+    project.write_text(json.dumps(payload), encoding="utf-8")
+
+    build_agent_document_projection(project, profile.result_project.agent_documents)
+    loaded = load_agent_document_projection(project)
+    assert loaded.context["capture"]["capture_context"] == payload["capture_context"]
+    assert loaded.context["coverage"]["removed_absolute_paths"] == 0
+    refs = {item["ref"] for item in loaded.context["resources"]}
+    assert "local.png" in refs
+    assert "not-a-resource.png" not in json.dumps(loaded.context["resources"])
+    assert not (tmp_path / "not-a-resource.png").exists()
+
+
 def test_source_image_refs_reject_absolute_and_parent_paths(tmp_path):
     profile = _profile()
     project, _, _ = _write_project(tmp_path, profile=profile)

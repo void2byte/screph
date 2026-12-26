@@ -31,7 +31,7 @@ _CONNECTION_KEYS = frozenset({"codex_agent.account_profile", "llm.profiles",
                             "voice_recognition.google.google_credentials_path"})
 _ACCESS_PREFIXES = ("ai_agent.policy.", "ai_agent.context.")
 _ACCESS_KEYS = frozenset({
-    "capture.privacy.redaction_enabled", "capture.action_cv.image_privacy_mode",
+    "capture.action_cv.image_privacy_mode",
     "capture.action_cv.execute_llm_plans", "capture.action_cv.require_review_default",
     "capture.action_cv.delegate_labeling_llm", "capture.automation_context.capture_windows_ui",
     "capture.automation_context.agent_export_mode", "cv.ground_robotics.allow_external_readonly_adapters",

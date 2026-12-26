@@ -106,7 +106,7 @@ def _fetch_change(client, auth_context, command) -> dict[str, Any]:
     except (ServerClientError, requests.RequestException) as error:
         raise SupportChatApiError(
             translate("AccountMessages", "Не удалось загрузить изменение целиком."),
-            code="change_download_failed", debug_detail=str(error)) from error
+            code="change_download_failed", debug_detail=type(error).__name__) from None
     finally:
         response.close()
     return {"content_base64": base64.b64encode(data).decode("ascii")}

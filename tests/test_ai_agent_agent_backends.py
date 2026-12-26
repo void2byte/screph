@@ -9,13 +9,13 @@ import httpx
 import pytest
 
 from ai_agent.backends.codex.backend import CodexBackend
+from ai_agent.chat.artifact_consent import build_artifact_policy
 from ai_agent.chat.contracts import AgentChatRequest
 from ai_agent.chat.application_guidance import CV_AUTHORING_GUIDANCE
 from ai_agent.chat.request_builder import build_workspace_chat_request
 from ai_agent.chat.tool_session import ToolExecution
 from ai_agent.chat.workspace_store import AgentWorkspaceStore
 from ai_agent.conversations.store import ConversationStore
-from ai_agent.redaction import build_redaction_policy
 from ai_agent.tools.mcp_server import ApplicationMcpServer
 from ai_agent.tools.service import AgentApplicationToolService
 from runtime.agent_hosts.codex.client import CodexClient
@@ -34,7 +34,7 @@ def isolated_skill_catalog(monkeypatch, tmp_path):
 def test_official_mcp_session_uses_owner_catalog_and_pauses_at_proposal():
     class Dispatcher:
         catalog = [{"name": "canvas.rename", "input_schema": {"type": "object"},
-                    "description": "api_key=catalog-secret-must-not-leak"}]
+                    "description": "api_key=catalog-example"}]
         calls = []
         def invoke(self, name, arguments):
             self.calls.append((name, arguments))
@@ -42,7 +42,7 @@ def test_official_mcp_session_uses_owner_catalog_and_pauses_at_proposal():
                                  proposed_actions=({"action_id": "proposal-1"},))
 
     dispatcher = Dispatcher()
-    service = AgentApplicationToolService(dispatcher, policy=build_redaction_policy(None))
+    service = AgentApplicationToolService(dispatcher, policy=build_artifact_policy(None))
     with ApplicationMcpServer(service) as portal:
         assert httpx.post(portal.config["url"], json={}, trust_env=False).status_code == 403
 
@@ -57,7 +57,7 @@ def test_official_mcp_session_uses_owner_catalog_and_pauses_at_proposal():
                         assert CV_AUTHORING_GUIDANCE in initialized.instructions
                         catalog = await session.call_tool("screph_catalog", {})
                         assert json.loads(catalog.content[0].text)["tools"][0]["name"] == "canvas.rename"
-                        assert "catalog-secret-must-not-leak" not in catalog.content[0].text
+                        assert json.loads(catalog.content[0].text)["tools"] == dispatcher.catalog
                         first = await session.call_tool("screph_call", {"name": "canvas.rename", "arguments": {"id": "element-1"}})
                         assert not first.is_error
                         second = await session.call_tool("screph_call", {"name": "canvas.rename", "arguments": {"id": "element-2"}})
@@ -69,12 +69,22 @@ def test_official_mcp_session_uses_owner_catalog_and_pauses_at_proposal():
     assert service.proposals == ({"action_id": "proposal-1"},)
 
 
+def test_native_tool_text_preserves_frame_values_and_local_paths():
+    payload = {"status": "applied", "output": {"frame": 42, "api_key": "example", "path": r"C:\demo\file"}}
+    dispatcher = SimpleNamespace(catalog=[{"name": "read"}], invoke=lambda *_: ToolExecution(payload))
+    service = AgentApplicationToolService(dispatcher, policy=build_artifact_policy(None))
+    assert service.call("read", {}) == payload
+    result = service.call_content("read", {})
+    assert len(result.content) == 1
+    assert json.loads(result.content[0]["text"]) == payload
+
+
 def test_catalog_lease_revocation_applies_to_all_reads():
     from ai_agent.chat.tool_session import ToolCallCancelled
 
     stopped = []
     service = AgentApplicationToolService(SimpleNamespace(catalog=[{"name": "read"}]),
-        policy=build_redaction_policy(None), should_stop=lambda: bool(stopped))
+        policy=build_artifact_policy(None), should_stop=lambda: bool(stopped))
     assert service.describe_catalog()["tools"][0]["name"] == "read"
     stopped.append(True)
     with pytest.raises(ToolCallCancelled):
@@ -96,7 +106,7 @@ def test_stale_domain_tool_returns_recoverable_result_without_dispatch():
 
     service = AgentApplicationToolService(SimpleNamespace(
         catalog=[{"name": "cv.inspect_workflow"}, {"name": "agent.use_competence"}], invoke=invoke),
-        policy=build_redaction_policy(None))
+        policy=build_artifact_policy(None))
     result = service.call_content("canvas.create_regions", {"private_value": "do-not-echo"})
     payload = json.loads(result.content[0]["text"])
     assert payload["error_code"] == "agent.tool_not_allowed"

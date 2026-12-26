@@ -16,7 +16,7 @@ _GROUPS = {
     "scope": "capture_scope_settings", "image_series": "image_series_settings",
     "user_actions": "user_action_logging_settings", "action_sequence": "action_sequence_settings",
     "automation_context": "automation_context_settings", "timeline": "action_timeline_settings",
-    "input_diagnostics": "input_diagnostics_settings", "privacy": "privacy_settings",
+    "input_diagnostics": "input_diagnostics_settings",
     "action_cv": "action_cv_consumer_settings",
 }
 

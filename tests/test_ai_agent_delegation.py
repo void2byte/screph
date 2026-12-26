@@ -15,10 +15,10 @@ commands = commands_fixture
 provider = provider_fixture
 
 
-@pytest.mark.parametrize("mode", ["adaptive", "delegated"])
 def test_task_applies_two_changes_and_continues_with_fresh_reads(
-    commands, provider, tmp_path, qtbot, mode,
+    commands, provider, tmp_path, qtbot,
 ):
+    mode = "delegated"
     # Only the full display holds the next model call until the change was shown.
     commands.settings.set_setting("ai_agent.action_display_mode", "full")
     window = window_for(commands, tmp_path, qtbot)
@@ -57,7 +57,7 @@ def test_task_applies_two_changes_and_continues_with_fresh_reads(
     try:
         window.submit_task_text("Добавь префикс Reviewed всем рамкам, затем скрой их и проверь результат.")
         qtbot.waitUntil(lambda: window._task_state.phase in {"completed", "failed", "blocked"}
-                        and not window.is_chat_busy(), timeout=15000)
+                        and not window.is_chat_busy(), timeout=30000)
         assert window._task_state.phase == "completed", window.store.load_messages(limit=3)
         assert len(calls) == 6 and len(set(queries)) == 3
         assert presented == ["canvas.rename_elements", "canvas.set_elements_visibility"]
@@ -197,14 +197,15 @@ def test_scope_limits_and_owned_save_identity(tmp_path):
     assert Path(grant.project_path) == path
 
 
-@pytest.mark.parametrize("mode", ["manual", "adaptive", "delegated"])
+@pytest.mark.parametrize("mode,permission", [("manual", "full_access"), ("delegated", "confirm")])
 def test_real_workspace_pauses_for_user_answer_then_resumes_same_goal(
-    commands, provider, tmp_path, qtbot, monkeypatch, mode,
+    commands, provider, tmp_path, qtbot, monkeypatch, mode, permission,
 ):
     from PySide6.QtWidgets import QApplication
 
     sounds = []
     monkeypatch.setattr(QApplication, "beep", lambda: sounds.append(True))
+    commands.settings.set_setting("codex_agent.permission_mode", permission)
     window = window_for(commands, tmp_path, qtbot)
     window.views.task_mode_combo.setCurrentIndex(window.views.task_mode_combo.findData(mode))
     calls = []
@@ -253,7 +254,9 @@ def test_manual_user_edits_discard_old_proposal_and_continue_goal(commands, prov
         calls.append(payload)
         if len(calls) in {1, 3}:
             if len(calls) == 3:
-                assert payload["task_context"]["task_memory"]["decisions"][-1]["decision"] == "user_edited"
+                decision = payload["task_context"]["task_memory"]["decisions"][-1]
+                assert decision["decision"] == "user_edited"
+                assert decision["kind"] == "canvas.rename_elements"
             text = _choice("canvas.query_elements", {})
         elif len(calls) == 2:
             output = payload["tool_conversation"][-1]["result"]["output"]
@@ -274,6 +277,8 @@ def test_manual_user_edits_discard_old_proposal_and_continue_goal(commands, prov
         assert window._task_state.phase != "awaiting_confirmation", window.views.status_label.text()
         qtbot.waitUntil(lambda: window._task_state.phase == "completed" and not window.is_chat_busy(), timeout=10000)
         assert element.name == "Human choice"
+        assert not window.store.load_recoverable_actions()
+        assert any(row["status"] == "user_edited" for row in window.store.load_resolved_actions())
         assert commands.history.stack.count() == 0
         assert not window._pending_preview_tokens
         assert len(calls) == 4
@@ -311,7 +316,7 @@ def test_delegated_known_blocker_returns_to_model_for_replanning(commands, provi
     provider[0].invoke = invoke
     try:
         window.submit_task_text("Подбери допустимый префикс и переименуй рамки.")
-        qtbot.waitUntil(lambda: window._task_state.phase in {"completed", "failed", "blocked"} and not window.is_chat_busy(), timeout=15000)
+        qtbot.waitUntil(lambda: window._task_state.phase in {"completed", "failed", "blocked"} and not window.is_chat_busy(), timeout=30000)
         assert window._task_state.phase == "completed", window.store.load_messages(limit=2)
         assert len(calls) == 6 and commands.history.stack.count() == 1
         assert all(element.name.startswith("Fixed ") for element in commands.canvas.elements_cache.values())

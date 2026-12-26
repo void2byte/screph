@@ -138,8 +138,7 @@ def test_node_presentation_extraction_preserves_private_leaf_boundary():
     helper_names = (
         "_estimated_node_total_height", "_node_port_display_text", "_node_param_bool",
         "_node_param_text", "_node_param_value", "_compact_number", "_node_preprocess_summary",
-        "_node_subtitle_text", "_node_output_modes", "_result_mode_key", "_result_mode_label",
-        "_raw_port_info", "_supports_collapsed_result_output", "_build_display_port_entries",
+        "_node_subtitle_text", "_raw_port_info", "_build_display_port_entries",
         "_estimated_node_total_width",
     )
     assert all(f"def {name}" not in hotspot for name in helper_names)
@@ -186,6 +185,60 @@ def test_node_item_extraction_preserves_geometry_ports_paint_and_leaf_boundary()
     assert "from .method_graph_view" not in leaf
     assert "QCoreApplication.translate(" in leaf
     assert "CVMethodGraphView" in leaf
+
+
+def test_graph_named_ports_and_branch_gestures(qtbot, monkeypatch):
+    from screen_selector.cv.programmable.contracts import publish_source
+    from screen_selector.cv.pipeline.method_graph_ui.validation import analyze_graph_spec
+    from screen_selector.cv.pipeline.method_graph_ui.models import GraphOutputBinding
+
+    params = publish_source({}, """INPUTS = {"a": "image", "b": "image"}
+OUTPUTS = {"pixel": "image", "object": "mask"}
+def process(inputs): return inputs""")
+    graph = GraphSpec(
+        nodes=[build_graph_node("source_image", node_id="src", position=(0, 0)),
+               build_graph_node("python_code", node_id="py", position=(400, 0), params=params),
+               build_graph_node("merge_image", node_id="avg", position=(800, 0)),
+               build_graph_node("result_output", node_id="out", position=(1200, 0))],
+        edges=[new_graph_edge("src", "image", "py", "a", edge_id="main"),
+               new_graph_edge("src", "image", "avg", "images", edge_id="extra"),
+               new_graph_edge("py", "pixel", "avg", "images"),
+               new_graph_edge("avg", "image", "out", "image")],
+        output_binding=GraphOutputBinding(result_node_id="out"),
+    )
+    view = CVMethodGraphViewWidget()
+    qtbot.addWidget(view)
+    view.set_graph_spec(graph)
+    view.set_validation_report(analyze_graph_spec(graph))
+    src, py, avg = (view._node_items[k] for k in ("src", "py", "avg"))
+    assert [p["display_text"] for p in py._display_input_ports()] == ["a", "b"]
+    assert [p["key"] for p in py._display_output_ports()] == ["pixel", "object"]
+    assert py._missing_required_inputs() == {"b"}
+    assert py.port_anchor("removed", is_output=True) != py.port_anchor("pixel", is_output=True)
+    assert "×N" in avg._display_input_ports()[0]["display_text"]
+    origin = src._display_output_ports()[0]
+    assert view._resolve_drag_target_port(py.mapToScene(py.boundingRect().center()), origin)[2] is None
+    target = py.mapToScene(py.port_anchor("b", is_output=False))
+    assert view._resolve_drag_target_port(target, origin)[2]["key"] == "b"
+
+    def begin(item, key, output, modifier=Qt.KeyboardModifier.NoModifier):
+        point = item.mapToScene(item.port_anchor(key, is_output=output))
+        event = SimpleNamespace(button=lambda: Qt.MouseButton.LeftButton, modifiers=lambda: modifier,
+                                position=lambda: QPointF(view.view.mapFromScene(point)),
+                                globalPosition=QPointF, accept=lambda: None)
+        assert view._begin_connection_drag_from_event(event)
+        return view._drag_connection
+
+    monkeypatch.setattr(view, "_show_drag_hover_tooltip", lambda *_: None)
+    view._controller = SimpleNamespace(_choose_detach_edge_for_output=lambda *_: "extra")
+    assert begin(src, "image", True)["mode"] == "new"
+    assert begin(avg, "images", False)["mode"] == "new"
+    assert begin(py, "a", False)["mode"] == "detach"
+    drag = begin(src, "image", True, Qt.KeyboardModifier.ShiftModifier)
+    assert drag["edge_id"] == "extra"
+    assert drag["request_node_item"] is avg
+    assert drag["request_port"]["key"] == "images"
+    view._cancel_connection_drag()
 
 
 def test_extract_contours_card_subtitle_reflects_connected_input_mode():
@@ -540,6 +593,10 @@ def test_drag_edge_item_preserves_preview_bezier_geometry():
 
 
 def test_layout_only_scene_update_rebinds_items_and_preserves_selection(monkeypatch):
+    from screen_selector.cv.pipeline.method_graph_ui.validation import (
+        GraphNodeValidationReport, GraphValidationReport,
+    )
+
     source = new_graph_node(
         "source_image", "Source", role=GraphNodeRole.SOURCE,
         position=(40.0, 60.0), node_id="source",
@@ -560,9 +617,11 @@ def test_layout_only_scene_update_rebinds_items_and_preserves_selection(monkeypa
         widget.set_graph_spec(graph)
         widget.set_runtime_trace([{"id": "source", "kind": "image"}])
         widget.set_validation_report(
-            SimpleNamespace(
+            GraphValidationReport(
                 node_reports={
-                    "source": SimpleNamespace(warnings=["layout warning"]),
+                    "source": GraphNodeValidationReport(
+                        "source", "source_image", "Source", warnings=["layout warning"]
+                    ),
                 }
             )
         )

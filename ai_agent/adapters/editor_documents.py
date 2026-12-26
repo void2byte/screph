@@ -53,8 +53,6 @@ class EditorDocumentsAgentAdapter:
                         raise ValueError('editor.save_unavailable')
                     if kind == 'replace' and (not isinstance(arguments.get('text'), str) or len(arguments['text']) > MAX_TEXT):
                         raise ValueError('editor.text_budget')
-                    if kind == 'replace' and '[REDACTED' in arguments['text']:
-                        raise ValueError('editor.redacted_replacement')
                     if preview:
                         details = owner.preview_replacement(native, arguments['text']) if kind == 'replace' else {}
                         return ActionResult(status=ActionStatus.PREVIEW, kind=spec.kind, competence=spec.competence,

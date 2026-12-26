@@ -82,7 +82,7 @@ class VoiceInputRow(QWidget):
 
 
 class MessageDictation(QObject):
-    """The microphone of a message field; only the person sends the message.
+    """The microphone of a message field. A chat may submit with the recorder's checkmark.
 
     Words go in where the cursor stood when the recording began. The rest of the text, the references
     in it and the undo history stay. ``recorder`` is the ``UIManager`` of the Selector window.
@@ -91,8 +91,9 @@ class MessageDictation(QObject):
     recording_changed = Signal(bool)
     refused = Signal(str)  # why no recording begins, for the person
 
-    def __init__(self, field, recorder, parent: QWidget) -> None:
+    def __init__(self, field, recorder, parent: QWidget, *, send_button=None) -> None:
         super().__init__(parent)
+        self.send_button = send_button
         self.field, self.recording = field, False
         self.moving = False  # the window is changing its place: the field is hidden for a moment only
         self._recorder = recorder
@@ -125,7 +126,10 @@ class MessageDictation(QObject):
 
     def finish(self) -> None:
         if self.recording:
-            self._recorder.auto_finalize_if_pending()
+            if self.send_button is not None and self._keep is None:
+                self._recorder.voice_annotation_handler.stop_for_review()
+            else:
+                self._recorder.auto_finalize_if_pending()
 
     def leave(self, keep: Callable[[str], None]) -> None:
         """The field is about to show another text: the words of this recording go to ``keep``."""
@@ -137,7 +141,7 @@ class MessageDictation(QObject):
         """The Selector window has closed and ended the recording: what was not recognized yet is lost."""
         self.refused.emit(self.tr("Окно Selector закрыто, запись прервана. Проверьте текст сообщения."))
 
-    def insert(self, text: str) -> bool:
+    def insert(self, text: str, *, send: bool = False) -> bool:
         """The recorder gives the recognized words, once. False: the field exists no more."""
         if self._keep is not None:
             self._keep(text)
@@ -155,6 +159,9 @@ class MessageDictation(QObject):
         cursor.insertText(text, QTextCharFormat())
         self.field.setTextCursor(cursor)
         self.field.setFocus(Qt.FocusReason.OtherFocusReason)
+        if send and self.send_button is not None and self.field.isVisible() and self._writable():
+            if not self.send_button.busy:
+                self.send_button.click()
         return True
 
     def _activity_changed(self, active: bool) -> None:
@@ -168,6 +175,11 @@ class MessageDictation(QObject):
     def retranslate_ui(self) -> None:
         text = self.tr("Завершить диктовку") if self.recording else self.tr("Надиктовать сообщение агенту")
         self.button.setAccessibleName(text)
+        if self.send_button is not None:
+            text += "\n" + self.tr(
+                "Галочка отправит всё сообщение вместе с текстом и вложениями из чата. "
+                "Нажмите «Стоп», чтобы проверить диктовку."
+            )
         self.button.setToolTip(text)
         self.button.setEnabled(self.recording or self._writable())
 

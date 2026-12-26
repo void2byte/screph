@@ -43,7 +43,6 @@ def test_settings_access_loads_policy_and_activation_mode():
                 "ai_agent.context.allow_artifacts": True,
                 "ai_agent.context.require_per_turn_artifact_consent": False,
                 "ai_agent.context.attachment_retention_mode": "thumbnails",
-                "ai_agent.context.show_redaction_report": False,
                 "ai_agent.policy.automation_execution_enabled": True,
                 "ai_agent.policy.support_prepare_diagnostics_enabled": False,
                 "ai_agent.policy.cv_mode_plan_mutation_enabled": True,
@@ -66,7 +65,6 @@ def test_settings_access_loads_policy_and_activation_mode():
     assert settings.allow_artifacts is True
     assert settings.require_artifact_consent is False
     assert settings.attachment_retention_mode == "thumbnails"
-    assert settings.show_redaction_report is False
     assert settings.policy.automation_execution_enabled is True
     assert settings.policy.support_prepare_diagnostics_enabled is False
     assert settings.policy.cv_mode_plan_mutation_enabled is True

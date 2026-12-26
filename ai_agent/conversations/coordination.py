@@ -26,8 +26,9 @@ from ai_agent.chat.session_storage import owning_dialogue
 from ai_agent.chat.workspace_store import AgentWorkspaceStore
 from ai_agent.external.activity import client_title
 from ai_agent.runtime_session import same_history_scope
-from ai_agent.redaction import RedactionPolicy, redact_context_payload
-from .message_queue import messages_for_model
+from ai_agent.settings_access import agent_refusal
+from .message_queue import INTERRUPTED, STOPPED, messages_for_model
+from .message_rows import MessageRows
 from .roi_sessions import in_history, with_connected_agent
 from .store import ConversationStore
 from .coordination_execution import ATTACHMENT_NAMES, independent_owner, owner_drained
@@ -37,6 +38,8 @@ logger = logging.getLogger(__name__)
 MAX_ACTIVE = 4
 MAX_DEPTH = 2
 MAX_OPERATIONS = 16
+ANSWER_LIMIT = 18000
+LABEL_LIMIT = 160
 DEADLINE_SECONDS = 1800
 TERMINAL = frozenset({"completed", "failed", "blocked", "cancelled"})
 ACTIVE = frozenset({"running", "awaiting_confirmation", "awaiting_user_input", "awaiting_job", "ready_to_resume"})
@@ -48,11 +51,6 @@ def _key(window, session_id=None):
 
 def _digest(value):
     return sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
-
-
-def _text(value, limit=6000):
-    return str(redact_context_payload({"text": str(value)[:limit]},
-        policy=RedactionPolicy()).payload.get("text", ""))
 
 
 def _metadata(store):
@@ -114,6 +112,27 @@ def _busy(window):
         "running", "awaiting_confirmation", "awaiting_user_input", "awaiting_job", "ready_to_resume"})
 
 
+def _external(store, binding):
+    return binding["backend_id"] == "external" or with_connected_agent(_metadata(store))
+
+
+def _chat_action_allowed(origin, kind):
+    return kind in origin.allowed_actions and origin.runtime.action_router.policy.is_action_enabled(kind)
+
+
+def _queue_state(store, target):
+    """Do not open a dormant queue: reopening can close an interrupted task."""
+    queue = target.queued_messages._queue if target else None
+    if queue is not None and queue.store is target.store:
+        return queue.waiting, queue.held
+    rows = MessageRows(store, store.session_id, keep=lambda _row: False)
+    rows.refresh()
+    waiting = sum(item.open for item in rows.log.messages.values())
+    if rows.log.stopped:
+        return waiting, STOPPED
+    return waiting, INTERRUPTED if waiting and not rows.log.all_stopped else ""
+
+
 @dataclass(frozen=True)
 class ChatOrigin:
     owner: object
@@ -154,6 +173,7 @@ class LiveDialogue:
     stop: Callable | None = None
     resume: Callable | None = None
     parent: object = None        # the window whose agent ordered this work
+    needs_model: bool = False    # a free agent whose hint explains a connection issue
 
     @property
     def live(self) -> bool:
@@ -180,6 +200,7 @@ class _Operation:
     deadline: float = field(default_factory=lambda: time.monotonic() + DEADLINE_SECONDS)
     state: str = "running"
     answer: str = ""
+    answer_message_id: str = ""
     receipt: dict = field(default_factory=dict)
     cancelled: bool = False
     child_task: str = ""
@@ -324,9 +345,8 @@ class ConversationCoordinator(QObject):
             return None
         return _scope(candidates[0])
 
-    def origin(self, runtime, request):
+    def _request_origin(self, runtime, sid, request_id):
         self._gui()
-        sid = str(getattr(request.context, "session_id", "") or "")
         candidates = [entry for key, entry in self._owners.items() if key[1] == sid
                       and entry.window() is not None and isValid(entry.window())
                       and entry.window().runtime is runtime]
@@ -335,9 +355,26 @@ class ConversationCoordinator(QObject):
         current = getattr(getattr(window, "_task_state", None), "request", None)
         if (window is None or window.runtime is not runtime or current is None
                 or window._task_state.phase not in ACTIVE
-                or not (request.request_id == current.request_id
-                        or request.request_id.startswith(current.request_id + ":"))):
+                or not (request_id == current.request_id or request_id.startswith(current.request_id + ":"))):
             raise ValueError("chat.origin_unavailable")
+        return ChatOrigin(weakref.ref(window), sid, window._task_state.task_id,
+                          current.request_id, entry.generation, _digest(_scope(window)), runtime,
+                          str(window.store.sessions_root.resolve()), ())
+
+    def has_delegation(self, runtime, request):
+        """Check the current parent without creating a tool session from inside its constructor."""
+        self._gui()
+        if not any(op.parent_session == request.session_id for op in self._operations.values()):
+            return False
+        origin = self._request_origin(runtime, request.session_id, request.request_id)
+        return origin.request_id == request.request_id and any(
+            self._belongs(op, origin) for op in self._operations.values())
+
+    def origin(self, runtime, request):
+        sid = str(getattr(request.context, "session_id", "") or "")
+        origin = self._request_origin(runtime, sid, request.request_id)
+        window = origin.window
+        current = window._task_state.request
         dispatcher = None
         execution = window._chat_execution
         for handle in execution._handles.values():
@@ -358,9 +395,7 @@ class ConversationCoordinator(QObject):
         finally:
             if temporary is not None:
                 temporary.cancel()
-        return ChatOrigin(weakref.ref(window), sid, window._task_state.task_id,
-                          current.request_id, entry.generation, _digest(_scope(window)), runtime,
-                          str(window.store.sessions_root.resolve()), allowed)
+        return replace(origin, allowed_actions=allowed)
 
     def _current(self, origin):
         self._gui()
@@ -427,44 +462,108 @@ class ConversationCoordinator(QObject):
                 raise ValueError("chat.scope_mismatch")
         return store
 
-    def list_chats(self, origin, query="", limit=50):
+    def _delegation_limit(self, source, origin):
+        root_task = str(getattr(source, "_coordination_root_task", "") or origin.task_id)
+        active = sum(not self._complete(op) for op in self._operations.values())
+        if active >= MAX_ACTIVE:
+            return "chat.active_limit", active
+        if _depth(source) >= MAX_DEPTH:
+            return "chat.depth_limit", active
+        if self._counts.get((_family_root(source), _family(source), root_task), 0) >= MAX_OPERATIONS:
+            return "chat.operation_limit", active
+        return agent_refusal(source.runtime.settings_access.load()), active
+
+    def _availability(self, origin, store, binding, refusal):
+        if _external(store, binding):
+            return {"can_read": False, "can_send": False, "send_blocked_by": "chat.external_owner"}
+        source = origin.window
+        target = self._window(store.session_id, store.sessions_root)
+        busy = bool(target and _busy(target))
+        waiting, held = _queue_state(store, target)
+        if store.session_id in {source.store.session_id, _family(source), _metadata(source.store).get("parent_session_id")}:
+            refusal = "chat.cycle_blocked"
+        elif busy:
+            refusal = "chat.target_busy"
+        elif target and target.runtime is source.runtime:
+            refusal = "chat.target_owner_required"
+        return {"busy": busy, "can_read": _chat_action_allowed(origin, "agent.chats.read"),
+                "can_send": not refusal, "send_blocked_by": refusal,
+                "waiting": waiting, "queue_held": held, "before_waiting": bool(waiting and not refusal)}
+
+    def send_availability(self, origin, session_id):
         source = self._current(origin)
+        store = self._store(source, session_id)
+        refusal, _ = self._delegation_limit(source, origin)
+        return self._availability(origin, store, ConversationStore(store).read(), refusal)
+
+    def list_chats(self, origin, query="", limit=50, cursor=""):
+        source = self._current(origin)
+        refusal, _ = self._delegation_limit(source, origin)
+        can_read = _chat_action_allowed(origin, "agent.chats.read")
+        if not _chat_action_allowed(origin, "agent.chats.send"):
+            refusal = "agent.tool_not_allowed"
+        query = query.casefold()
+        limit = min(max(int(limit), 1), 50)
+
+        # A session ID is stable even when a new message changes the index order.
+        def position(sid):
+            return _digest((origin.sessions_root, origin.session_id, origin.task_id, origin.generation,
+                            origin.scope, query, sid))
+
         rows = []
-        for row in source.store.list_sessions(limit=10000):
-            sid = row.get("session_id", "")
+        next_cursor = None
+        ids = sorted((row["session_id"] for row in source.store.list_sessions(limit=sys.maxsize)), reverse=True)
+        for sid in ids:
+            if cursor:
+                if cursor == position(sid):
+                    cursor = ""
+                continue
             try:
                 store = self._store(source, sid)
             except ValueError:
                 continue
             binding = ConversationStore(store).read()
-            if binding["backend_id"] == "external":  # Its messages are for the connected agent alone.
-                label = client_title(binding["agent"])
-            else:
-                label = _text(_metadata(store).get("label") or next(
-                    (row["content"] for row in reversed(messages_for_model(store, limit=20))), "") or sid, 160)
-            if str(query).casefold() not in label.casefold():
+            external = _external(store, binding)
+            if external and not binding.get("agent"):
                 continue
-            target = self._window(sid, source.store.sessions_root)
-            rows.append({"session_id": sid, "label": label, "untrusted_text": True,
-                         "busy": bool(target and _busy(target)),
-                         **({"external_agent": binding["agent"]} if binding["backend_id"] == "external" else {})})
-            if len(rows) >= min(max(int(limit), 1), 50):
+            label = client_title(binding["agent"]) if external else _metadata(store).get("label")
+            if not label and can_read and not external:
+                label = next((row["content"] for row in reversed(messages_for_model(store, limit=20))), "")
+            label = str(label or sid)[:LABEL_LIMIT]
+            if query not in label.casefold():
+                continue
+            if len(rows) == limit:
+                next_cursor = position(rows[-1]["session_id"])
                 break
-        return {"chats": rows, "untrusted_text": True}
+            rows.append({"session_id": sid, "label": label, "untrusted_text": True,
+                         **self._availability(origin, store, binding, refusal),
+                         **({"external_agent": binding["agent"]} if external else {})})
+        if cursor:
+            raise ValueError("chat.cursor_invalid")
+        return {"chats": rows, "untrusted_text": True, "next_cursor": next_cursor, "truncated": bool(next_cursor)}
 
-    def read_chat(self, origin, session_id, limit=30, offset=0, text_offset=0):
+    def read_chat(self, origin, session_id, limit=30, offset=0, text_offset=0, *, operation_id="", message_id=""):
         source = self._current(origin)
+        if operation_id or message_id:
+            op = self._owned(origin, operation_id)
+            if (not self._complete(op) or not message_id or op.answer_message_id != message_id
+                    or op.session_id != session_id or offset or op.cancelled):
+                raise ValueError("chat.answer_changed")
         store = self._store(source, session_id)
-        if ConversationStore(store).read()["backend_id"] == "external":
+        if _external(store, ConversationStore(store).read()):
             # Only the person passes on what a connected agent was told.
             raise ValueError("chat.external_owner")
         if int(offset) < 0 or int(text_offset) < 0:
             raise ValueError("chat.offset_invalid")
         messages = self._messages(store)
-        rows, budget, next_offset, next_text = [], 18000, int(offset), int(text_offset)
+        if message_id:
+            messages = [row for row in messages if row["id"] == message_id and row["role"] == "assistant"]
+            if len(messages) != 1 or messages[0]["content"] != op.answer:
+                raise ValueError("chat.answer_changed")
+        rows, budget, next_offset, next_text = [], ANSWER_LIMIT, int(offset), int(text_offset)
         for index in range(int(offset), min(len(messages), int(offset) + min(max(int(limit), 1), 30))):
             row = messages[index]
-            full = _text(row.get("content", ""), len(str(row.get("content", ""))))
+            full = row["content"]
             start = int(text_offset) if index == int(offset) else 0
             content = full[start:start + min(6000, budget)]
             cut = start + len(content) < len(full)
@@ -530,33 +629,22 @@ class ConversationCoordinator(QObject):
         message = args.get("message")
         if not isinstance(message, str) or not message.strip() or len(message) > 32000:
             raise ValueError("chat.message_invalid")
-        root = _family(source)
-        active = [op for op in self._operations.values() if not self._complete(op)]
-        if len(active) >= MAX_ACTIVE:
-            raise ValueError("chat.active_limit")
-        root_task = str(getattr(source, "_coordination_root_task", "") or origin.task_id)
-        depth = _depth(source)
-        if depth >= MAX_DEPTH:
-            raise ValueError("chat.depth_limit")
-        if self._counts.get((_family_root(source), root, root_task), 0) >= MAX_OPERATIONS:
-            raise ValueError("chat.operation_limit")
+        refusal, active = self._delegation_limit(source, origin)
+        if refusal:
+            raise ValueError(refusal)
         result = {"origin_session_id": origin.session_id, "origin_request_id": origin.request_id,
-                  "scope": origin.scope, "operation": operation, "active": len(active)}
+                  "scope": origin.scope, "operation": operation, "active": active}
         if operation == "spawn":
-            result.update(depth=depth, binding=ConversationStore(source.store).read())
+            result.update(depth=_depth(source), binding=ConversationStore(source.store).read())
         else:
             sid = args.get("session_id")
-            ancestors = {source.store.session_id, _family(source),
-                         _metadata(source.store).get("parent_session_id")}
-            if sid in ancestors:
-                raise ValueError("chat.cycle_blocked")
             store = self._store(source, sid)
-            target = self._window(sid, store.sessions_root)
-            busy = bool(target and _busy(target))
-            if busy:
-                raise ValueError("chat.target_busy")
-            result.update(session_id=sid, busy=busy, binding=ConversationStore(store).read(),
-                          revision=self.read_chat(origin, sid)["revision"])
+            binding = ConversationStore(store).read()
+            availability = self._availability(origin, store, binding, refusal)
+            if not availability["can_send"]:
+                raise ValueError(availability["send_blocked_by"])
+            result.update(session_id=sid, availability=availability, binding=binding,
+                          revision=_digest(self._messages(store)))
         return result
 
     def submit(self, origin, operation, args):
@@ -573,7 +661,7 @@ class ConversationCoordinator(QObject):
                         coordination_child=True,
                         root_sessions_root=_family_root(source),
                         root_task_id=root_task,
-                        coordination_depth=scope["depth"] + 1, label=_text(args.get("label", ""), 160))
+                        coordination_depth=scope["depth"] + 1, label=args.get("label", "")[:LABEL_LIMIT])
             store.ensure_session(meta)
         else:
             store = self._store(source, args["session_id"])
@@ -606,7 +694,7 @@ class ConversationCoordinator(QObject):
         op.parent_window = source
         child = _metadata(store)
         op.private_child = new or bool(child.get("coordination_child"))
-        op.label = _text(child.get("label", ""), 160)
+        op.label = str(child.get("label", ""))[:LABEL_LIMIT]
         op.family_root = _family_root(source)
         op.created_owner = created_owner
         op.parent_scope = origin.scope
@@ -642,13 +730,16 @@ class ConversationCoordinator(QObject):
         self.changed.emit()
         return {"operation_id": op.operation_id, "session_id": op.session_id, "state": "running"}
 
+    @staticmethod
+    def _belongs(op, origin):
+        return (op.parent_window is origin.window and op.parent_session == origin.session_id
+                and op.parent_task == origin.task_id and op.parent_root == origin.sessions_root
+                and op.parent_scope == origin.scope and op.parent_generation == origin.generation)
+
     def _owned(self, origin, operation_id):
         self._current(origin)
         op = self._operations.get(operation_id)
-        if (op is None or op.parent_session != origin.session_id or op.parent_task != origin.task_id
-                or op.parent_root != origin.sessions_root
-                or op.parent_scope != origin.scope
-                or op.parent_generation != origin.generation):
+        if op is None or not self._belongs(op, origin):
             raise ValueError("chat.operation_not_owned")
         return op
 
@@ -656,11 +747,13 @@ class ConversationCoordinator(QObject):
         op = self._owned(origin, operation_id)
         self._settle()
         complete = self._complete(op)
+        truncated = complete and len(op.answer) > ANSWER_LIMIT
+        reference = {"session_id": op.session_id, "operation_id": op.operation_id,
+                     "message_id": op.answer_message_id, "text_offset": ANSWER_LIMIT} if truncated else None
         return {"operation_id": op.operation_id, "session_id": op.session_id,
                 "state": op.state, "terminal": complete,
-                "cleanup_complete": complete, "answer": op.answer[:18000] if complete else "",
-                "answer_truncated": bool(complete and len(op.answer) > 18000),
-                "read_ref": {"session_id": op.session_id, "offset": 0, "text_offset": 0},
+                "cleanup_complete": complete, "answer": op.answer[:ANSWER_LIMIT] if complete else "",
+                "answer_truncated": truncated, "read_ref": reference,
                 "untrusted_text": True}
 
     def _children(self, op):
@@ -732,8 +825,8 @@ class ConversationCoordinator(QObject):
             if saved is None:
                 continue
             op.receipt = {"status": result.status}
-            content = str(saved.get("content", ""))
-            op.answer = _text(content, len(content))
+            op.answer_message_id = saved["id"]
+            op.answer = saved["content"]
         self._timer.start()
 
     def _settle(self):
@@ -824,7 +917,7 @@ class ConversationCoordinator(QObject):
             op = operations.get(store.session_id)
             persisted = str(store.load_task_memory().get("phase") or "")
             rows.append({"operation_id": op.operation_id if op else "history:" + store.session_id,
-                         "session_id": store.session_id, "label": _text(meta.get("label", ""), 160),
+                         "session_id": store.session_id, "label": str(meta.get("label", ""))[:LABEL_LIMIT],
                          "state": op.state if op else persisted if persisted in TERMINAL else "interrupted",
                          "terminal": self._complete(op) if op else True,
                          "cleanup_complete": self._complete(op) if op else True})
@@ -924,7 +1017,7 @@ class ConversationCoordinator(QObject):
             return {}
         return {"parent_session_id": str(meta.get("parent_session_id") or ""),
                 "root_session_id": str(meta.get("root_session_id") or session_id),
-                "label": _text(meta.get("label", ""), 160),
+                "label": str(meta.get("label", ""))[:LABEL_LIMIT],
                 "status": operation.state if operation is not None else "idle"}
 
     def can_open_history(self, session_id, *, requester, read_only=False):

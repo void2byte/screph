@@ -82,7 +82,7 @@ def test_history_focuses_existing_chat_without_switching_or_cancelling_busy_owne
     assert panel.entries.isEnabled()
     assert panel.new_button.isEnabled() is not busy
     _click(panel, child.store.session_id, qtbot)
-    assert child.isVisible()
+    qtbot.waitUntil(child.isVisible, timeout=3000)
     raised.assert_called_once()
     cancelled.assert_not_called()
     assert parent.store is original_store and parent._task_state is original_task

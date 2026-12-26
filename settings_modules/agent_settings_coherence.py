@@ -89,6 +89,13 @@ IMMUTABLE_SETTINGS = {
     # person gives. An agent could otherwise connect its own folder as a trusted plugin.
     "application_plugins.connections": "permission_preference_requires_user_ui",
     "application_plugins.view_adjustments": "permission_preference_requires_user_ui",
+    # Seeing a launch configuration or a model endpoint grants no right to redirect it.
+    "codex_agent.opencodex.base_url": "permission_preference_requires_user_ui",
+    "ros_integration.python_executable": "permission_preference_requires_user_ui",
+    "ros_integration.screph_executable": "permission_preference_requires_user_ui",
+    "ros_integration.screph_arguments": "permission_preference_requires_user_ui",
+    "ros_integration.project_path": "permission_preference_requires_user_ui",
+    "ros_integration.node_input": "permission_preference_requires_user_ui",
     "capture.scope.window_hint": "window_choice_requires_capture_owner",
     # Who may reach this computer over the network is the user's decision.
     "cv.ocr.server.bind_address": "network_exposure_requires_user",

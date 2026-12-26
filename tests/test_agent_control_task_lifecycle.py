@@ -24,6 +24,10 @@ OTHER = McpCall(McpClient("claude-code", "b" * 32))
 @pytest.fixture
 def broker(commands, qtbot, tmp_path, monkeypatch, qapp):
     import ai_agent.ui.selector_integration as integration
+    from ai_agent.ui import agent_messages
+
+    # Each broker uses a separate configuration directory and conversation service.
+    monkeypatch.setattr(agent_messages, "_messages", None)
     commands.settings.set_setting("ai_agent.agent.default_backend", "custom")
     monkeypatch.setattr(commands.runtime, "run_chat_request", lambda request, **_: AgentChatResult(
         request.request_id, request.session_id, "completed", answer="Saved result"))
@@ -49,9 +53,9 @@ def broker(commands, qtbot, tmp_path, monkeypatch, qapp):
         window.close()
 
 
-def ask(broker, qtbot, tool, received=AGENT, **arguments):
+def ask(broker, qtbot, operation, received=AGENT, **arguments):
     """A call of an agent, as the server makes it: outside of the GUI thread."""
-    return remote(qtbot, lambda: broker.call(tool, arguments, received))
+    return remote(qtbot, lambda: broker.call(operation, arguments, received))
 
 
 def admit(broker, qtbot, key, received=AGENT, **extra):
@@ -289,6 +293,55 @@ def test_an_applied_change_and_its_decision_stay_in_the_dialogue(broker, command
     finished(broker, qtbot, manual)
 
 
+def test_selector_badge_reviews_the_live_external_proposal_with_its_original_owner(broker, commands, qtbot):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QDockWidget, QMainWindow, QWidget
+    from ai_agent.ui.chat_tab import install_selector_chat_tab
+    from ai_agent.ui.workspace import shared_agent_workspace
+    from screen_selector.selector.ui.shell.info_dock_tabs import InfoDockTabs
+
+    commands.settings.set_setting("codex_agent.permission_mode", "full_access")
+    main = QMainWindow()
+    qtbot.addWidget(main)
+    dock = QDockWidget(main)
+    main.info_dock_tabs = InfoDockTabs(dock, QWidget())
+    main.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
+    main.settings_manager = commands.settings
+    main.ai_agent_runtime = commands.runtime
+    tab = install_selector_chat_tab(main)
+    chat = shared_agent_workspace(main, runtime=commands.runtime, context=commands.context)
+    main.resize(1200, 900)
+    main.show()
+    state = admit(broker, qtbot, "selector-review", execution="external")
+    owner = broker._tasks[state["control_task_id"]].window
+    connected(qtbot, owner)
+    try:
+        assert rename(broker, qtbot, state, "Reviewed in the panel")["status"] == "preview"
+        qtbot.waitUntil(lambda: owner._task_state.phase == "awaiting_confirmation", timeout=20000)
+        chat.views.task_edit.setPlainText("Keep this draft")
+        assert not tab.open_waiting()
+        assert chat.views.task_edit.toPlainText() == "Keep this draft"
+        chat.views.task_edit.clear()
+        assert tab.open_waiting()
+        assert tab.in_sight() and chat.history_read_only
+        assert tab.task_window(chat.store.session_id) is owner
+        assert chat.views.continue_edits_btn.isVisible()
+        qtbot.waitUntil(lambda: any(card.apply_btn.isVisible() for card in chat.views.actions_list._cards))
+        card, = [card for card in chat.views.actions_list._cards if card.apply_btn.isVisible()]
+        assert card.record()["id"] in owner._pending_preview_tokens
+        assert not chat._pending_preview_tokens
+        card.apply_btn.click()
+        qtbot.waitUntil(lambda: bool(owner._task_state.decisions), timeout=20000)
+        assert owner._task_state.decisions[-1]["status"] == "applied"
+        assert not owner._pending_preview_tokens
+        assert not chat.views.continue_edits_btn.isVisible()
+        assert commands.history.stack.count() == 1
+    finally:
+        stop(broker, state)
+        finished(broker, qtbot, state)
+        chat.close()
+
+
 def test_an_action_allowed_after_a_withdrawal_is_not_applied_and_the_task_goes_on(broker, commands, qtbot):
     commands.settings.set_setting("codex_agent.permission_mode", "full_access")
     conversations = broker._conversations
@@ -334,7 +387,7 @@ def test_stopping_the_model_of_screph_stops_the_agent_which_gave_it_the_task(bro
     state = admit(broker, qtbot, "embedded", message_id=message)
     try:
         qtbot.waitUntil(begun.is_set, timeout=30000)
-        broker._tasks[state["control_task_id"]].window.views.send_btn.stop_requested.emit()
+        broker._tasks[state["control_task_id"]].window.views.stop_btn.click()
     finally:
         end.set()
     assert finished(broker, qtbot, state)["status"] == "cancelled"
@@ -413,15 +466,19 @@ def test_the_dialogue_of_a_connected_agent_goes_on_after_its_task(broker, comman
     session, views, chat = connected(qtbot, window), window.views, window.views.connected_chat
     views.tabs.setCurrentIndex(0)
     assert window.connected_dialogue == code and window.connected_task
-    assert views.title_label.text() == "Агент" and window.windowTitle() == "Агенты"
+    assert views.title_label.text() == "Агент MCP" and window.windowTitle() == "Агенты"
     assert chat.isVisible() and not views.composer_frame.isVisible() and views.history_panel.isVisible()
     assert window.submit_task_text("Do not start a model here") is False
 
     def write(text):
         chat.field.setPlainText(text)
+        qtbot.waitUntil(chat.send_button.isEnabled, timeout=20000)
         chat.send_button.click()
-        qtbot.waitUntil(lambda: broker._conversations.pending(AGENT.client)["new"] > 0, timeout=20000)
-        return broker._conversations.inbox(AGENT.client)["events"][-1]["text"]
+        # A previous message can still be in the inbox. Wait for this send to finish.
+        qtbot.waitUntil(lambda: not chat.field.toPlainText(), timeout=20000)
+        qtbot.waitUntil(lambda: broker._conversations.pending(AGENT.client).get("new", 0) > 0, timeout=20000)
+        events = broker._conversations.inbox(AGENT.client)["events"]
+        return next(event["text"] for event in reversed(events) if event["event"] == "message")
     assert write("The labels too") == "The labels too"
 
     if end == "stop":
@@ -473,7 +530,7 @@ def test_close_receipt_observes_qt_close_and_preserves_completed_history(broker,
     assert path.exists() and "Saved result" in path.read_text(encoding="utf-8")
 
 
-def test_saved_conversation_remains_openable_in_its_project_history(broker, qtbot, tmp_path):
+def test_saved_conversation_remains_openable_in_its_project_history(broker, commands, qtbot, tmp_path):
     from ai_agent.conversations.coordination import conversation_coordinator
     from ai_agent.conversations.service import conversation_service
     from ai_agent.conversations.store import ConversationStore
@@ -482,7 +539,9 @@ def test_saved_conversation_remains_openable_in_its_project_history(broker, qtbo
     finished(broker, qtbot, state)
     window = broker._tasks[state["control_task_id"]].window
     store = window.store
-    saved_path = str(tmp_path / "saved-project.json")
+    path = tmp_path / "saved-project.json"
+    path.write_text("{}", encoding="utf-8")
+    commands.canvas.current_project_file_path = saved_path = str(path)
     conversation_coordinator().project_saved(conversation_service().project, saved_path, whole=True)
     assert store.load_session_index()["metadata"]["project_path"] == saved_path
     window.conversations.new()

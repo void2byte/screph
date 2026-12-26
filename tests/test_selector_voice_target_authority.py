@@ -34,6 +34,8 @@ class Widget(QObject):
 
     def _show_runtime_recognition_error_dialog(self, _message): pass
     def parentWidget(self): return self.host
+    def set_message_mode(self, enabled): self.message_mode = enabled
+    def finish_voice_session(self): return self.handles[-1].finish_input()
     def set_voice_session_text(self, text): self.text = text
     def get_annotation_text(self): return self.text
     def move(self, _pos): pass

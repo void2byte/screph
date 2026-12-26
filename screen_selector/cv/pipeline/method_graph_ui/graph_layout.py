@@ -7,7 +7,8 @@ from math import ceil, floor
 
 from PySide6.QtCore import QRectF
 
-from .models import GraphSpec
+from .lock_state import is_graph_node_locked
+from .models import GraphSpec, get_graph_node_layout_size
 
 
 def nearest_free_translation(
@@ -136,6 +137,37 @@ def distributed_node_positions(
         rect = rectangles[key]
         positions[key] = (cursor, max(8.0, rect.top())) if horizontal else (max(8.0, rect.left()), cursor)
         cursor += size + spacing
+    return positions
+
+
+def auto_layout_graph(
+    spec: GraphSpec,
+    *,
+    horizontal_spacing: float,
+    vertical_spacing: float,
+    measured_sizes: Mapping[str, tuple[float, float]] | None = None,
+) -> dict[str, tuple[float, float]]:
+    """Arrange a working copy in dependency order, with or without a rendered scene."""
+    from .compiler import compile_graph_spec
+    from .node_presentation import _estimated_node_total_height, _estimated_node_total_width
+
+    plan = compile_graph_spec(spec)
+    sizes = dict(measured_sizes or {})
+    for node in spec.nodes:
+        if node.id not in sizes:
+            stored = get_graph_node_layout_size(node)
+            sizes[node.id] = (
+                _estimated_node_total_width(node),
+                max(_estimated_node_total_height(node), stored[1] if stored else 0.0),
+            )
+    positions = dependency_layout(
+        spec, plan.ordered_node_ids, sizes,
+        {node.id for node in spec.nodes if is_graph_node_locked(node)},
+        horizontal_spacing=horizontal_spacing, vertical_spacing=vertical_spacing,
+    )
+    for node in spec.nodes:
+        if node.id in positions:
+            node.position = positions[node.id]
     return positions
 
 

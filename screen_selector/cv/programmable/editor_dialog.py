@@ -47,9 +47,11 @@ class CodeMethodEditorDialog(QDialog):
             self._document_owner.port.finished.connect(self._accept_finished)
             layout.addWidget(self._editor_widget, 1)
             self._message.setText(self.tr(
-                "Функция process(inputs) получает словарь подключённых входов "
-                "и возвращает словарь объявленных выходов. "
-                "Изменения будут проверены перед сохранением."
+                "Функция process(inputs) получает и возвращает словари. Порты можно задать перед функцией, например\n"
+                "INPUTS = {'left': 'image', 'right': 'image', 'roi': 'mask?'}\n"
+                "OUTPUTS = {'light': 'mask', 'dark': 'mask'}\n"
+                "Знак ? обозначает необязательный вход. Для списка используйте 'image+' или 'image*' "
+                "(необязательный список). Сохраните код, чтобы обновить порты."
             ))
         except Exception as exc:
             self._editor = None

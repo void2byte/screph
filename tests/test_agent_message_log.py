@@ -206,7 +206,7 @@ def test_a_returning_agent_sees_which_tasks_changed_the_project(agent):
     assert agent.log.tasks_since(message) == []
 
     assert agent.do("changed", "before") is not None
-    assert agent.do("changed", "before") is None  # one row says it for every next change
+    assert agent.do("changed", "before") is None  # the previous change is still pending
     assert [task.id for task in agent.log.tasks_since(message)] == ["before"]
 
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from typing import Dict, List, Optional, Set
 
 from ...app_mode import AppMode, parse_app_mode
@@ -132,8 +133,15 @@ def pipeline_spec_to_graph_spec(spec: PipelineSpec) -> GraphSpec:
                 y += 170.0
             continue
 
+        # A linear frame supplies one value per kind. Keep unambiguous
+        # bindings when a Python draft needs explicit graph connections.
+        programmable = node.node_type in {"python_code", "ai_request"}
+        input_counts = Counter(port.kind for port in node.inputs)
+        output_counts = Counter(port.kind for port in node.outputs)
         for input_port in (node.inputs or ()):
             input_kind = str(input_port.kind or "")
+            if input_port.multi_input or (programmable and input_counts[input_kind] > 1):
+                continue
             if str(node.node_type or "") == "extract_contours":
                 active_contours_input = (
                     "mask" if latest_provider_by_kind.get("mask") else "image"
@@ -143,14 +151,15 @@ def pipeline_spec_to_graph_spec(spec: PipelineSpec) -> GraphSpec:
             # Optional graph inputs must stay explicit. In particular, wiring
             # source_point_prompt automatically turns an ordinary linear SAM
             # step into a graph that refuses to run without a click prompt.
-            if bool(input_port.optional) and str(node.node_type or "") != "extract_contours":
+            if input_port.optional and not programmable and node.node_type != "extract_contours":
                 continue
             source_node_id = latest_provider_by_kind.get(input_kind)
             if not source_node_id:
                 continue
             if (
                 input_kind == "image"
-                and str(node.node_type or "") != "apply_mask_to_image"
+                and not programmable
+                and node.node_type != "apply_mask_to_image"
             ):
                 mask_provider_id = latest_provider_by_kind.get("mask", "")
                 if mask_provider_id and current_image_mask_provider_id != mask_provider_id:
@@ -239,8 +248,11 @@ def pipeline_spec_to_graph_spec(spec: PipelineSpec) -> GraphSpec:
             output_kind = str(output_port.kind or "")
             if not output_kind:
                 continue
-            latest_provider_by_kind[output_kind] = node.id
             output_kinds.add(output_kind)
+            if output_counts[output_kind] > 1:
+                latest_provider_by_kind.pop(output_kind, None)
+            else:
+                latest_provider_by_kind[output_kind] = node.id
 
         if "image" in output_kinds:
             current_image_mask_provider_id = ""

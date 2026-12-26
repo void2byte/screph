@@ -213,6 +213,7 @@
         "media_type": {
           "enum": [
             "application/json",
+            "application/octet-stream",
             "text/x-python",
             "text/plain"
           ]

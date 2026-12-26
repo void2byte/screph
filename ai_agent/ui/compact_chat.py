@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor, QIcon, QPainter, QPainterPath, QPalette, QPen, QPixmap,
     QTextCharFormat, QTextCursor, QTextOption,
@@ -22,40 +22,6 @@ def compact_response(text: str) -> str:
     """Keep the answer's tail, with truncation included in the display limit."""
     text = str(text or "")
     return "…" + text[-(MAX_RESPONSE_CHARACTERS - 1):] if len(text) > MAX_RESPONSE_CHARACTERS else text
-
-
-def compact_chat_geometry(
-    available: QRect, owner: QRect, avoid: QRect, preferred: QSize, minimum: QSize,
-    *, gap: int = 12,
-) -> QRect | None:
-    """Fit in screen coordinates without covering the actual action target.
-
-    A narrow free strip may reduce the text viewport, but never the controls.
-    If the target occupies the entire usable screen, there is no safe position.
-    """
-    bounds = available.adjusted(gap, gap, -gap, -gap)
-    if bounds.width() < minimum.width() or bounds.height() < minimum.height():
-        return None
-    obstacle = avoid.adjusted(-gap, -gap, gap, gap).intersected(bounds) if not avoid.isEmpty() else QRect()
-    spaces = [bounds] if obstacle.isEmpty() else [
-        QRect(bounds.left(), bounds.top(), obstacle.left() - bounds.left(), bounds.height()),
-        QRect(obstacle.right() + 1, bounds.top(), bounds.right() - obstacle.right(), bounds.height()),
-        QRect(bounds.left(), bounds.top(), bounds.width(), obstacle.top() - bounds.top()),
-        QRect(bounds.left(), obstacle.bottom() + 1, bounds.width(), bounds.bottom() - obstacle.bottom()),
-    ]
-    anchor = owner.bottomRight() if not owner.isEmpty() else bounds.bottomRight()
-    candidates = []
-    for space in spaces:
-        if space.width() < minimum.width() or space.height() < minimum.height():
-            continue
-        width = min(preferred.width(), space.width())
-        height = min(preferred.height(), space.height())
-        x = max(space.left(), min(anchor.x() - width - gap, space.right() - width + 1))
-        y = max(space.top(), min(anchor.y() - height - gap, space.bottom() - height + 1))
-        rect = QRect(x, y, width, height)
-        distance = (rect.bottomRight() - anchor).manhattanLength()
-        candidates.append((width * height, -distance, rect))
-    return max(candidates, key=lambda item: item[:2])[2] if candidates else None
 
 
 class AgentCompactChat(QWidget):

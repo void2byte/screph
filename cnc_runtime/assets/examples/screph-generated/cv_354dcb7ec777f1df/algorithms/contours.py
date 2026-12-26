@@ -45,28 +45,28 @@ def find_contours_on_image(
     filters: ContourFilters = None,
 ) -> Tuple[np.ndarray, Dict[str, float]]:
     """
-    Находит контуры на изображении используя Canny edge detection.
+    Finds contours in an image using Canny edge detection.
 
     Args:
-        roi_img: BGR изображение
-        threshold1: Нижний порог Canny
-        threshold2: Верхний порог Canny
-        blur_size: Размер ядра размытия
-        filters: Фильтры для контуров
+        roi_img: BGR image
+        threshold1: Lower Canny threshold
+        threshold2: Upper Canny threshold
+        blur_size: Blur kernel size
+        filters: Filters for contours
 
     Returns:
-        Tuple[mask, metrics]: Бинарная маска и метрики
+        Tuple[mask, metrics]: Binary mask and metrics
     """
     if filters is None:
         filters = ContourFilters()
 
-    # Конвертируем в grayscale
+    # Convert to grayscale
     if roi_img.ndim == 3:
         gray = cv2.cvtColor(roi_img, cv2.COLOR_BGR2GRAY)
     else:
         gray = roi_img.copy()
 
-    # Размытие
+    # Blur
     if blur_size > 0:
         k = blur_size if blur_size % 2 == 1 else blur_size + 1
         gray = cv2.GaussianBlur(gray, (k, k), 0)
@@ -84,10 +84,10 @@ def find_contours_on_image(
         L2gradient=bool(l2gradient),
     )
 
-    # Находим контуры
+    # Find contours
     contours, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
-    # Фильтруем и создаём маску
+    # Filter and create the mask
     h, w = roi_img.shape[:2]
     mask = np.zeros((h, w), dtype=np.uint8)
     filtered_count = 0

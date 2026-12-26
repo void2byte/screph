@@ -7,7 +7,7 @@ from typing import Any, Iterable, Mapping
 
 from .contracts import MAX_RESOURCE_OWNERS, _ProjectionAudit, _SourceDocument
 from .io import _normalized_digest, _project_relative_ref
-from .sanitizing import _drop_empty, _sanitize, _sequence
+from .sanitizing import _drop_empty, _bounded_value, _sequence
 
 
 def _collect_resource_catalog(
@@ -143,7 +143,7 @@ def _result_summaries(
             summary["runs"] = [
                 _drop_empty(
                     {
-                        key: _sanitize(
+                        key: _bounded_value(
                             run.get(key),
                             path=f"result_summaries.{source.source_id}.runs[{index}].{key}",
                             profile=profile,

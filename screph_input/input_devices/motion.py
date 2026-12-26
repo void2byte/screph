@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import random
+import sys
 from bisect import bisect_left, bisect_right
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -141,7 +142,6 @@ class _PreparedTrackDatabase:
 def _prepared_cache_key(source, factor):
     if sum(len(track.points) for track in source) < _PREPARED_CACHE_MIN_POINTS:
         return None
-    import sys
     code = track_cache.sources_digest(sys.modules[__name__], _sampling, _protocol)
     return None if code is None else f'{track_cache.tracks_digest(source)}|{factor!r}|{code}'
 
@@ -228,19 +228,28 @@ class _MotionProfile:
     max_curvature: float = math.inf
     distance_jitter: float = 0.05
     candidate_count: int = 1
+    duration_factor: float = 1.0
 
 
 _PROFILE: ContextVar[_MotionProfile] = ContextVar('input_motion_profile', default=_MotionProfile())
 
 
+def valid_duration_factor(value) -> bool:
+    """Only finite positive factors representable on the movement clock."""
+    return type(value) in (int, float) and 0 < value <= sys.float_info.max
+
+
 @contextmanager
 def straightened_motion(straightness: float, *, min_curvature: float = 0.0, max_curvature: float | None = None,
-                        distance_jitter: float = 0.05, candidate_count: int = 1):
-    """Choose and straighten recorded motions inside the block without changing endpoints or timing.
+                        distance_jitter: float = 0.05, candidate_count: int = 1, duration_factor: float = 1.0):
+    """Choose and shape recorded pointer movements inside the block.
 
     Curvature is the maximum lateral departure divided by endpoint distance. Selecting a curvature
     band or applying straightening excludes recordings with backward progress. Distance jitter is a
     fraction of the requested distance, and candidate count controls the size of the random sample.
+    Duration multiplies the device's movement clock for moves and drags only. A factor of 0.5
+    requests half the time, subject to physical step and pacing limits. Clicks and holds retain
+    their own timing.
     """
     if type(straightness) not in (int, float) or not 0 <= straightness <= MAX_STRAIGHTNESS:
         raise ValueError(f'Motion straightness must be within 0..{MAX_STRAIGHTNESS}')
@@ -252,8 +261,11 @@ def straightened_motion(straightness: float, *, min_curvature: float = 0.0, max_
         raise ValueError('Motion distance jitter must be in [0, 1)')
     if type(candidate_count) is not int or candidate_count < 1:
         raise ValueError('Motion candidate count must be a positive integer')
+    if not valid_duration_factor(duration_factor):
+        raise ValueError('Motion duration factor must be positive and finite')
     maximum = math.inf if max_curvature is None else float(max_curvature)
-    profile = _MotionProfile(float(straightness), float(min_curvature), maximum, float(distance_jitter), candidate_count)
+    profile = _MotionProfile(float(straightness), float(min_curvature), maximum, float(distance_jitter),
+                             candidate_count, float(duration_factor))
     token = _PROFILE.set(profile)
     try:
         yield
@@ -269,9 +281,12 @@ def current_motion() -> dict | None:
     profile = _PROFILE.get()
     if profile == _MotionProfile():
         return None
-    return dict(straightness=profile.straightness, min_curvature=profile.min_curvature,
-                max_curvature=None if math.isinf(profile.max_curvature) else profile.max_curvature,
-                distance_jitter=profile.distance_jitter, candidate_count=profile.candidate_count)
+    fields = dict(straightness=profile.straightness, min_curvature=profile.min_curvature,
+                  max_curvature=None if math.isinf(profile.max_curvature) else profile.max_curvature,
+                  distance_jitter=profile.distance_jitter, candidate_count=profile.candidate_count)
+    if profile.duration_factor != 1.0:
+        fields['duration_factor'] = profile.duration_factor
+    return fields
 
 
 def motion_straightness() -> float:

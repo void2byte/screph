@@ -38,6 +38,8 @@ def test_external_presentation_review_actual_widget_reset_and_owner_action(comma
         store=AgentWorkspaceStore(sessions_root=tmp_path / "sessions", mirror_project_history=False),
         state_store=AgentWorkspaceStateStore(path=tmp_path / "state.json"))
     qtbot.addWidget(window)
+    mode = window.views.task_mode_combo
+    mode.setCurrentIndex(mode.findData("manual"))
     window.views.task_edit.setPlainText("Adjust the selected workspace presentation.")
     window.views.codex_desktop_btn.click()
     session = window._chat_execution.external

@@ -420,6 +420,17 @@ def test_graph_editor_large_font_layout_keeps_canvas_and_scrolls_dense_regions()
         _APP.processEvents()
 
 
+def test_empty_temporal_draft_is_editable_but_has_no_executable_stream():
+    graph = GraphSpec(execution_family="temporal")
+    plan = compile_graph_spec(graph)
+
+    assert not plan.compatible
+    assert any("exactly one Frame Stream Input" in issue for issue in plan.issues)
+    assert graph.nodes == []
+    graph.nodes.append(build_graph_node("source_frame_stream", node_id="source"))
+    assert compile_graph_spec(graph).compatible
+
+
 def test_temporal_graph_has_explicit_family_and_refuses_linear_export():
     graph = GraphSpec(
         nodes=[build_graph_node("source_frame_stream", node_id="source")],

@@ -8,12 +8,12 @@ import cv2
 import numpy as np
 
 def odd_kernel_size(v: int) -> int:
-    """Гарантирует нечётный размер ядра ≥1."""
+    """Guarantees an odd kernel size ≥1."""
     k = max(1, int(v))
     return k + 1 if k % 2 == 0 else k
 
 def ensure_mask_uint8(mask: Any) -> Optional[np.ndarray]:
-    """Приводит маску к uint8 2D."""
+    """Converts a mask to uint8 2D."""
     if mask is None:
         return None
     if not isinstance(mask, np.ndarray):
@@ -34,7 +34,7 @@ def ensure_mask_uint8(mask: Any) -> Optional[np.ndarray]:
     return mask
 
 def mask_coverage(mask: Optional[np.ndarray]) -> float:
-    """Доля ненулевых пикселей маски (0.0–1.0)."""
+    """Fraction of non-zero mask pixels (0.0–1.0)."""
     if mask is None or not isinstance(mask, np.ndarray) or mask.size == 0:
         return 0.0
     try:
@@ -45,7 +45,7 @@ def mask_coverage(mask: Optional[np.ndarray]) -> float:
         return 0.0
 
 def apply_morph(mask: np.ndarray, params: Dict[str, Any]) -> np.ndarray:
-    """Применяет морфологические операции (open/close/erode/dilate)."""
+    """Applies morphological operations (open/close/erode/dilate)."""
     open_k = int(params.get("open_k", 0) or 0)
     close_k = int(params.get("close_k", 0) or 0)
     erode_k = int(params.get("erode_k", 0) or 0)
@@ -71,7 +71,7 @@ def apply_morph(mask: np.ndarray, params: Dict[str, Any]) -> np.ndarray:
     return out
 
 def apply_mask_to_image(img: np.ndarray, mask: np.ndarray) -> np.ndarray:
-    """Применяет маску к изображению (bitwise_and)."""
+    """Applies a mask to an image (bitwise_and)."""
     if img is None or mask is None:
         return img
     if not isinstance(img, np.ndarray) or not isinstance(mask, np.ndarray):

@@ -56,6 +56,11 @@ def normalized_parameters(definitions, defaults, values) -> dict[str, Any]:
 
 
 def _parameter_schema(param, *, step_type: str = "") -> dict | None:
+    if (step_type, param.name) in {("condition_value", "path"), ("extract_value", "path"),
+                                    ("condition_text", "text")}:
+        return {"type": "string", "maxLength": 4096}
+    if step_type == "condition_value" and param.name == "expected":
+        return {"type": ["string", "number", "boolean", "null"], "maxLength": 4096}
     if step_type == "layout_regions" and param.name == "rules" and param.kind == "json":
         return {"$ref": "#/$defs/layout_rules"}
     if param.kind in {"int", "float"}:

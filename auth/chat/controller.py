@@ -10,10 +10,7 @@ from urllib.parse import urlsplit
 
 from PySide6.QtCore import QCoreApplication, QObject, QProcess, QProcessEnvironment, QTimer, Signal
 
-from .api import (
-    SupportChatApiError,
-    redact_sensitive,
-)
+from .api import SupportChatApiError
 from .ipc_protocol import (
     OPTIONAL_CAPABILITIES,
     PROTOCOL_CAPABILITIES,
@@ -40,12 +37,15 @@ HELPER_STOP_MS = 3_000
 HELPER_STOP_POLL_MS = 300
 # Reads and separate acts on a request: a message may wait for them, and its field stays open.
 BACKGROUND_OPERATIONS = REQUEST_OPERATIONS | {"protocol.describe", "chat.fetch", "attachment.download"}
-SECRET_ENV_MARKERS = (
-    "TOKEN",
-    "API_KEY",
-    "SECRET",
-    "PASSWORD",
-    "PRIVATE_KEY",
+# The helper gets chat credentials only via its individual IPC commands.
+_HELPER_ENVIRONMENT_NAMES = (
+    "PATH", "HOME", "TMPDIR", "TEMP", "TMP", "LANG", "LANGUAGE", "LC_ALL", "LC_CTYPE", "LC_MESSAGES",
+    "SystemRoot", "WINDIR", "ComSpec", "PATHEXT", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "LOCALAPPDATA", "APPDATA",
+    "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "DYLD_FRAMEWORK_PATH", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR",
+    "QT_QPA_PLATFORM", "QT_QPA_PLATFORM_PLUGIN_PATH", "QT_PLUGIN_PATH", "QT_TRANSLATIONS_PATH",
+    "SCREPH_MODE", "SCREPH_CONFIG_DIR", "SCREPH_API_BASE_URL", "SCREPH_WEBSITE_ROOT",
+    "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "SSL_CERT_FILE", "SSL_CERT_DIR",
+    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "no_proxy", "all_proxy",
 )
 
 
@@ -370,8 +370,8 @@ class SupportChatController(QObject):
                     "Не удалось проверить токен авторизации для чата.",
                 ),
                 code="auth_token_read_failed",
-                debug_detail=f"{type(exc).__name__}: {exc}",
-            ) from exc
+                debug_detail=type(exc).__name__,
+            ) from None
         if token:
             return {"mode": "profile", "access_token": token}
 
@@ -386,12 +386,12 @@ class SupportChatController(QObject):
 
         process = QProcess(self)
         process.setProcessChannelMode(QProcess.ProcessChannelMode.SeparateChannels)
+        # Errors arrive over IPC. Never collect third-party stderr from authenticated requests.
+        process.setStandardErrorFile(QProcess.nullDevice())
         process.setProcessEnvironment(_build_helper_environment())
         process.started.connect(lambda p=process: self._handle_process_started() if self._process is p else None)
         process.readyReadStandardOutput.connect(
             lambda p=process: self._read_stdout() if self._process is p else None)
-        process.readyReadStandardError.connect(
-            lambda p=process: self._read_stderr() if self._process is p else None)
         process.errorOccurred.connect(
             lambda error, p=process: self._handle_process_error(error) if self._process is p else None)
         process.finished.connect(
@@ -402,11 +402,7 @@ class SupportChatController(QObject):
 
         program, args, working_dir = _resolve_helper_command()
         process.setWorkingDirectory(str(working_dir))
-        logger.info(
-            "Starting support chat helper: program=%s args=%s",
-            Path(program).name,
-            _redacted_args(args),
-        )
+        logger.info("Starting support chat helper: program=%s", Path(program).name)
         self.helper_state_changed.emit("starting")
         process.start(program, args)
 
@@ -510,15 +506,6 @@ class SupportChatController(QObject):
             if text:
                 self._handle_response_line(text)
 
-    def _read_stderr(self) -> None:
-        process = self._process
-        if process is None:
-            return
-        text = bytes(process.readAllStandardError()).decode("utf-8", errors="replace")
-        for line in text.splitlines():
-            if line.strip():
-                logger.info("Support chat helper stderr: %s", redact_sensitive(line))
-
     def _handle_response_line(self, line: str) -> None:
         try:
             response = SupportChatResponse.from_wire(json.loads(line))
@@ -538,7 +525,7 @@ class SupportChatController(QObject):
                         "Helper-процесс чата вернул несовместимый IPC response.",
                     ),
                     code="ipc_invalid_response",
-                    debug_detail=f"{type(exc).__name__}: {exc}",
+                    debug_detail=type(exc).__name__,
                 )
             )
             return
@@ -591,12 +578,11 @@ class SupportChatController(QObject):
 
     def _handle_operation_error(self, op: str, error: SupportChatApiError) -> None:
         logger.warning(
-            "Support chat operation failed: op=%s code=%s status=%s retryable=%s detail=%s",
+            "Support chat operation failed: op=%s code=%s status=%s retryable=%s",
             op,
             error.code,
             error.status_code,
             error.retryable,
-            redact_sensitive(error.debug_detail or str(error)),
         )
         # A card shows the failure of its own request; the next poll tells about the whole chat.
         if error.should_suspend_polling and op not in REQUEST_OPERATIONS:
@@ -754,19 +740,12 @@ def _looks_like_python_executable(path: Path) -> bool:
     return name.startswith("python") or name in {"py.exe", "pyw.exe"}
 
 
-def _redacted_args(args: list[str]) -> list[str]:
-    return [redact_sensitive(arg) for arg in args]
-
-
 def _build_helper_environment() -> QProcessEnvironment:
-    environment = QProcessEnvironment.systemEnvironment()
-    for assignment in environment.toStringList():
-        name = assignment.split("=", 1)[0]
-        upper_name = name.upper()
-        if any(marker in upper_name for marker in SECRET_ENV_MARKERS):
-            environment.remove(name)
-        elif upper_name.startswith(("SCREPH_SUPPORT_CHAT_GUEST_", "SCREPH_TOKEN_ORIGINS_")):
-            environment.remove(name)
+    environment = QProcessEnvironment()
+    for name in _HELPER_ENVIRONMENT_NAMES:
+        value = os.environ.get(name)
+        if value is not None:
+            environment.insert(name, value)
     environment.insert("PYTHONIOENCODING", "utf-8")
     environment.insert("PYTHONUNBUFFERED", "1")
     return environment

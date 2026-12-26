@@ -240,14 +240,21 @@ def test_lists_and_search_show_archived_dialogues_without_opening_archives(root,
     assert len(list_workspace_sessions(root, search_text=False, archived=True)) == 2
 
 
-def test_a_dialogue_of_a_connected_agent_ages_once_nobody_waits_in_it(root):
+def age_connected(service, code, days, qtbot):
+    # An MCP reply commits the message before its derived index. Set the test timestamps only once
+    # the writer is idle, otherwise the new index makes an artificially aged folder recent again.
+    store = service._conversations[code].store
+    qtbot.waitUntil(lambda: not store.background_publication.busy, timeout=10000)
+    return age(store, days)
+
+
+def test_a_dialogue_of_a_connected_agent_ages_once_nobody_waits_in_it(root, qtbot):
     service = ConversationService(root)
     client = McpClient("Claude Code", "a" * 32)
     code = service.create(session=client.session, agent=client.name)
     message = service.send(code, "Подвинь рамку")
     service.edit(code, message, "Подвинь рамку кнопки")
     folder = root / service.session_id(code)
-    store = AgentWorkspaceStore(sessions_root=root, session_id=folder.name, mirror_project_history=False)
 
     def reply(outcome, **about):
         service.inbox(client, conversation_id=code)
@@ -260,12 +267,12 @@ def test_a_dialogue_of_a_connected_agent_ages_once_nobody_waits_in_it(root):
     assert session_storage.unfinished_reason(folder) == "unanswered_message"
     reply("question", message_id=message)
     assert session_storage.unfinished_reason(folder) == "unanswered_message"
-    age(store, 100)
+    age_connected(service, code, 100, qtbot)
     one_pass(root)
     assert not archived(root) and not deletable()
     service.dismiss_question(code, f"{code}-2")
     assert not session_storage.unfinished_reason(folder)
-    age(store, 100)
+    age_connected(service, code, 100, qtbot)
     assert deletable() == [folder.name]
     one_pass(root)
     row, = list_workspace_sessions(root, search_text=False, archived=True)

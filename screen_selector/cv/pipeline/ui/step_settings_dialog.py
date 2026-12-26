@@ -342,13 +342,6 @@ class StepSettingsDialog(QDialog):
                 message.setWordWrap(True)
                 self._form.addRow(message)
                 return
-            available = set(
-                getattr(compatibility, "available_before", set()) or set()
-            )
-            declared_inputs = set(
-                getattr(compatibility, "required_inputs", set()) or set()
-            ) | set(getattr(compatibility, "optional_inputs", set()) or set())
-            widget.set_connected(bool(available & declared_inputs))
             widget.params_changed.connect(self._commit_programmable_params)
             widget.save_requested.connect(self._save_programmable_method)
             self._programmable_widget = widget

@@ -233,7 +233,7 @@ def test_dictation_key_belongs_to_the_focused_canvas(keys_scene, qtbot, monkeypa
     view.setFocus()
     qtbot.waitUntil(view.hasFocus)
     assert press(Qt.Key.Key_A, 0x41, "a") == 2 and press(Qt.Key.Key_B, 0x42, "b") == 3
-    assert panel.agent_voice_task_btn.text() == "Голос → AI (B)"
+    assert panel.agent_voice_task_btn.text() == "Диктовать агенту (B)"
 
 
 def _key_event(key, modifiers=Qt.KeyboardModifier.NoModifier):

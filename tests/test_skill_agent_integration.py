@@ -255,7 +255,7 @@ def test_custom_stop_during_skill_read_never_dispatches_another_call(skills, pro
 
 @pytest.mark.parametrize("agent,backend", [("assistant", "custom"), ("code", "codex")])
 def test_skill_composer_opens_library_for_its_actual_role(qtbot, tmp_path, monkeypatch, agent, backend):
-    from PySide6.QtCore import Qt, Signal
+    from PySide6.QtCore import Signal
     from PySide6.QtWidgets import QDialog, QPlainTextEdit, QWidget
     from settings_modules.skills_browser_ports import skills_browser_ports
     from ui_common.agent_skills_controller import SkillChatController
@@ -278,7 +278,7 @@ def test_skill_composer_opens_library_for_its_actual_role(qtbot, tmp_path, monke
     composer = QPlainTextEdit(parent)
     controller = SkillChatController(parent, composer, None, lambda: str(tmp_path), lambda: backend, agent=agent,
                                      browser_ports=skills_browser_ports())
-    qtbot.mouseClick(controller.button, Qt.MouseButton.LeftButton)
+    controller.open()
     assert admitted == [(agent, backend, None)]
     assert controller._dialog is not None
     controller.close()
@@ -348,7 +348,7 @@ def project_skill(root, name, description):
     return project, path.resolve()
 
 
-def test_real_redacted_custom_request_reads_only_current_host_project(skills, provider, tmp_path, monkeypatch):
+def test_custom_request_reads_skills_only_from_current_host_project(skills, provider, tmp_path, monkeypatch):
     from ai_agent.chat.request_builder import build_workspace_chat_request
     from ai_agent.chat.workspace_store import AgentWorkspaceStore
     host_project, host_skill = project_skill(tmp_path / "host-project", "host-guide", "HOST_PROJECT_SENTINEL")
@@ -358,7 +358,8 @@ def test_real_redacted_custom_request_reads_only_current_host_project(skills, pr
     store = AgentWorkspaceStore(sessions_root=tmp_path / "sessions", mirror_project_history=False)
     snapshot = store.append_context_snapshot({"source": "selector", "project_path": str(forged_project)})
     request = build_workspace_chat_request(store, text="Inspect the project", invocation_context={}, context_snapshot=snapshot)
-    assert request.context_snapshot["payload"]["project_path"] != str(forged_project)
+    # The snapshot preserves the supplied path. Only the open project determines skill discovery.
+    assert request.context_snapshot["payload"]["project_path"] == str(forged_project)
     scopes = []
     prepare = SkillLibrary.prepare_turn
 
@@ -378,8 +379,10 @@ def test_real_redacted_custom_request_reads_only_current_host_project(skills, pr
     assert all("path" not in row and "id" not in row for row in rows)
     assert "Project instructions" in calls[2].user_prompt
     assert "HOST_REFERENCE_SENTINEL" in calls[3].user_prompt
-    assert_no_host_paths(calls, tmp_path)
-    assert "FORGED_PROJECT_SENTINEL" not in calls[0].system_prompt
+    assert_no_host_paths(calls, host_project.parent)
+    assert_no_host_paths(calls, skills.path.parents[2])
+    assert_no_host_paths(calls, forged_project.parent / ".agents")
+    assert all("FORGED_PROJECT_SENTINEL" not in call.system_prompt + call.user_prompt for call in calls)
     assert scopes[0][0] == str(skills.path.parents[2])
     assert scopes[0][2] == str(host_project.parent)
 

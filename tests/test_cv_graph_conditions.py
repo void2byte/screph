@@ -169,7 +169,13 @@ def test_boolean_not_has_one_required_input_and_does_not_run_unused_b(monkeypatc
     monkeypatch.setattr(method_registry.get_method_by_step_type("canny"), "run_node_result", unexpected_run)
     _, trace = _run(graph)
     assert next(entry for entry in trace if entry["id"] == "choice")["debug"]["selected_branch"] == "false"
+    graph.edges = [edge for edge in graph.edges if edge.target_node_id != "unused"]
+    plan = compile_graph_spec(graph)
+    assert plan.compatible
+    assert not any(edge.target_node_id == "condition" and edge.target_port_key == "b" for edge in plan.edges)
+    assert any(edge.target_port_key == "b" for edge in graph.edges)
     graph.nodes[2].params["operator"] = "and"
+    assert not compile_graph_spec(graph).compatible
     graph.edges = [edge for edge in graph.edges if not (edge.target_node_id == "condition" and edge.target_port_key == "b")]
     assert not compile_graph_spec(graph).compatible
 

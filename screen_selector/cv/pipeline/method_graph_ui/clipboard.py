@@ -14,6 +14,7 @@ from .comment_frames import (
 )
 from .edit_ops import connect_graph_nodes
 from .models import (
+    UNIQUE_NODE_TYPES,
     GraphEdgeSpec,
     GraphNodeSpec,
     GraphSpec,
@@ -30,12 +31,6 @@ METHOD_FLOW_CLIPBOARD_KIND = "screph.method_flow.clipboard"
 METHOD_FLOW_CLIPBOARD_VERSION = 1
 METHOD_FLOW_CLIPBOARD_SCHEMA_VERSION = "0.1.0"
 DEFAULT_PASTE_OFFSET = (48.0, 48.0)
-_UNIQUE_NODE_TYPES = {
-    "source_image",
-    "source_point_prompt",
-    "source_frame_stream",
-    "result_output",
-}
 
 
 @dataclass
@@ -204,7 +199,7 @@ def paste_clipboard_package(
     package_unique_counts: dict[str, int] = {}
     for source_node in (package.nodes or []):
         node_type = str(source_node.node_type or "").strip()
-        if node_type in _UNIQUE_NODE_TYPES:
+        if node_type in UNIQUE_NODE_TYPES:
             package_unique_counts[node_type] = package_unique_counts.get(node_type, 0) + 1
     duplicated_package_types = sorted(
         node_type
@@ -219,7 +214,7 @@ def paste_clipboard_package(
         )
 
     existing_unique_nodes: dict[str, GraphNodeSpec] = {}
-    for node_type in _UNIQUE_NODE_TYPES:
+    for node_type in UNIQUE_NODE_TYPES:
         matches = [
             node
             for node in (spec.nodes or [])

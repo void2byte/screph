@@ -54,7 +54,7 @@ def owned_file(root: Path, relative: str) -> Path:
     return path
 
 
-def inspect_delivery(descriptor: Path, cv_records: dict) -> dict:
+def inspect_delivery(descriptor: Path, cv_records: dict, *, native_payload: dict[str, bytes] | None = None) -> dict:
     from screen_selector.selector.persistence.project_package_reader import ProjectPackageReader
     from screen_selector.selector.persistence.project_location import resolve_project_location
     from screen_selector.cv.code_export import capture_project_subjects, generate_bundle
@@ -72,7 +72,7 @@ def inspect_delivery(descriptor: Path, cv_records: dict) -> dict:
         subject = by_run.get(record['run_id'])
         if subject is None or subject.source_binding['roi'] != record['roi']:
             raise AssertionError('CV-result/ROI изменились при сохранении')
-        bundle = generate_bundle(subject)
+        bundle = generate_bundle(subject, native_payload=native_payload)
         if not bundle.ready:
             raise AssertionError(f'Не доставлен код CV: {bundle.issues}')
         folder = 'cv_methods/' + bundle.manifest['package_name']

@@ -54,7 +54,6 @@ class _FakeRuntime:
         self.settings_manager = _FakeSettingsManager()
         self.settings = SimpleNamespace(
             policy=SimpleNamespace(),
-            show_redaction_report=True,
             attachment_retention_mode="copy",
         )
         self.history_store = None

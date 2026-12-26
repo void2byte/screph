@@ -239,7 +239,6 @@ def test_capture_explain_automation_context_and_open_folder(monkeypatch, tmp_pat
                 "raw_events_exported": True,
                 "agent_context_exported": True,
                 "event_stream": {"provider": "raw_input"},
-                "redaction": {"state": "disabled", "enabled": False},
                 "artifacts": {"agent_summary": "agent/context_summary.md"},
             }
         ),

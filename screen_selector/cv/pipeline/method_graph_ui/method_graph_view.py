@@ -29,9 +29,8 @@ from PySide6.QtWidgets import (
 
 from ui_common.assets import load_icon
 
-from .compiler import compile_graph_spec
 from .graph_layout import (
-    aligned_node_positions, dependency_layout, distributed_node_positions,
+    aligned_node_positions, auto_layout_graph, distributed_node_positions,
     nearest_free_translation,
 )
 from .validation import analyze_graph_spec
@@ -332,32 +331,16 @@ class CVMethodGraphViewWidget(QWidget):
             entry = node_reports.get(str(node.id or ""))
             if entry is None:
                 continue
-            missing_input_keys = [
-                str(getattr(port, "key", "") or "")
-                for port in (node.inputs or ())
-                if not bool(getattr(port, "optional", False))
-                and not any(
-                    str(edge.target_node_id or "") == str(node.id or "")
-                    and str(edge.target_port_key or "") == str(getattr(port, "key", "") or "")
-                    and bool(getattr(edge, "enabled", True))
-                    for edge in (self._graph_spec.edges or [])
-                )
-            ]
+            missing_input_keys = sorted(entry.required_input_ports - entry.connected_input_ports)
             validation_map[str(node.id or "")] = {
                 "in_execution": bool(getattr(entry, "in_execution", True)),
                 "issues": list(getattr(entry, "issues", []) or []),
                 "warnings": list(getattr(entry, "warnings", []) or []),
                 "notes": list(getattr(entry, "notes", []) or []),
                 "missing_input_keys": missing_input_keys,
-                "available_inputs": sorted(
-                    str(item) for item in (getattr(entry, "available_inputs", set()) or set())
-                ),
-                "required_inputs": sorted(
-                    str(item) for item in (getattr(entry, "required_inputs", set()) or set())
-                ),
-                "optional_inputs": sorted(
-                    str(item) for item in (getattr(entry, "optional_inputs", set()) or set())
-                ),
+                "connected_input_ports": sorted(entry.connected_input_ports),
+                "required_input_ports": sorted(entry.required_input_ports),
+                "optional_input_ports": sorted(entry.optional_input_ports),
                 "outputs": sorted(
                     str(item) for item in (getattr(entry, "outputs", set()) or set())
                 ),
@@ -375,22 +358,12 @@ class CVMethodGraphViewWidget(QWidget):
         self._apply_validation_report()
 
     def auto_layout(self) -> None:
-        spec = self._graph_spec
-        plan = compile_graph_spec(spec)
-        nodes_by_id = {node.id: node for node in (spec.nodes or [])}
-        sizes = {
-            node_id: (item.width, item.total_height) if (item := self._node_items.get(node_id)) is not None
-            else (_estimated_node_total_width(node), _estimated_node_total_height(node))
-            for node_id, node in nodes_by_id.items()
-        }
-        positions = dependency_layout(
-            spec, plan.ordered_node_ids, sizes,
-            {node_id for node_id, item in self._node_items.items() if item.is_locked()},
+        auto_layout_graph(
+            self._graph_spec,
+            measured_sizes={key: (item.width, item.total_height) for key, item in self._node_items.items()},
             horizontal_spacing=self._auto_layout_horizontal_spacing,
             vertical_spacing=self._auto_layout_vertical_spacing,
         )
-        for node_id, position in positions.items():
-            nodes_by_id[node_id].position = position
         self._rebuild_scene()
         self.changed.emit()
 
@@ -732,16 +705,6 @@ class CVMethodGraphViewWidget(QWidget):
         return type(item).__name__ if item is not None else "None"
 
     @staticmethod
-    def _port_info_from_model_port(port: object, *, direction: str, is_output: bool) -> dict[str, Any]:
-        return {
-            "direction": str(direction or ""),
-            "is_output": bool(is_output),
-            "key": str(getattr(port, "key", "") or ""),
-            "kind": str(getattr(port, "kind", "") or ""),
-            "optional": bool(getattr(port, "optional", False)),
-        }
-
-    @staticmethod
     def _drag_ports_compatible(start_port: dict[str, Any], target_port: dict[str, Any]) -> bool:
         if not start_port or not target_port:
             return False
@@ -767,7 +730,9 @@ class CVMethodGraphViewWidget(QWidget):
             if self._drag_ports_compatible(start_port, port_info)
         ]
         exact_port = hovered_port if self._drag_ports_compatible(start_port, hovered_port or {}) else None
-        selected_port = exact_port or (compatible_ports[0] if compatible_ports else None)
+        selected_port = exact_port
+        if hovered_port is None and len(compatible_ports) == 1:
+            selected_port = compatible_ports[0]
         return node_item, hovered_port, selected_port, target_ports
 
     def _find_graph_item_at(self, scene_pos: QPointF) -> _NodeItem | _EdgeItem | _CommentFrameItem | None:
@@ -1007,38 +972,8 @@ class CVMethodGraphViewWidget(QWidget):
                     result.append(edge)
         return result
 
-    def _connected_edges_for_port_keys(
-        self,
-        node_id: str,
-        port_keys: list[str] | set[str] | tuple[str, ...],
-        *,
-        is_output: bool,
-    ) -> list[GraphEdgeSpec]:
-        normalized_keys = {
-            str(port_key or "").strip()
-            for port_key in (port_keys or ())
-            if str(port_key or "").strip()
-        }
-        if not normalized_keys:
-            return []
-        result: list[GraphEdgeSpec] = []
-        seen_edge_ids: set[str] = set()
-        for port_key in normalized_keys:
-            for edge in self._connected_edges_for_port(node_id, port_key, is_output=is_output):
-                edge_id = str(getattr(edge, "id", "") or "")
-                if edge_id and edge_id in seen_edge_ids:
-                    continue
-                if edge_id:
-                    seen_edge_ids.add(edge_id)
-                result.append(edge)
-        return result
-
     def _connected_edges_for_port_info(self, node_id: str, port_info: dict[str, Any]) -> list[GraphEdgeSpec]:
-        return self._connected_edges_for_port_keys(
-            node_id,
-            list(port_info.get("match_keys") or [str(port_info.get("key") or "")]),
-            is_output=bool(port_info.get("is_output", False)),
-        )
+        return self._connected_edges_for_port(node_id, port_info["key"], is_output=port_info["is_output"])
 
     def _has_active_connection_drag(self) -> bool:
         return self._drag_connection is not None
@@ -1330,10 +1265,14 @@ class CVMethodGraphViewWidget(QWidget):
                 preview_mode = "invalid"
                 target_port = None
             elif target_port is None:
-                expected_side = "input" if bool(start_port.get("is_output", False)) else "output"
-                invalid_reason = QCoreApplication.translate('CVMethodGraphView', "Для этого соединения нет поддерживаемых {side} портов.").format(
-                    side=QCoreApplication.translate('CVMethodGraphView', "входных") if expected_side == "input" else QCoreApplication.translate('CVMethodGraphView', "выходных")
-                )
+                if any(self._drag_ports_compatible(start_port, port) for port in target_ports):
+                    invalid_reason = QCoreApplication.translate(
+                        "CVMethodGraphView", "Укажите нужный порт на карточке."
+                    )
+                else:
+                    invalid_reason = QCoreApplication.translate(
+                        "CVMethodGraphView", "Нет подходящего порта для этого типа данных."
+                    )
                 preview_mode = "invalid"
             else:
                 exact_match = bool(
@@ -1498,73 +1437,37 @@ class CVMethodGraphViewWidget(QWidget):
             )
         )
         existing_edge_id = ""
-        if not bool(port_info.get("is_output", False)) and connected_edges:
+        dragging_output = port_info["is_output"]
+        move_existing = (
+            bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+            if dragging_output else not port_info["multi_input"]
+        )
+        if connected_edges and move_existing:
             edge = connected_edges[0]
-            fixed_node_item = self._node_items.get(str(edge.source_node_id or ""))
-            if fixed_node_item is not None:
-                if fixed_node_item.is_locked():
+            if len(connected_edges) > 1:
+                chooser = getattr(self._controller, "_choose_detach_edge_for_output", None)
+                if chooser is None:
                     return False
-                _source_port_index, source_port_info = fixed_node_item._find_display_port(
-                    str(edge.source_port_key or ""),
-                    is_output=True,
+                selected_id = chooser(
+                    node_item.node.id, port_info["key"], connected_edges, event.globalPosition().toPoint()
                 )
-                drag_mode = "detach"
-                request_node_item = fixed_node_item
-                request_port = {
-                    "direction": "output",
-                    "is_output": True,
-                    "key": str(edge.source_port_key or ""),
-                    "kind": str((source_port_info or {}).get("kind") or port_info.get("kind") or ""),
-                    "optional": False,
-                }
-                scene_start = fixed_node_item.mapToScene(
-                    fixed_node_item.port_anchor(str(edge.source_port_key or ""), is_output=True)
-                )
-                existing_edge_id = str(edge.id or "")
-        elif bool(port_info.get("is_output", False)) and len(connected_edges) == 1:
-            edge = connected_edges[0]
-            fixed_node_item = self._node_items.get(str(edge.target_node_id or ""))
-            if fixed_node_item is not None:
-                if fixed_node_item.is_locked():
-                    return False
-                _target_port_index, target_port_info = fixed_node_item._find_display_port(
-                    str(edge.target_port_key or ""),
-                    is_output=False,
-                )
-                drag_mode = "detach"
-                request_node_item = fixed_node_item
-                request_port = {
-                    "direction": "input",
-                    "is_output": False,
-                    "key": str(edge.target_port_key or ""),
-                    "kind": str((target_port_info or {}).get("kind") or port_info.get("kind") or ""),
-                    "optional": False,
-                }
-                scene_start = fixed_node_item.mapToScene(
-                    fixed_node_item.port_anchor(str(edge.target_port_key or ""), is_output=False)
-                )
-                existing_edge_id = str(edge.id or "")
-        elif bool(port_info.get("is_output", False)) and len(connected_edges) > 1:
-            chooser = getattr(self._controller, "_choose_detach_edge_for_output", None)
-            selected_edge_id = ""
-            if callable(chooser):
-                selected_edge_id = str(
-                    chooser(
-                        str(node_item.node.id or ""),
-                        str(port_info.get("key") or ""),
-                        list(connected_edges),
-                        event.globalPosition().toPoint(),
-                    )
-                    or ""
-                ).strip()
-            if selected_edge_id == "__new__":
-                selected_edge_id = ""
-            elif not selected_edge_id:
-                event.accept()
-                return True
-            else:
-                drag_mode = "detach"
-                existing_edge_id = selected_edge_id
+                edge = next((candidate for candidate in connected_edges if candidate.id == selected_id), None)
+                if edge is None:
+                    event.accept()
+                    return True
+            fixed_id = edge.target_node_id if dragging_output else edge.source_node_id
+            fixed_key = edge.target_port_key if dragging_output else edge.source_port_key
+            fixed_item = self._node_items.get(fixed_id)
+            if fixed_item is None or fixed_item.is_locked():
+                return False
+            _, fixed_port = fixed_item._find_display_port(fixed_key, is_output=not dragging_output)
+            if fixed_port is None:
+                return False
+            drag_mode = "detach"
+            request_node_item = fixed_item
+            request_port = dict(fixed_port)
+            scene_start = fixed_item.mapToScene(fixed_item.port_anchor(fixed_key, is_output=not dragging_output))
+            existing_edge_id = edge.id
         self._drag_connection = {
             "mode": drag_mode,
             "node_item": node_item,
@@ -1762,32 +1665,21 @@ class CVMethodGraphViewWidget(QWidget):
             QCoreApplication.translate('CVMethodGraphView', "Выходной порт") if direction == "output" else QCoreApplication.translate('CVMethodGraphView', "Входной порт"),
             QCoreApplication.translate('CVMethodGraphView', "- ключ: {key}").format(key=port_key),
             QCoreApplication.translate('CVMethodGraphView', "- тип: {kind}").format(kind=kind),
-            QCoreApplication.translate('CVMethodGraphView', "- необязательный: {value}").format(value=bool(port_info.get("optional", False))),
             QCoreApplication.translate('CVMethodGraphView', "- соединений: {count}").format(count=len(connected_edges)),
             QCoreApplication.translate('CVMethodGraphView', "- заблокирован: {value}").format(value=node_item.is_locked()),
         ]
-        if str(port_info.get("display_role") or "") == "collapsed_result":
-            lines.append(
-                QCoreApplication.translate('CVMethodGraphView', "- видимый режим результата: {mode}").format(
-                    mode=str(port_info.get("display_mode_label") or "")
-                )
-            )
-            lines.append(
-                QCoreApplication.translate('CVMethodGraphView', "- фактический runtime-порт: {key}:{kind}").format(
-                    key=port_key,
-                    kind=kind,
-                )
-            )
-        node_validation = dict(self._validation_node_map.get(node_id, {}) or {})
-        available_inputs = {
-            str(item) for item in (node_validation.get("available_inputs") or []) if str(item).strip()
-        }
-        required_inputs = {
-            str(item) for item in (node_validation.get("required_inputs") or []) if str(item).strip()
-        }
-        optional_inputs = {
-            str(item) for item in (node_validation.get("optional_inputs") or []) if str(item).strip()
-        }
+        node_validation = self._validation_node_map.get(node_id, {})
+        required = port_key in node_validation.get("required_input_ports", ())
+        if direction == "output":
+            lines.append(QCoreApplication.translate(
+                "CVMethodGraphView", "Перетащите для новой ветви. Shift и перетаскивание изменяют существующее соединение."
+            ))
+        elif port_info["multi_input"]:
+            lines.append(QCoreApplication.translate(
+                "CVMethodGraphView", "Можно подключить несколько выходов. Перетаскивание добавляет соединение."
+            ))
+        else:
+            lines.append(QCoreApplication.translate("CVMethodGraphView", "Один источник для этого входа."))
         stale_inputs = {
             str(item) for item in (node_validation.get("stale_inputs") or []) if str(item).strip()
         }
@@ -1812,14 +1704,12 @@ class CVMethodGraphViewWidget(QWidget):
         if not filtered_suggestions:
             filtered_suggestions = list(adapter_suggestions)
         if not bool(port_info.get("is_output", False)):
-            if kind in required_inputs:
+            if required:
                 lines.append(QCoreApplication.translate('CVMethodGraphView', "- контракт: обязательный вход"))
-            elif kind in optional_inputs:
+            elif port_key in node_validation.get("optional_input_ports", ()):
                 lines.append(QCoreApplication.translate('CVMethodGraphView', "- контракт: необязательный вход"))
-            if kind in available_inputs:
-                lines.append(QCoreApplication.translate('CVMethodGraphView', "- состояние графа: доступно во входящем потоке"))
-            elif kind in required_inputs:
-                lines.append(QCoreApplication.translate('CVMethodGraphView', "- состояние графа: сейчас недоступно во входящем потоке"))
+            if port_key in node_validation.get("connected_input_ports", ()):
+                lines.append(QCoreApplication.translate('CVMethodGraphView', "- состояние графа: подключён"))
         if not bool(port_info.get("is_output", False)) and port_key in set(node_validation.get("missing_input_keys") or []):
             lines.append(QCoreApplication.translate('CVMethodGraphView', "- состояние: отсутствует обязательный вход"))
         if not bool(port_info.get("is_output", False)) and kind in stale_inputs:

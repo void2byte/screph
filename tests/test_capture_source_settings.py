@@ -710,20 +710,6 @@ def test_capture_settings_store_recording_strategy_and_action_sequence_settings(
     )
 
 
-def test_capture_settings_store_privacy_redaction_setting(
-    isolated_capture_settings_runtime,
-):
-    fake_manager = isolated_capture_settings_runtime
-    settings = CaptureSettings(settings_manager=fake_manager)
-
-    assert settings.privacy_settings.redaction_enabled is False
-    settings.update_privacy_settings(redaction_enabled=True)
-
-    data = settings.get_settings_dict()
-    assert data["privacy_settings"]["redaction_enabled"] is True
-    assert fake_manager.values["capture.privacy.redaction_enabled"] is True
-
-
 def test_capture_legacy_settings_file_reports_issue_and_resets(
     tmp_path,
     isolated_capture_settings_runtime,

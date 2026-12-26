@@ -223,7 +223,6 @@ class RecordingUiInspector(QDialog):
             "protected_target": QCoreApplication.translate('RecordingUiInspector', "Защищённый элемент"),
             "incomplete_ancestry": QCoreApplication.translate('RecordingUiInspector', "Неполная иерархия"),
             "missing_window": QCoreApplication.translate('RecordingUiInspector', "Окно не найдено"),
-            "masked_selector": QCoreApplication.translate('RecordingUiInspector', "Селектор скрыт"),
             "truncated_selector": QCoreApplication.translate('RecordingUiInspector', "Селектор обрезан"),
             "weak_target": QCoreApplication.translate('RecordingUiInspector', "У цели нет AutomationId или имени"),
             "weak_window": QCoreApplication.translate('RecordingUiInspector', "У окна нет имени, AutomationId или класса"),

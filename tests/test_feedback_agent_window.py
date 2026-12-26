@@ -249,9 +249,18 @@ def choose(desk, name):
 
 
 def visible(desk):
+    """Include actual, reachable actions under More when the translated buttons do not fit."""
+    from ui_common.agent_chat.footer import ChatFooter
+
     window = desk.window
-    return {name for name in ("send_button", "open_task", "setup_button", "connect_button", "phrase_button")
-            if getattr(window, name).isVisible()}
+    footer = window.findChild(ChatFooter)
+    if footer.more.isVisible():
+        footer.popup.popup(footer.more.mapToGlobal(QPoint()))
+    try:
+        return {name for name in ("send_button", "open_task", "setup_button", "connect_button", "phrase_button")
+                if getattr(window, name).isVisible()}
+    finally:
+        footer.popup.close()
 
 
 def write(desk, text):
@@ -494,6 +503,16 @@ def test_deleted_frames_are_taken_out_of_their_set(desk):
     desk.window.refresh()
     button.click()
     assert listed(desk) == ["1: Рамка «Поле 5»"] and desk.window.editor.toPlainText() == "1: Рамка"
+
+
+def test_a_model_problem_leads_to_connections_and_keeps_the_draft(desk):
+    desk.messages.show(replace(screph(hint="Нужен ключ"), configure_model=lambda: desk.opened.append("models")))
+    write(desk, "Разметь меню")
+    assert desk.window.hint_label.text() == "Нужен ключ" and visible(desk) == {"send_button", "setup_button"}
+    desk.window.setup_button.click()
+    assert desk.opened == ["models"] and desk.draft.text == "Разметь меню"
+    desk.messages.show(screph())
+    assert visible(desk) == {"send_button"} and desk.draft.text == "Разметь меню"
 
 
 def test_without_agents_the_window_leads_to_their_setup(desk):

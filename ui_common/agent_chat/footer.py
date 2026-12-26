@@ -1,65 +1,143 @@
-"""Two groups that share a footer row or wrap at their useful content width."""
-from PySide6.QtCore import QRect, QSize, Qt
-from PySide6.QtWidgets import QHBoxLayout, QLayout
+"""A single row of chat controls. A narrow row moves the actual controls into «Ещё»."""
+from __future__ import annotations
+
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer
+from PySide6.QtWidgets import QAbstractButton, QHBoxLayout, QLabel, QLayout, QSizePolicy, QToolButton, QVBoxLayout, QWidget
+
+from .controls import ChatIconButton, ChatOptionsMenu
 
 
-class ChatFooterLayout(QLayout):
-    def __init__(self):
-        super().__init__()
-        self.setContentsMargins(0, 0, 0, 0)
-        self.setSpacing(6)
-        self._items = []
-        self.leading = QHBoxLayout()
-        self.trailing = QHBoxLayout()
-        for group in (self.leading, self.trailing):
-            group.setContentsMargins(0, 0, 0, 0)
-            group.setSpacing(4)
-            group.setProperty("screph_keep_spread_row", True)
-            self.addChildLayout(group)
-            self.addItem(group)
+class ChatFooter(QWidget):
+    """Keep primary actions in sight. A higher priority stays in the row longer."""
 
-    def addItem(self, item):
-        self._items.append(item)
-        self.invalidate()
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self._row = QHBoxLayout(self)
+        self._row.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
+        self._row.setProperty("screph_keep_spread_row", True)
+        self._row.setContentsMargins(0, 0, 0, 0)
+        self._row.setSpacing(4)
+        self._row.addStretch()
+        self.more = ChatIconButton("more", self)
+        self.more.setObjectName("chatFooterMore")
+        self.more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.popup = ChatOptionsMenu(self.more)
+        self.more.setMenu(self.popup)
+        self._row.addWidget(self.more)
+        self.more.hide()
+        self._start = []
+        self._end = []
+        self._choices = {}
+        self._folded = set()
+        self._update = QTimer(self)
+        self._update.setSingleShot(True)
+        self._update.timeout.connect(self._arrange)
+        self.popup.aboutToShow.connect(self._captions)
+        self._captions()
 
-    def count(self):
-        return len(self._items)
+    def add(self, widget, *, leading=False, priority=None, field=None):
+        """Unranked controls are pinned. The owner still decides availability and visibility."""
+        group = self._start if leading else self._end
+        position = sum(w not in self._folded for w in group) if leading else -1
+        group.append(widget)
+        if priority is None:
+            self._row.insertWidget(position, widget)
+        else:
+            # The host can move even while its child has been hidden by the domain.
+            # Its own visibility never overrides e.g. the choice of backend or the busy state.
+            host = QWidget(self)
+            box = QVBoxLayout(host)
+            box.setContentsMargins(0, 0, 0, 0)
+            box.setSpacing(2)
+            caption = QLabel(host)
+            caption.setTextFormat(Qt.TextFormat.PlainText)
+            caption.setBuddy(field if field is not None else widget)
+            caption.hide()
+            box.addWidget(caption)
+            box.addWidget(widget)
+            self._choices[widget] = (priority, host, caption)
+            if isinstance(widget, QAbstractButton):
+                widget.clicked.connect(self.popup.close)
+            widget.installEventFilter(self)
+            host.installEventFilter(self)
+            self._row.insertWidget(position, host)
+        self._update.start(0)
 
-    def itemAt(self, index):
-        return self._items[index] if 0 <= index < len(self._items) else None
+    def _captions(self):
+        self.more.set_label(self.tr("Ещё"))
+        for _, _, caption in self._choices.values():
+            caption.setText(caption.buddy().accessibleName())
+        # Qt caches the geometry of the single QWidgetAction between openings.
+        action, = self.popup.actions()
+        self.popup.removeAction(action)
+        self.popup.addAction(action)
 
-    def takeAt(self, index):
-        return self._items.pop(index) if 0 <= index < len(self._items) else None
+    def _present(self):
+        return [w for w in self._start + self._end if not w.isHidden()]
 
-    def expandingDirections(self):
-        return Qt.Orientation.Horizontal
-
-    def hasHeightForWidth(self):
-        return True
+    def _size(self, controls):
+        sizes = [w.sizeHint().expandedTo(w.minimumSizeHint()).expandedTo(w.minimumSize()) for w in controls]
+        return QSize(sum(s.width() for s in sizes) + self._row.spacing() * max(0, len(sizes) - 1),
+                     max((s.height() for s in sizes), default=0))
 
     def sizeHint(self):
-        left, right = self.leading.sizeHint(), self.trailing.sizeHint()
-        return QSize(left.width() + self.spacing() + right.width(), max(left.height(), right.height()))
+        return self._size(self._present())
 
-    def minimumSize(self):
-        left, right = self.leading.minimumSize(), self.trailing.minimumSize()
-        return QSize(max(left.width(), right.width()), max(left.height(), right.height()))
+    def minimumSizeHint(self):
+        controls = self._present()
+        pinned = [w for w in controls if w not in self._choices]
+        if len(pinned) < len(controls):
+            pinned.append(self.more)
+        return self._size(pinned)
 
-    def heightForWidth(self, width):
-        left, right = self.leading.sizeHint(), self.trailing.sizeHint()
-        if width < left.width() + self.spacing() + right.width():
-            return left.height() + self.spacing() + right.height()
-        return max(left.height(), right.height())
+    def _arrange(self):
+        if not self.isVisible():
+            return
+        controls = self._present()
+        folded = set()
+        if self._size(controls).width() > self.width():
+            candidates = sorted((w for w in controls if w in self._choices), key=lambda w: self._choices[w][0])
+            for widget in candidates:
+                folded.add(widget)
+                if self._size([w for w in controls if w not in folded] + [self.more]).width() <= self.width():
+                    break
+        if folded != self._folded:
+            self.popup.close()
+            self._folded = folded
+        self.more.setVisible(bool(folded))
+        for widget, (_, host, caption) in self._choices.items():
+            in_menu = widget in folded
+            caption.setVisible(in_menu and bool(caption.buddy().accessibleName())
+                               and not (isinstance(widget, QAbstractButton) and widget.text()))
+            if in_menu and host.parentWidget() is self:
+                self.popup.content_layout.addWidget(host)
+            elif not in_menu and host.parentWidget() is not self:
+                # Restore registration order on either side of the spacer.
+                order = self._start if widget in self._start else self._end
+                previous = sum(w not in folded for w in order[:order.index(widget)])
+                index = previous if widget in self._start else self._row.indexOf(self.more) + 1 + previous
+                self._row.insertWidget(index, host)
+            host.setVisible(not widget.isHidden())
 
-    def setGeometry(self, rect):
-        super().setGeometry(rect)
-        left, right = self.leading.sizeHint(), self.trailing.sizeHint()
-        wrapped = rect.width() < left.width() + self.spacing() + right.width()
-        left_width = min(left.width(), rect.width())
-        right_width = min(right.width(), rect.width())
-        row_height = max(left.height(), right.height())
-        self.leading.setGeometry(QRect(rect.x(), rect.y(), left_width,
-                                       left.height() if wrapped else row_height))
-        right_y = rect.y() + left.height() + self.spacing() if wrapped else rect.y()
-        self.trailing.setGeometry(QRect(rect.right() - right_width + 1, right_y, right_width,
-                                        right.height() if wrapped else row_height))
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._arrange()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._arrange()
+
+    def eventFilter(self, source, event):
+        if event.type() in (QEvent.Type.ShowToParent, QEvent.Type.HideToParent, QEvent.Type.LayoutRequest):
+            if source in self._choices and event.type() != QEvent.Type.LayoutRequest:
+                self._choices[source][1].setVisible(not source.isHidden())
+            self._update.start(0)
+        return False
+
+    def event(self, event):
+        if event.type() == QEvent.Type.LayoutRequest:
+            self._update.start(0)
+        elif event.type() == QEvent.Type.LanguageChange:
+            self._captions()
+        return super().event(event)

@@ -52,6 +52,44 @@ class SelectorChatTab(QObject):
         """The person sees the chat itself in the tab."""
         return self.holds_chat() and self.on_screen()
 
+    def task_window(self, session_id):
+        """The MCP task owns the review. The Selector owns its field and object picker."""
+        window = self.workspace
+        if window is None:
+            return None
+        task = conversation_coordinator().owner_window(session_id, window.store.sessions_root)
+        if task is not None and task.runtime is window.runtime and task.connected_task:
+            return task
+        return None
+
+    def _waiting_task(self):
+        runtime = getattr(self._main_window, "ai_agent_runtime", None)
+        waiting = [task for task in conversation_coordinator().windows()
+                   if task.runtime is runtime and task.connected_task
+                   and task.live_dialogue().state == "decision"]
+        return waiting[0] if len(waiting) == 1 else None
+
+    @staticmethod
+    def _show_waiting(window, task) -> bool:
+        if task is None or window.has_live_task() or window.views.draft_pending():
+            return False
+        window.conversations.open(task.store.session_id)
+        return window.store.session_id == task.store.session_id
+
+    def open_waiting(self) -> bool:
+        """A single waiting review can be shown directly from the Selector's badge."""
+        task = self._waiting_task()
+        if task is None:
+            return False
+        window = self._make()
+        if window is None or not self._show_waiting(window, task):
+            return False
+        if not self.in_sight() and not window.isVisible():
+            self._tabs.show_chat()
+            self._dock()
+        window.bring_to_person()
+        return True
+
     # -- a message about the objects of a menu
 
     @property
@@ -72,7 +110,9 @@ class SelectorChatTab(QObject):
         if last is None or last.own:
             self._write(self._open_own(last), references)
             return
-        window = open_selector_agent_workspace(self._main_window)
+        window = self._message_window()
+        if window is None:
+            return
         window.views.status_label.clear()  # a refusal of the window will stand here alone
         agent_roster().open_connected(last, window, partial(self._write_to, last.agent, window, references))
 
@@ -87,11 +127,18 @@ class SelectorChatTab(QObject):
         window.conversations.show_screph()
         return window
 
+    def _message_window(self):
+        self._tabs.show_chat()
+        window = self._make()
+        if window is not None and not self.holds_chat():
+            self._dock()
+        return window
+
     def _write_to(self, agent: str, window, references: Sequence[Mapping[str, Any]], conversation_id: str) -> None:
         """The objects are for this dialogue alone: no other field gets them when it has not opened."""
         shows = next((item for item in (window, *conversation_coordinator().windows())
                       if item.owner is self._main_window and item.attachments is not None
-                      and item.conversations.shows(conversation_id)), None)
+                      and item.conversations.shown[1] == conversation_id), None)
         if shows is not None:
             self._write(shows, references)
             return
@@ -165,6 +212,8 @@ class SelectorChatTab(QObject):
         if (workspace := self._make()) is None:
             return
         self._dock()
+        if self._show_waiting(workspace, self._waiting_task()):
+            return
         if not self._tabs.bar.hasFocus():  # the arrow keys go on choosing between the tabs
             bring_forward(workspace)
             workspace.focus_field()

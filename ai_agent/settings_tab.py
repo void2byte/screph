@@ -338,9 +338,6 @@ class AIAgentSettingsTab(BaseSettingsTab):
         self.attachment_retention_label = QLabel(
             self.tr("Хранение вложений:")
         )
-        self.redaction_report_checkbox = QCheckBox(
-            self.tr("Показывать отчёт о скрытых данных")
-        )
         common_layout.addRow(self.allow_images_checkbox)
         common_layout.addRow(self.payload_mode_label, self.payload_mode_combo)
         common_layout.addRow(self.images_hint)
@@ -350,7 +347,6 @@ class AIAgentSettingsTab(BaseSettingsTab):
             self.attachment_retention_label,
             self.attachment_retention_combo,
         )
-        context_layout.addRow(self.redaction_report_checkbox)
         layout.addWidget(self.context_group)
 
         self.competence_group = QGroupBox(self.tr("Компетенции"))
@@ -533,7 +529,6 @@ class AIAgentSettingsTab(BaseSettingsTab):
             self.allow_images_checkbox,
             self.allow_artifacts_checkbox,
             self.artifact_consent_checkbox,
-            self.redaction_report_checkbox,
             self.codegen_review_checkbox,
             self.automation_execution_checkbox,
             self.support_diagnostics_checkbox,
@@ -656,7 +651,6 @@ class AIAgentSettingsTab(BaseSettingsTab):
                 self.allow_artifacts_checkbox,
                 self.artifact_consent_checkbox,
                 self.attachment_retention_combo,
-                self.redaction_report_checkbox,
                 self.codegen_review_checkbox,
                 self.automation_execution_checkbox,
                 self.support_diagnostics_checkbox,
@@ -720,7 +714,6 @@ class AIAgentSettingsTab(BaseSettingsTab):
             self.attachment_retention_combo,
             view_model.attachment_retention_mode,
         )
-        self.redaction_report_checkbox.setChecked(view_model.show_redaction_report)
         competencies = view_model.competencies_map
         for key, checkbox in self.competence_checkboxes.items():
             checkbox.setChecked(bool(competencies.get(key, True)))
@@ -849,7 +842,6 @@ class AIAgentSettingsTab(BaseSettingsTab):
             attachment_retention_mode=str(
                 self.attachment_retention_combo.currentData() or "metadata_only"
             ),
-            show_redaction_report=self.redaction_report_checkbox.isChecked(),
             codegen_review_enabled=self.codegen_review_checkbox.isChecked(),
             automation_execution_enabled=self.automation_execution_checkbox.isChecked(),
             support_prepare_diagnostics_enabled=(
@@ -1008,9 +1000,6 @@ class AIAgentSettingsTab(BaseSettingsTab):
             self.attachment_retention_combo,
             "full_project_artifacts",
             self.tr("Хранить копии файлов"),
-        )
-        self.redaction_report_checkbox.setText(
-            self.tr("Показывать отчёт о скрытых данных")
         )
         self.competence_group.setTitle(self.tr("Компетенции"))
         for key, label in self._competence_labels().items():

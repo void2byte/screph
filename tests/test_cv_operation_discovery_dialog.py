@@ -6,19 +6,36 @@ import pytest
 pytest.importorskip("PySide6")
 
 from PySide6.QtCore import QCoreApplication, QEvent, Qt
+from screen_selector.cv.pipeline.method_graph_ui.catalog import get_graph_node_authoring_catalog
+from screen_selector.cv.pipeline.method_graph_ui.models import GraphPortSpec
 from screen_selector.cv.pipeline.method_graph_ui.quick_add_dialog import QuickAddNodeDialog
 
 
 def _entries():
-    image = SimpleNamespace(kind="image", key="image", label="Image", optional=False)
+    image = GraphPortSpec("image", "image", "Image")
     def item(title, output, category):
-        result = SimpleNamespace(kind=output, key=output, label=output, optional=False)
+        result = GraphPortSpec(output, output, output)
         return SimpleNamespace(title=title, category=category, inputs=(image,), outputs=(result,))
     return [
         ("canny", item("Canny", "mask", "edges")),
         ("text_ocr", item("Text / OCR", "text", "text")),
         ("template_match", item("Template Match", "detections", "gui")),
     ]
+
+
+def test_quick_add_describes_conditional_named_and_multi_inputs(qtbot):
+    catalog = get_graph_node_authoring_catalog()
+    dialog = QuickAddNodeDialog(list(catalog.items()))
+    qtbot.addWidget(dialog)
+    for key, fragments in (
+        ("extract_contours", ("mask?", "image?", "один из двух")),
+        ("merge_image", ("images [image] ×N",)),
+        ("logic_boolean", ("a [bool]", "b [bool]?", "XOR")),
+        ("quality_check", ("metrics", "artifacts")),
+    ):
+        dialog.search_edit.setText(f"type:{key}")
+        assert dialog.selected_node_type() == key
+        assert all(text in dialog.details_label.text() for text in fragments)
 
 
 def test_task_query_and_collection_filter(qtbot):

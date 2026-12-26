@@ -12,7 +12,7 @@ _EXPORT_MODULES = {
         (
             "ActionCvConsumerSettings", "ActionSequenceSettings",
             "ActionTimelineSettings", "AutomationContextSettings",
-            "CaptureScopeSettings", "CaptureSettings", "CapturePrivacySettings",
+            "CaptureScopeSettings", "CaptureSettings",
             "ImageSeriesSettings", "InputDiagnosticsSettings",
             "UserActionLoggingSettings",
         ),

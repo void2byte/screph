@@ -68,7 +68,7 @@ def build_recording_delivery_resources(recording_dir: Path) -> tuple[DeliveryRes
             or refs.get("agent_context") != "automation_context/agent/context.json"):
         raise ValueError("This recording has no permitted agent context")
     manifest = read("automation_context/manifest.json", 1024 * 1024)
-    if (manifest.get("agent_export_mode") not in {"redacted", "unfiltered"}
+    if (manifest.get("agent_export_mode") != "unfiltered"
             or manifest.get("agent_context_exported") is not True):
         raise ValueError("Agent export is disabled for this recording")
     artifacts = manifest.get("artifacts")

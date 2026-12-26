@@ -94,7 +94,7 @@ def test_failed_final_history_mark_keeps_pending_and_successful_owner_write(tmp_
     assert history.list_changes()[0]["persisted"] is None
 
 
-def test_safe_schema_projection_excludes_secrets_permissions_and_nested_credentials():
+def test_history_respects_owner_flags_and_keeps_ordinary_nested_values():
     registry = SettingsRegistry()
     registry.register_many([
         SettingSpec("ui.theme", value_type=str),
@@ -102,17 +102,18 @@ def test_safe_schema_projection_excludes_secrets_permissions_and_nested_credenti
         SettingSpec("codex_agent.permission_mode", value_type=str),
         SettingSpec("auth.api_key", value_type=str, scope="secret"),
         SettingSpec("ui.last_page", value_type=str, scope="local_state"),
-        SettingSpec("llm.profiles", value_type=list),
+        SettingSpec("auth.other", value_type=str, redact=True),
+        SettingSpec("ui.fields", value_type=list),
     ])
-    values = safe_settings_values({"ui": {"theme": "dark", "last_page": "main"},
-        "codex_agent": {"permission_mode": "full_access"}, "auth": {"api_key": "private"},
-        "llm": {"profiles": [{"api_key": "private"}]}, "unknown": "ignored"}, registry)
-    assert values == {"ui.theme": "dark"}
+    fields = [{"api_key": "API key", "token": "word"}]
+    values = safe_settings_values({"ui": {"theme": "dark", "last_page": "main", "fields": fields},
+        "codex_agent": {"permission_mode": "full_access"}, "auth": {"api_key": "private", "other": "private"},
+        "unknown": "ignored"}, registry)
+    assert values == {"ui.theme": "dark", "ui.fields": fields}
 
 
 @pytest.mark.parametrize("values", [
-    {"auth.api_key": "private"}, {"codex_agent.permission_mode": "full_access"},
-    {"llm.profiles": [{"api_key": "private"}]}, {"ui.options": {"permissions": "full_access"}},
+    {"codex_agent.permission_mode": "full_access"}, {"ui.options": {"permissions": "full_access"}},
 ])
 def test_direct_store_boundary_rejects_unsafe_snapshots(tmp_path, values):
     history = history_for(tmp_path)

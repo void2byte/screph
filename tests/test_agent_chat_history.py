@@ -164,7 +164,7 @@ def test_workspace_history_preserves_backend_and_native_bindings(qtbot, tmp_path
     qtbot.waitUntil(lambda: window.store.session_id == second)
     assert ConversationStore(window.store).read()["native_thread_id"] == "native-fixture"
     assert window.views.conversation_controls.backend.currentData() == "codex"
-    assert window.skills_controller.button.isEnabled()
+    assert window.views.skills_action.isEnabled()
     output = os.environ.get("SCREPH_AGENT_HISTORY_UI_PREVIEW")
     if output:
         target = Path(output)

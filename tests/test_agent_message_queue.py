@@ -14,9 +14,7 @@ from ai_agent.conversations import message_queue as module
 from ai_agent.conversations.message_log import ANSWERED, QUEUED, RECEIVED, WITHDRAWN, MessageRefused
 from ai_agent.conversations.message_queue import FAILED, INTERRUPTED, STOPPED, MessageQueue
 from ai_agent.conversations.service import MessageImage
-from ai_agent.redaction import build_redaction_policy
 
-POLICY = build_redaction_policy(None)
 TARGET = {"kind": "domain", "owner": "selector", "key": "menu-element-e1", "revision": "", "project_id": "menu"}
 ENTRY = {"number": 1, "kind": "frame", "label": "Рамка «Вход»", "address": "screph://menu/frame/e1", "target": TARGET,
          "facts": {"id": "e1", "rect": [10, 40, 50, 30]}, "call": {"tool": "canvas.inspect", "arguments": {"id": "e1"}}}
@@ -61,14 +59,14 @@ def test_a_message_sent_during_the_work_joins_it_and_shares_its_answer(queue, st
     send(queue, "Выровняй кнопки", late=False)
     _batch, turn = start(queue)
     turn.accepted()
-    assert not turn.news and turn.take(POLICY) == ""
+    assert not turn.news and turn.take() == ""
     second = send(queue, "И подпись")
     assert turn.news and queue.marks()[second].state == QUEUED and queue.waiting == 1
 
-    added = turn.take(POLICY)
+    added = turn.take()
     assert "[Message 2]\nИ подпись" in added and "Выровняй" not in added
     turn.accepted()
-    assert turn.take(POLICY) == "" and queue.waiting == 0
+    assert turn.take() == "" and queue.waiting == 0
     finish(queue)
 
     assert states(queue) == [ANSWERED, ANSWERED] and queue.next_batch() is None
@@ -94,7 +92,7 @@ def test_a_message_with_a_picture_waits_and_nothing_overtakes_it(queue):
     picture = object()
     send(queue, "Посмотри кадр", pictures=[picture], artifact_consent={"artifact_consent_granted": True})
     send(queue, "И рамку")
-    assert turn.take(POLICY) == ""
+    assert turn.take() == ""
     finish(queue)
     batch = queue.next_batch()
     assert batch.pictures == (picture,) and batch.consent and len(batch.ids) == 2
@@ -136,7 +134,7 @@ def test_stop_withdraws_the_message_in_work_and_the_others_wait_for_the_person(q
     assert (marks[first].state, queue._rows.log.messages[first].reason) == (WITHDRAWN, "stopped_by_user")
     assert marks[second].state == QUEUED and queue.held == STOPPED
     assert queue.next_batch() is None
-    assert turn.take(POLICY) == ""  # the stopped executor may still be on its way out
+    assert turn.take() == ""  # the stopped executor may still be on its way out
     turn.accepted()
     assert queue.marks()[second].state == QUEUED
 
@@ -215,7 +213,7 @@ def test_withdrawing_the_message_that_began_the_work_ends_it(queue):
     turn.accepted()
     send(queue, "Второе")
     assert queue.withdraw(first)
-    assert not queue.held and turn.take(POLICY) == ""
+    assert not queue.held and turn.take() == ""
     batch = queue.next_batch()
     assert batch.text == "Второе" and "withdrew message 1" in batch.notes[0]
 
@@ -225,7 +223,7 @@ def test_changes_wait_until_the_agent_knows_of_a_withdrawal(queue):
     _batch, turn = start(queue)
     turn.accepted()
     second = send(queue, "Второе")
-    turn.take(POLICY)
+    turn.take()
     turn.accepted()
     turn.admit()
 
@@ -236,7 +234,7 @@ def test_changes_wait_until_the_agent_knows_of_a_withdrawal(queue):
         queue.begin_change(by_person=False)
     queue.begin_change(by_person=True)  # the person has just approved this very change
 
-    assert "withdrew message 2" in turn.take(POLICY)
+    assert "withdrew message 2" in turn.take()
     with pytest.raises(MessageRefused):
         turn.admit()  # the executor has not taken the text yet
     turn.accepted()
@@ -251,7 +249,7 @@ def test_a_message_taken_back_before_the_agent_had_it_is_not_mentioned_to_it(que
     turn.accepted()
     queue.withdraw(send(queue, "Ой"))
     turn.admit()
-    assert turn.take(POLICY) == ""
+    assert turn.take() == ""
     finish(queue)
     assert "Ой" not in str(read_workspace_chat_history(store, "canvas"))
 
@@ -262,7 +260,7 @@ def test_a_message_can_be_changed_only_while_the_agent_does_not_have_it(queue):
     turn.accepted()
     second = send(queue, "Черновик", skills=[])
     queue.edit(second, "И подпись")
-    assert "И подпись" in turn.take(POLICY)
+    assert "И подпись" in turn.take()
     with pytest.raises(MessageRefused, match="message_delivered"):
         queue.edit(second, "Поздно")
     assert queue.text(second) == "И подпись" and queue.marks()[second].late
@@ -273,10 +271,10 @@ def test_an_executor_that_has_ended_its_turn_returns_the_message(queue):
     _batch, turn = start(queue)
     turn.accepted()
     second = send(queue, "Второе")
-    assert turn.take(POLICY)
+    assert turn.take()
     turn.refused()
     send(queue, "Третье")
-    assert turn.take(POLICY) == "" and not queue.marks()[second].in_work and not queue.marks()[second].joins
+    assert turn.take() == "" and not queue.marks()[second].in_work and not queue.marks()[second].joins
     turn.admit()  # the turn itself goes on
     finish(queue)
     assert states(queue)[0] == ANSWERED and queue.waiting == 2
@@ -289,7 +287,7 @@ def test_a_task_that_waited_for_the_person_goes_on_with_the_new_messages(queue):
     turn.accepted()
     queue.pause()
     send(queue, "Второе")
-    assert queue.next_batch() is None and turn.take(POLICY) == ""
+    assert queue.next_batch() is None and turn.take() == ""
     turn, text, notes = queue.join()
     assert text == "[Message 1]\nПервое\n\n[Message 2]\nВторое" and notes == ()
     turn.accepted()
@@ -345,7 +343,7 @@ def test_the_model_reads_only_what_it_was_given(queue, store):
     _batch, turn = start(queue)
     turn.accepted()
     second = send(queue, "Второе")
-    turn.take(POLICY)
+    turn.take()
     turn.accepted()
     queue.withdraw(second)
     finish(queue, "Сделал первое")
@@ -368,12 +366,12 @@ def test_messages_to_a_connected_agent_stay_closed_to_the_model(tmp_path):
     assert read_workspace_chat_history(store, "agent").messages == ()
 
 
-def test_a_message_that_names_private_data_reaches_the_model_redacted_like_a_request(queue):
+def test_a_message_reaches_the_model_verbatim(queue):
     send(queue, "Первое", late=False)
     _batch, turn = start(queue)
     turn.accepted()
     send(queue, "ключ api_key=sk-secret-value-123456")
-    assert "sk-secret-value-123456" not in turn.take(POLICY)
+    assert "sk-secret-value-123456" in turn.take()
 
 
 def test_the_same_words_are_recognised_while_they_are_open(queue):
@@ -400,7 +398,7 @@ def test_the_model_reads_the_objects_of_a_message_the_same_everywhere(queue, sto
     assert json.loads(objects[0]) == {name: value for name, value in ENTRY.items() if name not in ("target", "address")}
 
     receive(queue, "", objects=[{**ENTRY, "number": 2}])
-    joined = turn.take(POLICY)
+    joined = turn.take()
     turn.accepted()
     assert "[Message 2]\n[Objects of this message" in joined and '"number": 2' in joined
     finish(queue)
@@ -413,19 +411,18 @@ def test_the_model_reads_the_objects_of_a_message_the_same_everywhere(queue, sto
     assert store.load_messages()[0]["metadata"]["objects"] == [ENTRY]  # the program shows the object by it
 
 
-def test_neither_a_path_nor_a_secret_of_an_object_reaches_the_model(queue, store):
+def test_object_facts_reach_the_model_verbatim(queue, store):
     facts = {"image_ref": "C:\\Users\\Имя Фамилия\\a.png", "frame": {"asset_id": "f1"}, "access_token": "hidden"}
     receive(queue, "Сдвинь", objects=[{**ENTRY, "facts": facts}])
     batch, turn = start(queue)
     turn.accepted()
     receive(queue, "", objects=[{**ENTRY, "number": 2, "facts": facts}])
-    joined = turn.take(POLICY)
+    joined = turn.take()
     turn.accepted()
     finish(queue)
     first, second, _answer = read_workspace_chat_history(store, "canvas").messages
     for text in (batch.text, joined, first["content"], second["content"]):
-        assert "Имя" not in text and "hidden" not in text
-        assert "[REDACTED_ABSOLUTE_PATH:a.png]" in text and '"asset_id": "f1"' in text
+        assert json.dumps(facts, ensure_ascii=False) in text
     assert store.load_messages()[0]["metadata"]["objects"][0]["facts"] == facts
 
 
@@ -468,7 +465,7 @@ def test_a_message_with_objects_joins_the_work_and_one_with_pictures_waits(queue
     turn.accepted()
     assert queue.joinable
     receive(queue, "С картинкой", images=[picture("red")])
-    assert not queue.joinable and turn.take(POLICY) == ""
+    assert not queue.joinable and turn.take() == ""
 
 
 def test_the_copy_in_the_project_has_only_the_words(tmp_path):

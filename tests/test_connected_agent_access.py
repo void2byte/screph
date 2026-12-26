@@ -107,14 +107,29 @@ def test_a_connected_agent_works_with_the_switch_off(commands, open_window, qtbo
     edit(qtbot, window, "Changed")
     assert names(commands) == {"Changed"}
 
+    tools = say(qtbot, window, "screph_catalog")["tools"]
+    assert "agent.request_user_input" not in {tool["name"] for tool in tools}
+    refused = call(qtbot, window, "agent.request_user_input", {"questions": [{"id": "name", "question": "Which name?"}]})
+    assert refused["status"] == "blocked" and window._task_interaction._dialog is None
+    assert "agent.use_competence" not in refused["message"]
+    edit(qtbot, window, "Continued")
+    assert names(commands) == {"Continued"}
+
+
+def test_connected_agent_can_ask_in_review_mode_with_the_switch_off(commands, open_window, qtbot):
+    commands.settings.set_setting(SWITCH, False)
+    window = open_window("review")
+    assert start(window, mode="manual")["status"] == "running"
     asked = call(qtbot, window, "agent.request_user_input", {"questions": [{"id": "name", "question": "Which name?"}]})
     assert asked["status"] == "preview"
     qtbot.waitUntil(lambda: window._task_interaction._active is not None, timeout=60000)
     dialog = window._task_interaction._dialog
     token = window._pending_preview_tokens[window._task_interaction._active["id"]][0]
     next_turn(qtbot, window, lambda: dialog.answers_submitted.emit(token, {"name": "Answered"}))
-    edit(qtbot, window, "Answered")
-    assert names(commands) == {"Answered"}
+    assert window._task_state.decisions[-1]["output"]["answers"] == {"name": "Answered"}
+    assert rename(qtbot, window, "Answered")["status"] == "preview"
+    qtbot.waitUntil(lambda: window._task_state.phase == "awaiting_confirmation", timeout=60000)
+    assert "Answered" not in names(commands)
 
 
 def test_a_connected_agent_waits_for_its_background_job_with_the_switch_off(commands, open_window, qtbot, monkeypatch):

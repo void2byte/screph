@@ -11,6 +11,7 @@ import json
 import cv2
 from {template} import run as template_run
 from {search} import run as search_run
+{helper_bootstrap}
 from tour_detector import locate
 
 ROOT = Path(__file__).resolve().parent
@@ -57,15 +58,36 @@ def materialize(project: Path, modules: dict[str, str], images: Path) -> tuple[P
         if not re.fullmatch(r'cv_methods\.[A-Za-z_][A-Za-z_0-9]*\.pipeline', value):
             raise ValueError('Неверное имя сгенерированного CV-модуля')
     script = project / 'tour_find_object.py'
-    helper = project / 'tour_detector.py'
-    source = PROGRAM.format(**modules)
+    from runtime.native_payload import ABI_GUARD_SOURCE, payload_files, stage_payload
+    native = payload_files('tour-detector')
+    helper_bootstrap = ''
+    helper_name = 'tour_detector.py'
+    if native is not None:
+        native_name = 'tour_detector.cpython-312-x86_64-linux-gnu.so'
+        if native_name not in native:
+            raise RuntimeError('Native tour detector inventory is invalid')
+        helper_name = '_tour_native/' + native_name
+        helper_bootstrap = (
+            ABI_GUARD_SOURCE.decode('utf-8') + "import hashlib\nimport sys\n"
+            f"_helper = Path(__file__).resolve().parent / {helper_name!r}\n"
+            f"if hashlib.sha256(_helper.read_bytes()).hexdigest() != {digest(native[native_name])!r}:\n"
+            "    raise RuntimeError('Delivered native tour dependency digest mismatch')\n"
+            "sys.path.insert(0, str(Path(__file__).resolve().parent / '_tour_native'))"
+        )
+    helper = project / helper_name
+    source = PROGRAM.format(**modules, helper_bootstrap=helper_bootstrap)
     compile(source, str(script), 'exec')
-    if script.exists() or helper.exists() or (project / 'demo-output').exists():
+    if (script.exists() or helper.exists() or (project / '_tour_native').exists()
+            or (project / 'tour_detector.py').exists() or (project / 'demo-output').exists()):
         raise FileExistsError('Учебный код или результат уже существует')
-    from utils.app_paths import get_resource_file
-    helper_data = get_resource_file('application_test_lab', 'guided_tour', 'detector.py').read_bytes()
-    with helper.open('xb') as f:
-        f.write(helper_data)
+    if native is None:
+        from utils.app_paths import get_resource_file
+        helper_data = get_resource_file('application_test_lab', 'guided_tour', 'detector.py').read_bytes()
+        with helper.open('xb') as f:
+            f.write(helper_data)
+    else:
+        stage_payload('tour-detector', project / '_tour_native')
+        helper_data = helper.read_bytes()
     with script.open('x', encoding='utf-8', newline='\n') as f:
         f.write(source)
     destination = project / 'tutorial-inputs'
@@ -76,5 +98,5 @@ def materialize(project: Path, modules: dict[str, str], images: Path) -> tuple[P
     write_json(project / 'tour-code-provenance.json', {
         'format': 'screph.tour-prepared-code.v1', 'created_by_ai_agent': False,
         'description': 'Подготовленный учебный потребитель экспортированных масок; без целевых координат',
-        'modules': modules, 'sha256': hashes})
-    return script, 'sha256:' + hashes['entry'], hashes
+        'modules': modules, 'helper_file': helper_name, 'sha256': hashes})
+    return script, 'sha256:' + hashes['entry'], {**hashes, 'helper_file': helper_name}

@@ -113,7 +113,7 @@ def edge_semantic_label(edge, source_node=None, target_node=None) -> str:
         except Exception:
             return "BOOL"
 
-    if target_type in {"if_image", "if_mask"}:
+    if target_type.startswith("if_"):
         if target_port == "condition":
             return "COND"
         if target_port.startswith("true_"):
@@ -121,21 +121,21 @@ def edge_semantic_label(edge, source_node=None, target_node=None) -> str:
         if target_port.startswith("false_"):
             return "FALSE"
 
-    if target_type in {"merge_image", "image_blend"}:
+    if target_type == "image_blend":
         if target_port == "image_a":
             return "A"
         if target_port == "image_b":
             return "B"
 
-    if target_type in {"merge_mask", "mask_combine"}:
+    if target_type == "mask_combine":
         if target_port == "mask_a":
             return "A"
         if target_port == "mask_b":
             return "B"
 
     if source_type == "merge_image" and source_port == "image":
-        return "BLEND"
+        return "MEAN"
     if source_type == "merge_mask" and source_port == "mask":
-        return "UNION"
+        return "MAX"
 
     return ""

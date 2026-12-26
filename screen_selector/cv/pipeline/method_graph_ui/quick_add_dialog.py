@@ -27,10 +27,28 @@ from .operation_search import (
 )
 from .text_formatting import plain_tooltip_html
 from .control_presentation import control_title, control_category, control_text
+from .models import GraphPortSpec
+
+
+def _port_summary(port: GraphPortSpec) -> str:
+    name = port.key if port.key == port.kind else f"{port.key} [{port.kind}]"
+    return name + ("?" if port.optional else "") + (" ×N" if port.multi_input else "")
 
 
 # Static extraction anchors for the Qt-free operation metadata.
 _DISCOVERY_TRANSLATION_SOURCES = (
+    QT_TRANSLATE_NOOP("CVOperationDiscovery", 'Попросить модель общего назначения с поддержкой изображений описать область или сравнить снимки.'),
+    QT_TRANSLATE_NOOP("CVOperationDiscovery", 'Текстовый ответ или выбор объектов из подключённых входов.'),
+    QT_TRANSLATE_NOOP("CVOperationDiscovery", 'Для передачи изображений и масок выберите модель с поддержкой изображений и разрешите отправку.'),
+    QT_TRANSLATE_NOOP("CVOperationDiscovery", 'Измерить локальный контраст светлой или зелёной дуги круглого индикатора интерфейса.'),
+    QT_TRANSLATE_NOOP("CVOperationDiscovery", 'Признак активности, численный контраст по лучам и маска положительных отсчётов.'),
+    QT_TRANSLATE_NOOP("CVOperationDiscovery", 'Только GUI Automation. Отсутствие дуги даёт неопределённое состояние: при сбросе цикла активный индикатор тоже может не иметь дуги.'),
+    QT_TRANSLATE_NOOP("CVOperationDiscovery", 'Отобрать найденные объекты по классу, уверенности и площади рамки; упорядочить и ограничить список.'),
+    QT_TRANSLATE_NOOP("CVOperationDiscovery", 'Записи выбранных объектов с исходными идентификаторами, рамками и метаданными.'),
+    QT_TRANSLATE_NOOP("CVOperationDiscovery", 'Нужен список объектов с рамками. Площадь считается в пикселях входа; фильтр не изменяет маски и не создаёт идентификаторы треков.'),
+    QT_TRANSLATE_NOOP("CVOperationDiscovery", 'Подготовить тон и контраст изображения с большим интерактивным просмотром в одиночной операции.'),
+    QT_TRANSLATE_NOOP("CVOperationDiscovery", 'Изображение после воспроизводимой коррекции уровней, тона, локального контраста и деталей.'),
+    QT_TRANSLATE_NOOP("CVOperationDiscovery", '8-битные изображения; не восстанавливает утраченные детали. Полноэкранный редактор доступен для одиночной операции; в схеме используются числовые параметры.'),
     QT_TRANSLATE_NOOP("CVOperationDiscovery", 'Найти похожие участки по образцу изображения.'),
     QT_TRANSLATE_NOOP("CVOperationDiscovery", 'Рамки совпадений и маска.'),
     QT_TRANSLATE_NOOP("CVOperationDiscovery", 'Нужен образец; изменение вида или масштаба может снизить точность.'),
@@ -414,8 +432,8 @@ class QuickAddNodeDialog(QDialog):
         self.add_button.setToolTip(reason)
         descriptor = next((descriptor for key, descriptor in self._entries if key == self._selected_node_type), None)
         self.details_title.setText(control_title(self._selected_node_type, str(getattr(descriptor, "title", self._selected_node_type))))
-        inputs = ", ".join(str(getattr(port, "label", "") or port.kind) for port in getattr(descriptor, "inputs", ()) if not port.optional)
-        outputs = ", ".join(str(getattr(port, "label", "") or port.kind) for port in getattr(descriptor, "outputs", ()))
+        inputs = ", ".join(_port_summary(port) for port in descriptor.inputs)
+        outputs = ", ".join(_port_summary(port) for port in descriptor.outputs)
         lines = [self.tr("Технический ID: {value}").format(value=self._selected_node_type)]
         purpose = self._discovery_text(descriptor, "purpose")
         result = self._discovery_text(descriptor, "result")
@@ -428,6 +446,8 @@ class QuickAddNodeDialog(QDialog):
             lines.append(self.tr("Ограничение: {value}").format(value=limitation))
         lines.extend([self.tr("Вход: {value}").format(value=inputs or self.tr("не требуется")),
                  self.tr("Выход: {value}").format(value=outputs or self.tr("конец цепочки"))])
+        if any(port.optional for port in (*descriptor.inputs, *descriptor.outputs)):
+            lines.append(self.tr("Знак ? отмечает необязательные порты. Условия зависят от настроек и связей."))
         if reason:
             lines.append(self.tr("Недоступно здесь: {reason}").format(reason=reason))
         elif getattr(descriptor, "runtime_note", ""):

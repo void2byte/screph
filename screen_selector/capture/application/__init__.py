@@ -40,15 +40,6 @@ _EXPORTS: dict[str, tuple[str, str]] = {
         ".automation_context_exporter",
         "AutomationContextExportResult",
     ),
-    "AutomationRedactionPolicy": (
-        ".automation_redaction",
-        "AutomationRedactionPolicy",
-    ),
-    "AutomationRedactionResult": (
-        ".automation_redaction",
-        "AutomationRedactionResult",
-    ),
-    "AutomationRedactor": (".automation_redaction", "AutomationRedactor"),
     "PlaybackController": (".playback_controller", "PlaybackController"),
     "ExportController": (".export_controller", "ExportController"),
     "CaptureModeController": (

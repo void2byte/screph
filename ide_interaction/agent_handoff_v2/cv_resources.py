@@ -9,7 +9,7 @@ from .errors import InvalidContractError
 
 
 CV_INDEX_ROLE = "cv_code_delivery_index"
-CV_SOURCE_ROLES = frozenset({"cv_method_code", "cv_code_manifest", "cv_code_resource"})
+CV_SOURCE_ROLES = frozenset({"cv_method_code", "cv_code_manifest", "cv_code_resource", "cv_dependencies"})
 CV_DELIVERY_ROLES = CV_SOURCE_ROLES | {CV_INDEX_ROLE}
 MAX_CV_RESOURCE_BYTES = 64 * 1024 * 1024
 
@@ -47,7 +47,8 @@ def validate_frozen_cv_delivery(*, canonical_bytes, generation_resources, resour
         raise InvalidContractError("Code-mode delivery requires one complete CV index")
     for item in frozen:
         actual = by_id[item.resource_id]
-        if (item.kind != "document" or actual["necessity"] != "required"
+        expected_kind = "binary" if item.semantic_role == "cv_dependencies" else "document"
+        if (item.kind != expected_kind or actual["necessity"] != "required"
                 or actual["semantic_role"] != item.semantic_role
                 or actual["media_type"] != item.media_type
                 or actual["sha256_bytes"] != item.sha256_bytes
@@ -96,8 +97,9 @@ def validate_frozen_cv_delivery(*, canonical_bytes, generation_resources, resour
 
 CV_AGENT_INSTRUCTIONS = (
     "В режиме CV «Код» найди в cv_code_delivery_index используемые subjects и изучи "
-    "их публичные entrypoint, входы, выходы, ROI и зависимости. Полные исходники и helpers "
-    "обязательно поставляются, но их не нужно целиком читать для вызова готового API: "
+    "их публичные entrypoint, входы, выходы, ROI и зависимости. Исполнимая реализация и helpers "
+    "обязательно поставляются как исходники либо нативные зависимости с provenance и требованиями ABI; "
+    "их не нужно целиком читать для вызова готового API: "
     "открывай реализацию только для диагностики или изменения. on_demand означает "
     "доступность по необходимости, а не отсутствие файла. Используй target_ref как путь "
     "рабочего CV-пакета. Если нужна immutable-копия, сопоставь его с source_ref.entity_id "

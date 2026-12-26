@@ -20,7 +20,6 @@ from ai_agent.chat.workspace_store import AgentWorkspaceStore
 from ai_agent.conversations.message_log import ANSWERED, DELIVERED, QUEUED, WITHDRAWN, MessageRefused
 from ai_agent.conversations.message_queue import MessageQueue
 from ai_agent.conversations.store import ConversationStore
-from ai_agent.redaction import RedactionPolicy
 from llm.core.native_execution import NativeAgentExecution
 from runtime.agent_hosts.codex.client import CodexClient
 from test_ai_agent_openhands_backend import call, completions, message, session  # noqa: F401
@@ -226,7 +225,7 @@ class Turn:
         execution = SimpleNamespace(thread_id="t", turn_id="u", ticket=None, paused_seconds=0,
                                     review_requested=lambda: False, should_stop=None)
         return CodexBackend()._collect(
-            SimpleNamespace(messages=self.turn), self, self.events, SimpleNamespace(proposals=(), policy=RedactionPolicy()),
+            SimpleNamespace(messages=self.turn), self, self.events, SimpleNamespace(proposals=()),
             None, execution, "fixture", lambda: False, None, None)
 
 
@@ -247,7 +246,7 @@ def test_codex_answers_only_what_its_model_has_read(tmp_path, steered, answer, l
 def test_codex_changes_nothing_until_its_model_has_read_of_the_withdrawal(tmp_path):
     queue, turn = codex_turn(tmp_path)
     second = write(queue, "И удали рамку")
-    turn.take(RedactionPolicy())
+    turn.take()
     turn.accepted()
     queue.withdraw(second)
     refused = []

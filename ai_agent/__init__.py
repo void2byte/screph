@@ -72,13 +72,6 @@ from .diff import AgentDiff, DiffEntry, DiffKind, build_agent_diff
 from .context_builder import build_context_snapshot, build_context_snapshot_from_event
 from .event_normalizer import AgentEvent, agent_event_to_payload, normalize_event
 from .hints import AgentHintCandidate, build_event_hint_response
-from .redaction import (
-    RedactionFinding,
-    RedactionPolicy,
-    RedactionResult,
-    build_redaction_policy,
-    redact_context_payload,
-)
 from .settings_access import AIAgentSettings, AIAgentSettingsAccess
 from .semantic_intent import (
     SemanticIntent,
@@ -140,9 +133,6 @@ __all__ = [
     "AgentWorkspaceStore",
     "append_workspace_decision_record",
     "ProposedAction",
-    "RedactionFinding",
-    "RedactionPolicy",
-    "RedactionResult",
     "artifact_policy_for_policy",
     "artifacts_allowed_by_policy",
     "build_attachment_context",
@@ -160,7 +150,6 @@ __all__ = [
     "compact_session_summary",
     "create_agent_chat_worker",
     "collect_context_artifact_refs",
-    "build_redaction_policy",
     "collect_workspace_artifact_refs",
     "inspect_workspace_artifact_consent",
     "load_project_mirror_index",
@@ -170,7 +159,6 @@ __all__ = [
     "load_workspace_decision_records",
     "load_workspace_session_index",
     "load_workspace_turn_process_records",
-    "redact_context_payload",
     "normalize_event",
     "list_workspace_sessions",
     "project_workspace_mirror_paths",

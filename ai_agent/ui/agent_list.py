@@ -129,8 +129,8 @@ class AgentList(QWidget):
             "QTreeWidget::item:hover { background: palette(alternate-base); }"
             "QTreeWidget::item:selected { background: palette(base); color: palette(text); }"
             "QTreeWidget::branch { background: transparent; }")
-        self.tree.itemClicked.connect(lambda item, _column: self._open(item))
-        self.tree.itemActivated.connect(lambda item, _column: self._open(item))
+        self.tree.itemClicked.connect(lambda item, _column: self._open(item.data(0, _KEY)))
+        self.tree.itemActivated.connect(lambda item, _column: self._open(item.data(0, _KEY)))
         self.tree.customContextMenuRequested.connect(self._show_commands)
         self._aim = QTimer(self)  # goes while the person moves the pointer over the rows
         self._aim.setSingleShot(True)
@@ -268,8 +268,8 @@ class AgentList(QWidget):
     def _row(self, key: str) -> AgentRow | None:
         return next((row for row in self._roster.rows if row.key == key), None)
 
-    def _open(self, item: QTreeWidgetItem) -> None:
-        if (row := self._row(item.data(0, _KEY))) is not None:
+    def _open(self, key: str) -> None:
+        if (row := self._row(key)) is not None:
             self._shown = ""  # one dialogue may stay on screen while the person asked for another window
             self._run(lambda: row.open(self._window))
             self._roster.schedule()
@@ -296,7 +296,7 @@ class AgentList(QWidget):
             return
         menu = QMenu(self)
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        menu.addAction(self.tr("Открыть диалог")).triggered.connect(lambda: self._open(self._items[row.key]))
+        menu.addAction(self.tr("Открыть диалог")).triggered.connect(lambda: self._open(row.key))
         if row.command:
             menu.addAction(self._command_label(row.command)).triggered.connect(
                 lambda: self._act(row.key, row.command))
@@ -389,8 +389,9 @@ class AgentList(QWidget):
             action.setToolTip(action_display_mode_description(mode))
         self.settings_action.setText(self.tr("Настройки агентов…"))
         self.practice_action.setText(self.tr("Схема: MCP и несколько агентов…"))
-        self.chats_button.setText(self.tr("Продолжить чат…"))
-        self.chats_button.setToolTip(self.tr("Найти свой чат в Codex или Claude Code"))
+        self.chats_button.setText(self.tr("Чаты Codex и Claude Code…"))
+        self.chats_button.setToolTip(self.tr(
+            "Найти чат на этом компьютере. Подключённому агенту можно написать прямо здесь, в Screph."))
         self.connect_button.setText(self.tr("Подключить агента…"))
         self._show_instance()
         self._order = ()

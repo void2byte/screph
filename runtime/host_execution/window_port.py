@@ -25,7 +25,7 @@ from .protocol import (
 from .session import supervising
 from .window_actions import (
     CLICK, CTRL_CLICK, DOUBLE_CLICK, FOCUS, HOTKEY, KEY, LIBRARY_INPUT, MOVE, RIGHT_CLICK, SCROLL, TEXT,
-    WindowAction, check_ticks,
+    LIBRARY_OPTIONS, WindowAction, check_ticks,
 )
 from .window_resource import WindowResource, valid_executable
 from .window_service import WindowConnectError as WindowConnectError
@@ -404,8 +404,9 @@ class WindowPort:
         caller's current profile. Requires ``library.input`` in the assigned operations.
         """
         if "motion" not in kwargs:
-            kwargs["motion"] = _current_motion()
-        if kwargs["motion"] is None:
+            if type(method) is str and method in LIBRARY_OPTIONS:
+                kwargs.update(_motion_field())
+        elif kwargs["motion"] is None:
             del kwargs["motion"]
         return self._send(LIBRARY_INPUT, frame, method=method, args=_plain(list(args)), kwargs=_plain(kwargs))
 
@@ -516,7 +517,7 @@ class WindowPort:
         with self._lock:
             if area is None:
                 area = (*self.get_cursor_position(), 1, 1)
-            return self._send(SCROLL, frame, area=list(area), ticks=ticks)
+            return self._send(SCROLL, frame, area=list(area), ticks=ticks, **_motion_field())
 
     def drag_from_to(self, start, end, *, duration, frame: Frame) -> Receipt:
         """Duration is the motion time in seconds. The input library owns the hold and release pauses."""

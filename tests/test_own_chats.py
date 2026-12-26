@@ -118,7 +118,7 @@ def test_the_window_offers_what_each_chat_allows(window, monkeypatch):
     assert "работает · подключён к Screph · site" in others.child(0).text(0)
     assert "Без имени" in others.child(1).text(0) and "ждёт вас · не подключён" in others.child(1).text(0)
     buttons = [window.tree.itemWidget(item, 1) for item in (here.child(0), others.child(0), others.child(1))]
-    assert [button.text() for button in buttons] == ["Открыть в Codex", "Написать", "Подключить…"]
+    assert [button.text() for button in buttons] == ["Открыть в Codex", "Написать", "Настроить подключение…"]
     assert "Codex: список чатов прочитать не удалось." in window.status.text()
 
     opened, asked = [], []

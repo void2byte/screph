@@ -16,7 +16,7 @@ from .agent_activity_controller import AgentActivityController
 
 
 class CodegenConversationReplayController:
-    """Surfaces the selected engine's identity and redacted turn data."""
+    """Surfaces the selected engine's identity and recorded turn data."""
 
     def __init__(
         self,

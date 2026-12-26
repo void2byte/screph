@@ -6,9 +6,9 @@ from time import perf_counter
 import pytest
 from PySide6.QtGui import QColor, QImage, QPixmap
 
-from ai_agent import AgentContextSnapshot, AgentHistoryStore, AIAgentRuntime
+from ai_agent import AgentContextSnapshot, AIAgentRuntime
 from ai_agent.chat.contracts import AgentChatRequest
-from ai_agent.redaction import redact_context_payload
+from ai_agent.history import AgentHistoryStore
 from screen_selector.cv.timeline.selection.models import (
     TimelineInterval, TimelineIntervalSelection, TimelineSelectionSnapshot,
 )
@@ -62,7 +62,7 @@ def test_the_agent_sees_what_the_person_has_open_and_selected(qtbot, monkeypatch
         def view():
             payload = session.invoke("workspace.view", {}).payload
             assert payload["status"] == "applied", payload
-            assert redact_context_payload(payload["output"]).payload == payload["output"]
+            assert payload["output"] == workspace_view(window)
             return payload["output"]
 
         for count in (1, 5, 30):
@@ -77,7 +77,8 @@ def test_the_agent_sees_what_the_person_has_open_and_selected(qtbot, monkeypatch
         assert (shown["width"], shown["height"], shown["frame_index"]) == (640, 360, 2)
         assert seen["objects"][4]["placed_frame"] == {
             name: shown[name] for name in ("frame_ref", "clip_id", "frame_index")}
-        assert shown["clip_id"] == capture.controller.model.frame_manager.get_timeline_media_clips()[2]["clip_id"]
+        clip, = capture.controller.model.frame_manager.iter_placement_clips()
+        assert shown["frame_count"] == clip["frame_count"] == 3 and shown["clip_id"] == clip["clip_id"]
         canvas.set_selection_set(element_ids=ids)
         seen = view()["selection"]
         assert seen["total_count"] == 60 and _ids(seen["objects"]) == ids[:50]
@@ -120,7 +121,9 @@ def test_the_agent_sees_what_the_person_has_open_and_selected(qtbot, monkeypatch
         window.capture_tabs.setCurrentWidget(window.cv_panel_scroll)
         panel.mode_box.setCurrentIndex(panel.mode_box.findData(UI_MODE_PIPELINE_LINEAR, MODE_KEY_ROLE))
         editor = panel.pipeline_linear_editor
-        editor.import_spec(PipelineSpec(steps=[StepSpec("blur", "gaussian"), StepSpec("edges", "canny")]))
+        editor.import_spec(PipelineSpec(steps=[
+            StepSpec("blur", "preprocess_gaussian_blur", params={"kernel": 5}), StepSpec("edges", "canny"),
+        ]))
         editor.steps_list.setCurrentRow(1)
         seen = view()
         assert seen["timeline_ranges"] == [{"start_frame": 0, "end_frame": 1}]
@@ -132,7 +135,9 @@ def test_the_agent_sees_what_the_person_has_open_and_selected(qtbot, monkeypatch
             window.capture_tabs.setCurrentWidget(getattr(window, name))
             assert workspace_view(window)["window"]["tab"]["key"] == key
         window.capture_dock.hide()
-        assert view()["window"]["tab"] is None
+        hidden = view()
+        assert hidden["window"]["tab"] is None
+        assert hidden["processing_node"] == seen["processing_node"]
 
         # Thousands of objects: nothing but the selection is restated.
         for index in range(5000):

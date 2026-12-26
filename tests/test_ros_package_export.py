@@ -90,6 +90,48 @@ def test_default_subject_is_explicit_and_must_belong_to_frozen_selection(prepare
     assert manifest['default_subject_id']==subject
 
 
+def test_native_ros_export_preserves_input_contract_and_build_py_copies_binaries(prepared, tmp_path, monkeypatch):
+    from runtime import native_payload
+    import ros_integration.package_export as package_export
+    delivery, sources, subject = prepared
+    binary_name = 'input_contract.cpython-312-x86_64-linux-gnu.so'
+    binary = b'\x7fELF\xff\x00native-input-contract'
+    monkeypatch.setattr(native_payload, 'payload_files', lambda group: {binary_name: binary} if group == 'ros-export' else None)
+    original_resources = package_export.resource_files
+    def no_input_source(package):
+        assert package != 'ros_integration', 'Native export must not read node_input.py'
+        return original_resources(package)
+    monkeypatch.setattr(package_export, 'resource_files', no_input_source)
+    files = materialize_ros_package_files(delivery=delivery, sources=sources,
+        selected_subject_ids=(subject,), config=RosConfig(), package_name='native_cv')
+    prefix = 'src/native_cv/native_cv/'
+    assert files[prefix + binary_name] == binary
+    assert prefix + 'input_contract.py' not in files
+    manifest = json.loads(files[prefix + 'package_manifest.json'])
+    assert manifest['native_files'][binary_name] == hashlib.sha256(binary).hexdigest()
+    assert manifest['native_runtime']['python'] == '3.12'
+    assert b"requires CPython 3.12" in files[prefix + '__init__.py']
+    for name, data in files.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    result = subprocess.run([sys.executable, 'setup.py', 'build_py', '--build-lib', str(tmp_path / 'installed')],
+                            cwd=tmp_path / 'src/native_cv', capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (tmp_path / 'installed/native_cv' / binary_name).read_bytes() == binary
+
+
+def test_missing_packed_ros_payload_never_reads_plaintext_input(prepared, monkeypatch):
+    from runtime import native_payload
+    delivery, sources, subject = prepared
+    def missing(group):
+        raise native_payload.NativePayloadError('Missing native payload receipt: ' + group)
+    monkeypatch.setattr(native_payload, 'payload_files', missing)
+    with pytest.raises(ValueError, match='Missing native payload receipt'):
+        materialize_ros_package_files(delivery=delivery, sources=sources,
+            selected_subject_ids=(subject,), config=RosConfig())
+
+
 def bundle(kind, value, state='present'):
     binding = {'key':'named:output', 'kind':kind, 'coordinate_space':'base_roi'}
     port = {'kind':kind, 'coordinate_space':'base_roi', 'roi_offset':[7,9], 'units':'px',

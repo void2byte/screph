@@ -3,6 +3,7 @@ from threading import Event, get_ident
 
 import pytest
 from PySide6.QtCore import QEvent, QObject, QTimer, Qt, Signal
+from PySide6.QtWidgets import QScrollArea
 
 from gui.agent_skills_settings_tab import AgentSkillsSettingsTab
 from runtime.agent_skills.settings_schema import DEFAULTS
@@ -258,17 +259,28 @@ def test_real_library_settings_catalog_and_rule_round_trip(qtbot, monkeypatch, t
         qtbot.mouseClick(widget.rule_toggle, Qt.MouseButton.LeftButton)
         assert widget.rule_editor.isVisible()
         assert widget.grab().save(str(target.with_name(target.stem + "_expanded" + target.suffix)))
-    for expanded in (False, True):
+    # The same scrollable page lives in the settings window and the narrower chat panel.
+    page, = widget.findChildren(QScrollArea, options=Qt.FindChildOption.FindDirectChildrenOnly)
+
+    def can_reach(control):
+        for corner in (control.rect().topLeft(), control.rect().bottomRight()):
+            point = control.mapTo(page.widget(), corner)
+            if not page.widget().rect().contains(point):
+                return False
+            page.ensureVisible(point.x(), point.y())
+            if not page.viewport().rect().contains(control.mapTo(page.viewport(), corner)):
+                return False
+        return True
+
+    for width, expanded in ((900, False), (900, True), (400, True), (400, False)):
         widget.rule_toggle.setChecked(expanded)
-        qtbot.waitUntil(lambda: widget.minimumSizeHint().height() <= 700)
-        widget.resize(900, 700)
+        widget.resize(width, 700)
         widget.layout.activate()
-        assert widget.width() == 900
+        assert widget.width() == width
         assert widget.height() == 700
-        assert widget.rect().contains(widget.browser.preview.mapTo(widget, widget.browser.preview.rect().bottomRight()))
-        assert widget.rect().contains(widget.rule_toggle.mapTo(widget, widget.rule_toggle.rect().bottomRight()))
+        qtbot.waitUntil(lambda: can_reach(widget.browser.preview) and can_reach(widget.rule_toggle))
         if expanded:
-            assert widget.rect().contains(widget.rule_scroll.mapTo(widget, widget.rule_scroll.rect().bottomRight()))
+            qtbot.waitUntil(lambda: can_reach(widget.rule_scroll))
             for control in (*widget.rule_editor.mode_checks.values(), *widget.rule_editor.agent_checks.values(), widget.rule_editor.mode_override, widget.rule_editor.agent_override, widget.rule_editor.apply_button, widget.rule_editor.reset_button):
                 assert widget.rule_editor.rect().contains(control.mapTo(widget.rule_editor, control.rect().bottomRight()))
                 assert control.height() >= control.minimumSizeHint().height()
@@ -363,6 +375,9 @@ def bound_page(qtbot, monkeypatch, tmp_path):
     host = SimpleNamespace(settings_manager=manager, agent_settings_tab=agent)
     register_page(host, "agent_settings_tab", agent)
     widget = agent.skills_tab
+    assert not widget.browser._jobs
+    agent.tabs.setCurrentWidget(widget)
+    agent.show()
     qtbot.waitUntil(lambda: widget.browser.skills_list.count() > 0 and not widget.browser._busy)
     yield widget, manager, host
     widget.cleanup()

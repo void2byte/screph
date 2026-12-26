@@ -104,12 +104,6 @@ def _analyze_method_flow_runtime_with_plan(
             [],
         ).append(edge)
 
-    source_image_nodes = [
-        node for node in nodes_by_id.values() if str(node.node_type or "") in {"source_image", "graph_input"}
-    ]
-    if not source_image_nodes:
-        support.issues.append("Processing-graph runtime requires a source_image node.")
-
     result_output_nodes = [
         node for node in nodes_by_id.values() if str(node.node_type or "") == "result_output"
     ]
@@ -138,6 +132,10 @@ def _analyze_method_flow_runtime_with_plan(
                 "итоговый результат.",
             )
         )
+    elif not any(edge.target_node_id == plan.output_binding.result_node_id for edge in plan.edges):
+        support.issues.append(QCoreApplication.translate(
+            "CVMessages", "Подключите выход обработки к карточке «Выход результата»."
+        ))
 
     if support.issues:
         support.executable = False
@@ -175,8 +173,9 @@ def _build_method_frame(
     input_values: Dict[str, Any],
 ) -> CVFrame:
     if node.node_type in {"python_code", "ai_request"}:
-        input_values = {port.kind: input_values[port.key] for port in node.inputs
-                        if port.key in input_values}
+        # The worker reads named inputs from CVExecutionContext. Its frame
+        # only supplies the coordinate backdrop for validating results.
+        input_values = {"image": base_frame.working_image}
     image_value = input_values.get("image")
     if image_value is None:
         image_value, _img_in_kind, _mask_cov = _get_effective_img(base_frame)
@@ -900,54 +899,6 @@ def _set_edge_state(
         branch=branch,
         reason=reason,
     )
-
-
-def _clone_runtime_value(value: Any) -> Any:
-    if isinstance(value, np.ndarray):
-        return value.copy()
-    return value
-
-
-def _merge_mask_values(mask_a: Any, mask_b: Any) -> tuple[Any, str | None]:
-    if mask_a is None:
-        return _clone_runtime_value(mask_b), None
-    if mask_b is None:
-        return _clone_runtime_value(mask_a), None
-    try:
-        array_a = np.asarray(mask_a)
-        array_b = np.asarray(mask_b)
-        if array_a.shape != array_b.shape:
-            return None, "shape_mismatch"
-        merged = np.maximum(array_a, array_b)
-        if isinstance(mask_a, np.ndarray):
-            merged = merged.astype(mask_a.dtype, copy=False)
-        return merged, None
-    except Exception:
-        return None, "merge_failed"
-
-
-def _merge_image_values(image_a: Any, image_b: Any) -> tuple[Any, str | None]:
-    if image_a is None:
-        return _clone_runtime_value(image_b), None
-    if image_b is None:
-        return _clone_runtime_value(image_a), None
-    try:
-        array_a = np.asarray(image_a)
-        array_b = np.asarray(image_b)
-        if array_a.shape != array_b.shape:
-            return None, "shape_mismatch"
-        if not np.issubdtype(array_a.dtype, np.number) or not np.issubdtype(array_b.dtype, np.number):
-            return None, "non_numeric"
-
-        merged = (array_a.astype(np.float32) + array_b.astype(np.float32)) / 2.0
-        if np.issubdtype(array_a.dtype, np.integer):
-            info = np.iinfo(array_a.dtype)
-            merged = np.clip(np.rint(merged), info.min, info.max).astype(array_a.dtype)
-        else:
-            merged = merged.astype(array_a.dtype, copy=False)
-        return merged, None
-    except Exception:
-        return None, "merge_failed"
 
 
 def _resolve_method_execution_mode(method, step_frame: CVFrame) -> CVExecutionMode:

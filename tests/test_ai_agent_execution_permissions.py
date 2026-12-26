@@ -14,6 +14,52 @@ from tests.test_ai_agent_cv_pipeline_code_authoring import _code_runtime, _publi
 commands = commands_fixture
 
 
+def test_composer_and_mcp_offer_the_same_two_modes(commands, tmp_path, qtbot):
+    from ai_agent.external.control_catalog import control_catalog
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    window = window_for(commands, tmp_path, qtbot)
+    combo = window.views.task_mode_combo
+    spec = next(tool for tool in control_catalog() if tool.name == "screph_app_open_task")
+    modes = spec.input_schema["properties"]["mode"]["enum"]
+    assert modes == [combo.itemData(i) for i in range(combo.count())] == ["manual", "delegated"]
+    assert [combo.itemText(i) for i in range(2)] == ["Запрашивать подтверждение", "Полный доступ"]
+    assert combo.currentData() == "delegated" and combo.display_text() == "Полный доступ"
+    QTest.keyClick(combo, Qt.Key.Key_Up)
+    assert combo.currentData() == "manual" and combo.display_text() == "Спрашивать"
+    QTest.keyClick(combo, Qt.Key.Key_Down)
+    assert combo.currentData() == "delegated" and combo.display_text() == "Полный доступ"
+    with pytest.raises(ValueError, match="invalid_task_mode"):
+        _begin(window, mode="adaptive")
+    with pytest.raises(ValueError, match="invalid_execution"):
+        window.start_controlled_task("Test", execution="external", mode="adaptive", artifact_consent=False)
+    window.close()
+
+
+def test_composer_reflects_shared_limit_without_changing_code_permissions(commands, tmp_path, qtbot):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    window = window_for(commands, tmp_path, qtbot)
+    combo = window.views.task_mode_combo
+    preference = window.views.settings_view.permissions.mode
+    assert combo.currentData() == "delegated"
+    window.views.set_chat_input_enabled(False, can_stop=True)
+    QTest.keyClick(preference, Qt.Key.Key_Down)
+    assert commands.settings.get_setting("codex_agent.permission_mode") == "confirm"
+    assert combo.currentData() == "delegated"
+    window.views.set_chat_input_enabled(True, can_stop=False)
+    assert combo.currentData() == "manual"
+    assert not combo.model().item(1).isEnabled()
+    assert "отключён" in combo.toolTip()
+    QTest.keyClick(preference, Qt.Key.Key_Up)
+    assert combo.model().item(1).isEnabled()
+    assert combo.currentData() == "manual"
+    assert commands.settings.get_setting("codex_agent.permission_mode") == "full_access"
+    window.close()
+
+
 def test_agent_settings_show_shared_permission_default_and_reload(commands, qtbot):
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
@@ -65,7 +111,7 @@ def test_permission_is_captured_from_settings_not_model_or_later_preference(comm
 
 @pytest.mark.parametrize("permission,task_mode,stale,expected", [
     ("full_access", "delegated", False, True),
-    ("full_access", "adaptive", False, True),
+    ("confirm", "manual", False, False),
     ("full_access", "manual", False, False),
     ("confirm", "delegated", False, False),
     ("full_access", "delegated", True, False),

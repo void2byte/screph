@@ -146,7 +146,7 @@ def test_quick_proposal_applies_without_focus_or_confirmation(host, provider, qt
         qtbot.waitUntil(lambda: not window.is_chat_busy() and window._task_state.phase == "awaiting_job", timeout=15000)
         assert not window.isVisible() and target.applied == ["A"]
         assert statuses
-        assert window._task_interaction._review_popup is None
+        assert not getattr(window, "_non_blocking_dialogs", ())
     finally:
         window.stop_task()
         qtbot.waitUntil(lambda: not window.is_chat_busy(), timeout=10000)
@@ -161,7 +161,10 @@ def test_project_context_preserves_source_page_without_character_quotas(tmp_path
     previous.ensure_session(metadata={"roi_target": target.identity})
     previous.append_message(role="user", content="Find a large plate.")
     binding = {"format": "screph.cv-compute-binding.v1", "mode": "Contours", "ui_mode": "single_method",
-        "cv_mode": "general", "params": {"contour_area_min": 40000, "api_token": "SECRET"},
+        "cv_mode": "general", "params": {
+            "contour_area_min": 40000, "api_token": "SECRET", "filename": r"C:\models\run.onnx",
+            "endpoint": "https://example.invalid/path", "note": "line 1:\nline 2",
+        },
         "pipeline": {}, "graph": {}, "full_image": False, "source_ref": "source",
         "source_sha256": "", "presentation_id": "", "presentation_recipe_hash": ""}
     elements = {str(i): SimpleNamespace(id=str(i), name="Region " + str(i), description_human="Useful description",
@@ -174,7 +177,8 @@ def test_project_context_preserves_source_page_without_character_quotas(tmp_path
     assert payload["messages"] and payload["regions"][0]["description"] == "The selected plate"
     assert len(payload["recipes"]) == len(payload["regions"]) == 200
     encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-    assert len(encoded) > 2200 and "SECRET" not in encoded and "api_token" not in encoded
+    assert len(encoded) > 2200
+    assert payload["recipes"][0]["params"] == binding["params"]
 
 
 def test_saved_pipeline_and_graph_are_bounded_reference_plans(tmp_path):

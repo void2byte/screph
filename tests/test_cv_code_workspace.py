@@ -80,3 +80,30 @@ def test_source_assets_have_explicit_packaging_and_use_installed_resource_root(t
     (tmp_path / "vision/cv_algorithms/frame_operations.py").unlink()
     missing = generate_bundle(_single())
     assert not missing.ready and missing.issues[0].code == "unavailable_source_asset"
+
+
+def test_installed_native_assets_export_without_plaintext_sources(tmp_path, monkeypatch):
+    import hashlib
+    from runtime import native_payload
+    from tests.test_cv_code_native_export import _native_cv_files
+    import utils.app_paths as app_paths
+    files = _native_cv_files()
+    expected = generate_bundle(_single(), native_payload=files)
+    root = tmp_path / 'private-runtime/cv-export'
+    for name, data in files.items():
+        target = root / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    (root / 'native-payload.json').write_text(json.dumps({
+        'schema': 'screph.native-payload.v1', 'group': 'cv-export', 'abi': 'cpython-312-x86_64-linux-gnu',
+        'files': {name: {'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()} for name, data in files.items()}}))
+    monkeypatch.setattr(native_payload, 'get_resource_root', lambda: tmp_path)
+    monkeypatch.setattr(native_payload, 'is_packaged_runtime', lambda **kwargs: True)
+    def no_source(*args):
+        raise AssertionError('Native installed export must not read plaintext implementation assets')
+    monkeypatch.setattr(app_paths, 'get_resource_file', no_source)
+    packaged = generate_bundle(_single())
+    assert packaged.ready and packaged.files == expected.files
+    (root / 'algorithms.cpython-312-x86_64-linux-gnu.so').unlink()
+    missing = generate_bundle(_single())
+    assert not missing.ready and 'native payload' in missing.issues[0].message

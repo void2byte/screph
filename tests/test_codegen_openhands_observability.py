@@ -76,7 +76,7 @@ def test_message_event_is_exposed_in_agent_timeline():
     }
 
 
-def test_turn_artifact_is_atomic_bounded_and_redacted(tmp_path):
+def test_turn_artifact_is_atomic_bounded_and_preserves_text(tmp_path):
     target = persist_codegen_turn_artifact(
         persistence_dir=tmp_path,
         conversation_id="conversation-1",
@@ -100,5 +100,5 @@ def test_turn_artifact_is_atomic_bounded_and_redacted(tmp_path):
     payload = json.loads(target.read_text(encoding="utf-8"))
     assert payload["schema"] == "screph.codegen.agent.turn.v1"
     assert payload["usage"]["total_tokens"] == 9
-    assert payload["steps"][0]["summary"] == "api_key=[REDACTED]"
+    assert payload["steps"][0]["summary"] == "api_key=very-secret"
     assert list(target.parent.glob("*.tmp")) == []

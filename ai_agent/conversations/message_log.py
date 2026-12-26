@@ -71,7 +71,10 @@ class Task:
     open: bool = True
     reason: str = ""
     changed_rows: list[tuple[int, str]] = field(default_factory=list)
-    results: list[tuple[int, str, str]] = field(default_factory=list)  # row, action, status
+    results: list[tuple[int, str, str, str]] = field(default_factory=list)  # row, message, action, status
+
+    def changes_for(self, message_id: str) -> list[tuple[str, str]]:
+        return [(action, status) for _, owner, action, status in self.results if owner == message_id]
 
 
 @dataclass(frozen=True)
@@ -145,8 +148,7 @@ class MessageLog:
 
     def changes_for(self, message_id: str) -> list[tuple[str, str]]:
         """Action and outcome of each change the agent made while it worked on this message."""
-        return [(action, status) for task in self.tasks.values() for at, action, status in task.results
-                if [message for row, message in task.changed_rows if row < at][-1:] == [message_id]]
+        return [change for task in self.tasks.values() for change in task.changes_for(message_id)]
 
     # -- the person
 
@@ -269,10 +271,11 @@ class MessageLog:
         self._open_task(task_id)
 
     def changed(self, task_id: str) -> dict | None:
-        """The project has changed; None when the state already says so."""
+        """Mark the start, even if a previous action on the same message already has a receipt."""
         task = self.tasks[task_id]
         since, message = task.changed_rows[-1] if task.changed_rows else (0, "")
-        if since and message == task.current and not any(
+        pending = since and (not task.results or task.results[-1][0] < since)
+        if pending and message == task.current and not any(
                 item.given and item.delivered_row > since for item in self.messages.values()):
             return None
         return self._next("changed", task=task_id, message=task.current)
@@ -379,7 +382,10 @@ class MessageLog:
                 message.begun = message.begun or message.given
 
     def _on_result(self, row) -> None:
-        self.tasks[row["task"]].results.append((self.row, row["action"], row["status"]))
+        task = self.tasks[row["task"]]
+        # A reply arriving during the operation can change task.current.
+        owner = task.changed_rows[-1][1] if task.changed_rows else ""
+        task.results.append((self.row, owner, row["action"], row["status"]))
 
     def _on_task_ended(self, row) -> None:
         self._close(row["task"], row["reason"])

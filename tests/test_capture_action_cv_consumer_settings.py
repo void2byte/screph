@@ -107,6 +107,21 @@ def test_capture_settings_loads_and_normalizes_action_cv_consumer_settings():
     assert action_cv.descriptor_detail_level == "normal"
 
 
+def test_action_cv_padding_applies_only_to_the_action_area(qtbot):
+    widget = ActionCvConsumerSettingsWidget(settings_manager=_FakeSettingsManager())
+    qtbot.addWidget(widget)
+    choice = widget.image_privacy_combo
+    padding = widget.redaction_padding_spin
+    assert choice.currentData() == "block_unredacted" and not padding.isEnabled()
+    choice.setCurrentIndex(choice.findData("roi_only"))
+    assert padding.isEnabled()
+    padding.setValue(28)
+    choice.setCurrentIndex(choice.findData("allow_unredacted"))
+    assert not padding.isEnabled()
+    choice.setCurrentIndex(choice.findData("roi_only"))
+    assert padding.isEnabled() and widget.get_settings().redaction_padding_px == 28
+
+
 def test_action_cv_settings_widget_edits_shared_cv_llm_model_selection():
     manager = _FakeSettingsManager(
         {

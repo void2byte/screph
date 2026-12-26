@@ -516,14 +516,27 @@ def test_a_call_cancelled_in_the_queue_does_not_start_and_frees_its_place(progra
 
 
 def test_everything_the_stdio_wrapper_sends_in_parallel_is_no_change_for_the_program():
-    from ai_agent.external.client import ANSWER_TOOLS, READ_TOOLS, STOP_TOOLS
+    from ai_agent.external.client import ANSWER_TOOLS, READ_TOOLS, STOP_TOOLS, call_kind
     from ai_agent.external.control_catalog import changes_application
     from ai_agent.external.session import TASK_READ_TOOLS
     parallel = ANSWER_TOOLS | READ_TOOLS | STOP_TOOLS
     offered = {tool.name for tool in control_catalog()}
     assert {"screph_app_status", "screph_app_dialog_respond", "screph_app_cancel_task", "screph_app_view"} <= parallel & offered
     assert not [name for name in parallel & offered if changes_application(name, {})]
-    assert not (parallel & {tool.name for tool in external_catalog()}) - TASK_READ_TOOLS
+    assert parallel & {tool.name for tool in external_catalog()} == TASK_READ_TOOLS
+    assert {name for name in offered if not changes_application(name, {})} == (
+        (parallel & offered) | {"screph_app_task_tool"})
+
+    def kind(name, **args):
+        return call_kind({"method": "tools/call", "params": {"name": name, "arguments": args}})
+
+    for tool in external_catalog():
+        expected = "read" if tool.name in TASK_READ_TOOLS else "change"
+        assert kind(tool.name) == kind("screph_app_task_tool", tool=tool.name, arguments={}) == expected
+    for operation in ("status", "preview_merge", "commit", "unknown"):
+        vcs = "screph_app_project_vcs"
+        assert (kind(vcs, operation=operation) == "change") == changes_application(vcs, {"operation": operation})
+    assert kind("screph_app_new_tool") == kind("screph_app_task_tool", tool="new") == "change"
     assert changes_application("screph_app_open_document", {}) and changes_application("screph_app_new_tool", {})
     assert not changes_application("screph_app_project_vcs", {"operation": "status"})
     assert changes_application("screph_app_project_vcs", {"operation": "commit"})
@@ -691,11 +704,11 @@ def test_an_unknown_skill_is_no_failure_of_the_task(program):
 
 
 def test_an_action_whose_picture_cannot_be_checked_is_not_reported_as_undone(program):
-    from ai_agent.redaction import RedactionPolicy
+    from ai_agent.chat.artifact_consent import ArtifactPolicy
     tools = Tools()
     tools.images = (object(),)
     session = program.task(tools).session
-    session.service.policy = RedactionPolicy(allow_images=True)
+    session.service.policy = ArtifactPolicy(allow_images=True)
     tools.during["test.read"] = lambda: session.dispatcher._limits.update(start_within=.5)
     call = program.act("Codex", "test.read")
     serve(lambda: tools.done)

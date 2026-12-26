@@ -5,6 +5,7 @@ from ..trace_preview_budget import PreviewEntries, PreviewTrace, TracePreviewBud
 from typing import Any, Dict, Optional, Tuple
 import time
 from runtime.job_interruption import JobCancelled
+from vision.cv_algorithms.raster_composition import merge_rasters
 
 from ...methods.core.types import (
     CVExecutionContext,
@@ -38,8 +39,6 @@ from .graph_runtime import (
     _frame_generation_state,
     _frame_source_identity,
     _get_port_value_from_frame,
-    _merge_image_values,
-    _merge_mask_values,
     _node_role,
     _payload_has_visible_result,
     _resolve_method_execution_mode,
@@ -218,14 +217,40 @@ def run_lazy_method_flow_on_frame_traced(
     node_outputs: Dict[str, Dict[str, Any]] = {}
     node_output_frames: Dict[str, Dict[str, CVFrame]] = {}
     node_frames: Dict[str, CVFrame] = {}
-    input_value_frames: Dict[tuple[str, str], CVFrame] = {}
     node_output_states: Dict[str, Dict[str, Any]] = {}
     node_result_statuses: Dict[str, str] = {}
     sink_payloads: Dict[str, Dict[str, Any]] = {}
+    def _edge_frame(edge: CompiledGraphEdge) -> CVFrame | None:
+        return node_output_frames.get(edge.source_node_id, {}).get(edge.source_port_key)
+
     def _node_payloads(node, outputs, values, *, reference_image=None):
-        frames = (node_output_frames.get(node.id, {}) if outputs else
-                  {port.key: input_value_frames.get((node.id, port.key)) for port in node.inputs})
-        return _build_port_payloads(node.outputs if outputs else node.inputs, values, frames=frames, reference_image=reference_image)
+        if outputs:
+            return _build_port_payloads(node.outputs, values, frames=node_output_frames.get(node.id, {}),
+                                        reference_image=reference_image)
+        single_ports = [port for port in node.inputs if not port.multi_input]
+        payloads = _build_port_payloads(
+            single_ports, values, frames={port.key: _input_frame_for(node, port.key) for port in single_ports},
+            reference_image=reference_image,
+        )
+        for port in node.inputs:
+            if not port.multi_input:
+                continue
+            # Reuse the bounded edge preview. Trace identities must be unique
+            # within the stage even when multiple edges share the same port.
+            for edge in _incoming_port_edges(node.id, port.key):
+                entry = edge_payloads.get(edge.id)
+                if entry is None:
+                    continue
+                payloads.append({
+                    **entry,
+                    "port_key": f"{port.key}[{edge.id}]",
+                    "label": f"{entry['source_node_title']} · {edge.source_port_key}",
+                    "optional": port.optional,
+                    "available": bool(entry.get("active")),
+                    "debug": {**entry["debug"], "edge_id": edge.id, "target_port_key": port.key,
+                              "source_node_id": edge.source_node_id, "source_port_key": edge.source_port_key},
+                })
+        return payloads
 
     preview_budget = invocation.budget.previews if invocation is not None else TracePreviewBudget()
     composition_budget = invocation.budget if invocation is not None else GraphBudget(previews=preview_budget)
@@ -253,6 +278,7 @@ def run_lazy_method_flow_on_frame_traced(
         }
     )
     metrics.setdefault("pipeline_steps", [])
+    numeric_keys: set[str] = set()
     metrics["runtime"] = "advanced_method_flow"
     metrics["method_flow_execution"] = "lazy"
     if runtime.warnings:
@@ -292,11 +318,11 @@ def run_lazy_method_flow_on_frame_traced(
         node: CompiledGraphNode,
         *port_keys: str,
     ) -> CVFrame | None:
-        node_id = str(getattr(node, "id", "") or "")
         for port_key in port_keys:
-            frame_value = input_value_frames.get((node_id, str(port_key or "")))
-            if frame_value is not None:
-                return frame_value
+            for edge in _incoming_port_edges(node.id, port_key):
+                frame_value = _edge_frame(edge)
+                if frame_value is not None:
+                    return frame_value
         return None
 
     def _sink_payload_frame(
@@ -331,15 +357,7 @@ def run_lazy_method_flow_on_frame_traced(
         source_port_key = str(edge.source_port_key or "")
         source_map = _execute_node(source_node_id)
         value = source_map.get(source_port_key)
-        source_frame = node_output_frames.get(source_node_id, {}).get(source_port_key)
-        input_frame_key = (
-            str(edge.target_node_id or ""),
-            str(edge.target_port_key or ""),
-        )
-        if source_frame is not None:
-            input_value_frames[input_frame_key] = source_frame
-        else:
-            input_value_frames.pop(input_frame_key, None)
+        source_frame = _edge_frame(edge)
         entry = _build_edge_payload_entry(
             edge,
             nodes_by_id=nodes_by_id,
@@ -397,16 +415,10 @@ def run_lazy_method_flow_on_frame_traced(
             port_edges = _incoming_port_edges(str(node.id or ""), port_key)
             if not port_edges:
                 continue
-            if bool(getattr(port, "multi_input", False)):
-                resolved_values = [_evaluate_edge(edge) for edge in port_edges]
-                values[port_key] = [value for value in resolved_values if value is not None]
-                continue
-            selected_value = None
-            for edge in port_edges:
-                selected_value = _evaluate_edge(edge)
-                if selected_value is not None:
-                    break
-            values[port_key] = selected_value
+            if port.multi_input:
+                values[port_key] = [_evaluate_edge(edge) for edge in port_edges]
+            else:
+                values[port_key] = _evaluate_edge(port_edges[0])
         return values
 
     def _execute_source_node(node: CompiledGraphNode) -> Dict[str, Any]:
@@ -567,10 +579,11 @@ def run_lazy_method_flow_on_frame_traced(
         )
         return output_map
 
-    def _reject_control(node, inputs, message, *, code="method_flow_condition_invalid", debug=None, status=CVResultStatus.USER_CONFIG_ERROR):
+    def _reject_control(node, inputs, message, *, code="method_flow_condition_invalid", debug=None,
+                        details=None, status=CVResultStatus.USER_CONFIG_ERROR):
         issue = CVIssue(
             message, status=status, code=code,
-            source=str(node.node_type), details={"node_id": str(node.id)},
+            source=str(node.node_type), details={"node_id": str(node.id), **(details or {})},
         )
         metrics.setdefault("warnings", []).append(message)
         metrics.setdefault("issues", []).append(message)
@@ -589,11 +602,7 @@ def run_lazy_method_flow_on_frame_traced(
         return {}
 
     def _execute_predicate_node(node: CompiledGraphNode) -> Dict[str, Any]:
-        if node.node_type == "logic_boolean" and node.params.get("operator") == "not":
-            edges = _incoming_port_edges(node.id, "a")
-            inputs = {"a": _evaluate_edge(edges[0]) if edges else None}
-        else:
-            inputs = _resolve_connected_inputs(node)
+        inputs = _resolve_connected_inputs(node)
         try:
             decision, observed = evaluate_predicate(node.node_type, node.params, inputs)
             outputs = {"condition": decision, "values": CVValuePayload(observed)}
@@ -790,214 +799,60 @@ def run_lazy_method_flow_on_frame_traced(
         return output_map
 
     def _execute_merge_node(node: CompiledGraphNode) -> Dict[str, Any]:
-        input_values = _resolve_connected_inputs(node)
-        output_map: Dict[str, Any] = {}
-        runtime_summary = ""
-        debug: dict[str, Any] = {}
-        merge_ports = (
-            ("image_a", "image_b")
-            if str(node.node_type or "") == "merge_image"
-            else ("mask_a", "mask_b")
-        )
-
-        def _reject_merge_input(
-            issue: CVIssue,
-            *,
-            debug: dict[str, Any],
-        ) -> Dict[str, Any]:
-            message = issue.message
-            metrics.setdefault("warnings", []).append(message)
-            metrics.setdefault("issues", []).append(message)
-            metrics.setdefault("cv_issues", []).append(issue.to_data())
-            node_outputs[node.id] = {}
-            node_output_frames[node.id] = {}
-            _record_node_output_state(
-                node.id,
-                state="error",
-                active=False,
-                reason=message,
-            )
-            _append_runtime_trace(
-                trace,
-                node,
-                trace_role="control",
-                family="control",
-                runtime_summary=message,
-                runtime_badge="ERROR",
-                warnings=[message],
-                debug={
-                    "status": issue.normalized_status().value,
-                    "issues": [issue.to_data()],
-                    **debug,
-                },
-                input_payloads=_node_payloads(node, False, input_values),
-                output_payloads=_node_payloads(node, True, {}),
-                runtime_state="error",
-                state_reason=message,
-            )
-            return {}
-
-        error_input_ports = sorted(
-            {
-                port_key
-                for port_key in merge_ports
-                for edge in _incoming_port_edges(str(node.id or ""), port_key)
-                if str(
-                    dict(edge_payloads.get(str(edge.id or "")) or {}).get(
-                        "state"
-                    )
-                    or ""
-                )
-                == "error"
+        port, = node.inputs
+        inputs = _resolve_connected_inputs(node)
+        edges = _incoming_port_edges(node.id, port.key)
+        rasters = inputs[port.key]
+        missing = [edge for edge, raster in zip(edges, rasters) if raster is None]
+        if missing:
+            failed = any(edge_payloads[edge.id]["state"] == "error" for edge in missing)
+            details = {
+                "error_input_ports": [port.key],
+                "error_edge_ids": [edge.id for edge in missing],
+                "source_node_ids": [edge.source_node_id for edge in missing],
             }
-        )
-        if error_input_ports:
-            return _reject_merge_input(
-                CVIssue(
-                    f"{node.title} was not executed because an input branch "
-                    "ended with an error.",
-                    status=CVResultStatus.RUNTIME_ERROR,
-                    code="method_flow_merge_input_error",
-                    source=str(getattr(node, "node_type", "") or ""),
-                    details={
-                        "node_id": str(getattr(node, "id", "") or ""),
-                        "error_input_ports": error_input_ports,
-                    },
-                ),
-                debug={"error_input_ports": error_input_ports},
+            return _reject_control(
+                node, inputs, f"{node.title}: missing input from " + ", ".join(details["source_node_ids"]),
+                code="method_flow_merge_input_error" if failed else "method_flow_merge_input_missing",
+                details=details, debug=details, status=CVResultStatus.RUNTIME_ERROR,
             )
-
-        coherence_mismatch = _frame_coherence_mismatch(
-            {
-                port_key: _input_frame_for(node, port_key)
-                for port_key in merge_ports
-                if input_values.get(port_key) is not None
-            }
-        )
-        if coherence_mismatch is not None:
-            message = (
-                f"{node.title} was not executed because input payloads "
-                f"have incompatible {coherence_mismatch['kind']}."
+        frames = {edge.id: _edge_frame(edge) for edge in edges}
+        mismatch = _frame_coherence_mismatch(frames)
+        if mismatch is not None:
+            mismatch["port_key"] = port.key
+            mismatch["sources_by_edge"] = {edge.id: [edge.source_node_id, edge.source_port_key] for edge in edges}
+            return _reject_control(
+                node, inputs, f"{node.title}: incompatible {mismatch['kind']} on {port.key}.",
+                code="method_flow_incoherent_merge_input", details=mismatch,
+                debug={"coherence_mismatch": mismatch}, status=CVResultStatus.RUNTIME_ERROR,
             )
-            issue = CVIssue(
-                message,
-                status=CVResultStatus.RUNTIME_ERROR,
-                code="method_flow_incoherent_merge_input",
-                source=str(getattr(node, "node_type", "") or ""),
-                details={
-                    "node_id": str(getattr(node, "id", "") or ""),
-                    **coherence_mismatch,
-                },
-            )
-            return _reject_merge_input(
-                issue,
-                debug={"coherence_mismatch": coherence_mismatch},
-            )
-        if str(node.node_type or "") == "merge_image":
-            merged, merge_failure = _merge_image_values(
-                input_values.get("image_a"),
-                input_values.get("image_b"),
-            )
-            if merge_failure:
-                return _reject_merge_input(
-                    CVIssue(
-                        f"{node.title} could not merge image branches.",
-                        status=CVResultStatus.RUNTIME_ERROR,
-                        code="method_flow_merge_payload_incompatible",
-                        source=str(getattr(node, "node_type", "") or ""),
-                        details={
-                            "node_id": str(getattr(node, "id", "") or ""),
-                            "payload_kind": "image",
-                            "reason": merge_failure,
-                        },
-                    ),
-                    debug={"merge_failure": merge_failure},
-                )
-            merge_policy = "average_blend"
-            if input_values.get("image_a") is None and input_values.get("image_b") is not None:
-                merge_policy = "branch_b_only"
-            elif input_values.get("image_b") is None and input_values.get("image_a") is not None:
-                merge_policy = "branch_a_only"
-            output_map["image"] = merged
-            runtime_summary = f"Image branches merged via {merge_policy}."
-            debug = {"merge_policy": merge_policy}
-            output_frame = (
-                _input_frame_for(node, "image_b")
-                if merge_policy == "branch_b_only"
-                else _input_frame_for(node, "image_a")
-            )
-        else:
-            merged, merge_failure = _merge_mask_values(
-                input_values.get("mask_a"),
-                input_values.get("mask_b"),
-            )
-            if merge_failure:
-                return _reject_merge_input(
-                    CVIssue(
-                        f"{node.title} could not merge mask branches.",
-                        status=CVResultStatus.RUNTIME_ERROR,
-                        code="method_flow_merge_payload_incompatible",
-                        source=str(getattr(node, "node_type", "") or ""),
-                        details={
-                            "node_id": str(getattr(node, "id", "") or ""),
-                            "payload_kind": "mask",
-                            "reason": merge_failure,
-                        },
-                    ),
-                    debug={"merge_failure": merge_failure},
-                )
-            merge_policy = "union_max"
-            if input_values.get("mask_a") is None and input_values.get("mask_b") is not None:
-                merge_policy = "branch_b_only"
-            elif input_values.get("mask_b") is None and input_values.get("mask_a") is not None:
-                merge_policy = "branch_a_only"
-            output_map["mask"] = merged
-            runtime_summary = f"Mask branches merged via {merge_policy}."
-            debug = {"merge_policy": merge_policy}
-            output_frame = (
-                _input_frame_for(node, "mask_b")
-                if merge_policy == "branch_b_only"
-                else _input_frame_for(node, "mask_a")
-            )
-        node_outputs[node.id] = output_map
-        output_key = "image" if str(node.node_type or "") == "merge_image" else "mask"
-        node_output_frames[node.id] = (
-            {output_key: output_frame}
-            if output_map.get(output_key) is not None and output_frame is not None
-            else {}
-        )
-        _record_node_output_state(
-            node.id,
-            state="merged",
-            active=any(value is not None for value in output_map.values()),
-            reason=f"{str(debug.get('merge_policy') or 'Merge policy')} produced this output.",
-        )
-        output_mask = output_map.get("mask")
         try:
-            mask_cov = float((output_mask > 0).mean()) if output_mask is not None else None
-        except Exception as exc:
-            logger.debug(
-                "Method-flow runtime: failed to compute mask coverage for merge node %s",
-                str(getattr(node, "id", "") or ""),
-                exc_info=exc,
+            merged = merge_rasters(rasters, kind=port.kind)
+        except ValueError as exc:
+            return _reject_control(
+                node, inputs, f"{node.title}: {exc}", code="method_flow_merge_payload_incompatible",
+                details={"payload_kind": port.kind, "reason": str(exc)},
+                debug={"merge_failure": str(exc)}, status=CVResultStatus.RUNTIME_ERROR,
             )
-            mask_cov = None
+        outputs = {port.kind: merged}
+        input_frame = _input_frame_for(node, port.key)
+        output_frame = input_frame.apply_result(CVResult(**outputs, replace_derived_payloads=True))
+        node_outputs[node.id] = outputs
+        node_output_frames[node.id] = {port.kind: output_frame}
+        node_frames[node.id] = output_frame
+        policy = "mean" if port.kind == "image" else "maximum"
+        summary = f"Pixelwise {policy} of {len(rasters)} {port.key}."
+        _record_node_output_state(node.id, state="merged", reason=summary)
         _append_runtime_trace(
-            trace,
-            node,
-            trace_role="control",
-            family="control",
-            mask_cov=mask_cov,
-            runtime_summary=runtime_summary,
-            runtime_badge="MERGE",
-            debug=debug,
-            input_payloads=_node_payloads(node, False, input_values),
-            output_payloads=_node_payloads(node, True, output_map),
-            qimg=_build_preview_from_payload(output_map),
-            runtime_state="merged",
-            state_reason=str(debug.get("merge_policy") or ""),
+            trace, node, trace_role="control", family="control",
+            mask_cov=float((merged > 0).mean()) if port.kind == "mask" else None,
+            runtime_summary=summary, runtime_badge="MERGE",
+            debug={"merge_policy": policy, "input_count": len(rasters)},
+            input_payloads=_node_payloads(node, False, inputs),
+            output_payloads=_node_payloads(node, True, outputs),
+            qimg=_build_preview_from_payload(outputs), runtime_state="merged", state_reason=policy,
         )
-        return output_map
+        return outputs
 
     def _execute_sink_node(node: CompiledGraphNode) -> Dict[str, Any]:
         sink_payload = {
@@ -1009,17 +864,9 @@ def run_lazy_method_flow_on_frame_traced(
             port_edges = _incoming_port_edges(str(node.id or ""), port_key)
             if not port_edges:
                 continue
-            value = None
-            for edge in port_edges:
-                value = _evaluate_edge(
-                    edge,
-                    state="sink",
-                    active=None,
-                    reason="Sink collected explicit runtime output.",
-                )
-                if value is not None:
-                    break
-            sink_payload[port_key] = value
+            sink_payload[port_key] = _evaluate_edge(
+                port_edges[0], state="sink", reason="Sink collected explicit runtime output.",
+            )
         coherence_mismatch = _frame_coherence_mismatch(
             {
                 port_key: _input_frame_for(node, port_key)
@@ -1154,27 +1001,30 @@ def run_lazy_method_flow_on_frame_traced(
 
         missing_required_ports = []
         for port in (node.inputs or ()):
-            if bool(getattr(port, "optional", False)):
+            if port.optional and port.key not in input_values:
                 continue
-            port_key = str(getattr(port, "key", "") or "")
-            value = input_values.get(port_key)
-            if bool(getattr(port, "multi_input", False)):
-                available = isinstance(value, (list, tuple)) and bool(value)
+            value = input_values.get(port.key)
+            if port.multi_input:
+                available = bool(value) and all(item is not None for item in value)
             else:
-                available = value is not None
+                available = port.optional or value is not None
             if not available:
-                missing_required_ports.append(port_key)
+                missing_required_ports.append(port.key)
         # Point prompts and transforms carry their own coordinate contract.
         # Raster/geometry payloads must agree before a method can combine them.
         coherence_mismatch = _frame_coherence_mismatch(
             {
-                port.key: _input_frame_for(node, port.key)
+                (f"{port.key}[{edge.id}]" if port.multi_input else port.key): _edge_frame(edge)
                 for port in node.inputs
                 if port.kind in {"image", "mask", "contours", "detections", "elements", "text", "preview"}
-                and port.key != reference_port
-                and input_values.get(port.key) is not None
-            }
+                and port.key != reference_port and input_values.get(port.key) is not None
+                for edge in _incoming_port_edges(node.id, port.key)
+            },
+            # A script may compare different crops or resolutions. Its
+            # first connected raster fixes the output coordinate space.
+            check_spatial=node.node_type != "python_code",
         )
+        io_signature = "" if node.node_type in {"python_code", "ai_request"} else method.get_io_signature()
         if missing_required_ports or coherence_mismatch is not None:
             if missing_required_ports:
                 message = (
@@ -1227,7 +1077,7 @@ def run_lazy_method_flow_on_frame_traced(
                     )
                     or ""
                 ),
-                io=method.get_io_signature(),
+                io=io_signature,
                 runtime_summary=message,
                 runtime_badge="ERROR",
                 warnings=[message],
@@ -1249,20 +1099,15 @@ def run_lazy_method_flow_on_frame_traced(
         debug_img_in_kind = (
             "graph:image" if input_values.get("image") is not None else "graph:implicit"
         )
-        payload_frame = _input_frame_for(
-            node,
-            "image",
-            "mask",
-            "contours",
-            "detections",
-            "elements",
-            "text",
-            "preview",
-        )
+        # Select the backdrop by declared kind, but read each value by its key.
+        # Reference images have their own unrelated coordinate space.
+        frame_ports = [p for p in node.inputs if p.key != reference_port and input_values.get(p.key) is not None]
+        if node.node_type == "python_code":
+            frame_ports.sort(key=lambda port: port.kind not in {"image", "mask"})
+        else:
+            frame_ports.sort(key=lambda port: port.kind != "image")
+        payload_frame = _input_frame_for(node, *(port.key for port in frame_ports))
         fallback_frame = payload_frame or base_frame
-        if node.node_type in {"python_code", "ai_request"}:
-            payload_frame = _input_frame_for(node, *(p.key for p in node.inputs))
-            fallback_frame = payload_frame or base_frame
 
         step_frame = _build_method_frame(fallback_frame, node, input_values)
         params = materialize_compiled_value(node.params)
@@ -1334,7 +1179,7 @@ def run_lazy_method_flow_on_frame_traced(
                     )
                     or ""
                 ),
-                io=method.get_io_signature(),
+                io=io_signature,
                 exec_mode=str(getattr(execution_mode, "value", execution_mode) or ""),
                 runtime_summary=f"Execution failed: {exc}",
                 runtime_badge="ERROR",
@@ -1381,18 +1226,24 @@ def run_lazy_method_flow_on_frame_traced(
         )
         node_frames[node.id] = out_frame
 
-        output_map: Dict[str, Any] = {}
-        for output_port in (node.outputs or ()):
-            output_map[str(output_port.key or "")] = _get_port_value_from_frame(
-                out_frame,
-                str(getattr(output_port, "kind", "") or ""),
-            )
+        if result_value.port_outputs is not None:
+            output_map = dict(result_value.port_outputs)
+        else:
+            output_map = {
+                port.key: _get_port_value_from_frame(out_frame, port.kind)
+                for port in node.outputs
+            }
         node_outputs[node.id] = output_map
-        node_output_frames[node.id] = {
-            str(port_key): out_frame
-            for port_key, value in output_map.items()
-            if value is not None
-        }
+        output_frames = {}
+        for port in node.outputs:
+            value = output_map.get(port.key)
+            if value is not None:
+                output_frames[port.key] = (
+                    out_frame.with_working_image(value)
+                    if port.kind == "image" and value is not out_frame.working_image
+                    else out_frame
+                )
+        node_output_frames[node.id] = output_frames
         _record_node_output_state(
             node.id,
             state="carried",
@@ -1400,13 +1251,19 @@ def run_lazy_method_flow_on_frame_traced(
             reason="Method produced this payload.",
         )
 
-        if getattr(result_value, "metrics", None):
-            metrics.update(
-                {
-                    f"{node.node_type}.{key}": value
-                    for key, value in dict(result_value.metrics or {}).items()
-                }
-            )
+        node_numbers = {}
+        if result_value.metrics:
+            for key, value in result_value.metrics.items():
+                qualified = f"{node.node_type}.{key}"
+                if type(value) in (bool, float, int):
+                    node_numbers[str(key)] = value
+                    # Preserve the type-wide summary only for unambiguous
+                    # metrics. Every instance retains its own measurement.
+                    if qualified in numeric_keys:
+                        metrics.pop(qualified, None)
+                        continue
+                    numeric_keys.add(qualified)
+                metrics[qualified] = value
             if node.node_type in {"text_ocr", "omniparser", "yolo_seg"}:
                 metrics.update(dict(result_value.metrics or {}))
         if getattr(result_value, "data", None):
@@ -1495,6 +1352,7 @@ def run_lazy_method_flow_on_frame_traced(
                 "exec_mode": str(getattr(execution_mode, "value", execution_mode) or ""),
                 "img_in_kind": debug_img_in_kind,
                 "mask_out_cov": round(mask_cov, 4),
+                "numeric_metrics": node_numbers,
                 "status": result_status.value,
                 "issues": [issue.to_data() for issue in result_issues],
                 "source_identity_by_reference_port": reference_input_identity,
@@ -1527,7 +1385,7 @@ def run_lazy_method_flow_on_frame_traced(
         )
         if preview_qimg is None and not problem_result:
             preview_qimg = getattr(result_value, "preview_qimg", None)
-        if preview_qimg is None and not problem_result:
+        if preview_qimg is None and not problem_result and result_value.port_outputs is None:
             preview_qimg = _build_preview_from_payload(output_map)
 
         _append_runtime_trace(
@@ -1542,7 +1400,7 @@ def run_lazy_method_flow_on_frame_traced(
                 )
                 or ""
             ),
-            io=method.get_io_signature(),
+            io=io_signature,
             exec_mode=str(getattr(execution_mode, "value", execution_mode) or ""),
             ms=dt_ms,
             mask_cov=mask_cov,

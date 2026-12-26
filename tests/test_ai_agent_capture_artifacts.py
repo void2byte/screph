@@ -77,7 +77,7 @@ def test_automation_context_rejects_invalid_manifest_and_nested_mapping(tmp_path
     assert invalid_json["available"] is False
     assert invalid_json["error_code"] == "agent.capture.automation_context_manifest_invalid"
 
-    manifest_path.write_text('{"redaction": ["bad"]}', encoding="utf-8")
+    manifest_path.write_text('{"event_stream": ["bad"]}', encoding="utf-8")
     invalid_nested = automation_context_payload(recording_dir)
 
     assert invalid_nested["available"] is False

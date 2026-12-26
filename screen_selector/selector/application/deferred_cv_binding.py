@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 from screen_selector.cv.deferred_binding import (
     PROPERTY_KEY,
     binding_from_request,
+    binding_matches_request,
     binding_recipe_hash,
     element_binding,
 )
@@ -232,24 +233,30 @@ class DeferredCVBindingController(QObject):
         # needless undo/autosave traffic.
 
     def _on_submitted(self, request) -> None:
-        element_id = self._bound_element_for_request(request)
-        if element_id:
-            self.cv_states.transition(
-                element_id,
-                CanvasCVLifecycle.RUNNING,
-                context_key=request.context_revision,
-            )
+        element_id = self._bound_element_for_request(request, submitting=True)
+        if not element_id:
+            return
+        previous = self.cv_states.get(element_id)
+        if previous is None or previous.context_key != request.context_revision:
+            self.cv_states.assigned(element_id, request.context_revision)
+        self.cv_states.transition(
+            element_id,
+            CanvasCVLifecycle.RUNNING,
+            context_key=request.context_revision,
+        )
 
-    def _bound_element_for_request(self, request) -> str | None:
+    def _bound_element_for_request(self, request, *, submitting: bool = False) -> str | None:
         element_id = self.cv_states.element_for_context(request.context_revision)
+        if not element_id and submitting:
+            # Reopening a project can change its path and live source counter.
+            # Only submission can adopt a new key. Late completions cannot.
+            context = self._current_context()
+            if request.context_revision == context.stable_key:
+                element_id = context.element_id
         if not element_id:
             return None
         binding = element_binding(self._element(element_id))
-        if binding is None:
-            return None
-        if binding_recipe_hash(binding) != binding_recipe_hash(binding_from_request(request)):
-            return None
-        return element_id
+        return element_id if binding_matches_request(binding, request) else None
 
     def _on_completed(self, request, outcome: str, saved: bool) -> None:
         automatic = getattr(self.panel, "automatic_compute", None)
@@ -640,21 +647,33 @@ class DeferredCVBindingController(QObject):
 
     def save_ready_result(self, element_id: str) -> bool:
         """Persist the current exact preview without silently recomputing it."""
+        from screen_selector.cv.results.cv_saver import (
+            current_result_preview_qimage,
+            save_preview_to_results,
+        )
+
         state = self.state_for(element_id)
         if state is None or state.state is not CanvasCVLifecycle.READY:
             return False
         try:
-            self.mw.selection_coordinator.on_element_selected_from_panel(element_id)
+            # Re-selecting the active frame restores its previous history entry
+            # and can discard a freshly published preview from an agent.
+            if str(self.panel.current_selection_context_token().element_id) != str(element_id):
+                self.mw.selection_coordinator.on_element_selected_from_panel(element_id)
+            self.panel.prepare_context_sensitive_operation("save_preview_to_results")
             current = self.panel.current_selection_context_token()
-            if current.stable_key != state.context_key:
+            frame = self.panel._last_result_frame
+            if current.stable_key != state.context_key or frame is None:
                 self.cv_states.transition(
-                    element_id, CanvasCVLifecycle.STALE, message="geometry_changed"
+                    element_id, CanvasCVLifecycle.STALE,
+                    message="geometry_changed" if current.stable_key != state.context_key else "preview_unavailable",
                 )
                 return False
-            self.panel.save()
-            # `record_saved_artifact` receives the saver receipt.  A save call
-            # itself is not evidence that a recoverable artifact was written.
-            return True
+            # Only the series writer emits the receipt for record_saved_artifact.
+            return bool(save_preview_to_results(
+                self.panel, current_result_preview_qimage(self.panel, frame.preview_qimg),
+                select_element_id=element_id, result_frame=frame,
+            ))
         except (ValueError, RuntimeError) as exc:
             self.cv_states.transition(
                 element_id, CanvasCVLifecycle.ERROR, message=str(exc)

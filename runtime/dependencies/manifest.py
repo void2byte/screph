@@ -254,6 +254,7 @@ def default_runtime_dependency_manifest() -> RuntimeDependencyManifest:
             title="ML dependencies",
             group="ml",
             feature_gate="ml_analysis",
+            supported_platforms=("windows", "linux"),
             estimated_local_size_mb=6705,
             default_checked=True,
             local_path_parts=("deps", "venvs", "ml-py312", "Scripts", "python.exe"),

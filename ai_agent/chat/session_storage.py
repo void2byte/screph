@@ -194,6 +194,16 @@ def archived_rows(sessions_root: str | Path, live: Collection[str] = (), *, sear
     return rows
 
 
+def archived_search_text(sessions_root: str | Path, session_id: str) -> str:
+    """Read the text stored beside a packed dialogue without restoring it or changing the list cache."""
+    try:
+        saved = archive.record(dialogue_storage(sessions_root), session_id)
+        return unpacked_text(saved["data"]["search"]) if saved is not None else ""
+    except (OSError, ValueError, KeyError, TypeError, archive.ArchiveError):
+        logger.warning("agent.dialogue.archive_search_unreadable session_id=%s", session_id, exc_info=True)
+        return ""
+
+
 def packed_text(text: str) -> str:
     return base64.b64encode(zlib.compress(text.encode("utf-8"), 9)).decode("ascii")
 

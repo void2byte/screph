@@ -138,6 +138,8 @@ def signing_key(root: Path, *, generate=False):
 
 def publish(root, artifacts):
     """Replacing the signed index is the single publication point."""
+    from .dependencies import verify_packages
+
     key = signing_key(root)
     public = key.public_key().public_bytes_raw().hex()
     index = root / "current.json"
@@ -159,6 +161,7 @@ def publish(root, artifacts):
             with ZipFile(dest) as z:
                 part["index"] = hashlib.sha256(z.read(INDEXES[kind])).hexdigest()
         parts[kind] = part
+    verify_packages({kind: blobs / part["sha256"] for kind, part in parts.items()})
     if old and parts == old["parts"]:
         return old
     generation = old["generation"] + 1 if old else 1

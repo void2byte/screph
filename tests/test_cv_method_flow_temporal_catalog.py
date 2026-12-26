@@ -126,6 +126,9 @@ def test_temporal_stabilizer_catalog_compiles_with_explicit_provider():
         execution_family="temporal",
     )
 
+    plan = compile_graph_spec(graph)
+    assert plan.compatible and all(node.runtime_supported for node in plan.nodes)
+    assert not any("not wired" in warning for warning in plan.warnings)
     compiled = temporal_graph_from_method_flow(graph)
 
     assert compiled.nodes[1].provider_id == UavSparseStabilizationProcessor.processor_id

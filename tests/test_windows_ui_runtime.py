@@ -39,12 +39,18 @@ def test_recording_locator_excludes_ephemeral_identity_and_preserves_scope():
     assert "process_id" not in str(serialized) and "native_window_handle" not in str(serialized)
 
 
+def test_recorded_id_is_used_literally():
+    context = _context()
+    context["steps"][0]["event"]["uia"]["target"]["automation_id"] = "input[redacted]"
+    report, = analyze_recording(context)
+    assert report.can_check and "input[redacted]" in str(report.locator.to_dict())
+
+
 @pytest.mark.parametrize("change,issue", [
     (lambda e: e.update(status="pending"), "observation_pending"),
     (lambda e: e.update(status="unavailable"), "observation_unavailable"),
     (lambda e: e.update(ancestor_path_complete=False), "incomplete_ancestry"),
     (lambda e: e.update(source_event_id="wrong"), "invalid_observation"),
-    (lambda e: e["target"].update(automation_id="[text_redacted]"), "masked_selector"),
     (lambda e: e["target"].update(automation_id="x" * 256), "truncated_selector"),
     (lambda e: e["target"].update(is_password=True), "protected_target"),
     (lambda e: e["target"].update(automation_id=""), "weak_target"),

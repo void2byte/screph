@@ -28,7 +28,6 @@ from ..domain.capture_settings import (
     ActionSequenceSettings,
     ActionTimelineSettings,
     AutomationContextSettings,
-    CapturePrivacySettings,
     CaptureScopeSettings,
     CaptureSettings,
     ImageSeriesSettings,
@@ -52,7 +51,6 @@ from .capture_strategy_settings import (
     AutomationContextSettingsWidget,
     CaptureScopeSettingsWidget,
     InputDiagnosticsSettingsWidget,
-    PrivacySettingsWidget,
     RecordingStrategySettingsWidget,
     UserActionSettingsWidget,
 )
@@ -111,7 +109,6 @@ class CaptureSettingsEditorWidget(QWidget):
         "action_sequence_settings",
         "automation_context_settings",
         "user_action_settings",
-        "privacy_settings",
         "action_cv_consumer_settings",
         "action_timeline_settings",
         "input_diagnostics_settings",
@@ -206,12 +203,6 @@ class CaptureSettingsEditorWidget(QWidget):
             self._build_section(
                 self.tr("Журналы действий"),
                 [("", self.user_action_settings)],
-            )
-        )
-        self.content_layout.addWidget(
-            self._build_section(
-                self.tr("Приватность"),
-                [("", self.privacy_settings)],
             )
         )
         self.timeline_section = self._build_section(
@@ -352,7 +343,6 @@ class CaptureSettingsEditorWidget(QWidget):
             settings_manager=self._settings_manager,
         )
         self.user_action_settings = UserActionSettingsWidget(self)
-        self.privacy_settings = PrivacySettingsWidget(self)
         self.action_cv_consumer_settings = ActionCvConsumerSettingsWidget(
             self,
             settings_manager=self._settings_manager,
@@ -568,7 +558,6 @@ class CaptureSettingsEditorWidget(QWidget):
             self.action_sequence_settings,
             self.automation_context_settings,
             self.user_action_settings,
-            self.privacy_settings,
             self.action_cv_consumer_settings,
             self.action_timeline_settings,
             self.input_diagnostics_settings,
@@ -599,7 +588,6 @@ class CaptureSettingsEditorWidget(QWidget):
         self.user_action_settings.settings_changed.connect(
             self._on_user_actions_changed
         )
-        self.privacy_settings.settings_changed.connect(self._mark_changed)
         self.action_cv_consumer_settings.settings_changed.connect(self._mark_changed)
         self.action_timeline_settings.settings_changed.connect(self._mark_changed)
         self.input_diagnostics_settings.settings_changed.connect(self._mark_changed)
@@ -622,7 +610,6 @@ class CaptureSettingsEditorWidget(QWidget):
             self.user_action_settings.set_settings(
                 settings.user_action_logging_settings
             )
-            self.privacy_settings.set_settings(settings.privacy_settings)
             self.action_cv_consumer_settings.set_settings(
                 settings.action_cv_consumer_settings
             )
@@ -702,7 +689,6 @@ class CaptureSettingsEditorWidget(QWidget):
         self._apply_action_sequence_settings()
         self._apply_automation_context_settings()
         self._apply_user_action_settings()
-        self._apply_privacy_settings()
         self._apply_action_cv_consumer_settings()
         self._apply_action_timeline_settings()
         self._apply_input_diagnostics_settings()
@@ -732,7 +718,6 @@ class CaptureSettingsEditorWidget(QWidget):
             self.automation_context_settings.set_settings(AutomationContextSettings())
             self.automation_context_settings.refresh_windows_ui_mode_gate()
             self.user_action_settings.set_settings(UserActionLoggingSettings())
-            self.privacy_settings.set_settings(CapturePrivacySettings())
             self.action_cv_consumer_settings.set_settings(ActionCvConsumerSettings())
             self.action_timeline_settings.set_settings(ActionTimelineSettings())
             self.input_diagnostics_settings.set_settings(InputDiagnosticsSettings())
@@ -824,12 +809,6 @@ class CaptureSettingsEditorWidget(QWidget):
             mouse_moves_in_full_document=settings.mouse_moves_in_full_document,
             poll_interval_ms=settings.poll_interval_ms,
             provider=settings.provider,
-        )
-
-    def _apply_privacy_settings(self) -> None:
-        settings = self.privacy_settings.get_settings()
-        self.capture_settings.update_privacy_settings(
-            redaction_enabled=settings.redaction_enabled,
         )
 
     def _apply_action_cv_consumer_settings(self) -> None:
@@ -978,9 +957,6 @@ class CaptureSettingsEditorWidget(QWidget):
             "user_actions": UserActionLoggingSettings(
                 **dict(settings.user_action_logging_settings.__dict__)
             ),
-            "privacy": CapturePrivacySettings(
-                **dict(settings.privacy_settings.__dict__)
-            ),
             "action_cv_consumer": ActionCvConsumerSettings(
                 **dict(settings.action_cv_consumer_settings.__dict__)
             ),
@@ -1008,7 +984,6 @@ class CaptureSettingsEditorWidget(QWidget):
             "action_sequence": self.action_sequence_settings.get_settings(),
             "automation_context": self.automation_context_settings.get_settings(),
             "user_actions": self.user_action_settings.get_settings(),
-            "privacy": self.privacy_settings.get_settings(),
             "action_cv_consumer": self.action_cv_consumer_settings.get_settings(),
             "action_timeline": self.action_timeline_settings.get_settings(),
             "input_diagnostics": self.input_diagnostics_settings.get_settings(),

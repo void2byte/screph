@@ -5,7 +5,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QHBoxLayout, QL
 from shiboken6 import isValid
 
 from feedback.agent_message import agent_message
-from ui_common.agent_chat.footer import ChatFooterLayout
+from ui_common.agent_chat.footer import ChatFooter
 from ui_common.support_message_edit import reviewed_limit_text
 from .local_composer import LocalContextComposer
 from .recipients import RecipientBox
@@ -84,18 +84,18 @@ class FeedbackWindow(QDialog):
             status.addWidget(button)
         root.addLayout(status)
         self._set_status(self.review.last_status)  # said while the message was being put into the field
-        footer = ChatFooterLayout()
+        footer = ChatFooter(self)
         from application_test_lab.context_help import DemoHelpButton
 
         self.local_demo_help = DemoHelpButton("feedback", workspace.settings_manager, self)
         self.demo_help = self.local_demo_help
-        footer.leading.addWidget(self.local_demo_help)
+        footer.add(self.local_demo_help, leading=True)
         self.close_button = QPushButton(self)
         self.close_button.clicked.connect(self.close)
-        footer.leading.addWidget(self.close_button)
+        footer.add(self.close_button, leading=True, priority=2)
         self.setup_button = QPushButton(self)
         self.setup_button.setObjectName("feedbackSetupScrephAgent")
-        self.setup_button.clicked.connect(lambda: workspace.agent_setup[0]())
+        self.setup_button.clicked.connect(self._setup_agent)
         self.connect_button = QPushButton(self)
         self.connect_button.setObjectName("feedbackConnectAgent")
         self.connect_button.clicked.connect(lambda: workspace.agent_setup[1]())
@@ -103,17 +103,18 @@ class FeedbackWindow(QDialog):
         self.send_button.setObjectName("feedbackSendToAgent")
         self.send_button.setDefault(True)
         self.send_button.clicked.connect(self._send)
-        for button in (self.setup_button, self.connect_button, self.send_button):
-            footer.trailing.addWidget(button)
+        footer.add(self.setup_button, priority=1)
+        footer.add(self.connect_button, priority=3)
+        footer.add(self.send_button)
         self.open_task = QPushButton(self)
         self.open_task.setObjectName("feedbackOpenAgentTask")
         self.open_task.clicked.connect(self._stage_task)
-        footer.trailing.addWidget(self.open_task)
+        footer.add(self.open_task)
         self.cancel_task = QPushButton(self)
         self.cancel_task.clicked.connect(self._cancel_handoff)
         self.cancel_task.hide()
-        footer.trailing.addWidget(self.cancel_task)
-        root.addLayout(footer)
+        footer.add(self.cancel_task)
+        root.addWidget(footer)
         self.recipient.currentIndexChanged.connect(self._recipient_changed)
         self.task_kind.currentIndexChanged.connect(self._task_kind_changed)
         workspace.agent_handoff.busy_changed.connect(self._busy_changed)
@@ -233,7 +234,7 @@ class FeedbackWindow(QDialog):
         self.task_label.setVisible(self._begins)
         self.task_kind.setVisible(self._begins)
         self.open_task.setVisible(self._for_code)
-        self.setup_button.setVisible(nobody)
+        self.setup_button.setVisible(nobody or (row is not None and row.configure_model is not None))
         self.connect_button.setVisible(nobody)
         self.send_button.setVisible(row is not None)
         self.pictures.set_agent(*(row.agent, row.takes_pictures) if row is not None else ("",))
@@ -256,8 +257,16 @@ class FeedbackWindow(QDialog):
             self._opening = False  # the person writes to the agent they see
         self._update_hint()
 
+    def _setup_agent(self):
+        if self._agent is not None and self._agent.configure_model is not None:
+            self._agent.configure_model()
+        elif self._agent is None and self.workspace.agent_setup is not None:
+            self.workspace.agent_setup[0]()
+
     def _update_hint(self):
         draft, row = self.workspace.draft, self._agent
+        self.setup_button.setText(self.tr("Подключения к моделям…") if row is not None and row.configure_model
+                                  else self.tr("Настроить агента Screph"))
         self.send_button.setText(self.tr("Отправить без картинок") if self.pictures.refused else self.tr("Отправить"))
         if row is not None:
             text = row.hint
@@ -265,7 +274,7 @@ class FeedbackWindow(QDialog):
             text = reviewed_limit_text(draft, for_task=self._for_code)
         else:
             text = (self.tr("Агент Screph выключен. Текст останется в черновике.")
-                    if self.setup_button.isVisibleTo(self) else "")
+                    if not self.setup_button.isHidden() else "")
         if draft.image_file_path and not self.is_support_destination:
             text += ("\n" if text else "") + self.tr("Файл для поддержки агенту не уйдёт.")
         self.hint_label.setText(text)
@@ -429,7 +438,6 @@ class FeedbackWindow(QDialog):
         self.open_task.setToolTip(self.tr("Передать сообщение и выбранный контекст в новую задачу (Ctrl+Enter). Отправка выполняется в самой задаче."))
         self.cancel_task.setText(self.tr("Отменить передачу"))
         self.send_button.setToolTip(self.tr("Отправить сообщение агенту (Ctrl+Enter)"))
-        self.setup_button.setText(self.tr("Настроить агента Screph"))
         self.connect_button.setText(self.tr("Подключить агента…"))
         self.phrase_button.setText(self.tr("Скопировать фразу"))
         self.phrase_button.setToolTip(self.tr("Вставьте её в чат агента, и он прочтёт ожидающее сообщение."))

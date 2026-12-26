@@ -84,7 +84,7 @@ def test_qt_readonly_conflict_and_owner_save(qtbot):
 
 
 @pytest.mark.parametrize('text', ['Bearer [REDACTED_TOKEN]', 'api_key=[REDACTED_SECRET]', 'sk-[REDACTED]'])
-def test_replacement_cannot_publish_redacted_read_placeholders(qtbot, text):
+def test_replacement_accepts_literal_markers_in_source_text(qtbot, text):
     registry = EditorDocumentRegistry()
     editor = QPlainTextEdit('original')
     qtbot.addWidget(editor)
@@ -93,7 +93,7 @@ def test_replacement_cannot_publish_redacted_read_placeholders(qtbot, text):
     adapter = EditorDocumentsAgentAdapter(registry=registry)
     result = _request(adapter, 'editor.replace', {'document_ref': row['document_ref'],
                       'expected_revision': row['revision'], 'text': text})
-    assert result.error_code == 'editor.redacted_replacement'
+    assert result.status == ActionStatus.PREVIEW
     assert editor.toPlainText() == 'original'
 
 

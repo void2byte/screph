@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import time
 from types import SimpleNamespace
@@ -21,7 +22,6 @@ from ai_agent import (
     inspect_workspace_artifact_consent,
 )
 from ai_agent.permissions import AgentPolicy
-from ai_agent.redaction import RedactionPolicy
 from ai_agent.ui.workspace import AgentWorkspaceWindow
 from tests.settings_test_double import MutableSettingsTestDouble
 
@@ -165,10 +165,10 @@ def _build_context_snapshot_for_test(
     )
 
 
-def test_workspace_context_view_shows_redacted_context_report(tmp_path):
+def test_workspace_context_view_and_snapshots_keep_selected_values(tmp_path):
     store = AgentWorkspaceStore(
         sessions_root=tmp_path / "sessions",
-        session_id="redacted_context_workspace",
+        session_id="selected_context_workspace",
     )
     context = _build_context_snapshot_for_test(
         project_path=r"C:\project\demo.screph",
@@ -185,17 +185,17 @@ def test_workspace_context_view_shows_redacted_context_report(tmp_path):
         store=store,
     )
 
-    context_text = window.views.context_view.toPlainText()
-    assert "sk-123456789012345678901234" not in context_text
-    assert r"C:\Users\demo\secret.txt" not in context_text
-    assert "[REDACTED_SECRET]" in context_text
-    assert "[REDACTED_ABSOLUTE_PATH:secret.txt]" in context_text
-    assert "current_redaction_report" in context_text
-    snapshots = store.load_context_snapshots(limit=10)
-    assert snapshots[-1]["redaction_report"]["has_redactions"] is True
+    view = json.loads(window.views.context_view.toPlainText())
+    snapshot = store.load_context_snapshots(limit=10)[-1]
+    for payload in (view["current_context"], snapshot["payload"]):
+        assert payload["project_path"] == context.project_path
+        assert payload["metadata"]["api_key"] == context.metadata["api_key"]
+        assert payload["metadata"]["debug_path"] == context.metadata["debug_path"]
+    assert "current_redaction_report" not in view and "redaction_reports" not in view
+    assert "redaction_report" not in snapshot
 
 
-def test_workspace_chat_request_builder_uses_redacted_snapshot_and_policy(tmp_path):
+def test_workspace_chat_request_builder_preserves_context_and_checks_artifact_access(tmp_path):
     store = AgentWorkspaceStore(
         sessions_root=tmp_path / "sessions",
         session_id="chat_request_builder",
@@ -236,20 +236,17 @@ def test_workspace_chat_request_builder_uses_redacted_snapshot_and_policy(tmp_pa
             allow_images=False,
             allow_artifacts=False,
             require_artifact_consent=True,
-            show_redaction_report=True,
         ),
         user_message_id=user_message["id"],
     )
     blocked_payload = blocked_request.as_dict()
-    assert blocked_payload["context_snapshot"]["payload"]["metadata"][
-        "api_key"
-    ] == "[REDACTED_SECRET]"
+    assert blocked_payload["context_snapshot"]["payload"]["metadata"]["api_key"] == "sk-123456789012345678901234"
     assert blocked_payload["attachment_context"]["artifact_refs"] == []
     assert blocked_payload["attachment_context"]["blocked_artifact_ref_count"] == 1
     assert blocked_payload["recent_messages"][-1]["id"] == user_message["id"]
     compact = compact_chat_request(blocked_request)
     assert compact["attachment_context"]["blocked_artifact_ref_count"] == 1
-    assert compact["redaction"]["has_redactions"] is True
+    assert "redaction" not in compact
 
     allowed_request = build_workspace_chat_request(
         store,
@@ -261,7 +258,6 @@ def test_workspace_chat_request_builder_uses_redacted_snapshot_and_policy(tmp_pa
             allow_images=False,
             allow_artifacts=True,
             require_artifact_consent=False,
-            show_redaction_report=True,
         ),
         user_message_id=user_message["id"],
     )
@@ -320,11 +316,6 @@ def test_workspace_chat_request_preserves_selected_context_and_history_whole(tmp
                 ],
             },
         },
-        redaction_policy=RedactionPolicy(
-            default_payload_mode="text_with_artifacts",
-            allow_artifacts=True,
-            require_artifact_consent=False,
-        ),
     )
     store.append_action_record(
         {
@@ -356,7 +347,6 @@ def test_workspace_chat_request_preserves_selected_context_and_history_whole(tmp
             allow_artifacts=True,
             require_artifact_consent=False,
             attachment_retention_mode="metadata_only",
-            show_redaction_report=True,
         ),
     )
 
@@ -402,7 +392,6 @@ def test_workspace_artifact_consent_inspects_context_and_history_refs(tmp_path):
         allow_images=False,
         allow_artifacts=True,
         require_artifact_consent=True,
-        show_redaction_report=True,
         policy=AgentPolicy(),
     )
     context_payload = {
@@ -476,13 +465,12 @@ def test_workspace_submit_artifact_consent_grants_refs(tmp_path, monkeypatch):
         allow_images=False,
         allow_artifacts=True,
         require_artifact_consent=True,
-        show_redaction_report=True,
         policy=AgentPolicy(),
     )
     prompts = []
     monkeypatch.setattr(
         QMessageBox,
-        "question",
+        "exec",
         lambda *args, **kwargs: prompts.append(args)
         or QMessageBox.StandardButton.Yes,
     )
@@ -553,12 +541,11 @@ def test_workspace_submit_artifact_consent_denies_refs(tmp_path, monkeypatch):
         allow_images=False,
         allow_artifacts=True,
         require_artifact_consent=True,
-        show_redaction_report=True,
         policy=AgentPolicy(),
     )
     monkeypatch.setattr(
         QMessageBox,
-        "question",
+        "exec",
         lambda *args, **kwargs: QMessageBox.StandardButton.No,
     )
     context = _build_context_snapshot_for_test(
@@ -592,9 +579,9 @@ def test_workspace_submit_artifact_consent_denies_refs(tmp_path, monkeypatch):
     assert consent["artifact_policy"] == "consent_required"
     assert consent["blocked_artifact_ref_count"] == 2
     assert compact_request["attachment_context"]["artifact_ref_count"] == 0
-    assert compact_request["attachment_context"]["blocked_artifact_ref_count"] == 1
+    assert compact_request["attachment_context"]["blocked_artifact_ref_count"] == 2
     assert compact_request["attachment_context"]["artifact_consent_granted"] is False
-    assert snapshots[-1]["payload"]["metadata"]["artifact_refs"]["redacted"] is True
+    assert snapshots[-1]["payload"]["metadata"]["artifact_refs"] == context.metadata["artifact_refs"]
 
 
 def test_selected_context_refs_have_no_quota_and_source_history_stays_paged(tmp_path):

@@ -1,7 +1,7 @@
 """Opt-in component qualification of the real Qt panel and actual ROS/DDS.
 
 Set SCREPH_ROS_UI_DDS_PYTHON to the absolute external ROS Python executable.
-Ordinary pytest skips this file's test without importing or starting ROS.
+Ordinary pytest skips the live test without importing or starting ROS.
 Artifacts go to .tmp/ros2/ui-qualification/<unique run>/ by default; override
 the parent directory with SCREPH_ROS_UI_DDS_OUTPUT if required.
 """
@@ -15,12 +15,19 @@ from uuid import uuid4
 import pytest
 
 
-pytestmark = pytest.mark.skipif(
+def test_diagnostic_tail_keeps_native_text_and_complete_characters():
+    from ros_integration.qualification.runner import diagnostic_tail
+
+    text = f"{Path.home()}/project/Модель.py\nparser: token=identifier\n"
+    assert diagnostic_tail(text) == text
+    result = diagnostic_tail("я" * 10000 + "!")
+    assert result == "я" * 8191 + "!"
+
+
+@pytest.mark.skipif(
     not os.environ.get("SCREPH_ROS_UI_DDS_PYTHON"),
     reason="Opt-in actual ROS/DDS Qt qualification requires SCREPH_ROS_UI_DDS_PYTHON",
 )
-
-
 def test_real_panel_preview_explicit_cv_stop_and_reconnect(qtbot, monkeypatch):
     # Keep all ROS SDK imports in the external peer/bridge interpreters.
     import numpy as np
@@ -254,7 +261,7 @@ def test_real_panel_preview_explicit_cv_stop_and_reconnect(qtbot, monkeypatch):
                 if peer is not None:
                     peer.close()
                     evidence["peer_exit_code"] = peer.process.returncode
-                    evidence["peer_stderr_tail"] = diagnostic_tail(peer.stderr_tail, ros_python)
+                    evidence["peer_stderr_tail"] = diagnostic_tail(peer.stderr_tail)
         evidence["bridge_processes"] = [{"pid": process.pid, "exit_code": process.poll()}
                                          for process in processes]
         evidence["cleanup_complete"] = service.cleanup_complete

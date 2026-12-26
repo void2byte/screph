@@ -46,7 +46,6 @@ from ..domain.capture_settings import (
     ActionTimelineSettings,
     AutomationContextSettings,
     CaptureScopeSettings,
-    CapturePrivacySettings,
     InputDiagnosticsSettings,
     UserActionLoggingSettings,
 )
@@ -955,15 +954,14 @@ class AutomationContextSettingsWidget(QWidget):
         self.agent_context_checkbox = QCheckBox(self.tr("Писать agent/context.json"))
 
         self.agent_export_mode_combo = QComboBox(self)
-        self.agent_export_mode_combo.addItem(self.tr("Отключить agent export"), "disabled")
-        self.agent_export_mode_combo.addItem(self.tr("С фильтрацией"), "redacted")
-        self.agent_export_mode_combo.addItem(self.tr("Без фильтрации"), "unfiltered")
+        self.agent_export_mode_combo.addItem(self.tr("Не экспортировать"), "disabled")
+        self.agent_export_mode_combo.addItem(self.tr("Экспортировать действия"), "unfiltered")
 
         form.addRow(self.enabled_checkbox)
         form.addRow(self.capture_windows_ui_checkbox)
         form.addRow(self.raw_events_checkbox)
         form.addRow(self.agent_context_checkbox)
-        form.addRow(self.tr("Agent export:"), self.agent_export_mode_combo)
+        form.addRow(self.tr("Данные для агента"), self.agent_export_mode_combo)
         layout.addStretch(1)
 
         self._apply_tooltips()
@@ -998,7 +996,7 @@ class AutomationContextSettingsWidget(QWidget):
         )
         self.agent_export_mode_combo.setToolTip(
             self.tr(
-                "Agent export по умолчанию отключён. «С фильтрацией» применяет privacy-политику перед записью agent/context.json; режим без фильтрации требует явного выбора."
+                "Экспорт записанных действий для агента включается отдельно. Текст, пути и названия окон сохраняются как есть."
             )
         )
 
@@ -1471,9 +1469,9 @@ class ActionCvConsumerSettingsWidget(QWidget):
         )
 
         self.image_privacy_combo = QComboBox(self)
-        self.image_privacy_combo.addItem(self.tr("Блокировать без redaction"), "block_unredacted")
-        self.image_privacy_combo.addItem(self.tr("Только ROI после redaction"), "roi_only")
-        self.image_privacy_combo.addItem(self.tr("Разрешить без redaction"), "allow_unredacted")
+        self.image_privacy_combo.addItem(self.tr("Не отправлять кадры"), "block_unredacted")
+        self.image_privacy_combo.addItem(self.tr("Только область действия"), "roi_only")
+        self.image_privacy_combo.addItem(self.tr("Весь кадр"), "allow_unredacted")
 
         self.cv_model_selector = CvLlmModelSelector(
             self,
@@ -1510,8 +1508,8 @@ class ActionCvConsumerSettingsWidget(QWidget):
         form.addRow(self.tr("Детальность описания:"), self.descriptor_detail_combo)
         form.addRow(self.tr("Кадров на действие:"), self.max_images_spin)
         form.addRow(self.tr("Повторов при ошибке:"), self.retry_count_spin)
-        form.addRow(self.tr("Размер ROI hint:"), self.roi_hint_size_spin)
-        form.addRow(self.tr("Padding redaction:"), self.redaction_padding_spin)
+        form.addRow(self.tr("Размер области действия, пкс"), self.roi_hint_size_spin)
+        form.addRow(self.tr("Отступ вокруг области, пкс"), self.redaction_padding_spin)
         layout.addWidget(group)
         layout.addStretch(1)
 
@@ -1580,8 +1578,8 @@ class ActionCvConsumerSettingsWidget(QWidget):
         )
         self.image_privacy_combo.setToolTip(
             self.tr(
-                "Политика подготовки изображений перед VLM. По умолчанию отправка блокируется, "
-                "если redaction не подтверждён явно."
+                "Выберите, какую часть кадра увидит модель. По умолчанию кадры не отправляются. "
+                "Для области действия нужны координаты на кадре."
             )
         )
         self.max_images_spin.setToolTip(
@@ -1594,12 +1592,12 @@ class ActionCvConsumerSettingsWidget(QWidget):
         )
         self.roi_hint_size_spin.setToolTip(
             self.tr(
-                "Размер квадратного ROI вокруг точки действия, который передается VLM как подсказка."
+                "Размер квадратной области вокруг точки действия. Модель получает её координаты как подсказку."
             )
         )
         self.redaction_padding_spin.setToolTip(
             self.tr(
-                "Сколько пикселей оставить вокруг ROI при подготовке приватного изображения для VLM."
+                "Сколько пикселей оставить с каждой стороны области действия. Остальная часть кадра будет закрыта."
             )
         )
         self.descriptor_detail_combo.setToolTip(
@@ -1624,7 +1622,9 @@ class ActionCvConsumerSettingsWidget(QWidget):
         )
         self.response_contract_combo.currentIndexChanged.connect(self._emit_settings)
         self.method_catalog_combo.currentIndexChanged.connect(self._emit_settings)
+        self.image_privacy_combo.currentIndexChanged.connect(self._sync_image_controls)
         self.image_privacy_combo.currentIndexChanged.connect(self._emit_settings)
+        self._sync_image_controls()
         self.descriptor_detail_combo.currentIndexChanged.connect(self._emit_settings)
         self.max_images_spin.valueChanged.connect(self._emit_settings)
         self.retry_count_spin.valueChanged.connect(self._emit_settings)
@@ -1708,6 +1708,9 @@ class ActionCvConsumerSettingsWidget(QWidget):
             return
         self.settings_changed.emit(asdict(self.get_settings()))
 
+    def _sync_image_controls(self) -> None:
+        self.redaction_padding_spin.setEnabled(self.image_privacy_combo.currentData() == "roi_only")
+
     def _sync_contract_dependent_controls(self) -> None:
         descriptor_only = (
             str(self.response_contract_combo.currentData() or "object_descriptor")
@@ -1716,51 +1719,3 @@ class ActionCvConsumerSettingsWidget(QWidget):
         self.execute_plans_checkbox.setEnabled(not descriptor_only)
         if descriptor_only and self.execute_plans_checkbox.isChecked():
             self.execute_plans_checkbox.setChecked(False)
-
-
-class PrivacySettingsWidget(QWidget):
-    """Settings form for automation-context privacy behavior."""
-
-    settings_changed = Signal(dict)
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._updating_ui = False
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        form = QFormLayout()
-        # Added while empty: PySide wraps every item of a filled layout.
-        layout.addLayout(form)
-
-        self.redaction_checkbox = QCheckBox(
-            self.tr("Фильтровать чувствительные поля в agent export")
-        )
-        self._apply_tooltips()
-        form.addRow(self.redaction_checkbox)
-        layout.addStretch(1)
-
-        self.redaction_checkbox.toggled.connect(self._emit_settings)
-
-    def _apply_tooltips(self) -> None:
-        self.redaction_checkbox.setToolTip(
-            self.tr(
-                "Фильтрация выключена по умолчанию. Если включить этот пункт, typed text, clipboard, заголовки окон, URL, пути и password-поля маскируются перед записью agent/context.json."
-            )
-        )
-
-    def get_settings(self) -> CapturePrivacySettings:
-        return CapturePrivacySettings(
-            redaction_enabled=self.redaction_checkbox.isChecked(),
-        )
-
-    def set_settings(self, settings: CapturePrivacySettings) -> None:
-        self._updating_ui = True
-        try:
-            self.redaction_checkbox.setChecked(settings.redaction_enabled)
-        finally:
-            self._updating_ui = False
-
-    def _emit_settings(self) -> None:
-        if self._updating_ui:
-            return
-        self.settings_changed.emit(asdict(self.get_settings()))

@@ -22,7 +22,8 @@ def workspace_presentation_specs():
     result = [ActionSpec(kind=WORKSPACE_VIEW, adapter_key="workspace_presentation", competence="application",
         title=QCoreApplication.translate("WorkspacePresentationAgentAdapter", "Посмотреть, что открыто и выделено у человека"),
         summary="What the person has in front of them in Selector right now; read it when they refer to what they see or selected. "
-                "Returns the project, open tab, shown_frame, selection as objects in the order of selection "
+                "Returns the project, open tab, shown_frame (zero-based frame_index and timeline frame_count, "
+                "both null for an image outside the timeline), selection as objects in the order of selection "
                 "(rows of canvas.inspect_objects; total_count covers all, other_ids names those after the first 50), "
                 "active_object, timeline_ranges (zero-based frames, both ends included) and the selected processing_node. "
                 "Not bound to this turn: repeat it after the person changes something. "

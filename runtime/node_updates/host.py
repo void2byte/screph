@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from base64 import b64encode
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -21,6 +22,7 @@ from .feed import BLOCK, INDEXES, MAX_INDEX, canonical, check, checksum, publish
 MODULE = Path(__file__).parent
 HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 REMOTE = r"%LOCALAPPDATA%\Screph\RuntimeUpdates"
+CONFIRMED = ("current", "installed", "identical")
 
 
 def respond(root, node, reader, writer):
@@ -265,6 +267,12 @@ def exchange(root, node, config, action):
                 proc.kill()
 
 
+def _confirmed(row, config):
+    """A staged or incomplete reply must never count as a finished switch."""
+    if "error" not in row and all(row.get(role) in CONFIRMED for role in config["installations"]):
+        return row.get("generation")
+
+
 def _apply(root, node, config):
     from runtime.filesystem.locking import exclusive_file_lock
     from runtime.program.clients import Client
@@ -276,15 +284,46 @@ def _apply(root, node, config):
         if old.exists() and (root / "current.json").exists():
             previous = json.loads(old.read_bytes())
             desired = json.loads((root / "current.json").read_bytes())["release"]["generation"]
-            if previous.get("generation") == desired and all(
-                    previous.get(role) in ("current", "installed", "identical")
-                    for role in config["installations"]):
+            if _confirmed(previous, config) == desired:
                 return exchange(root, node, config, "stage")
         try:
             with exclusive_file_lock(lock.with_name("runtime-switch.lock")), exclusive_file_lock(lock):
                 return exchange(root, node, config, "apply")
         except (PermissionError, BlockingIOError):
             return {"state": "busy"}
+
+
+def status(root, selected):
+    """Inspect the signed feed and the last poll of each node locally, without opening SSH."""
+    from .dependencies import verify_packages
+
+    release = verify_release((root / "current.json").read_bytes(), (root / "public.hex").read_text("ascii"))
+    artifacts = {}
+    for kind, part in release["parts"].items():
+        if kind in (*INDEXES, "packages"):
+            path = root / "blobs" / part["sha256"]
+            check(checksum(path) == part["sha256"], "blob_corrupted")
+            artifacts[kind] = path
+    fleet = json.loads((root / "nodes.json").read_bytes())
+    check(not set(selected) - set(fleet), "unknown_node")
+    nodes = {}
+    for node in selected or fleet:
+        path = root / (node + ".json")
+        row = json.loads(path.read_bytes()) if path.exists() else {}
+        if row:
+            row["checked_at"] = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat(timespec="seconds")
+        roles = fleet[node]["installations"]
+        last = _confirmed(row, fleet[node])
+        if last:
+            row["last_confirmed_generation"] = last
+            state = "current" if last == release["generation"] else "outdated"
+        elif "error" in row:
+            state = "no_reply" if row["error"] == "update.missing_request" else "error"
+        else:
+            state = row.get("state") or next((row[role] for role in roles if role in row and row[role] not in CONFIRMED),
+                                             "unconfirmed")
+        nodes[node] = dict(row, state=state, roles=list(roles))
+    return dict(generation=release["generation"], packages=verify_packages(artifacts), nodes=nodes)
 
 
 def sync(root, action, selected):
@@ -308,16 +347,23 @@ def sync(root, action, selected):
         except Exception as error:
             result = {"error": str(error) if isinstance(error, ValueError) and str(error).startswith("update.")
                       else type(error).__name__}
-        write(root / (node + ".json"), canonical(result))
+        path = root / (node + ".json")
+        if not _confirmed(result, fleet[node]) and path.is_file():
+            previous = json.loads(path.read_bytes())
+            last = _confirmed(previous, fleet[node]) or previous.get("last_confirmed_generation")
+            if last:
+                result["last_confirmed_generation"] = last
+        write(path, canonical(result))
         return node, result
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         return dict(pool.map(one, selected or fleet))
 
 
-def build_release(root):
-    """Build both kits together. Keep the signed, tested dependencies until explicitly changed."""
+def build_release(root, *, wheelhouse=None):
+    """Build both kits together and use only qualified offline dependencies."""
     from scripts.dev.build_executor_node import build, build_process
+    from .dependencies import prepare_packages
     from .feed import unpack, verify_kit
 
     public = (root / "public.hex").read_text("ascii")
@@ -341,6 +387,7 @@ def build_release(root):
             subprocess.run([sys.executable, "-B", "-I", "-c", probe, str(target)], check=True,
                            cwd=tmp, timeout=120)
             artifacts[kind] = file
+        artifacts["packages"] = prepare_packages(artifacts, Path(tmp) / "packages.zip", wheelhouse)
         return publish(root, artifacts)
 
 
@@ -350,11 +397,11 @@ def main(argv=None):
     actions = cli.add_subparsers(dest="action", required=True)
     actions.add_parser("init")
     actions.add_parser("schedule")
-    actions.add_parser("release")
+    actions.add_parser("release").add_argument("--wheelhouse", type=Path)
     release = actions.add_parser("publish")
     for part in (*INDEXES, "packages", "python", "faker_input"):
         release.add_argument("--" + part.replace("_", "-"), type=Path, required=part in ("window", "packages"))
-    for name in ("python", "enroll", "stage", "apply"):
+    for name in ("python", "enroll", "stage", "apply", "status"):
         actions.add_parser(name).add_argument("nodes", nargs="*")
     args = cli.parse_args(argv)
     root = args.root.resolve()
@@ -367,11 +414,14 @@ def main(argv=None):
         print(schedule(root))
         return 0
     if args.action == "release":
-        print(json.dumps(build_release(root)))
+        print(json.dumps(build_release(root, wheelhouse=args.wheelhouse)))
         return 0
     if args.action == "publish":
         artifacts = {k: v for k, v in vars(args).items() if k not in ("action", "root") and v}
         print(json.dumps(publish(root, artifacts)))
+        return 0
+    if args.action == "status":
+        print(json.dumps(status(root, args.nodes)))
         return 0
     report = sync(root, args.action, args.nodes)
     print(json.dumps(report))

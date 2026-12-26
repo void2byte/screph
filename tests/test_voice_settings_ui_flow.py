@@ -590,7 +590,33 @@ def test_settings_dialog_imports_with_valid_recognizer_type():
     assert SettingsDialog.__name__ == "SettingsDialog"
 
 
-def test_info_tab_redacts_sensitive_recognizer_config():
+@pytest.mark.parametrize("fail", [False, True])
+def test_apply_settings_does_not_collect_or_log_configuration(caplog, fail):
+    def save_settings(*, recognizer_type):
+        assert recognizer_type == "vosk"
+        if fail:
+            raise RuntimeError("opaque-setting-value")
+
+    widget = SimpleNamespace(
+        is_valid=lambda **kwargs: True,
+        get_settings=lambda: pytest.fail("Diagnostics must not collect the provider settings"),
+    )
+    tab = SimpleNamespace(
+        _live_apply_timer=SimpleNamespace(stop=lambda: None),
+        settings_widgets={"vosk": widget},
+        save_settings=save_settings,
+        settings_applied=SimpleNamespace(emit=lambda value: None),
+        apply_hint_label=SimpleNamespace(setText=lambda text: None),
+        tr=lambda text: text,
+    )
+    with caplog.at_level("INFO", logger="voice_control.ui.settings_tab"):
+        assert SettingsTabRecognizer.apply_settings(tab, recognizer_type="vosk") is not fail
+    assert "opaque-setting-value" not in caplog.text
+    if fail:
+        assert "RuntimeError" in caplog.text
+
+
+def test_info_tab_displays_only_recognition_fields():
     from voice_control.ui.info_tab import InfoTab
 
     tab = InfoTab()
@@ -598,7 +624,9 @@ def test_info_tab_redacts_sensitive_recognizer_config():
         config={
             "api_key": "super-secret-api-key",
             "iam_token": "iam-secret-token",
-            "model": "general",
+            "model": "general token=identifier",
+            "other": "opaque-setting-value",
+            "mode": {"nested": "opaque-setting-value"},
         }
     )
 
@@ -607,20 +635,27 @@ def test_info_tab_redacts_sensitive_recognizer_config():
 
     assert "super-secret-api-key" not in rendered
     assert "iam-secret-token" not in rendered
-    assert "general" in rendered
+    assert "opaque-setting-value" not in rendered
+    assert "general token=identifier" in rendered
 
 
-def test_info_tab_masks_short_direct_api_key():
+def test_info_tab_does_not_read_credentials():
     from voice_control.ui.info_tab import InfoTab
 
+    class Recognizer:
+        sample_rate = 16000
+
+        @property
+        def api_key(self):
+            pytest.fail("API key read by recognizer info")
+
+        @property
+        def service_account_json(self):
+            pytest.fail("Service account read by recognizer info")
+
     tab = InfoTab()
-    recognizer = SimpleNamespace(config={}, api_key="abcd")
-
-    tab.update_recognizer_info(recognizer)
-    rendered = tab.recognizer_info_text.toHtml()
-
-    assert "abcd" not in rendered
-    assert "****" in rendered
+    tab.update_recognizer_info(Recognizer())
+    assert "sample_rate: 16000" in tab.recognizer_info_text.toPlainText()
 
 
 def test_info_tab_escapes_model_path_html():

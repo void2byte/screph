@@ -21,6 +21,7 @@ import time
 from typing import Any
 
 from .environment import build_child_environment
+from runtime.native_payload import ABI_GUARD_SOURCE, NativePayloadError, payload_files
 
 PROTOCOL_VERSION = 1
 MAX_JSON_LINE = 24 * 1024 * 1024
@@ -28,6 +29,8 @@ MAX_IMAGE_BYTES = 16 * 1024 * 1024
 MAX_SUBSCRIPTIONS = 4
 MAX_REQUESTS = 8
 MAX_STDERR_BYTES = 16 * 1024
+NATIVE_WORKER_NAME = "bridge_worker.cpython-312-x86_64-linux-gnu.so"
+NATIVE_ABI_ERROR = "This Screph native export requires CPython 3.12"
 
 
 class BridgeError(RuntimeError):
@@ -55,7 +58,7 @@ class RosBridgeClient:
     """One explicit ROS Python and one owned process, with newest-frame polling.
 
     ``worker_path`` is an internal seam for protocol tests. Normal application
-    code uses the packaged source asset. Environment preparation applies only
+    code uses the installed native payload or development source. Environment preparation applies only
     to the selected ROS child; the application environment remains unchanged.
     """
 
@@ -101,13 +104,25 @@ class RosBridgeClient:
                 raise BridgeError("already_started", "Stop the existing bridge before starting again")
             if self._cancel_requested.is_set():
                 raise BridgeError("cancelled", "ROS bridge connection was cancelled")
+            native = False
             try:
                 worker_path = self._worker_path
                 if worker_path is None:
-                    source = files("ros_integration.bridge").joinpath("assets/worker.py.txt").read_bytes()
+                    native_files = payload_files("ros-bridge")
+                    if native_files is None:
+                        source = files("ros_integration.bridge").joinpath("assets/worker.py.txt").read_bytes()
+                    elif set(native_files) != {NATIVE_WORKER_NAME}:
+                        raise NativePayloadError("ROS bridge native module inventory is incomplete")
                     self._source_dir = tempfile.TemporaryDirectory(prefix="screph-ros-bridge-")
-                    worker_path = Path(self._source_dir.name) / "worker.py"
-                    worker_path.write_bytes(source)
+                    root = Path(self._source_dir.name)
+                    if native_files is None:
+                        worker_path = root / "worker.py"
+                        worker_path.write_bytes(source)
+                    else:
+                        native = True
+                        (root / NATIVE_WORKER_NAME).write_bytes(native_files[NATIVE_WORKER_NAME])
+                        worker_path = root / "launch.py"
+                        worker_path.write_bytes(ABI_GUARD_SOURCE + b"from bridge_worker import main\nraise SystemExit(main())\n")
                 if not worker_path.is_file():
                     raise BridgeError("worker_missing", "ROS bridge source resource is missing")
                 env = build_child_environment(self.python_executable)
@@ -148,7 +163,13 @@ class RosBridgeClient:
                 return result
             except BridgeError:
                 self.stop(timeout=min(timeout, 1.0))
+                if native and NATIVE_ABI_ERROR in self.stderr_tail:
+                    raise BridgeError("native_runtime_incompatible",
+                        "The selected ROS Python must be CPython 3.12 / Linux x86_64 (cpython-312-x86_64-linux-gnu).") from None
                 raise
+            except NativePayloadError as exc:
+                self.stop(timeout=min(timeout, 1.0))
+                raise BridgeError("native_payload_missing", str(exc)) from exc
             except (OSError, ValueError, ModuleNotFoundError) as exc:
                 self.stop(timeout=min(timeout, 1.0))
                 raise BridgeError("launch_failed", "Cannot launch the selected ROS Python (" + type(exc).__name__ + ")") from None

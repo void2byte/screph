@@ -7,32 +7,11 @@ import hashlib
 import json
 import re
 from contextlib import ExitStack, nullcontext
-from functools import lru_cache
 
 from settings_core.stores import set_nested, get_nested
 
 MAX_VALUE_BYTES = 131072
 MAX_PATCH_KEYS = 32
-_CREDENTIAL_SEGMENTS = frozenset(
-    {
-        "api_key",
-        "apikey",
-        "access_token",
-        "auth_token",
-        "bearer_token",
-        "client_secret",
-        "password",
-        "private_key",
-        "secret",
-        "token",
-        "user_token",
-        "refresh_token",
-        "id_token",
-        "session_token",
-        "credential",
-        "credentials",
-    }
-)
 
 
 class AgentSettingError(ValueError):
@@ -42,60 +21,13 @@ class AgentSettingError(ValueError):
 
 
 def is_sensitive(spec, registry=None):
-    segments = spec.key.lower().replace("-", "_").split(".")
-    direct = (
-        bool(spec.redact)
-        or str(spec.scope) == "secret"
-        or (
-            not _is_ordinary_credential_path(spec)
-            and any(_credential_name(segment) for segment in segments)
-        )
-    )
-    if direct:
+    """Only registered ownership and storage contracts restrict an agent's access."""
+    if spec.redact or str(spec.scope) == "secret":
         return True
-    if registry is not None:
-        return any(
-            is_sensitive(child) or str(child.scope) != "user"
-            for child in registry.descendants(spec.key)
-        )
-    return False
-
-
-def _is_ordinary_credential_path(spec):
-    return (
-        spec.key == "training.execution.ray.auth_token_path"
-        and spec.owner == "training_execution"
-        and not spec.redact
-        and str(spec.scope) == "user"
+    return registry is not None and any(
+        is_sensitive(child) or str(child.scope) != "user"
+        for child in registry.descendants(spec.key)
     )
-
-
-_CREDENTIAL_NAMES = _CREDENTIAL_SEGMENTS | {"authorization"}
-_CREDENTIAL_MARKERS = (
-    "api_key",
-    "apikey",
-    "password",
-    "client_secret",
-    "private_key",
-    "access_token",
-    "auth_token",
-    "bearer_token",
-    "user_token",
-)
-
-
-@lru_cache(maxsize=16384)
-def _credential_text(name):
-    # Every settings write classifies each key of the whole tree several
-    # times; the verdict is a pure function of the text.
-    name = name.lower().replace("-", "_")
-    return name in _CREDENTIAL_NAMES or any(
-        marker in name for marker in _CREDENTIAL_MARKERS
-    )
-
-
-def _credential_name(name):
-    return _credential_text(str(name))
 
 
 def exact_json(value, *, limit=MAX_VALUE_BYTES):
@@ -148,8 +80,6 @@ class AgentSettingsService:
         spec = self._spec(key)
         # The getter is never called for credentials or generated/local state.
         value = self.manager.get_setting(spec.key, spec.default_value())
-        if _contains_credentials(value, spec.key, self.registry):
-            raise AgentSettingError("secret_mutation_blocked")
         from .agent_settings_structured import validate_structured_settings
 
         validate_structured_settings(self, {spec.key: value})
@@ -284,8 +214,6 @@ class AgentSettingsService:
             except Exception as exc:
                 raise AgentSettingError("value_invalid") from exc
             exact_json(validated)
-            if _contains_credentials(validated, key, self.registry):
-                raise AgentSettingError("secret_mutation_blocked")
             if isinstance(validated, dict):
                 for child in self.registry.specs():
                     if child.key.startswith(key + "."):
@@ -359,20 +287,4 @@ def _type_name(value_type):
         " | ".join(t.__name__ for t in value_type)
         if isinstance(value_type, tuple)
         else value_type.__name__
-    )
-
-
-def _contains_credentials(value, prefix="", registry=None):
-    if isinstance(value, dict):
-        for key, item in value.items():
-            child = prefix + "." + key if prefix else key
-            spec = registry.get(child) if registry else None
-            if _credential_name(key) and not (
-                spec and _is_ordinary_credential_path(spec)
-            ):
-                return True
-            if _contains_credentials(item, child, registry):
-                return True
-    return isinstance(value, (list, tuple)) and any(
-        _contains_credentials(item, prefix, registry) for item in value
     )

@@ -124,14 +124,14 @@ def _branched_graph(*, condition: bool = True) -> GraphSpec:
                 "branch",
                 "image",
                 "merge",
-                "image_a",
+                "images",
                 edge_id="edge-branch-merge",
             ),
             new_graph_edge(
                 "source",
                 "image",
                 "merge",
-                "image_b",
+                "images",
                 edge_id="edge-source-merge",
             ),
             new_graph_edge(
@@ -504,6 +504,25 @@ def test_worker_clips_every_raster_result_to_frozen_roi_shape(monkeypatch):
     assert result.frame.contours
 
 
+@pytest.mark.parametrize("kind", ["separate", "empty", "mask_only"])
+def test_roi_clips_raster_without_replacing_declared_graph_outputs(kind):
+    mask = np.zeros((12, 16), np.uint8)
+    mask[2:6, 1:4] = mask[2:6, 9:13] = 255
+    shape = np.full_like(mask, 255)
+    shape[:, :2] = 0
+    outline = np.array([[[2, 1]], [[14, 1]], [[14, 8]], [[2, 8]]], np.int32)
+    contours = {"separate": [outline], "empty": [], "mask_only": None}[kind]
+    outputs = ["mask"] if contours is None else ["mask", "contours"]
+    frame = CVFrame(image=np.zeros((*mask.shape, 3), np.uint8), mask=mask, contours=contours,
+                    data={"declared_result_kinds": outputs})
+
+    result = cv_processing._clip_frame_to_roi_shape(frame, shape)
+
+    np.testing.assert_array_equal(result.mask, mask & shape)
+    assert result.contours is contours
+    assert result.data["declared_result_kinds"] == outputs
+
+
 def test_request_rejects_recipe_hash_tampering(qtbot):
     panel = _presentation(qtbot, "tamper")
     panel.mode_box.setCurrentIndex(1)
@@ -838,8 +857,8 @@ def test_graph_apply_recipe_preserves_structural_nodes_edges_and_output():
         ("condition", "value", "branch", "condition"),
         ("gamma", "image", "branch", "true_image"),
         ("source", "image", "branch", "false_image"),
-        ("branch", "image", "merge", "image_a"),
-        ("source", "image", "merge", "image_b"),
+        ("branch", "image", "merge", "images"),
+        ("source", "image", "merge", "images"),
         ("merge", "image", "result", "image"),
     }
     assert payload["execution_settings"]["dispatch_payload_hashes"] == {

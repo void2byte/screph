@@ -304,30 +304,29 @@ def _snippet_prompt_segmentation_merge() -> MethodFlowClipboardPackage:
     image_source = build_graph_node("source_image", position=(0.0, 36.0))
     prompt_source = build_graph_node("source_point_prompt", position=(0.0, 190.0))
     sam = build_graph_node("mobile_sam", position=(270.0, 24.0))
-    fallback = build_graph_node("adaptive_threshold", position=(270.0, 198.0))
+    threshold = build_graph_node("adaptive_threshold", position=(270.0, 198.0))
     merge = build_graph_node("merge_mask", position=(560.0, 108.0))
     result = build_graph_node("result_output", position=(830.0, 108.0))
     edges = [
         new_graph_edge(image_source.id, "image", sam.id, "image"),
         new_graph_edge(prompt_source.id, "point", sam.id, "point"),
-        new_graph_edge(image_source.id, "image", fallback.id, "image"),
-        new_graph_edge(sam.id, "mask", merge.id, "mask_a"),
-        new_graph_edge(fallback.id, "mask", merge.id, "mask_b"),
+        new_graph_edge(image_source.id, "image", threshold.id, "image"),
+        new_graph_edge(sam.id, "mask", merge.id, "masks"),
+        new_graph_edge(threshold.id, "mask", merge.id, "masks"),
         new_graph_edge(merge.id, "mask", result.id, "mask"),
     ]
     frame = _make_frame(
         "frame_prompt_segmentation_merge",
         title="Prompt Segmentation + Merge",
         comment=(
-            "Point-prompt SAM branch with a threshold fallback branch that merges "
-            "into one mask result."
+            "Take the pixelwise maximum of the point-prompt SAM and adaptive threshold masks."
         ),
         position=(-28.0, 4.0),
         size=(1110.0, 330.0),
         color="#4da2a0",
     )
     return _make_package(
-        [image_source, prompt_source, sam, fallback, merge, result],
+        [image_source, prompt_source, sam, threshold, merge, result],
         edges,
         frames=[frame],
     )
@@ -538,9 +537,9 @@ _SNIPPETS: Dict[str, MethodFlowSnippet] = {
         "Prompt Segmentation + Merge",
         category="prompt",
         description=(
-            "Input image + point prompt -> SAM branch + threshold fallback -> merged mask result."
+            "Input image + point prompt -> SAM and adaptive threshold -> pixelwise maximum of both masks."
         ),
-        keywords=("prompt", "sam", "merge", "mask", "fallback"),
+        keywords=("prompt", "sam", "merge", "mask", "maximum"),
         export_policy="graph_only",
         output_kind="mask",
     ),

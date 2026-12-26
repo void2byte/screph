@@ -102,36 +102,59 @@ class ProcessingPreviewSelection(QObject):
     def runtime_mode(self):
         return get_current_algo_ui_mode(self.panel)
 
-    def stages(self):
-        mode = self.runtime_mode()
+    def _stage_specs(self, mode):
         if mode == UI_MODE_PIPELINE_LINEAR:
             editor = self.linear_editor()
-            spec = editor.get_spec() if editor is not None else None
-            return tuple((str(s.id), get_step_title(s.type, cv_mode=spec.cv_mode)) for s in getattr(spec, "steps", ()))
+            return editor.committed_spec.steps if editor is not None else ()
         if mode == UI_MODE_PIPELINE_GRAPH:
             host = getattr(self.panel, "pipeline_graph_editor", None)
-            spec = host.get_graph_spec() if host is not None else None
-            return tuple((str(n.id), str(n.title or n.node_type)) for n in getattr(spec, "nodes", ()))
+            return host.committed_spec.nodes if host is not None else ()
         return ()
 
-    def active_stage_id(self):
-        if self._editing_override is not None:
-            mode, stage_id = self._editing_override
-            if mode == self.runtime_mode() and any(key == stage_id for key, _ in self.stages()):
-                return stage_id
+    def _stage_label(self, mode, stage):
+        if mode == UI_MODE_PIPELINE_LINEAR:
+            title = get_step_title(stage.type, cv_mode=self.linear_editor().committed_spec.cv_mode)
+        else:
+            title = str(stage.title or stage.node_type)
+        return str(stage.id), title
+
+    def stages(self):
         mode = self.runtime_mode()
+        return tuple(self._stage_label(mode, stage) for stage in self._stage_specs(mode))
+
+    def _active_stage(self, mode):
+        stages = self._stage_specs(mode)
+        if self._editing_override is not None and self._editing_override[0] == mode:
+            editing = next((stage for stage in stages if str(stage.id) == self._editing_override[1]), None)
+            if editing is not None:
+                return editing
         if mode == UI_MODE_PIPELINE_LINEAR:
             editor = self.linear_editor()
+            if editor is None or editor.steps_list.currentItem() is None:
+                return None
             if getattr(self.panel, "panel_role", None) is CVPanelRole.PRESENTATION_FULL_IMAGE:
-                steps, row = editor.get_spec().steps, editor.steps_list.currentRow()
-                step = steps[row] if 0 <= row < len(steps) else None
-            else:
-                step = editor._get_selected_step() if editor is not None else None
-            return str(getattr(step, "id", "") or "")
-        if mode == UI_MODE_PIPELINE_GRAPH:
+                row = editor.steps_list.currentRow()
+                return stages[row] if 0 <= row < len(stages) else None
+            selected = editor.steps_list.currentItem().data(Qt.ItemDataRole.UserRole)
+        elif mode == UI_MODE_PIPELINE_GRAPH:
             host = getattr(self.panel, "pipeline_graph_editor", None)
-            return str(host.graph_view.get_selected_node_id() or "") if host is not None else ""
-        return "final"
+            selected = host.graph_view.get_selected_node_id() if host is not None else None
+        else:
+            return None
+        return next((stage for stage in stages if str(stage.id) == selected), None)
+
+    def active_stage_id(self):
+        mode = self.runtime_mode()
+        if mode not in (UI_MODE_PIPELINE_LINEAR, UI_MODE_PIPELINE_GRAPH):
+            return "final"
+        stage = self._active_stage(mode)
+        return str(stage.id) if stage is not None else ""
+
+    def active_stage(self) -> tuple[str, str] | None:
+        """Read only the selected stage, resolving its title in the current language."""
+        mode = self.runtime_mode()
+        stage = self._active_stage(mode)
+        return self._stage_label(mode, stage) if stage is not None else None
 
     def editing_stage(self, mode, stage_id):
         self._editing_override = (mode, str(stage_id))

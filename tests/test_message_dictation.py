@@ -105,6 +105,65 @@ def test_words_reach_the_dialogue_they_were_dictated_in(recorder, tmp_path, qtbo
     service.close()
 
 
+@pytest.mark.parametrize("streaming,review", [(True, True), (False, True), (False, False)])
+def test_connected_agent_voice_checkmark_uses_the_compact_editor(recorder, qtbot, monkeypatch, tmp_path,
+                                                                 streaming, review):
+    from screen_selector.selector.integrations.voice import voice_annotation_adapter
+    from tests.test_voice_mode_rotation import _Runtime, _Settings
+    from voice_control.session import PartialTranscript, TranscriptSnapshot, VoiceEventMetadata
+    from voice_control.voice_annotation_widget import VoiceAnnotationWidget
+
+    settings = _Settings()
+    settings.set_setting("voice_recognition.openai.mode", "streaming" if streaming else "batch")
+    from types import SimpleNamespace
+    from test_shortcut_service import SettingsAdapter
+    from screen_selector.selector.ui.tools.shortcut_catalog import get_shortcut_service
+    recorder.window.tools_panel = SimpleNamespace(
+        shortcut_service=get_shortcut_service(SettingsAdapter(tmp_path / "keys.json")))
+    runtime = _Runtime(settings)
+    recorder.handler.settings_manager, recorder.handler.voice_session_runtime = settings, runtime
+    monkeypatch.setattr(voice_annotation_adapter, "FullVoiceAnnotationWidget", VoiceAnnotationWidget)
+    activity = ExternalAgentActivity()
+    service = ConversationService(tmp_path, connected=activity.connected)
+    conversation = service.create(session="1" * 32, agent="Codex")
+    chat = ConnectedAgentChat(messages=AgentMessages(service, activity), recorder=recorder.manager)
+    (recorder.window.layout() or QVBoxLayout(recorder.window)).addWidget(chat)
+    recorder.window.show()
+    chat.show_conversation(conversation)
+    qtbot.waitUntil(lambda: chat.recipient is not None, timeout=10000)
+    try:
+        assert "всё сообщение" in chat.dictation.button.toolTip()
+        if not review:
+            chat.field.show_draft("Проверь")
+            chat.field.moveCursor(QTextCursor.MoveOperation.End)
+        assert chat.dictation.start()
+        widget = recorder.handler.widget
+        view, handle = widget.view, runtime.handles[0]
+        assert "Отправить" in view.done_button.accessibleName()
+        if streaming:
+            metadata = VoiceEventMetadata(session_id=handle.session_id,
+                consumer_request_id=handle.request.consumer_request_id, sequence=1, occurred_at=1.0,
+                provider_id="openai", mode=handle.mode)
+            widget._on_session_runtime_event(PartialTranscript(metadata, TranscriptSnapshot(1, "a", "", "первая")))
+            assert view.text_edit.isVisible() and view.text_edit.toPlainText() == "первая"
+        if review:
+            qtbot.mouseClick(view.record_button, Qt.MouseButton.LeftButton)
+            qtbot.waitUntil(lambda: view.text_edit.isVisible() and view.text_edit.toPlainText() == "первая часть")
+            assert not service.state(conversation)["messages"] and not chat.field.toPlainText()
+            assert not chat.send_button.isEnabled() and chat.dictation.recording
+            view.text_edit.setPlainText("После правки")
+            qtbot.keyClick(view.text_edit, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
+        else:
+            qtbot.mouseClick(view.done_button, Qt.MouseButton.LeftButton)
+        qtbot.waitUntil(lambda: bool(service.state(conversation)["messages"]) and not chat._sending, timeout=10000)
+        data = service.state(conversation)
+        assert len(data["messages"]) == 1 and handle.finish_calls == 1
+        assert data["rows"][-1]["content"] == ("После правки" if review else "Проверь первая часть")
+        assert not widget.isVisible() and not chat.field.toPlainText() and not chat.dictation.recording
+    finally:
+        service.close()
+
+
 def test_words_outlive_another_project(recorder, microphone):
     dictation = microphone("Сравни с")
     assert dictation.start()

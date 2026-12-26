@@ -22,7 +22,8 @@ CLICKS = (CLICK, RIGHT_CLICK, CTRL_CLICK, DOUBLE_CLICK)
 POINTER = (*CLICKS, MOVE, SCROLL)
 KEYBOARD = (KEY, HOTKEY, TEXT, ESCAPE)
 RESOURCE_ACTIONS = (*POINTER, DRAG, KEY, HOTKEY, TEXT, FOCUS, LIBRARY_INPUT)
-MOTION_FIELDS = ("straightness", "min_curvature", "max_curvature", "distance_jitter", "candidate_count")
+MOTION_FIELDS = ("straightness", "min_curvature", "max_curvature", "distance_jitter", "candidate_count",
+                 "duration_factor")
 LIBRARY_METHODS = ("click_area", "move_to_area", "drag_from_to", "scroll", "press_key", "press_hotkey",
                    "type_text", "set_clipboard_text")
 # Pacing options passed to the library as they are. Callbacks, release tracking and warnings stay Runtime's.
@@ -63,7 +64,7 @@ def check_text(text):
 
 def check_motion(motion):
     """The arguments of screph_input straightened_motion(), with the same limits."""
-    from screph_input.input_devices.motion import MAX_STRAIGHTNESS
+    from screph_input.input_devices.motion import MAX_STRAIGHTNESS, valid_duration_factor
 
     def real(value):
         return type(value) in (int, float) and isfinite(value)
@@ -74,6 +75,7 @@ def check_motion(motion):
             and (motion.get("max_curvature") is None or real(motion["max_curvature"])
                  and motion["max_curvature"] >= low)
             and real(jitter := motion.get("distance_jitter", 0.05)) and 0 <= jitter < 1
+            and valid_duration_factor(motion.get("duration_factor", 1.0))
             and type(count := motion.get("candidate_count", 1)) is int and count >= 1, "window.invalid_motion")
     return tuple(sorted(motion.items()))
 

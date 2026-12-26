@@ -255,7 +255,6 @@ def test_advanced_settings_window_updates_action_sequence_settings(
     window.automation_context_settings.agent_export_mode_combo.setCurrentIndex(
         window.automation_context_settings.agent_export_mode_combo.findData("disabled")
     )
-    window.privacy_settings.redaction_checkbox.setChecked(True)
     window.action_timeline_settings.show_derived_before_checkbox.setChecked(False)
     window.input_diagnostics_settings.show_stream_warnings_checkbox.setChecked(False)
     window.input_diagnostics_settings.provider_fallback_combo.setCurrentIndex(
@@ -287,7 +286,6 @@ def test_advanced_settings_window_updates_action_sequence_settings(
     assert settings.capture_scope_settings.mode == "follow_active_window"
     assert settings.automation_context_settings.write_raw_events is False
     assert settings.automation_context_settings.agent_export_mode == "disabled"
-    assert settings.privacy_settings.redaction_enabled is True
     assert settings.action_timeline_settings.show_derived_before is False
     assert settings.input_diagnostics_settings.show_stream_warnings is False
     assert settings.input_diagnostics_settings.provider_fallback == "disabled"
@@ -309,7 +307,6 @@ def test_advanced_settings_window_updates_action_sequence_settings(
         "follow_active_window"
     )
     assert reopened.automation_context_settings.raw_events_checkbox.isChecked() is False
-    assert reopened.privacy_settings.redaction_checkbox.isChecked() is True
 
 
 def test_capture_settings_tab_strategy_visible_only_for_screen_source(
@@ -451,15 +448,12 @@ def test_capture_settings_editor_headers_and_tooltips_are_initialized(
         editor.action_sequence_settings.filename_template_edit,
         editor.automation_context_settings.agent_export_mode_combo,
         editor.user_action_settings.provider_combo,
-        editor.privacy_settings.redaction_checkbox,
         editor.action_timeline_settings.show_track_checkbox,
         editor.input_diagnostics_settings.provider_fallback_combo,
     ]
 
     assert all(control.toolTip().strip() for control in controls_with_help)
-    assert "Фильтрация выключена по умолчанию" in (
-        editor.privacy_settings.redaction_checkbox.toolTip()
-    )
+    assert editor.automation_context_settings.agent_export_mode_combo.count() == 2
 
 
 def test_capture_timeline_record_bar_shows_action_frame_context(qt_app):
@@ -633,7 +627,7 @@ def test_capture_statistics_panel_shows_action_sequence_counts(qt_app):
 
     panel.update_statistics({"action_count": 2, "action_frame_count": 3})
 
-    assert panel.action_stats_label.text() == "Действий: 2 · action-кадров: 3"
+    assert panel.action_stats_label.text() == "Действий: 2 · кадров с действиями: 3"
     panel.deleteLater()
 
 

@@ -1152,8 +1152,6 @@ class ActionSequenceCaptureController(QObject):
         automation_settings = self.capture_settings.automation_context_settings
         if automation_settings.enabled:
             agent_export_mode = automation_settings.agent_export_mode
-            if self.capture_settings.privacy_settings.redaction_enabled:
-                agent_export_mode = "redacted"
             automation_context = AutomationContextExporter().export(
                 output_dir,
                 events=self._events,
@@ -1162,7 +1160,6 @@ class ActionSequenceCaptureController(QObject):
                 event_stream_diagnostics=(
                     event_stream_diagnostics if save_stream_diagnostics else {}
                 ),
-                redaction_enabled=(agent_export_mode == "redacted"),
                 write_raw_events=automation_settings.write_raw_events,
                 write_agent_context=(
                     automation_settings.write_agent_context

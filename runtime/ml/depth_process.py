@@ -14,20 +14,32 @@ import uuid
 
 import numpy as np
 
+from runtime.native_payload import NativePayloadError, stage_payload
 from runtime.process_host import ControlledProcessHost, ProcessLaunchSpec, ProcessSubjectRef, ProcessTerminalState
 from utils.app_paths import get_resource_file
 from vision.depth import DepthMap, load_depth
 from vision.depth.core import _shape
 
 
-# These source assets are also shipped by Nuitka. Only third-party packages
-# come from the selected environment, never from the desktop's sys.path.
+# Development runs copy this source closure. Packaged Linux runs stage the
+# compiled closure instead. Third-party packages come from the selected Python.
 WORKER_ASSETS = (
     "vision/__init__.py", "vision/model_artifacts.py",
     "vision/depth/__init__.py", "vision/depth/core.py",
     "vision/depth/storage.py", "vision/depth/inference.py", "vision/depth/worker.py",
 )
 _ACTIVE = threading.BoundedSemaphore(1)
+_NATIVE_ABI_ERROR = "SCREPH_NATIVE_RUNTIME_INCOMPATIBLE"
+_NATIVE_BOOTSTRAP = (
+    "import platform,sys,sysconfig; "
+    "compatible = (sys.implementation.name == 'cpython' and "
+    "sys.version_info[:2] == (3, 12) and sys.platform == 'linux' and "
+    "platform.machine() == 'x86_64' and "
+    "sysconfig.get_config_var('SOABI') == 'cpython-312-x86_64-linux-gnu'); "
+    f"compatible or sys.exit('{_NATIVE_ABI_ERROR}: packaged depth worker requires CPython 3.12 Linux x86_64'); "
+    "sys.path.insert(0, sys.argv.pop(1)); "
+    "from vision.depth.worker import main; raise SystemExit(main())"
+)
 
 
 class DepthRuntimeError(RuntimeError):
@@ -42,6 +54,14 @@ def _checkpoint(callback):
 
 
 def _copy_worker_assets(target: Path) -> Path:
+    try:
+        native_root = stage_payload("depth-worker", target)
+    except NativePayloadError as exc:
+        raise DepthRuntimeError(
+            "depth_worker_missing", "Packaged depth worker payload is missing or invalid"
+        ) from exc
+    if native_root is not None:
+        return native_root
     for relative in WORKER_ASSETS:
         source = get_resource_file(*relative.split("/"))
         if not source.is_file() or source.is_symlink() or not 0 < source.stat().st_size <= 2 * 1024 * 1024:
@@ -50,6 +70,12 @@ def _copy_worker_assets(target: Path) -> Path:
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(source.read_bytes())
     return target / "vision/depth/worker.py"
+
+
+def _worker_argv(worker: Path, request_path: Path) -> tuple[str, ...]:
+    if worker.is_dir():
+        return ("-I", "-B", "-c", _NATIVE_BOOTSTRAP, str(worker), str(request_path))
+    return ("-I", "-B", str(worker), str(request_path))
 
 
 def _wait(process, checkpoint):
@@ -108,7 +134,7 @@ def estimate_depth_in_runtime(
         digest = "sha256:" + hashlib.sha256(request_bytes).hexdigest()
         spec = ProcessLaunchSpec(
             launch_id="depth-" + uuid.uuid4().hex, executable=str(executable),
-            argv=("-I", "-B", str(worker), str(request_path)), cwd=str(root),
+            argv=_worker_argv(worker, request_path), cwd=str(root),
             subject=ProcessSubjectRef("depth", digest, str(request_path), digest, "application/json"),
             inherited_environment=tuple(name for name in ("SystemRoot", "WINDIR", "TEMP", "TMP", "HOME") if name in os.environ),
             environment={"PYTHONUTF8": "1", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1",
@@ -129,6 +155,11 @@ def estimate_depth_in_runtime(
         if receipt.state is ProcessTerminalState.CANCELLED:
             raise InterruptedError("Depth inference cancelled")
         report_path = root / "report.json"
+        if worker.is_dir() and not report_path.is_file() and _NATIVE_ABI_ERROR in receipt.stderr_tail:
+            raise DepthRuntimeError(
+                "depth_runtime_incompatible",
+                "Packaged depth worker requires a CPython 3.12 Linux x86_64 runtime",
+            )
         if not report_path.is_file() or report_path.stat().st_size > 16384:
             raise DepthRuntimeError("depth_worker_failed", "Depth worker did not return a result. Check the selected ML Python environment. " + receipt.stderr_tail[-2048:])
         report = json.loads(report_path.read_text(encoding="utf-8"))

@@ -334,11 +334,11 @@ def test_unknown_native_image_history_is_not_assumed_safe(session, completions):
 def test_separate_conversations_cannot_borrow_application_tools():
     from ai_agent.backends.openhands.tools import application_tool_lease, CallTool, CallAction
     from ai_agent.tools.service import AgentApplicationToolService
-    from ai_agent.redaction import build_redaction_policy
+    from ai_agent.chat.artifact_consent import build_artifact_policy
 
     def service(value):
         return AgentApplicationToolService(SimpleNamespace(catalog=[{"name": "read"}],
-            invoke=lambda *_: ToolExecution({"owner": value})), policy=build_redaction_policy(None))
+            invoke=lambda *_: ToolExecution({"owner": value})), policy=build_artifact_policy(None))
 
     first_id, second_id = uuid4(), uuid4()
     first, second = service("first"), service("second")

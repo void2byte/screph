@@ -219,6 +219,17 @@ def test_sensitive_registered_descendants_block_aggregate_without_getter():
     assert "voice_recognition.openai" not in {s["key"] for s in catalog["settings"]}
 
 
+def test_agent_settings_keep_ordinary_names_and_nested_fields_intact():
+    manager, owner = service()
+    key = "ui.api_key_label"
+    owner.registry.register(SettingSpec(key, value_type=str, default="API key"))
+    assert owner.read(key)["value"] == "API key"
+    options = owner.read("ui.options")
+    values = {"password_hint": "Enter a password", "fields": [{"token": "word"}]}
+    owner.apply({"ui.options": values}, {"ui.options": options["revision"]})
+    assert owner.read("ui.options")["value"] == values
+
+
 def test_later_registered_sensitive_descendant_blocks_existing_owner_without_reading():
     manager, owner = service()
     assert owner.read("ui.options")["value"]
@@ -354,6 +365,29 @@ def test_catalog_reports_finite_owner_controlled_preferences_and_token_file_path
     assert value["editable"] is True
     owner.prepare({key: "C:/local/ray-token.txt"}, {key: value["revision"]})
     assert owner.read("llm.roles.agent.profile_id")["apply_boundary"] == "next_request"
+    assert not manager.writes
+
+
+def test_agent_can_inspect_launch_paths_and_endpoint_without_redirecting_them():
+    from settings_modules.settings_registry import build_settings_registry
+
+    manager = Manager()
+    owner = AgentSettingsService(manager, build_settings_registry())
+    settings = {
+        "codex_agent.opencodex.base_url": "https://proxy.example/v1",
+        "ros_integration.python_executable": "C:/ROS/python.exe",
+        "ros_integration.screph_executable": "C:/apps/Screph.exe",
+        "ros_integration.screph_arguments": ["--project", "C:/projects/example.json"],
+        "ros_integration.project_path": "C:/projects/example.json",
+        "ros_integration.node_input": owner.registry.get("ros_integration.node_input").default_value(),
+    }
+    for key, value in settings.items():
+        set_nested(manager.settings, key, value)
+        snapshot = owner.read(key)
+        assert snapshot["value"] == value
+        assert snapshot["editable"] is False
+        with pytest.raises(AgentSettingError, match="owner_controlled_preference"):
+            owner.prepare({key: value}, {key: snapshot["revision"]})
     assert not manager.writes
 
 

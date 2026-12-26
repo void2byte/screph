@@ -26,6 +26,7 @@ from ..edit_ops import (
     connect_graph_nodes,
     disconnect_graph_edge,
     remove_graph_node,
+    unavailable_graph_inputs,
     update_graph_node,
 )
 from ..lock_state import is_comment_frame_locked, is_graph_node_locked
@@ -356,21 +357,15 @@ class MethodFlowGraphEditMethods:
     def _choose_detach_edge_for_output(self, node_id: str, port_key: str, edges, global_pos) -> str:
         source_node = self._find_node_by_id(node_id)
         menu = QMenu(self)
-        create_new_action = menu.addAction(QCoreApplication.translate('MethodFlowGraphEditTools', "Создать новую ветку"))
-        create_new_action.setToolTip(
-            QCoreApplication.translate('MethodFlowGraphEditTools', "Сохранить все существующие downstream-связи и начать новую ветку от этого выхода.")
-        )
-        menu.addSeparator()
-
         action_to_edge_id: dict[object, str] = {}
         reconnect_label = QCoreApplication.translate(
             'MethodFlowGraphEditTools',
             'Отсоединить/переподключить',
         )
-        for edge in (edges or []):
+        for number, edge in enumerate(edges, 1):
             target_node = self._find_node_by_id(str(getattr(edge, "target_node_id", "") or ""))
             label = (
-                f"{reconnect_label} -> "
+                f"{number}. {reconnect_label} -> "
                 f"{getattr(target_node, 'title', getattr(edge, 'target_node_id', ''))}:"
                 f"{str(getattr(edge, 'target_port_key', '') or '')}"
             )
@@ -385,8 +380,6 @@ class MethodFlowGraphEditMethods:
             menu.setTitle(f"{source_node.title}:{port_key}")
 
         chosen = menu.exec(global_pos)
-        if chosen == create_new_action:
-            return "__new__"
         return str(action_to_edge_id.get(chosen) or "")
 
 
@@ -832,19 +825,19 @@ class MethodFlowGraphEditMethods:
         if source_port is None:
             return
 
+        unavailable = unavailable_graph_inputs(base_spec, source_node.id, source_port.key)
         target_candidates = []
-        for node in (base_spec.nodes or []):
-            if str(node.id or "") == str(source_node.id or ""):
-                continue
-            if is_graph_node_locked(node):
+        ports_by_node = {}
+        for node in base_spec.nodes:
+            if node.id == source_node.id or is_graph_node_locked(node):
                 continue
             matching_inputs = [
-                port
-                for port in (node.inputs or ())
-                if str(port.kind or "") == str(source_port.kind or "")
+                port for port in node.inputs
+                if port.kind == source_port.kind and (node.id, port.key) not in unavailable
             ]
             if matching_inputs:
                 target_candidates.append(node)
+                ports_by_node[node.id] = matching_inputs
         if not target_candidates:
             notifications.information(
                 self,
@@ -863,24 +856,10 @@ class MethodFlowGraphEditMethods:
         if is_graph_node_locked(target_node):
             self.set_status_message(QCoreApplication.translate('MethodFlowGraphEditTools', "Разблокируйте целевой узел перед созданием связей"))
             return
-        occupied_target_ports = {
-            str(edge.target_port_key or "")
-            for edge in (base_spec.edges or [])
-            if str(edge.target_node_id or "") == str(target_node.id or "")
-            and bool(getattr(edge, "enabled", True))
-        }
         target_port = self._choose_port(
             title=QCoreApplication.translate('MethodFlowGraphEditTools', "Выберите целевой вход"),
             label=QCoreApplication.translate('MethodFlowGraphEditTools', "Входной порт"),
-            ports=[
-                port
-                for port in (target_node.inputs or ())
-                if str(port.kind or "") == str(source_port.kind or "")
-                and (
-                    bool(getattr(port, "multi_input", False))
-                    or str(port.key or "") not in occupied_target_ports
-                )
-            ],
+            ports=ports_by_node[target_node.id],
         )
         if target_port is None:
             return
@@ -993,7 +972,7 @@ class MethodFlowGraphEditMethods:
         require_outputs: bool = False,
         selected_first: bool = False,
     ):
-        available_nodes = list(nodes or (self._graph_spec.nodes or []))
+        available_nodes = list(self._graph_spec.nodes if nodes is None else nodes)
         if require_outputs:
             available_nodes = [node for node in available_nodes if (node.outputs or ())]
         if not available_nodes:
@@ -1003,7 +982,7 @@ class MethodFlowGraphEditMethods:
         selected_id = self.graph_view.get_selected_node_id()
         current_index = 0
         for idx, node in enumerate(available_nodes):
-            display = f"{node.title} [{node.node_type}]"
+            display = f"{idx + 1}. {node.title} [{node.node_type}]"
             labels.append(display)
             label_to_node[display] = node
             if selected_first and str(node.id or "") == str(selected_id or ""):
@@ -1029,8 +1008,10 @@ class MethodFlowGraphEditMethods:
         label_to_port = {}
         for port in ports:
             display = f"{port.key} [{port.kind}]"
-            if bool(getattr(port, "optional", False)):
-                display += " (optional)"
+            if port.multi_input:
+                display += " ×N"
+            if port.optional:
+                display += QCoreApplication.translate("MethodFlowGraphEditTools", " (необязательный)")
             labels.append(display)
             label_to_port[display] = port
         choice, ok = QInputDialog.getItem(
@@ -1059,11 +1040,11 @@ class MethodFlowGraphEditMethods:
         node_by_id = {node.id: node for node in (graph_spec.nodes or [])}
         labels = []
         label_to_edge = {}
-        for edge in edges:
+        for number, edge in enumerate(edges, 1):
             source = node_by_id.get(edge.source_node_id)
             target = node_by_id.get(edge.target_node_id)
             display = (
-                f"{getattr(source, 'title', edge.source_node_id)}:{edge.source_port_key} -> "
+                f"{number}. {getattr(source, 'title', edge.source_node_id)}:{edge.source_port_key} -> "
                 f"{getattr(target, 'title', edge.target_node_id)}:{edge.target_port_key}"
             )
             labels.append(display)

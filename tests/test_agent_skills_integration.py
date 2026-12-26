@@ -247,13 +247,13 @@ def test_skill_creation_stages_native_creator_in_selected_account(qtbot, tmp_pat
 
 def test_skill_read_uses_the_same_proposal_stop_boundary(tmp_path, monkeypatch):
     from ai_agent.chat.tool_session import ToolCallCancelled, ToolExecution
-    from ai_agent.redaction import build_redaction_policy
+    from ai_agent.chat.artifact_consent import build_artifact_policy
     from ai_agent.tools.service import AgentApplicationToolService
 
     path, _ = skill_catalog(tmp_path, monkeypatch)
     dispatcher = SimpleNamespace(catalog=[{"name": "canvas.change"}], invoke=lambda *args:
         ToolExecution({"status": "preview"}, proposed_actions=({"action_id": "review"},)))
-    service = AgentApplicationToolService(dispatcher, policy=build_redaction_policy(None))
+    service = AgentApplicationToolService(dispatcher, policy=build_artifact_policy(None))
     service.skills = SkillLibrary(None).prepare_turn("Track")
     catalog = service.read_skills({"command": "list"})
     assert_no_skill_host_path(catalog, path)

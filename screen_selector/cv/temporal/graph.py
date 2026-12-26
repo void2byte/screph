@@ -131,6 +131,14 @@ def temporal_graph_plan_digest(spec: TemporalGraphSpec) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _source_count_issue(spec: TemporalGraphSpec) -> TemporalGraphValidationIssue | None:
+    if sum(node.node_type == "frame_stream_input" for node in spec.nodes) != 1:
+        return TemporalGraphValidationIssue(
+            "source_count", "Temporal graph requires exactly one Frame Stream Input."
+        )
+    return None
+
+
 def validate_temporal_graph(
     spec: TemporalGraphSpec,
     provider_registry,
@@ -141,9 +149,8 @@ def validate_temporal_graph(
     nodes = {node.node_id: node for node in spec.nodes}
     if len(nodes) != len(spec.nodes):
         issues.append(TemporalGraphValidationIssue("duplicate_node_id", "Temporal graph node ids must be unique."))
-    sources = [node for node in spec.nodes if node.node_type == "frame_stream_input"]
-    if len(sources) != 1:
-        issues.append(TemporalGraphValidationIssue("source_count", "Temporal graph requires exactly one Frame Stream Input."))
+    if issue := _source_count_issue(spec):
+        issues.append(issue)
     descriptors = {item.provider_id: item for item in provider_registry.descriptors()}
     for node in spec.nodes:
         if node.node_type == "frame_stream_input":
@@ -249,6 +256,8 @@ def temporal_graph_from_method_flow(spec) -> TemporalGraphSpec:
 
     Unsupported visual nodes fail explicitly; no node or edge is dropped.
     """
+    from ..pipeline.method_graph_ui.models import graph_node_is_active_for_spec
+
     family = str(getattr(spec, "execution_family", "frame") or "frame")
     if family != "temporal":
         raise ValueError("Method-flow graph execution_family must be 'temporal'.")
@@ -257,26 +266,11 @@ def temporal_graph_from_method_flow(spec) -> TemporalGraphSpec:
     }
     nodes = []
     nodes_by_id = {}
-    all_method_flow_nodes = tuple(getattr(spec, "nodes", ()) or ())
-    method_flow_nodes = tuple(
-        node
-        for node in all_method_flow_nodes
-        if _method_flow_node_family(node) == "temporal"
-    )
-    enabled_method_flow_nodes = [
-        node
-        for node in method_flow_nodes
-        if bool(getattr(node, "enabled", True))
-    ]
-    disabled_node_ids = {
-        str(getattr(node, "id", "") or "")
-        for node in all_method_flow_nodes
-        if (
-            not bool(getattr(node, "enabled", True))
-            or _method_flow_node_family(node) != "temporal"
-        )
-    }
-    for node in enabled_method_flow_nodes:
+    disabled_node_ids = set()
+    for node in spec.nodes:
+        if not graph_node_is_active_for_spec(spec, node):
+            disabled_node_ids.add(str(node.id))
+            continue
         node_type = str(getattr(node, "node_type", "") or "")
         if node_type == "source_frame_stream":
             compiled = TemporalGraphNode(
@@ -324,9 +318,15 @@ def temporal_graph_from_method_flow(spec) -> TemporalGraphSpec:
                 f"Temporal method-flow edge {edge.id!r} references an "
                 "unknown or unsupported node."
             )
-        if source.output_kind is not TemporalPortKind.FRAME_STREAM:
+        if (
+            source.output_kind is not TemporalPortKind.FRAME_STREAM
+            or target.input_kind is not TemporalPortKind.FRAME_STREAM
+            or edge.source_port_key != "frames"
+            or edge.target_port_key != "frames"
+        ):
             raise ValueError(
-                f"Temporal method-flow edge {edge.id!r} is not a supported frame_stream edge."
+                f"Temporal method-flow edge {edge.id!r} is not a supported frame_stream edge. "
+                "Connect the stream source's frames output to a processor's frames input."
             )
         edges.append(
             TemporalGraphEdge(
@@ -337,14 +337,10 @@ def temporal_graph_from_method_flow(spec) -> TemporalGraphSpec:
             )
         )
     graph_id = str(dict(getattr(spec, "metadata", {}) or {}).get("graph_id") or "method_flow")
-    return TemporalGraphSpec(graph_id, tuple(nodes), tuple(edges))
-
-
-def _method_flow_node_family(node: Any) -> str:
-    node_type = str(getattr(node, "node_type", "") or "").strip()
-    if node_type == "source_frame_stream" or node_type.startswith("temporal_"):
-        return "temporal"
-    return "frame"
+    graph = TemporalGraphSpec(graph_id, tuple(nodes), tuple(edges))
+    if issue := _source_count_issue(graph):
+        raise ValueError(issue.message)
+    return graph
 
 
 class TemporalGraphProcessor:

@@ -10,11 +10,14 @@ from typing import Any
 from PySide6.QtCore import QCoreApplication, Qt
 from shiboken6 import isValid
 
+from ai_agent.backends.contracts import SCREPH_BACKENDS
 from ai_agent.chat.workspace_store import session_title
+from ai_agent.conversations.controller import default_backend
 from ai_agent.conversations.coordination import conversation_coordinator
 from ai_agent.conversations.message_log import MessageRefused
 from ai_agent.conversations.native_history import takes_images
 from ai_agent.conversations.service import ConversationService, MessageImage, check_message, conversation_service
+from ai_agent.model_access import model_access
 from ai_agent.settings_access import AIAgentSettingsAccess, agent_refusal
 from runtime.agent_hosts.general_stop import general_stop
 from ui_common.application_surfaces import application_surface_registry, bring_forward
@@ -46,12 +49,14 @@ class ScrephDialogues:
                 logger.warning("agent.dialogue.not_read session=%s", window.store.session_id, exc_info=True)
         if (place := self._place()) is not None:
             settings = place[1].settings_manager
-            backend = settings.get_setting("ai_agent.agent.default_backend", "openhands")
+            backend = default_backend(settings)
+            issue = default_model_issue(settings)
             rows.append(MessageRecipient(
                 "", "", translate("AgentMessages", "Агент Screph"), translate("AgentMessages", "новый диалог"),
                 translate("AgentMessages", "не прочтёт: новые запросы получает Codex") if _codex_leads(settings)
                 else translate("AgentMessages", "ждёт кнопки «Разрешить продолжить»") if general_stop().active()
-                else translate("AgentMessages", "прочтёт сразу"), False, own=True,
+                else issue or translate("AgentMessages", "прочтёт сразу"), False, own=True,
+                configure_model=open_model_connections if issue else None,
                 takes_pictures=takes_images(AIAgentSettingsAccess(settings).load(), backend)))
         return tuple(rows)
 
@@ -105,9 +110,11 @@ class ScrephDialogues:
     def _row(window, message_id: str = "") -> MessageRecipient:
         messages, store = window.queued_messages, window.store
         title = session_title(store.paths, {"session_summary": store.load_session_summary()})
+        hint, needs_model = messages.reads(message_id)
         return MessageRecipient(
             store.session_id, "", translate("AgentMessages", "Агент Screph"),
-            title or translate("AgentMessages", "без названия"), messages.reads(message_id), False,
+            title or translate("AgentMessages", "без названия"), hint, False,
+            configure_model=open_model_connections if needs_model else None,
             written_at=messages.written_at, own=True, takes_pictures=messages.takes_pictures)
 
     @staticmethod
@@ -144,6 +151,14 @@ def open_shared(kind: str, owner):
     else:
         from .settings_integration import open_settings_agent_workspace as open_workspace
     return open_workspace(owner)
+
+
+def default_model_issue(settings) -> str:
+    if _codex_leads(settings) or general_stop().active():
+        return ""
+    chosen = default_backend(settings)
+    backend = next((item for item in SCREPH_BACKENDS if item.id == chosen), None)
+    return model_access(settings, backend).issue if backend is not None else ""
 
 
 def _codex_leads(settings) -> bool:
@@ -188,6 +203,9 @@ def open_agents_window(requester=None):
     from .workspace import show_agent_workspace
 
     places = agents_places()
+    tab = getattr(requester, "agent_chat_tab", None)
+    if tab is not None and tab.open_waiting():
+        return tab.workspace
     for _kind, owner in places:
         window = getattr(owner, "ai_agent_workspace", None)
         if window is not None and isValid(window) and window.isVisible():

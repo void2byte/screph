@@ -1,6 +1,7 @@
 """CV registry adapters. Execution services never receive a panel or CVFrame."""
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import replace
 import math
 import numpy as np
@@ -24,6 +25,10 @@ def _limit(params, key, minimum, maximum):
 def declared_frame_inputs(frame, params, operation_type, *, single=False):
     """Linear/single runners explicitly bind only the method's declared inputs."""
     contract = resolve_contract(params, operation_type)
+    if not contract.inputs:
+        raise ContractError("A method without inputs requires a graph.")
+    if not contract.supports_linear:
+        raise ContractError("List inputs and repeated input or output kinds require a graph. Connect each port by name.")
     if single and not contract.supports_single_image:
         raise ContractError("This method requires graph connections; a single method receives only an image.")
     return {p.key: (getattr(frame, p.kind).value if p.kind == "values" else getattr(frame, p.kind, None)) for p in contract.inputs
@@ -58,7 +63,8 @@ class CustomCVMethod(BaseCVMethod):
     def resolve_descriptor(self, params):
         contract = resolve_contract(params, self.step_type)
         return replace(self.get_descriptor(),
-                       inputs=tuple(CVInputPort(p.key, p.kind, p.key, p.optional) for p in contract.inputs),
+                       inputs=tuple(CVInputPort(p.key, p.kind, p.key, p.optional, multi_input=p.multi_input)
+                                    for p in contract.inputs),
                        outputs=tuple(CVOutputPort(p.key, p.kind, p.key, p.optional) for p in contract.outputs),
                        supports_ui=contract.supports_single_image)
 
@@ -75,7 +81,6 @@ class CustomCVMethod(BaseCVMethod):
                 values = declared_frame_inputs(frame, params, self.step_type,
                                                single=ctx.mode != CVExecutionMode.PIPELINE)
             from ..programmable.values import CVValuePayload
-            values = {key: value.value if isinstance(value, CVValuePayload) else value for key, value in dict(values).items()}
             inputs = validate_inputs(contract, values)
             def cancelled():
                 if ctx.checkpoint is not None:
@@ -95,10 +100,12 @@ class CustomCVMethod(BaseCVMethod):
                 metrics = {"custom_method_revision": int(params.get("revision", 0)),
                            "custom_method_source_digest": params.get("source_digest", "")}
             else:
+                if not inputs:
+                    raise ContractError("A VLM request requires at least one connected input.")
                 from ..programmable.llm_execution import execute_ai_request
                 from ..programmable.model_route import prepare_route
                 if not str(params.get("instruction", "")).strip():
-                    raise ContractError("Describe what the AI request should do before running it.")
+                    raise ContractError("Enter an instruction for the model before running the VLM request.")
                 if any(p.kind in {"image", "mask"} and p.key in inputs for p in contract.inputs) and params.get("allow_image_upload") is not True:
                     raise ContractError("Enable sending connected images to the selected model first.")
                 settings = getattr(getattr(ctx.panel, "mw", None), "settings_manager", None)
@@ -112,21 +119,29 @@ class CustomCVMethod(BaseCVMethod):
             cancelled()
             outputs = validate_outputs(contract, outputs, inputs,
                                        spatial_shape=getattr(frame.working_image, "shape", None))
-            payload = {port.kind: outputs[port.key] for port in contract.outputs}
-            from ..programmable.values import CVValuePayload
-            if "values" in payload:
-                payload["values"] = CVValuePayload(payload["values"])
+            # Only unambiguous kinds can also be represented on a CVFrame.
+            counts = Counter(port.kind for port in contract.outputs)
+            for port in contract.outputs:
+                if port.kind == "values":
+                    outputs[port.key] = CVValuePayload(outputs[port.key])
+            payload = {port.kind: outputs[port.key] for port in contract.outputs if counts[port.kind] == 1}
             from ..utils.geometry_preview import build_geometry_preview
+            # The overview shows the first output of each kind. The trace
+            # and downstream edges retain every named output independently.
+            overview = {}
+            for port in contract.outputs:
+                overview.setdefault(port.kind, outputs[port.key])
             preview = build_geometry_preview(
-                image=payload.get("image"), mask=payload.get("mask"),
-                contours=payload.get("contours"), detections=payload.get("detections"),
-                elements=payload.get("elements"), reference_image=frame.working_image,
+                image=overview.get("image"), mask=overview.get("mask"),
+                contours=overview.get("contours"), detections=overview.get("detections"),
+                elements=overview.get("elements"), reference_image=frame.working_image,
             )
             empty = all(not np.any(outputs[p.key]) if p.kind == "mask"
                         else False if p.kind in {"image", "values"} else not outputs[p.key]
                         for p in contract.outputs)
             return CVResult(**payload, metrics={**metrics, "custom_method_contract_digest": contract.digest},
-                            preview_qimg=preview, data={"declared_result_kinds": [p.kind for p in contract.outputs]},
+                            port_outputs=outputs,
+                            preview_qimg=preview, data={"declared_result_kinds": list(payload)},
                             status=CVResultStatus.OK_EMPTY if empty else CVResultStatus.OK,
                             replace_derived_payloads=True)
         except ContractError as exc:
@@ -160,4 +175,4 @@ class AIRequestCVMethod(CustomCVMethod):
 
     @property
     def display_name(self):
-        return QCoreApplication.translate("CustomCVMethod", "Запрос к ИИ")
+        return QCoreApplication.translate("CustomCVMethod", "Запрос к модели VLM")

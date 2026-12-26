@@ -159,6 +159,8 @@ def test_custom_methods_enable_single_mode_in_specialized_catalog() -> None:
 
     method_keys = _method_keys(panel)
     assert {"PythonCode", "AIRequest"}.issubset(method_keys)
+    labels = {key: title for _, title, key in available_single_method_entries(panel)}
+    assert labels["AIRequest"] == "Запрос к модели VLM"
     assert {"CodeBlock", "AgentBlock"}.isdisjoint(method_keys)
     single_index = panel.mode_box.findData(UI_MODE_SINGLE_METHOD, MODE_KEY_ROLE)
     assert combo_item_enabled(panel.mode_box, single_index)
@@ -173,6 +175,7 @@ def test_new_registry_ui_method_needs_no_secondary_allowlist(monkeypatch) -> Non
     )
     method = SimpleNamespace(
         name="Experimental-Registered",
+        display_name=descriptor.display_name,
         # Every registered operation has a step type; the plugin policy reads it.
         step_type="experimental_registered",
         get_descriptor=lambda: descriptor,

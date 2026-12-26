@@ -4,7 +4,7 @@
   "name": "gui-runtime-coordinates",
   "title": "GUI coordinates and the live target",
   "description": "Verify the chain from CV source geometry to the physical desktop, half-open bounds, an interior action point and fresh identity of the live target.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "skill_entry": "SKILL.md",
   "modes": [
     "gui_automation"
@@ -17,7 +17,7 @@
   ],
   "files": {
     "references/coordinate-gates.md": "4735935f8d5b083c9f7d79d1e757827ab9dcb96e4c990dbd46b94b9fc62d5dc8",
-    "SKILL.md": "fa5ea7b3b90ad0585555a8dfe95bb772da63b630ac5178c7b9c4459d3f24084a",
+    "SKILL.md": "bef6528023b9c68d3a7e8cf12cf1f93d66d9ce9858bda64876f22b99d0f11470",
     "references/platform-mapping.md": "0a100f7d66d9241748712b8024d7885c3320920bb81a03e6aa1939537a684eef"
   }
 }

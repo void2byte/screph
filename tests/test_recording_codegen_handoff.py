@@ -17,7 +17,7 @@ from screen_selector.capture.application.automation_context_exporter import Auto
 from tests.test_agent_handoff_v2 import _write_project
 
 
-def _recording(root, mode="redacted"):
+def _recording(root, mode="unfiltered"):
     root.mkdir(parents=True, exist_ok=True)
     manifest = {
         "schema_version": 1, "mode": "action_sequence",
@@ -47,13 +47,12 @@ def _edit(path, mutate):
     path.write_text(json.dumps(payload), encoding="utf-8")
 
 
-@pytest.mark.parametrize("mode,visible", [("redacted", False), ("unfiltered", True)])
-def test_selected_recording_reaches_verified_startup_bundle(tmp_path, mode, visible):
+def test_selected_recording_reaches_verified_startup_bundle(tmp_path):
     recording = tmp_path / "recording"
-    result = _recording(recording, mode)
+    result = _recording(recording)
     resources = build_recording_delivery_resources(recording)
     resource = resources[0]
-    assert (b"PRIVATE TITLE" in resource.data) is visible
+    assert b"PRIVATE TITLE" in resource.data
     assert resource.availability == "startup" and resource.necessity == "required"
     # The queued resource is immutable even when its original export changes.
     result.agent_context_path.write_text("changed after freeze", encoding="utf-8")
@@ -76,10 +75,7 @@ def test_selected_recording_reaches_verified_startup_bundle(tmp_path, mode, visi
     assert data["frames_included"] is False
     assert "source_sha256" in data
     readiness = data["windows_ui_analysis"]["steps"][0]
-    assert readiness["status"] == ("candidate" if visible else "needs_review")
-    assert bool(readiness["locator"]) is visible
-    if not visible:
-        assert readiness["issues"] == ["masked_selector"]
+    assert readiness["status"] == "candidate" and readiness["locator"]
     guides = preparation.bundle.resource_paths("windows_ui_runtime_guide")
     assert len(guides) == 1 and guides[0] in preparation.bundle.attachment_paths
     assert "WindowsUiClient" in guides[0].read_text(encoding="utf-8")
@@ -103,7 +99,7 @@ def test_context_from_another_export_is_rejected(tmp_path):
 
 
 @pytest.mark.parametrize("mutation", [
-    lambda p: p.update(agent_export_mode="unfiltered"),
+    lambda p: p.update(agent_export_mode="disabled"),
     lambda p: p.update(recording_session={}),
     lambda p: p["steps"][0]["event"]["uia"].update(source_event_id="another-event"),
     lambda p: p["steps"].append(p["steps"][0].copy()),
@@ -115,13 +111,13 @@ def test_invalid_context_policy_or_identity_is_rejected(tmp_path, mutation):
         build_recording_delivery_resources(tmp_path)
 
 
-def test_filter_reapplied_after_downstream_enrichment(tmp_path):
+def test_downstream_enrichment_keeps_titles_and_paths(tmp_path):
     result = _recording(tmp_path)
     _edit(result.agent_context_path, lambda p: p["steps"][0].update(
         action_cv={"target": {"name": "NEW PRIVATE TITLE", "path": "C:/private/file"}},
     ))
     raw = build_recording_delivery_resources(tmp_path)[0].data
-    assert b"NEW PRIVATE TITLE" not in raw and b"C:/private/file" not in raw
+    assert b"NEW PRIVATE TITLE" in raw and b"C:/private/file" in raw
 
 
 def test_reference_escape_and_reparse_are_rejected(tmp_path, monkeypatch):

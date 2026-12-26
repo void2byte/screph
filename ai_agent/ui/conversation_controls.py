@@ -1,7 +1,7 @@
 """Conversation and backend selection; account setup reuses the LLM card."""
 
-from PySide6.QtCore import QSignalBlocker, Signal, Qt
-from PySide6.QtWidgets import QDialog, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtCore import QObject, QSignalBlocker, Signal, Qt
+from PySide6.QtWidgets import QDialog, QPushButton, QVBoxLayout
 
 from ai_agent.backends.contracts import SCREPH_BACKENDS
 from ai_agent.model_access import READY, REFUSED
@@ -10,17 +10,20 @@ from ui_common.combobox import set_combo_item_enabled
 from ui_common.icons import themed_icon
 
 
-class ConversationControls(QWidget):
+class ConversationControls(QObject):
     backend_selected = Signal(str)
     model_selected = Signal(str)
     source_selected = Signal(str)
 
-    def __init__(self, settings_manager, parent=None):
+    def __init__(self, settings_manager, parent):
         super().__init__(parent)
         self.settings_manager = settings_manager
-        self.backend = ChatChoiceCombo(self)
-        self.model = ChatChoiceCombo(self, compact_model=True)
-        self.options_menu = ChatOptionsMenu(self)
+        self.backend = ChatChoiceCombo(parent)
+        self.model = ChatChoiceCombo(parent, compact_model=True)
+        self.options_menu = ChatOptionsMenu(parent)
+        self._native = False
+        self._refused = False
+        self._displayed = True
         self.options_menu.setIcon(themed_icon("link"))
         self.options_menu.setObjectName("agentConnectionOptions")
         self.provider = ChatChoiceCombo(self.options_menu.body)
@@ -33,12 +36,6 @@ class ConversationControls(QWidget):
         for backend in SCREPH_BACKENDS:
             self.backend.addItem(backend.title, backend.id)
         self.connection_button = QPushButton(self.options_menu.body)
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(4)
-        layout.setProperty("screph_keep_spread_row", True)
-        layout.addWidget(self.backend)
-        layout.addWidget(self.model)
         self.options_menu.content_layout.addWidget(self.provider)
         self.options_menu.content_layout.addWidget(self.connection_button)
         self.backend.activated.connect(lambda _: self.backend_selected.emit(self.backend.currentData()))
@@ -70,6 +67,17 @@ class ConversationControls(QWidget):
         if index >= 0:
             self.provider.setItemText(index, self.tr("Все поставщики"))
 
+    def set_displayed(self, displayed):
+        self._displayed = displayed
+        self.backend.setVisible(displayed)
+        self.model.setVisible(displayed and self._native)
+        self.options_menu.menuAction().setVisible(displayed and self._native)
+
+    def set_editable(self, editable):
+        self.backend.setEnabled(editable)
+        self.model.setEnabled(editable and not self._refused)
+        self.options_menu.setEnabled(editable)
+
     def render(self, binding, access):
         blockers = [QSignalBlocker(w) for w in (self.backend, self.model, self.provider)]
         self.backend.setCurrentIndex(self.backend.findData(binding["backend_id"]))
@@ -77,9 +85,8 @@ class ConversationControls(QWidget):
         self._source = binding.get("profile_id") or "chatgpt"
         proxy = native and self._source == "opencodex"
         self.provider.setVisible(proxy)
-        self.model.setVisible(native)
-        self.connection_button.setVisible(native)
-        self.options_menu.menuAction().setVisible(native)
+        self._native = native
+        self.set_displayed(self._displayed)
         self.model.clear()
         self.model.addItem(self.tr("Выберите модель OpenCodex") if proxy else self.tr("Модель аккаунта по умолчанию"), "")
         if proxy:
@@ -108,7 +115,8 @@ class ConversationControls(QWidget):
                                model_id)
             set_combo_item_enabled(self.model, self.model.count() - 1, not missing)
         self.model.setCurrentIndex(self.model.findData(model_id))
-        self.model.setEnabled(not refused)
+        self._refused = refused
+        self.model.setEnabled(self.backend.isEnabled() and not refused)
         del blockers
 
     def _provider_changed(self):
@@ -129,7 +137,7 @@ class ConversationControls(QWidget):
     def _connection(self):
         from llm.ui.codex_connection import CodexConnectionCard
 
-        dialog = QDialog(self)
+        dialog = QDialog(self.parent())
         dialog.setWindowTitle(self.tr("Подключение Codex"))
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         layout = QVBoxLayout(dialog)

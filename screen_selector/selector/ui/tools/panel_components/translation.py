@@ -592,17 +592,17 @@ def retranslate_ui(panel: ToolsPanel) -> None:
     )
 
     voice_key = command_display(panel, "canvas.agent.voice_task")
-    voice_label = QCoreApplication.translate("ToolsPanel", "Голос → AI")
+    voice_label = QCoreApplication.translate("ToolsPanel", "Диктовать агенту")
     panel.agent_voice_task_btn.setText(f"{voice_label} ({voice_key})" if voice_key else voice_label)
     panel.agent_voice_task_btn.setToolTip(
         panel._tooltip_html(
-            QCoreApplication.translate("ToolsPanel", "Голосовое задание ИИ-агенту."),
+            QCoreApplication.translate("ToolsPanel", "Надиктовать сообщение агенту Screph."),
             width,
             details=QCoreApplication.translate(
                 "ToolsPanel",
-                "Опишите задачу свободной фразой, например: удалить рамки с диагональю "
-                "меньше 10 пикселей. Текст появится в поле сообщения агенту, "
-                "отправите его вы.\nКлавиша на холсте: {key}. Повторное нажатие заканчивает запись.",
+                "Галочка отправит сообщение. Чтобы сначала проверить текст, нажмите «Стоп». "
+                "После правки нажмите галочку или Ctrl+Enter.\nКлавиша на холсте: {key}. "
+                "Повторное нажатие заканчивает запись.",
             ).format(key=voice_key or "—"),
         )
     )

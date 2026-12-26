@@ -33,15 +33,26 @@ class Services:
             raise RuntimeError("cold start")
 
 
-def kit(root, version):
+def kit(root, version, *, requires=(), kind="window"):
     archive = root / (version + ".zip")
-    name = "runtime/host_execution/window_service.py"
+    name = "runtime/host_execution/" + ("window_service.py" if kind == "window" else "process_node.py")
     payload = version.encode()
-    doc = dict(schema="screph.window.windows.17", requires=[], files={name: sha256(payload).hexdigest()})
+    doc = dict(schema=f"screph.{kind}.windows.17", requires=requires, files={name: sha256(payload).hexdigest()})
     with ZipFile(archive, "x") as z:
         z.writestr(name, payload)
-        z.writestr("window-node.json", canonical(doc))
+        z.writestr(kind + "-node.json", canonical(doc))
     return archive
+
+
+def packages(path, versions):
+    with ZipFile(path, "x") as z:
+        for name, version in versions.items():
+            directory = f"{name.replace('-', '_')}-{version}.dist-info"
+            z.writestr(f"{directory}/METADATA", f"Name: {name}\nVersion: {version}\n")
+            if name == "eclipse-zenoh":
+                z.writestr("zenoh/zenoh.pyd", version.encode())
+                z.writestr(f"{directory}/licenses/NOTICE.md", "notice")
+    return path
 
 
 @pytest.fixture
@@ -213,10 +224,73 @@ def test_application_holds_the_client_until_finished(feed, monkeypatch):
 def test_release_builds_both_kits_and_keeps_signed_dependencies(feed):
     from runtime.node_updates.host import build_release
     host, owner, initial = feed
+    versions = {"eclipse-zenoh": "1.10.2+screph.4", "numpy": "1.26.4", "xxhash": "3.8.1",
+                "zstandard": "0.25.0", "cryptography": "50.0.0", "pywin32": "312",
+                "Pillow": "12.3.0", "hidapi": "0.15.0", "defusedxml": "0.7.1"}
+    initial = publish(host, dict(window=host / "second.zip", packages=packages(host / "full.zip", versions)))
     changed = build_release(host)
     assert changed["parts"]["packages"] == initial["parts"]["packages"]
     assert set(changed["parts"]) == {"window", "process", "packages"}
     assert build_release(host) == changed
+
+
+@pytest.mark.parametrize("role,requirement", [
+    ("window", "eclipse-zenoh==1.10.2+screph.4"), ("process", "cryptography>=42"),
+    ("process", 'pywin32==312; sys_platform == "win32"'),
+])
+def test_publisher_rejects_mismatch_before_advancing_the_feed(feed, role, requirement):
+    host, _, _ = feed
+    old = (host / "current.json").read_bytes()
+    deps = packages(host / "stale.zip", {"eclipse-zenoh": "1.10.2+screph.3", "cryptography": "41.0"})
+    artifacts = dict(window=host / "second.zip", packages=deps)
+    artifacts[role] = kit(host, "bad", requires=[requirement], kind=role)
+    with pytest.raises(ValueError, match="update.dependency_mismatch:" + role):
+        publish(host, artifacts)
+    assert (host / "current.json").read_bytes() == old
+
+
+def test_only_the_qualified_wheel_can_replace_zenoh(feed, monkeypatch):
+    from runtime.node_updates import dependencies
+    host, _, _ = feed
+    wanted = "1.10.2+screph.4"
+    wheel = packages(host / f"eclipse_zenoh-{wanted}-cp311-abi3-win_amd64.whl", {"eclipse-zenoh": wanted})
+    pin = host / "wheel.sha256"
+    monkeypatch.setattr(dependencies, "ZENOH_PIN", pin)
+    pin.write_text(f"{checksum(wheel)}  {wheel.name}", "ascii")
+    deps = packages(host / "stale.zip", {"eclipse-zenoh": "1.10.2+screph.3", "other": "1"})
+    window = kit(host, "next", requires=["eclipse-zenoh==" + wanted, "other>=1"])
+    artifacts = dict(window=window, packages=deps)
+    output = host / "prepared.zip"
+    with pytest.raises(ValueError, match="missing_wheel"):
+        dependencies.prepare_packages(artifacts, output, host / "missing")
+    assert dependencies.prepare_packages(artifacts, output, host) == output
+    with ZipFile(output) as z:
+        assert z.read("zenoh/zenoh.pyd") == wanted.encode()
+        assert z.read("other-1.dist-info/METADATA") == b"Name: other\nVersion: 1\n"
+        assert any(p.endswith("/licenses/NOTICE.md") for p in z.namelist())
+        assert all("screph.3" not in p for p in z.namelist())
+    assert dependencies.package_versions(deps)["eclipse-zenoh"].endswith(".3")
+    wheel.write_bytes(b"wrong wheel")
+    with pytest.raises(ValueError, match="wheel_hash"):
+        dependencies.prepare_packages(artifacts, host / "other.zip", host)
+    assert not (host / "other.zip").exists()
+
+
+def test_local_status_preserves_last_confirmed_generation_without_applying(feed, monkeypatch):
+    from runtime.node_updates import host as updater
+    host, _, release = feed
+    roles = {"window": "WindowRuntime/test"}
+    (host / "nodes.json").write_bytes(canonical({"example": dict(installations=roles)}))
+    replies = iter([dict(window="current", generation=release["generation"]), dict(state="busy"),
+                    dict(error="update.missing_request"), dict(window="staged", generation=2)])
+    monkeypatch.setattr(updater, "_apply", lambda *_: next(replies))
+    assert updater.status(host, [])["nodes"]["example"]["state"] == "unconfirmed"
+    for state in ("current", "busy", "no_reply", "staged"):
+        updater.sync(host, "apply", [])
+        row = updater.status(host, [])["nodes"]["example"]
+        assert row["state"] == state and row["last_confirmed_generation"] == release["generation"]
+    with pytest.raises(ValueError, match="unknown_node"):
+        updater.status(host, ["other"])
 
 
 

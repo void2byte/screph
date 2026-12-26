@@ -17,7 +17,6 @@ WORKSPACE_TAB_IDS = (
     "chat",
     "hints",
     "actions",
-    "sessions",
     "timeline",
     "context",
     "artifacts",

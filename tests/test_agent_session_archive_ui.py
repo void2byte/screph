@@ -94,8 +94,10 @@ def click(panel, identity, qtbot):
     item = next(panel.entries.item(index) for index in range(panel.entries.count())
                 if panel.entries.item(index).data(Qt.ItemDataRole.UserRole) == identity)
     panel.entries.scrollToItem(item)
-    qtbot.mouseClick(panel.entries.viewport(), Qt.MouseButton.LeftButton,
-                     pos=panel.entries.visualItemRect(item).center())
+    # The history queues the selection until the click has left the old list item.
+    with qtbot.waitSignal(panel.conversation_selected, check_params_cb=lambda code: code == identity):
+        qtbot.mouseClick(panel.entries.viewport(), Qt.MouseButton.LeftButton,
+                         pos=panel.entries.visualItemRect(item).center())
 
 
 @pytest.fixture
@@ -122,9 +124,14 @@ def test_archived_dialogue_stays_in_history_and_opens_by_a_click(root, with_arch
     window.conversations.refresh()  # the same rows: nothing is rebuilt, the selection returns to the open dialogue
     assert [entries.item(index) for index in range(entries.count())] == shown
     assert entries.currentItem().data(Qt.ItemDataRole.UserRole) == window.store.session_id
-    window.views.session_search_edit.setText("ответ настрой")
-    window._refresh_sessions_view()
-    assert "archived" in window.views.sessions_view.toPlainText()
+    panel = window.views.history_panel
+    panel.archive_button.click()
+    assert entries.count() == 1 and entries.item(0).data(Qt.ItemDataRole.UserRole) == "old"
+    panel.search.setText("ответ настрой")
+    qtbot.waitUntil(lambda: entries.count() == 1 and "Ответ" in entries.item(0).text(), timeout=10000)
+    assert not (root / "old").exists() and panel.details.isHidden()
+    panel.details_button.click()
+    qtbot.waitUntil(lambda: "В архиве" in panel.details.toPlainText(), timeout=10000)
     first = window.store
     click(window.views.history_panel, "old", qtbot)
     # The window works while the dialogue is unpacked in a worker thread.
@@ -135,6 +142,46 @@ def test_archived_dialogue_stays_in_history_and_opens_by_a_click(root, with_arch
     window.store.append_message(role="user", content="Дальше")
     archive_old(root)
     assert window.store.paths.session_dir.is_dir()
+
+
+def test_slow_search_cannot_replace_a_new_query_and_uses_no_gui_thread(root, open_window, qtbot, monkeypatch):
+    from ai_agent.ui import dialogue_history
+
+    first = dialogue(root, "first", text="Первая задача")
+    second = dialogue(root, "second", text="Вторая задача")
+    first.append_message(role="assistant", content="Быстрый способ расчёта")
+    second.append_message(role="assistant", content="Сравнил все пути. Уникальный результат")
+    second.append_message(role="user", content="Следующая задача")
+    window = open_window(first)
+    window.show()
+    panel = window.views.history_panel
+    entered, release = threading.Event(), threading.Event()
+    real_search = dialogue_history.search_history
+    main_thread = threading.get_ident()
+
+    def delayed(*args, **kwargs):
+        assert threading.get_ident() != main_thread
+        result = real_search(*args, **kwargs)
+        if args[3] == "быстрый":
+            entered.set()
+            release.wait(10)
+        return result
+
+    monkeypatch.setattr(dialogue_history, "search_history", delayed)
+    try:
+        panel.search.setText("быстрый")
+        qtbot.keyClick(panel.search, Qt.Key.Key_Return)
+        qtbot.waitUntil(entered.is_set, timeout=10000)
+        panel.search.setText("уникальный")
+        assert panel.entries.count() == 0
+    finally:
+        release.set()
+    qtbot.waitUntil(lambda: panel.entries.count() == 1, timeout=10000)
+    item = panel.entries.item(0)
+    assert item.data(Qt.ItemDataRole.UserRole) == "second" and item.text().endswith("…Уникальный результат")
+    assert window.store is first
+    panel.search.clear()
+    assert panel.entries.count() == 2
 
 
 @pytest.mark.parametrize("damage, text", [("damaged", "повреждён"), ("conflict", "другая папка"), ("disk", "не хватает места")])

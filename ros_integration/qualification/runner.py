@@ -9,7 +9,6 @@ import os
 from pathlib import Path
 import platform
 import queue
-import re
 import subprocess
 import threading
 import time
@@ -42,20 +41,9 @@ def digest(value):
                                      separators=(",", ":")).encode()).hexdigest()
 
 
-def diagnostic_tail(value, ros_python):
-    """Keep bounded native loader diagnostics, without credentials or local roots."""
-    value = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", value)
-    for root, label in ((str(Path(ros_python).parent), "<ros-environment>"),
-                        (str(Path(__file__).resolve().parents[2]), "<checkout>"),
-                        (str(Path.home()), "<home>")):
-        value = value.replace(root, label).replace(root.replace("\\", "/"), label)
-    value = re.sub(r"(?i)(bearer\s+)\S+", r"\1<redacted>", value)
-    value = re.sub(
-        r"(?i)((?:[\w-]*(?:token|password|secret|api[_-]?key|credential)[\w-]*|authorization)"
-        r"\s*[=:]\s*)[^\r\n]+", r"\1<redacted>", value,
-    )
-    value = re.sub(r"([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@", r"\1<redacted>@", value)
-    return value.encode("utf-8")[-16384:].decode("utf-8", errors="replace")
+def diagnostic_tail(value):
+    """Keep the last 16 KiB of peer diagnostics, starting at a complete character."""
+    return value.encode("utf-8")[-16384:].decode("utf-8", errors="ignore")
 
 
 class Peer:
@@ -328,7 +316,7 @@ def run_mode(ros_python, project, directory, qos, domain, timeout, evidence):
         finally:
             peer.close()
             report["peer_exit_code"] = peer.process.returncode
-            report["peer_stderr_tail"] = diagnostic_tail(peer.stderr_tail, ros_python)
+            report["peer_stderr_tail"] = diagnostic_tail(peer.stderr_tail)
             report["peer_reaped"] = peer.process.poll() is not None
             report["final_cleanup_complete"] = service.cleanup_complete
             if project.read_bytes() != original:

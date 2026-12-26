@@ -87,8 +87,9 @@ def test_model_refresh_preserves_explicit_model_and_provider_filter(qtbot, monke
 
     monkeypatch.setattr(client, "cached_models", lambda _: client.parse_models({"data": [
         {"id": "kimi/k2"}, {"id": "qwen/qwen3"}]}))
-    controls = ConversationControls(Settings())
-    qtbot.addWidget(controls)
+    parent = QWidget()
+    qtbot.addWidget(parent)
+    controls = ConversationControls(Settings(), parent)
     assert controls.backend.objectName() == "agentBackend"
     assert controls.model.objectName() == "agentCodexModel"
     assert controls.provider.objectName() == "agentCodexProvider"

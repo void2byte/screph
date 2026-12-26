@@ -1115,7 +1115,7 @@ def test_tools_panel_assistant_voice_task_button_emits():
 
     assert emitted == [True]
     assert panel.agent_voice_task_btn.height() == panel.BTN_HEIGHT
-    assert "ИИ-агент" in panel.agent_voice_task_btn.toolTip()
+    assert "Надиктовать сообщение агенту Screph" in panel.agent_voice_task_btn.toolTip()
 
 
 def test_tools_panel_names_the_canvas_key_of_dictation_and_takes_no_window_key():
@@ -1123,7 +1123,7 @@ def test_tools_panel_names_the_canvas_key_of_dictation_and_takes_no_window_key()
 
     window_keys = {shortcut.key().toString(QKeySequence.PortableText) for shortcut in panel.findChildren(QShortcut)}
     assert not window_keys & {"A", "V"}
-    assert panel.agent_voice_task_btn.text() == "Голос → AI (A)"
+    assert panel.agent_voice_task_btn.text() == "Диктовать агенту (A)"
     assert "Клавиша на холсте: A." in panel.agent_voice_task_btn.toolTip()
     # A click that took the focus from the recording window would end the recording before the button does.
     assert not panel.agent_voice_task_btn.focusPolicy() & Qt.FocusPolicy.ClickFocus

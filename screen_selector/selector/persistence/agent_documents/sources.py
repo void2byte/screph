@@ -129,13 +129,19 @@ def _collect_source_documents(
                 raise AgentDocumentAdapterError(
                     "CV variant library digest differs from canonical ref"
                 )
-        try:
-            decoded = data.decode("utf-8")
-            payload = json.loads(decoded) if media_type == "application/json" else None
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise AgentDocumentAdapterError(
-                f"referenced source does not match its declared text/JSON type: {path}"
-            ) from exc
+        if media_type == "application/octet-stream":
+            if (cv_source is None or not cv_source.target_ref.endswith(".so")
+                    or cv_source.semantic_role != "cv_dependencies" or not data.startswith(b"\x7fELF")):
+                raise AgentDocumentAdapterError("Native archive source must be a declared CV ELF dependency")
+            payload = None
+        else:
+            try:
+                decoded = data.decode("utf-8")
+                payload = json.loads(decoded) if media_type == "application/json" else None
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise AgentDocumentAdapterError(
+                    f"referenced source does not match its declared text/JSON type: {path}"
+                ) from exc
         if "cv_code_delivery_index" in roles and payload != delivery_index.index:
             raise AgentDocumentProjectionStaleError(
                 "CV delivery index changed during archive capture"

@@ -304,7 +304,7 @@ def test_lost_damaged_and_unsaved_frames_have_their_own_codes(recording, reader)
      "приложенные"),
     ({"consent": "attachments", "images": (ATTACHED,)}, {}, "agent.image_consent_required", "приложенные"),
     ({}, {"ai_agent.context.allow_images": False}, "agent.images_disabled", "выключена"),
-    ({}, {"ai_agent.connected_agents.enabled": False}, "agent.connected_agents_disabled", "выключен"),
+    ({}, {"ai_agent.connected_agents.enabled": False}, "agent.connected_agents_disabled", "закрыт"),
 ], ids=["no consent", "chat attachment", "chat given to Codex", "images off", "access closed"])
 def test_without_image_consent_the_agent_gets_facts_and_the_missing_permission(
         commands, folder_manager, reader, options, setting, code, reason):

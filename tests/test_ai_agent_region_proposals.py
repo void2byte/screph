@@ -201,6 +201,8 @@ def test_provider_proposes_regions_and_card_opens_exact_pixel_review(
         return LLMInvokeResponse(text, "p", "m")
 
     provider[0].invoke = invoke
+    mode = window.views.task_mode_combo
+    mode.setCurrentIndex(mode.findData("manual"))
     window.submit_task_text("Найди кошку и собаку, создай рамки")
     qtbot.waitUntil(lambda: not window.is_chat_busy() and not window._pending_chat_turns, timeout=10000)
     assert window._task_state.phase == "awaiting_confirmation", window.store.load_messages(limit=1)
@@ -210,6 +212,8 @@ def test_provider_proposes_regions_and_card_opens_exact_pixel_review(
     dialog = window._region_review
     assert isinstance(dialog, AgentRegionReviewDialog) and not dialog.isModal()
     assert dialog.names.count() == 3
+    assert dialog.names.width() >= 180
+    assert "3 × 2" in dialog.names.item(0).text()
     assert len(dialog.scene.items()) == 7
     assert commands.history.stack.count() == 0
     # Task termination also closes the local pixel preview.

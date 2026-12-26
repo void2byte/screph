@@ -30,7 +30,6 @@ class AIAgentSettings:
     allow_artifacts: bool
     require_artifact_consent: bool
     attachment_retention_mode: str
-    show_redaction_report: bool
     policy: AgentPolicy
     llm_competence_roles: dict[str, str]
     action_display_mode: str = DEFAULT_ACTION_DISPLAY_MODE
@@ -138,10 +137,6 @@ class AIAgentSettingsAccess:
             attachment_retention_mode=self._get_str(
                 "ai_agent.context.attachment_retention_mode",
                 "metadata_only",
-            ),
-            show_redaction_report=self._get_bool(
-                "ai_agent.context.show_redaction_report",
-                True,
             ),
             policy=self.load_policy(),
             llm_competence_roles={

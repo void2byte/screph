@@ -26,8 +26,6 @@ from screen_selector.cv.settings_access import cv_method_catalog_mode_for_panel
 def method_title(method) -> str:
     """The name of a method in the lists of the CV panel."""
     translated = {
-        "PythonCode": QCoreApplication.translate("CustomCVMethod", "Код Python"),
-        "AIRequest": QCoreApplication.translate("CustomCVMethod", "Запрос к ИИ"),
         "Depth": QCoreApplication.translate("DepthCVMethod", "Карта глубины"),
     }
     return translated.get(method.name) or str(method.display_name or method.name)

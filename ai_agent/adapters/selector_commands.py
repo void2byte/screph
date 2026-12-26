@@ -123,6 +123,9 @@ class SelectorCommandsAgentAdapter:
     def require_turn_revision(self, revision):
         self.commands.require_turn_revision(revision)
 
+    def preview_after_first_save(self, token, revision, path):
+        return self.commands.preview_after_first_save(token, revision, path)
+
     def require_turn_project(self, revision):
         self.commands.require_turn_project(revision)
 

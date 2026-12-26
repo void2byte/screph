@@ -148,10 +148,9 @@ def automation_context_payload(recording_dir: Path | None) -> dict[str, Any]:
                 diagnostics_path=str(diagnostics_path),
             )
         assert diagnostics is not None
-    redaction = _mapping_value(manifest, "redaction")
     event_stream = _mapping_value(manifest, "event_stream")
     artifacts = _mapping_value(manifest, "artifacts")
-    if redaction is None or event_stream is None or artifacts is None:
+    if event_stream is None or artifacts is None:
         return _unavailable(
             "agent.capture.automation_context_manifest_invalid",
             translate(
@@ -185,8 +184,6 @@ def automation_context_payload(recording_dir: Path | None) -> dict[str, Any]:
         "storage_mode": str(manifest.get("storage_mode") or ""),
         "raw_events_exported": bool(manifest.get("raw_events_exported")),
         "agent_context_exported": bool(manifest.get("agent_context_exported")),
-        "redaction_state": str(redaction.get("state") or ""),
-        "redaction_enabled": bool(redaction.get("enabled")),
         "event_stream_provider": str(event_stream.get("provider") or ""),
         "event_count": event_count,
         "step_count": step_count,
@@ -194,8 +191,7 @@ def automation_context_payload(recording_dir: Path | None) -> dict[str, Any]:
         "message": (
             "Automation context: "
             f"steps={step_count} | "
-            f"events={event_count} | "
-            f"redaction={str(redaction.get('state') or 'unknown')}"
+            f"events={event_count}"
         ),
     }
 

@@ -22,8 +22,11 @@ def get_step_title(
     *,
     cv_mode: AppMode | str = AppMode.GENERAL,
 ) -> str:
-    d = get_step_definitions_from_registry(cv_mode=cv_mode).get(step_type)
-    return d.title if d else str(step_type)
+    from ..methods.core.registry import get_method_by_step_type
+
+    method = get_method_by_step_type(step_type, cv_mode=cv_mode)
+    definition = method.get_step_definition() if method is not None else None
+    return definition.title if definition is not None else str(step_type)
 
 
 def get_default_pipeline_step_types(

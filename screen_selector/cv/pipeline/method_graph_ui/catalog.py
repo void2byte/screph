@@ -128,15 +128,6 @@ _PREPROCESS_QUICK_ADD = {
     },
 }
 
-_TEMPORAL_AUTHORING_NODE_TYPES = frozenset(
-    {
-        "source_frame_stream",
-        "temporal_motion_detector",
-        "temporal_stabilizer",
-        "temporal_tracker",
-    }
-)
-
 
 def _normalize_kind(kind) -> str:
     return str(getattr(kind, "value", kind) or "").strip()
@@ -148,6 +139,7 @@ def _graph_port_from_cv(port) -> GraphPortSpec:
         kind=_normalize_kind(getattr(port, "kind", "")),
         label=str(getattr(port, "label", "") or ""),
         optional=bool(getattr(port, "optional", False)),
+        multi_input=bool(getattr(port, "multi_input", False)),
         description=str(getattr(port, "description", "") or ""),
     )
 
@@ -306,27 +298,25 @@ def _build_structural_catalog() -> Dict[str, GraphNodeDescriptor]:
         ),
         "merge_image": _make_descriptor(
             "merge_image",
-            "Merge Image",
+            "Среднее изображений",
             role=GraphNodeRole.CONTROL,
-            inputs=(
-                GraphPortSpec("image_a", "image", "A"),
-                GraphPortSpec("image_b", "image", "B"),
-            ),
+            category="composition", category_label="Маски и изображения",
+            inputs=(GraphPortSpec("images", "image", "Images", multi_input=True),),
             outputs=image_out,
-            runtime_supported=True,
-            runtime_note="Merge combines both image branches into a single image output.",
+            search_aliases=("усреднить", "среднее", "mean", "average", "merge image"),
+            badge="1+ image → image",
+            runtime_note="Подключите одно или несколько изображений к одному входу. У всех изображений одинаковый вес.",
         ),
         "merge_mask": _make_descriptor(
             "merge_mask",
-            "Merge Mask",
+            "Максимум масок",
             role=GraphNodeRole.CONTROL,
-            inputs=(
-                GraphPortSpec("mask_a", "mask", "A"),
-                GraphPortSpec("mask_b", "mask", "B"),
-            ),
+            category="composition", category_label="Маски и изображения",
+            inputs=(GraphPortSpec("masks", "mask", "Masks", multi_input=True),),
             outputs=mask_out,
-            runtime_supported=True,
-            runtime_note="Merge combines both mask branches into a single mask output.",
+            search_aliases=("объединить", "максимум", "max", "union", "merge mask"),
+            badge="1+ mask → mask",
+            runtime_note="Подключите одну или несколько масок к одному входу. В каждом пикселе сохраняется наибольшее значение.",
         ),
         "preview_output": _make_descriptor(
             "preview_output",
@@ -406,7 +396,7 @@ def _build_structural_catalog() -> Dict[str, GraphNodeDescriptor]:
             runtime_note="Сравнивает результат CV. Отсутствующий или некорректный вход останавливает этот узел с ошибкой.",
         )
     catalog["logic_boolean"] = _make_descriptor(
-        "logic_boolean", "Логика: И / ИЛИ / НЕ", role=GraphNodeRole.CONTROL,
+        "logic_boolean", "Логика: И / ИЛИ / XOR / НЕ", role=GraphNodeRole.CONTROL,
         category="control", category_label="Условия и выбор",
         inputs=(GraphPortSpec("a", "bool", "A"), GraphPortSpec("b", "bool", "B", optional=True)),
         outputs=(GraphPortSpec("condition", "bool", "Условие"),
@@ -414,6 +404,7 @@ def _build_structural_catalog() -> Dict[str, GraphNodeDescriptor]:
         default_params=control_defaults("logic_boolean"),
         search_aliases=("условие", "логика", "boolean", "and", "or", "not", "xor"),
         badge="bool → bool",
+        runtime_note="Для НЕ нужен только вход a. Для И, ИЛИ и XOR подключите a и b.",
     )
     choice_labels = {"image": "изображение", "mask": "маска", "contours": "контуры",
                      "detections": "объекты", "elements": "элементы", "text": "текст", "values": "данные"}
@@ -429,14 +420,15 @@ def _build_structural_catalog() -> Dict[str, GraphNodeDescriptor]:
             badge=f"bool + {kind} → {kind}",
             runtime_note="Вычисляет выбранную ветвь. Отсутствующее условие или выбранный результат останавливает этот узел с ошибкой.",
         )
-    temporal_note = "Executed by the temporal/video runtime, not the frame graph runtime."
+    temporal_note = "Выполняется при обработке последовательности кадров."
+    unsupported_temporal = "Этот тип пока недоступен при обработке последовательности кадров."
     catalog.update(
         {
             "source_frame_stream": _make_descriptor(
                 "source_frame_stream", "Frame Stream Input",
                 role=GraphNodeRole.SOURCE, category="temporal",
                 outputs=(GraphPortSpec("frames", "frame_stream", "Frame Stream"),),
-                runtime_supported=False, runtime_note=temporal_note,
+                runtime_note=temporal_note,
                 search_aliases=("video", "stream", "range", "live"),
                 badge="clock · frame stream",
             ),
@@ -445,7 +437,7 @@ def _build_structural_catalog() -> Dict[str, GraphNodeDescriptor]:
                 role=GraphNodeRole.CONTROL, category="temporal",
                 inputs=(GraphPortSpec("frames", "frame_stream", "Frame Stream"),),
                 outputs=(GraphPortSpec("window", "frame_window", "Frame Window"),),
-                runtime_supported=False, runtime_note=temporal_note,
+                runtime_supported=False, runtime_note=unsupported_temporal,
                 default_params={"history_frames": 0, "future_frames": 0},
                 badge="clock · state",
             ),
@@ -454,7 +446,7 @@ def _build_structural_catalog() -> Dict[str, GraphNodeDescriptor]:
                 role=GraphNodeRole.METHOD, category="temporal",
                 inputs=(GraphPortSpec("frames", "frame_stream", "Frame Stream"),),
                 outputs=(GraphPortSpec("motion", "observation_series", "Motion Series"),),
-                runtime_supported=False, runtime_note=temporal_note,
+                runtime_note=temporal_note,
                 default_params={"provider_id": "screph.opencv.motion_mog2.v1"},
                 badge="clock · state",
             ),
@@ -463,7 +455,7 @@ def _build_structural_catalog() -> Dict[str, GraphNodeDescriptor]:
                 role=GraphNodeRole.METHOD, category="temporal",
                 inputs=(GraphPortSpec("frames", "frame_stream", "Frame Stream"),),
                 outputs=(GraphPortSpec("stabilization", "observation_series", "Stabilization Series"),),
-                runtime_supported=False, runtime_note=temporal_note,
+                runtime_note=temporal_note,
                 default_params={},
                 search_aliases=("stabilization", "camera motion"),
                 badge="camera · state",
@@ -473,7 +465,7 @@ def _build_structural_catalog() -> Dict[str, GraphNodeDescriptor]:
                 role=GraphNodeRole.METHOD, category="temporal",
                 inputs=(GraphPortSpec("frames", "frame_stream", "Frame Stream"),),
                 outputs=(GraphPortSpec("tracks", "track_series", "Track Series"),),
-                runtime_supported=False, runtime_note=temporal_note,
+                runtime_note=temporal_note,
                 default_params={"provider_id": "screph.opencv.tracker_mil.v1"},
                 badge="clock · state",
             ),
@@ -482,7 +474,7 @@ def _build_structural_catalog() -> Dict[str, GraphNodeDescriptor]:
                 role=GraphNodeRole.METHOD, category="temporal",
                 inputs=(GraphPortSpec("detections", "observation_series", "Detection Series"),),
                 outputs=(GraphPortSpec("tracks", "track_series", "Track Series"),),
-                runtime_supported=False, runtime_note=temporal_note,
+                runtime_supported=False, runtime_note=unsupported_temporal,
                 badge="identity · state",
             ),
             "temporal_event_builder": _make_descriptor(
@@ -490,7 +482,7 @@ def _build_structural_catalog() -> Dict[str, GraphNodeDescriptor]:
                 role=GraphNodeRole.METHOD, category="temporal",
                 inputs=(GraphPortSpec("observations", "observation_series", "Observation Series"),),
                 outputs=(GraphPortSpec("events", "event_series", "Event Series"),),
-                runtime_supported=False, runtime_note=temporal_note,
+                runtime_supported=False, runtime_note=unsupported_temporal,
                 badge="interval · state",
             ),
             "temporal_reduce": _make_descriptor(
@@ -498,7 +490,7 @@ def _build_structural_catalog() -> Dict[str, GraphNodeDescriptor]:
                 role=GraphNodeRole.UTILITY, category="temporal",
                 inputs=(GraphPortSpec("observations", "observation_series", "Observation Series"),),
                 outputs=(GraphPortSpec("summary", "observation_series", "Summary Series"),),
-                runtime_supported=False, runtime_note=temporal_note,
+                runtime_supported=False, runtime_note=unsupported_temporal,
                 badge="range aggregate",
             ),
         }
@@ -522,6 +514,14 @@ def _method_to_graph_descriptor(
     )
     category = str(getattr(method_descriptor, "category", "method") or "method")
     category_label, rank, badge = _quick_add_metadata(step_type, category, inputs, outputs)
+    if step_type == "extract_contours":
+        note = "Подключите один из двух входов. Для mask нужна маска, для image — изображение."
+    elif any(port.kind in {"metrics", "artifacts"} for port in (*inputs, *outputs)):
+        note = "Служебные порты metrics и artifacts не передаются в обычный выход покадрового графа."
+    elif method_descriptor.changes_geometry:
+        note = "Changes image geometry; downstream coordinate payloads need spatial remap."
+    else:
+        note = ""
     return GraphNodeDescriptor(
         node_type=step_type,
         title=str(
@@ -539,11 +539,7 @@ def _method_to_graph_descriptor(
         outputs=outputs,
         structural=False,
         runtime_supported=True,
-        runtime_note=(
-            "Changes image geometry; downstream coordinate payloads need spatial remap."
-            if bool(getattr(method_descriptor, "changes_geometry", False))
-            else ""
-        ),
+        runtime_note=note,
         terminal=bool(getattr(method_descriptor, "terminal_in_pipeline", False)),
         changes_geometry=bool(spatial_behavior.changes_geometry),
         spatial_behavior=spatial_behavior,
@@ -611,8 +607,8 @@ def get_graph_node_authoring_catalog(
     elif family == "temporal":
         node_types = (
             node_type
-            for node_type in catalog
-            if node_type in _TEMPORAL_AUTHORING_NODE_TYPES
+            for node_type, descriptor in catalog.items()
+            if descriptor.category == "temporal" and descriptor.runtime_supported
         )
     else:
         return MappingProxyType({})

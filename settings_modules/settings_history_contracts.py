@@ -8,7 +8,7 @@ import json
 from uuid import uuid4
 
 from settings_core.stores import MISSING, get_nested
-from .agent_settings import _contains_credentials, _credential_name, is_sensitive
+from .agent_settings import is_sensitive
 
 MAX_HISTORY_BYTES = 32 * 1024 * 1024
 MAX_RECORD_BYTES = 1024 * 1024
@@ -56,8 +56,8 @@ def _safe_key_text(key):
     if key in OBSERVATION_KEYS:
         return False
     segments = key.lower().replace("-", "_").split(".")
-    return not any(_credential_name(part) or part in {
-        "permission_mode", "permissions", "trusted_code", "generated", "secure",
+    return not any(part in {
+        "permission_mode", "permissions", "trusted_code", "generated",
     } for part in segments)
 
 
@@ -67,7 +67,7 @@ def safe_flat_values(values):
         raise SettingsHistoryError("settings.history.invalid_snapshot")
     result = {}
     for key, value in values.items():
-        if not safe_key(key) or unsafe_nested_value(value) or _contains_credentials(value, key):
+        if not safe_key(key) or unsafe_nested_value(value):
             raise SettingsHistoryError("settings.history.unsafe_value")
         result[key] = json.loads(exact_json(value, limit=MAX_VALUE_BYTES))
     exact_json(result)
@@ -91,7 +91,7 @@ def _history_specs(registry):
 
 def safe_settings_values(snapshot, registry):
     """Project only registered ordinary USER values, without overlapping paths."""
-    return _project_specs(snapshot, _history_specs(registry), registry)
+    return _project_specs(snapshot, _history_specs(registry))
 
 
 def _same_persisted_value(left, right):
@@ -133,17 +133,17 @@ def changed_settings_values(before, after, registry):
         return {}, {}
     below = tuple(key + "." for key in differing)
     scope = [spec for spec in specs if spec.key in differing or spec.key.startswith(below)]
-    return _project_specs(before, scope, registry), _project_specs(after, scope, registry)
+    return _project_specs(before, scope), _project_specs(after, scope)
 
 
-def _project_specs(snapshot, specs, registry):
+def _project_specs(snapshot, specs):
     selected = {}
     selected_parents = set()
     for spec in specs:
         if spec.key in selected_parents:
             continue
         value = get_nested(snapshot, spec.key, MISSING)
-        if value is MISSING or unsafe_nested_value(value) or _contains_credentials(value, spec.key, registry):
+        if value is MISSING or unsafe_nested_value(value):
             continue
         # Unsupported or overlarge persisted values are not eligible for exact
         # history/snapshots; this projection is the public exclusion boundary.

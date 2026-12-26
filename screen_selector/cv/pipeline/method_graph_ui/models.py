@@ -27,6 +27,9 @@ from ..spec_identity import (
 logger = logging.getLogger(__name__)
 
 
+UNIQUE_NODE_TYPES = frozenset({"source_image", "source_point_prompt", "source_frame_stream", "result_output"})
+
+
 GRAPH_NODE_LAYOUT_METADATA_KEY = "layout"
 GRAPH_NODE_LAYOUT_SIZE_KEY = "size"
 

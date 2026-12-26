@@ -153,7 +153,7 @@ class ExtractContoursStep(MaskToContoursStep):
     name = "_ExtractContours"
     @property
     def display_name(self):
-        return QCoreApplication.translate("CVOperationNames", "Contours")
+        return QCoreApplication.translate("CVOperationNames", "Извлечь контуры")
     step_type = "extract_contours"
     supports_headless = True
     category = "utility"

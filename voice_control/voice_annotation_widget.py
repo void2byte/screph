@@ -202,9 +202,7 @@ class VoiceAnnotationWidget(QWidget):
 
         # Emit recognition_finished only for final non-empty texts
         self.view.text_set.connect(self._on_view_text_set_emit_if_final)
-        self.view.done_button_clicked.connect(
-            self._request_annotation_finalize
-        )
+        self.view.done_button_clicked.connect(self._accept_text)
         self.view.close_button_clicked.connect(self._on_close_clicked)
         self.view.text_changed_signal.connect(self._on_view_text_changed)
 
@@ -648,6 +646,9 @@ class VoiceAnnotationWidget(QWidget):
         """Expose runtime selection without leaking widget internals."""
 
         return self._uses_session_runtime()
+
+    def set_message_mode(self, enabled: bool) -> None:
+        self.view.set_message_mode(enabled)
 
     def set_voice_session_text(self, text: str) -> None:
         """Update editable text through the public consumer-facing API."""
@@ -2004,6 +2005,10 @@ class VoiceAnnotationWidget(QWidget):
         )
 
     def focusOutEvent(self, event: QFocusEvent):
+        if self.view.message_mode:
+            # Focus can move to the transcript or its checkmark. Neither is permission to send.
+            super().focusOutEvent(event)
+            return
         try:
             if hasattr(self, "focus_handler") and self.focus_handler:
                 self.focus_handler.handle_focus_out(event)
@@ -2049,9 +2054,19 @@ class VoiceAnnotationWidget(QWidget):
         self._settle_quick_selection_if_idle()
         return True
 
+    def _accept_text(self) -> None:
+        if self.view.message_mode:
+            # The host owns delivery and can finish an active session or accept edited text.
+            self.annotation_finalize_requested.emit()
+        else:
+            self._request_annotation_finalize()
+
     def _request_annotation_finalize(self) -> None:
         """Publish explicit commit intent before finishing voice input."""
 
+        if self.view.message_mode:
+            self.finish_voice_session()
+            return
         self.annotation_finalize_requested.emit()
         self._finalize_annotation()
 
@@ -2133,8 +2148,10 @@ class VoiceAnnotationWidget(QWidget):
             return
 
         if event.key() == Qt.Key.Key_Return or event.key() == Qt.Key.Key_Enter:
-            logger.debug(self.tr("Нажата клавиша Enter/Return, завершаем аннотацию."))
-            self._request_annotation_finalize()
+            if self.view.message_mode and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+                self._accept_text()
+            else:
+                self._request_annotation_finalize()
         elif event.key() == Qt.Key.Key_Escape:
             logger.debug(
                 self.tr(

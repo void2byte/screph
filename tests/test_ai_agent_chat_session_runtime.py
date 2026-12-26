@@ -26,7 +26,6 @@ from ai_agent.chat import codegen_bridge as codegen_bridge_module
 from ai_agent.chat import llm_bridge as llm_bridge_module
 from ai_agent.history import AgentHistoryStore
 from ai_agent.permissions import AgentPolicy
-from ai_agent.redaction import RedactionPolicy
 from ai_agent.ui import cv_integration as cv_ui
 
 
@@ -390,9 +389,6 @@ def test_chat_session_runtime_routes_codegen_request_through_bridge(
                 ],
             },
         },
-        redaction_policy=RedactionPolicy(
-            allowed_absolute_path_prefixes=(str(project_json), str(project_dir))
-        ),
     )
     request = build_workspace_chat_request(
         store,
@@ -585,7 +581,7 @@ def test_chat_session_runtime_reports_missing_agent_llm_role(
     assert "LLM role 'agent' не настроена" in result.answer
 
 
-def test_chat_session_runtime_enforces_llm_handoff_redaction(
+def test_chat_session_runtime_preserves_text_and_excludes_unapproved_attachments(
     monkeypatch,
     tmp_path,
 ):
@@ -600,12 +596,12 @@ def test_chat_session_runtime_enforces_llm_handoff_redaction(
     project_path = tmp_path / "project.json"
     project_path.write_text("{}", encoding="utf-8")
     request = AgentChatRequest(
-        request_id="chatreq_redaction_enforced",
-        session_id="chat_session_llm_redaction",
+        request_id="chatreq_verbatim",
+        session_id="chat_session_llm_verbatim",
         text="помоги с текущим элементом",
         invocation_context={"surface": "selector", "competence": "canvas"},
         context_snapshot={
-            "id": "ctx_redaction",
+            "id": "ctx_verbatim",
             "payload": {
                 "source": "selector",
                 "competence": "canvas",
@@ -673,27 +669,15 @@ def test_chat_session_runtime_enforces_llm_handoff_redaction(
     prompt_json = json.loads(user_prompt)["task_context"]
     assert result.status == "completed", result.as_dict()
     assert result.diagnostics["code"] == "agent.tool_agent_completed"
-    assert result.diagnostics["llm_handoff_redaction"]["has_redactions"] is True
-    assert (
-        result.diagnostics["llm_handoff_redaction"]["by_reason"][
-            "artifact_requires_consent"
-        ]
-        >= 1
-    )
-    assert "super-secret-token-value" not in user_prompt
-    assert r"C:\outside\secret.txt" not in user_prompt
-    assert "sk-123456789012345678901234567890" not in user_prompt
-    for private_path in (r"C:\outside\secret.txt", r"C:\outside\artifact.png",
-                         r"C:\outside\image.png", r"C:\outside\thumb.png"):
-        assert json.dumps(private_path)[1:-1] not in user_prompt
-    assert prompt_json["context_snapshot"]["payload"]["metadata"]["external_path"] == (
-        "[REDACTED_ABSOLUTE_PATH:secret.txt]"
-    )
+    assert "llm_handoff_redaction" not in result.diagnostics
+    assert prompt_json["context_snapshot"] == request.context_snapshot
+    assert prompt_json["recent_messages"] == list(request.recent_messages)
     assert prompt_json["task"] == request.text
-    assert prompt_json["attachment_context"]["artifact_refs"]["redacted"] is True
-    assert prompt_json["attachment_context"]["image_refs"]["redacted"] is True
-    assert prompt_json["privacy_constraints"]["redaction_applied"] is True
-    assert "Агент скрывает чувствительные поля перед отправкой модели." in progress
+    assert prompt_json["attachment_context"]["artifact_refs"] == []
+    assert prompt_json["attachment_context"]["image_refs"] == []
+    assert not invoke_request.image_path
+    for private_path in (r"C:\outside\artifact.png", r"C:\outside\image.png", r"C:\outside\thumb.png"):
+        assert json.dumps(private_path)[1:-1] not in user_prompt
 
 
 def test_chat_session_runtime_reports_codegen_runtime_unavailable(

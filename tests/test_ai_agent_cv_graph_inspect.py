@@ -101,6 +101,10 @@ def test_inspect_graph_returns_node_ids_params_port_edges_and_output():
     assert payload["output_binding"]["result_node_id"] == editor.sink.id
     assert payload["authority_generation"] == 7
     assert payload["validation"]["compatible"] is True
+    ports = payload["validation"]["input_ports_by_node"]
+    assert ports[editor.mask.id]["required"] == ["image"]
+    assert ports[editor.mask.id]["missing"] == []
+    assert "mask" in ports[editor.sink.id]["connected"]
     assert payload["last_run_available"] is False
     assert "nodes=4" in result.message and "edges=5" in result.message
 

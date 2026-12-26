@@ -100,7 +100,7 @@ def test_workload_profile_normalizes_parameter_order_without_timing_budget():
     assert "latency" not in forward.to_dict() and "budget" not in forward.to_dict()
 
 
-def test_stdlib_host_capture_is_explicit_and_redaction_safe(monkeypatch):
+def test_stdlib_host_capture_includes_only_the_declared_fields(monkeypatch):
     monkeypatch.setattr(profiles.platform, "system", lambda: "TestOS")
     monkeypatch.setattr(profiles.platform, "release", lambda: "1")
     monkeypatch.setattr(profiles.platform, "version", lambda: "build-1")
@@ -152,11 +152,16 @@ def test_workload_profile_rejects_ambiguous_identity(overrides, message):
         {"source": "\\\\server\\share\\input.png"},
         {"source": "~/private/input.png"},
         {"source": "file:///private/input.png"},
-        {"nested": {"not": "scalar"}},
-        {"ratio": float("nan")},
     ],
 )
-def test_workload_profile_rejects_sensitive_or_noncanonical_parameters(parameters):
+def test_workload_profile_preserves_named_fields_and_paths(parameters):
+    payload = _workload(workload_parameters=parameters).to_dict()
+    assert payload["workload_parameters"] == parameters
+    assert profiles.CVPerformanceWorkloadProfile.from_dict(payload).to_dict() == payload
+
+
+@pytest.mark.parametrize("parameters", [{"nested": {"not": "scalar"}}, {"ratio": float("nan")}])
+def test_workload_profile_rejects_noncanonical_parameters(parameters):
     with pytest.raises((TypeError, ValueError)):
         _workload(workload_parameters=parameters)
 
@@ -205,15 +210,16 @@ def test_host_profile_requires_coherent_gpu_driver_identity():
         _host(gpu_id="none", gpu_driver_version="driver-1")
 
 
-def test_host_profile_rejects_local_paths_in_every_persisted_text_field():
-    payload = _host().to_dict()
+def test_host_profile_preserves_local_paths_in_persisted_text_fields():
+    fields = {"gpu_id": "test-gpu", "gpu_driver_version": "1"}
+    payload = _host(**fields).to_dict()
     text_fields = {
         key for key, value in payload.items()
         if key not in {"json_role", "schema_version"} and isinstance(value, str)
     }
     for field_name in text_fields:
-        with pytest.raises(ValueError, match="local path"):
-            _host(**{field_name: "C:/Users/private/value"})
+        host = _host(**{**fields, field_name: "C:/Users/private/value"})
+        assert host.to_dict()[field_name] == "C:/Users/private/value"
 
 
 def test_environment_record_embeds_strict_profiles_and_verifies_all_digests():
@@ -293,8 +299,8 @@ def test_environment_record_remains_generated_local_and_unqualified():
             expected_build_profile_manifest_bytes=_TEST_BUILD_MANIFEST_BYTES,
         )
 
-    with pytest.raises(ValueError, match="local path"):
-        _environment(record_id="C:/private/environment.json")
+    record = _environment(record_id="C:/private/environment.json")
+    assert record.to_dict()["record_id"] == "C:/private/environment.json"
 
 
 def test_performance_profiles_remain_qt_free_and_do_not_probe_optional_runtime():

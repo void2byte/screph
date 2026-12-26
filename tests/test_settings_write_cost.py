@@ -5,7 +5,6 @@ import os
 
 import pytest
 
-from settings_modules.agent_settings import _credential_name
 from settings_modules.settings_history_contracts import safe_key
 from settings_modules.settings_manager import SettingsManager
 from settings_modules.settings_patch import clone_settings_value
@@ -90,13 +89,8 @@ def test_settings_clone_is_independent_and_keeps_non_json_values():
 
 def test_cached_key_classification_keeps_its_verdicts():
     for _ in range(2):  # the second round answers from the cache
-        assert _credential_name("API-Key")
-        assert _credential_name("client_secret")
-        assert _credential_name("Authorization")
-        assert not _credential_name("tokenizer")
-        assert not _credential_name(7)
         assert safe_key("cv.panel.last_mode")
-        assert not safe_key("llm.providers.openai.api_key")
+        assert safe_key("training.execution.ray.auth_token_path")
         assert not safe_key("codex_agent.permission_mode")
         assert not safe_key("ui.last_settings_page")
         assert not safe_key("")

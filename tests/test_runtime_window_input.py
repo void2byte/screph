@@ -73,7 +73,8 @@ def test_drag_motion_uses_only_the_approved_duration(window, recorded_drag, name
     assert not physical._pressed_mouse_buttons and checks[-1] == "applying"
 
 
-def test_direct_input_resolves_physical_calls_without_a_plan(window, tmp_path):
+@pytest.fixture
+def direct_window(window, tmp_path):
     from runtime.host_execution.window_resource import WindowResource
     from runtime.host_execution.window_resource_node import MountedWindow
 
@@ -82,6 +83,23 @@ def test_direct_input_resolves_physical_calls_without_a_plan(window, tmp_path):
                          (DRAG, CTRL_CLICK, TEXT, KEY, HOTKEY), "7" * 64)
     mount = MountedWindow(ref.select("input"), SimpleNamespace(hwnd=1, pid=3), "hid", tmp_path)
     device._mount, device._allowance = mount, None
+    return device, binding, physical, mount
+
+
+def test_direct_drag_scales_only_its_motion_clock(direct_window, recorded_drag):
+    device, binding, physical, _ = direct_window
+    physical._mouse_speed_factor = 1.0
+    fields = dict(element="screen", start=[0, 10, 1, 1], end=[80, 10, 1, 1], duration_ms=800,
+                  motion=dict(straightness=0, duration_factor=.5))
+    assert device.perform(DRAG, fields, binding, [].append) == "confirmed"
+    (reports, start), = recorded_drag[-1]
+    assert start == (10, 30) and sum(row[0] for row in reports) == 80 and sum(row[1] for row in reports) == 0
+    assert sum(row[2] for row in reports) == pytest.approx(400, abs=protocol.MOTION_MIN_INTERVAL_SECONDS * 1000)
+    assert physical._cursor_is_close(physical.cursor, (90, 30)) and not physical._pressed_mouse_buttons
+
+
+def test_direct_input_resolves_physical_calls_without_a_plan(direct_window):
+    device, binding, physical, mount = direct_window
     checkpoints = []
 
     def perform(action, **fields):

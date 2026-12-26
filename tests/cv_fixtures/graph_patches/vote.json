@@ -1,0 +1,23 @@
+{"operations": [
+  {"op": "add_node", "node_type": "merge_mask", "as": "union"},
+  {"op": "add_node", "node_type": "python_code", "as": "vote"},
+  {"op": "publish_code", "node_id": "$vote", "expected_source_revision": 0, "source": "import numpy as np\nINPUTS = {\"masks\":\"mask+\"}\nOUTPUTS = {\"voted\":\"mask\",\"report\":\"values\"}\n\ndef process(inputs):\n    masks = inputs[\"masks\"]\n    counts = np.sum([a > 0 for a in masks], axis=0)\n    voted = (counts * 2 > len(masks)).astype(\"uint8\") * 255\n    return {\"voted\": voted, \"report\": {\"areas\": sorted(int(np.count_nonzero(m)) for m in masks), \"votes\": len(masks), \"accepted\": int(np.count_nonzero(voted))}}\n"},
+  {"op": "add_node", "node_type": "threshold_mask", "as": "band0", "params": {"method": "fixed", "threshold": 50}},
+  {"op": "connect", "source_node_id": "source_image", "target_node_id": "$band0", "source_port_key": "image", "target_port_key": "image"},
+  {"op": "connect", "source_node_id": "$band0", "target_node_id": "$union", "source_port_key": "mask", "target_port_key": "masks"},
+  {"op": "connect", "source_node_id": "$band0", "target_node_id": "$vote", "source_port_key": "mask", "target_port_key": "masks"},
+  {"op": "add_node", "node_type": "threshold_mask", "as": "band1", "params": {"method": "fixed", "threshold": 120}},
+  {"op": "connect", "source_node_id": "source_image", "target_node_id": "$band1", "source_port_key": "image", "target_port_key": "image"},
+  {"op": "connect", "source_node_id": "$band1", "target_node_id": "$union", "source_port_key": "mask", "target_port_key": "masks"},
+  {"op": "connect", "source_node_id": "$band1", "target_node_id": "$vote", "source_port_key": "mask", "target_port_key": "masks"},
+  {"op": "add_node", "node_type": "threshold_mask", "as": "band2", "params": {"method": "fixed", "threshold": 200}},
+  {"op": "connect", "source_node_id": "source_image", "target_node_id": "$band2", "source_port_key": "image", "target_port_key": "image"},
+  {"op": "connect", "source_node_id": "$band2", "target_node_id": "$union", "source_port_key": "mask", "target_port_key": "masks"},
+  {"op": "connect", "source_node_id": "$band2", "target_node_id": "$vote", "source_port_key": "mask", "target_port_key": "masks"},
+  {"op": "add_node", "node_type": "extract_contours", "as": "shapes"},
+  {"op": "connect", "source_node_id": "$vote", "target_node_id": "$shapes", "source_port_key": "voted", "target_port_key": "mask"},
+  {"op": "connect", "source_node_id": "$shapes", "target_node_id": "result_output", "source_port_key": "contours", "target_port_key": "contours"},
+  {"op": "connect", "source_node_id": "$union", "target_node_id": "result_output", "source_port_key": "mask", "target_port_key": "mask"},
+  {"op": "connect", "source_node_id": "$vote", "target_node_id": "result_output", "source_port_key": "report", "target_port_key": "values"},
+  {"op": "auto_layout"}
+]}

@@ -112,13 +112,15 @@ class _DummyPipelineWorkspace(QWidget):
         self.linear_editor = QWidget(self)
         self.graph_host = QWidget(self)
         self.linear_editor.steps_list = QListWidget(self.linear_editor)
-        self.linear_editor.get_spec = lambda: SimpleNamespace(steps=[])
+        self.linear_editor.committed_spec = SimpleNamespace(steps=[])
+        self.linear_editor.get_spec = lambda: self.linear_editor.committed_spec
         self.linear_editor._get_selected_step = lambda: None
         self.linear_editor.changed = _PanelStub(self.linear_editor).result_ready
         self.graph_host.graph_view = _PanelStub(self.graph_host)
         self.graph_host.graph_view.selectionChanged = self.graph_host.graph_view.result_ready
         self.graph_host.graph_view.get_selected_node_id = lambda: ""
-        self.graph_host.get_graph_spec = lambda: SimpleNamespace(nodes=[])
+        self.graph_host.committed_spec = SimpleNamespace(nodes=[])
+        self.graph_host.get_graph_spec = lambda: self.graph_host.committed_spec
         self.graph_host.changed = _PanelStub(self.graph_host).result_ready
 
 

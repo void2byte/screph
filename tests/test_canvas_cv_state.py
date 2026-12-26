@@ -182,6 +182,57 @@ def test_cheap_automatic_compute_runs_an_explicitly_assigned_binding(qtbot, monk
     assert controller.state_for("one").state is CanvasCVLifecycle.RUNNING
 
 
+def test_fresh_preview_of_a_reopened_binding_uses_the_current_selection_without_saving(qtbot, monkeypatch):
+    from copy import deepcopy
+    from dataclasses import replace
+
+    panel = AutoPanel(qtbot, monkeypatch)
+    elements = {"one": ScreenElement(id="one", x1=0, y1=0, x2=32, y2=32)}
+    owner = SimpleNamespace(
+        selection_manager=SimpleNamespace(get_element_by_id=elements.get),
+        canvas_controller=SimpleNamespace(update_element=lambda value: elements.update({value.id: value})),
+    )
+    controller = DeferredCVBindingController(owner, panel)
+    previous = assign_current_test_workflow(panel, controller)
+    lifecycle = elements["one"].properties["cv_compute_lifecycle"]
+    lifecycle.update(state="stale", message="source_published")
+    saved = deepcopy(lifecycle)
+    panel.context = replace(panel.context, project_ref="copy.json", source_revision=2)
+    controller.cv_states = CanvasCVStateStore()
+    assert controller.state_for("one").state is CanvasCVLifecycle.STALE
+    unrelated = replace(previous, context_revision=panel.context.stable_key, params_json='{"threshold": 17}')
+    controller._on_submitted(unrelated)
+    controller._on_completed(unrelated, "ready", False)
+    assert controller.state_for("one").state is CanvasCVLifecycle.STALE
+    panel.apply(force_save=False, explicit_run=True)
+    fresh = panel.submitted[-1]
+    assert controller.state_for("one").state is CanvasCVLifecycle.RUNNING
+    controller._on_completed(previous, "error", False)
+    assert controller.state_for("one").state is CanvasCVLifecycle.RUNNING
+    controller._on_completed(fresh, "ready", False)
+    current = controller.state_for("one")
+    assert current.state is CanvasCVLifecycle.READY and not current.result_saved
+    assert current.context_key == panel.context.stable_key
+    assert current.action_key == "save"
+    assert elements["one"].properties["cv_compute_lifecycle"] == saved
+
+    # A click must use the live result even if the last history entry predates this run.
+    from screen_selector.cv.results import cv_saver
+    panel._last_result_frame = SimpleNamespace(preview_qimg=QImage(2, 2, QImage.Format.Format_RGB32))
+    panel.prepare_context_sensitive_operation = Mock()
+    owner.selection_coordinator = Mock()
+    writer = Mock(return_value=True)
+    monkeypatch.setattr(cv_saver, "save_preview_to_results", writer)
+    assert controller.save_ready_result("one")
+    owner.selection_coordinator.on_element_selected_from_panel.assert_not_called()
+    writer.assert_called_once_with(
+        panel, panel._last_result_frame.preview_qimg,
+        select_element_id="one", result_frame=panel._last_result_frame,
+    )
+    assert not controller.state_for("one").result_saved
+    assert elements["one"].properties["cv_compute_lifecycle"] == saved
+
+
 @pytest.mark.parametrize("saved_ready", [False, True])
 def test_superseded_automatic_completion_cannot_replace_current_lifecycle(
     qtbot, monkeypatch, saved_ready,

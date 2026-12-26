@@ -1004,6 +1004,12 @@ class AIAgentRuntime:
         require_preview_gui_thread()
         self._pending_tool_previews.register(request, **authority)
 
+    def accept_preview_first_save(self, *, session_id, turn_id, task_id, path):
+        from .chat.pending_previews import require_preview_gui_thread
+        require_preview_gui_thread()
+        self._pending_tool_previews.accept_first_save(
+            self.action_router.adapters, session_id=session_id, turn_id=turn_id, task_id=task_id, path=path)
+
     def take_tool_preview(self, token, request, *, turn_id, task_id, context):
         from .chat.pending_previews import require_preview_gui_thread
         require_preview_gui_thread()

@@ -75,6 +75,26 @@ class _FakeSettingsManager:
         return True
 
 
+def test_linux_ml_allows_existing_selected_python_without_enabling_managed_install(tmp_path, monkeypatch):
+    monkeypatch.setattr(platform_support, "current_platform", lambda: "linux")
+    manifest = default_runtime_dependency_manifest()
+    component = manifest.component("ml.runtime")
+    assert component.available_sources("linux") == (SOURCE_GLOBAL, "custom", "skip")
+    assert component.available_sources("windows") == (SOURCE_LOCAL, SOURCE_GLOBAL, "custom", "install_global", "skip")
+    assert component.available_sources("macos") == ("skip",)
+    assert component.managed_platforms == ("windows",)
+    selected = tmp_path / "selected-python"
+    selected.write_text("selected interpreter fixture", encoding="utf-8")
+    service = RuntimeDependencyService(
+        manifest=manifest,
+        settings_manager=_FakeSettingsManager({"runtime_dependencies.components": {
+            "ml.runtime": {"enabled": True, "selected_source": "custom", "custom_path": str(selected)},
+        }}),
+        state_store=RuntimeDependencyStateStore(tmp_path / "state.json"),
+    )
+    assert service.python_command_for_component("ml.runtime") == [str(selected)]
+
+
 @pytest.mark.parametrize("host", ["linux", "macos"])
 def test_portable_dependency_sources_keep_ids_without_windows_payloads(
     tmp_path, monkeypatch, host,

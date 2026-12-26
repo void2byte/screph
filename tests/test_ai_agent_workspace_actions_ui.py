@@ -350,7 +350,7 @@ def test_workspace_action_cards_apply_and_revert_records_results(tmp_path):
     ]
 
 
-def test_workspace_sessions_tab_lists_and_searches_sessions(tmp_path):
+def test_history_combines_message_search_and_optional_cross_project_diagnostics(tmp_path, qtbot):
     sessions_root = tmp_path / "sessions"
     other_store = AgentWorkspaceStore(
         sessions_root=sessions_root,
@@ -364,7 +364,8 @@ def test_workspace_sessions_tab_lists_and_searches_sessions(tmp_path):
         session_id="current_session",
     )
     current_store.ensure_session({"surface": "selector", "competence": "canvas"})
-    current_store.append_message(role="user", content="alpha login button")
+    current_store.append_message(role="user", content="Проверь окно")
+    current_store.append_message(role="assistant", content="Alpha login button")
     current_store.append_action_record(
         {
             "action_kind": "canvas.rename_selected_element",
@@ -378,17 +379,31 @@ def test_workspace_sessions_tab_lists_and_searches_sessions(tmp_path):
         store=current_store,
     )
 
-    sessions_text = window.views.sessions_view.toPlainText()
-    assert "current_session" in sessions_text
-    assert "other_session" in sessions_text
-
-    window.views.session_search_edit.setText("alpha")
-    window.views.session_search_btn.click()
-
-    sessions_text = window.views.sessions_view.toPlainText()
-    assert "current_session" in sessions_text
-    assert "other_session" not in sessions_text
-    assert "match:" in sessions_text
+    qtbot.addWidget(window)
+    window.show()
+    panel = window.views.history_panel
+    assert panel.details.isHidden() and not hasattr(window.views, "sessions_view")
+    assert [window.views.tabs.tabText(i) for i in range(window.views.tabs.count())] == [
+        "Чат", window.views.tabs.tabText(1), "Действия", "Хронология", "Контекст", "Артефакты", "Настройки"]
+    panel.details_button.click()
+    assert "current_session" in panel.details.toPlainText()
+    assert "other_session" not in panel.details.toPlainText()
+    panel.all_projects.click()
+    assert "other_session" in panel.details.toPlainText()
+    panel.search.setText("login alpha")
+    panel.search.returnPressed.emit()
+    qtbot.waitUntil(lambda: "Фрагмент совпадения" in panel.details.toPlainText(), timeout=10000)
+    assert "current_session" in panel.details.toPlainText()
+    assert "other_session" not in panel.details.toPlainText()
+    assert panel.entries.count() == 1
+    assert "Alpha login button" in panel.entries.item(0).text()
+    assert "current_session" not in panel.entries.item(0).text()
+    panel.search.setText("CV состояние")
+    qtbot.waitUntil(lambda: "other_session" in panel.details.toPlainText(), timeout=10000)
+    assert panel.entries.count() == 0  # Another scope is available only in the read-only records.
+    panel.details_button.click()
+    panel.search.clear()
+    assert panel.details.isHidden() and window.store is current_store
 
 
 def test_workspace_action_cards_approve_and_reject_confirmation_records(tmp_path):

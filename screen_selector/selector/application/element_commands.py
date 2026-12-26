@@ -169,7 +169,10 @@ class _Revision:
     state_parts: tuple[tuple[str, str], ...]
 
     def matches(self, other: "_Revision") -> bool:
-        return self.digest == other.digest and len(self.owners) == len(other.owners) and all(
+        return self.digest == other.digest and self.same_owners(other)
+
+    def same_owners(self, other: "_Revision") -> bool:
+        return len(self.owners) == len(other.owners) and all(
             left() is not None and left() is right()
             for left, right in zip(self.owners, other.owners)
         )
@@ -432,6 +435,23 @@ class ElementCommandService:
     def discard(self, token: str) -> None:
         self._prepared.pop(token, None)
 
+    def preview_after_first_save(self, token: str, revision: _Revision, path: str) -> _Revision:
+        """Move just this plan, never the reusable search or other previews."""
+        plan = self._prepared.get(token)
+        if plan is None:
+            raise ElementCommandError("preview_expired", "Create a new preview before applying.")
+        previous = plan.query.revision
+        current = self._revision(plan.query.ids)
+        unsaved = dict(current.state_parts)
+        unsaved.update(_part_digests({"project_path": ""}))
+        # A query adds the matched objects to the turn's Canvas and history owners.
+        if (not path or str(self.canvas.current_project_file_path or "") != path
+                or not revision.matches(replace(previous, owners=previous.owners[:2]))
+                or not previous.same_owners(current) or dict(previous.state_parts) != unsaved):
+            raise ElementCommandError("turn_stale", "The project changed beyond its first save.")
+        self._prepared[token] = replace(plan, query=replace(plan.query, revision=current))
+        return replace(current, owners=current.owners[:2])
+
     def capture_turn_revision(self) -> _Revision:
         return self._revision(())
 
@@ -550,8 +570,7 @@ class ElementCommandService:
 
     @staticmethod
     def _same_markup(previous: _Revision, current: _Revision) -> bool:
-        return previous.markup_digest == current.markup_digest and len(previous.owners) == len(current.owners) and all(
-            left() is not None and left() is right() for left, right in zip(previous.owners, current.owners))
+        return previous.markup_digest == current.markup_digest and previous.same_owners(current)
 
     def _capture_manager(self):
         manager = capture_manager(self.canvas)

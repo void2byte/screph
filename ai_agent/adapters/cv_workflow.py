@@ -280,30 +280,32 @@ class CVWorkflowActions:
         from screen_selector.cv.settings_access import cv_method_catalog_mode_for_panel
         from screen_selector.cv.methods.core.registry import get_method_descriptor
         from screen_selector.cv.pipeline.registry import get_step_definitions_from_registry
-        from screen_selector.cv.pipeline.method_graph_ui.catalog import get_graph_node_catalog
+        from screen_selector.cv.pipeline.method_graph_ui.catalog import get_graph_node_authoring_catalog
 
         catalog_mode = cv_method_catalog_mode_for_panel(self.panel, context="CVAgent.workflow")
         if catalog_mode is None:
             raise ValueError(QCoreApplication.translate('AgentCVWorkflow', "CV method catalog is unavailable for this panel"))
         entries = available_single_method_entries(self.panel)
         methods = []
-        for category, label, key in entries[:96]:
+        for category, label, key in entries:
             descriptor = get_method_descriptor(key, cv_mode=catalog_mode)
             methods.append({"method_key": key, "label": label[:120], "category": category,
                             "step_type": str(getattr(descriptor, "step_type", "") or "")})
         return {"cv_mode": str(getattr(catalog_mode, "value", catalog_mode)),
-                "methods": methods, "truncated": len(entries) > len(methods),
+                "methods": methods,
                 "pipeline_modes": ["pipeline_linear", "pipeline_graph"],
-                "pipeline_step_types": list(get_step_definitions_from_registry(cv_mode=catalog_mode))[:96],
-                "graph_node_types": list(get_graph_node_catalog(catalog_mode))[:96],
+                "pipeline_step_types": list(get_step_definitions_from_registry(cv_mode=catalog_mode)),
+                "graph_node_types": list(get_graph_node_authoring_catalog(catalog_mode)),
+                "temporal_node_types": list(get_graph_node_authoring_catalog(catalog_mode, execution_family="temporal")),
                 "operation_description_guidance": {
                     "tool": "cv.describe_operation", "selector": "category=method|step|node, key=exact catalog key",
-                    "categories": {"method": "methods[].method_key", "step": "pipeline_step_types[]", "node": "graph_node_types[]"},
+                    "categories": {"method": "methods[].method_key", "step": "pipeline_step_types[]", "node": "graph_node_types[] (frame) or temporal_node_types[] (temporal)"},
                     "contract": "Reads complete parameter defaults/constraints and typed ports without selecting or running. "
                                 "Use this for operations inside a pipeline; cv.explain_method reads only the current single-operation editor. "
                                 "Dependency checks are passive and scoped; unknown is not ready. Oversized descriptions are explicitly blocked.",
-                    "catalog_limit": "Each listed family is capped at 96; methods has a truncated flag. "
-                                     "The list has no search or pagination. Description resolves exact keys against the complete owning catalog.",
+                    "graph_connections": "Use cv.describe_operation(category='node') for port keys and kinds. "
+                                         "Connect matching kinds. For a multi_input port, repeat connect with distinct "
+                                         "source outputs and the same target port. Check all edges with cv.inspect_graph.",
                 },
                 "layout_regions_guidance": {
                     "step_type": "layout_regions", "inputs": {"image": "image", "elements": "elements", "anchors": "optional detections with text"},
@@ -759,6 +761,16 @@ def _bounded(value: object, *, depth: int = 0) -> Any:
     return "<non-text payload>"
 
 
+def _numeric_metrics(values: Mapping) -> dict:
+    numbers = {}
+    for key, value in values.items():
+        if type(value) in (bool, int, float):
+            numbers[str(key)] = _bounded(value)
+            if len(numbers) == 24:
+                break
+    return numbers
+
+
 def _frame_evidence(frame: object, request: object) -> dict[str, Any]:
     from screen_selector.cv.programmable.values import CVValuePayload
 
@@ -769,11 +781,14 @@ def _frame_evidence(frame: object, request: object) -> dict[str, Any]:
     detections = getattr(frame, "detections", None)
     elements = getattr(frame, "elements", None)
     contours = getattr(frame, "contours", None)
-    metrics = getattr(frame, "metrics", None)
+    metrics = getattr(frame, "metrics", None) or {}
     values = getattr(frame, "values", None)
-    numeric_metrics = {str(key)[:64]: _bounded(value)
-                       for key, value in list(dict(metrics or {}).items())[:24]
-                       if type(value) in {bool, int, float}}
+    node_metrics = {
+        row["id"]: _numeric_metrics(row["numeric_metrics"])
+        for row in metrics.get("pipeline_steps", ())
+        if isinstance(row, Mapping) and isinstance(row.get("id"), str)
+        and isinstance(row.get("numeric_metrics"), Mapping) and row["numeric_metrics"]
+    }
     evidence = {
         "status": status, "issues": _bounded(issues), "text": _bounded(text),
         "code_failures": project_frame_code_failures(frame),
@@ -781,7 +796,8 @@ def _frame_evidence(frame: object, request: object) -> dict[str, Any]:
         "contour_count": len(contours) if isinstance(contours, (list, tuple)) else 0,
         "values_summary": values.summary() if isinstance(values, CVValuePayload) else None,
         **project_cv_values(values),
-        "numeric_metrics": numeric_metrics,
+        "numeric_metrics": _numeric_metrics(metrics),
+        "numeric_metrics_by_node": node_metrics,
         "roi_rect_source": [float(v) for v in getattr(request, "roi_rect", ())],
         "geometry_space": "cv_result_current; inspect recipe spatial transforms before mapping to source",
         "source_revision": _source_revision(request),

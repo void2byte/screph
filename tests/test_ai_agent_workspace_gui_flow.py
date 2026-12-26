@@ -200,7 +200,7 @@ def test_workspace_window_restores_and_saves_active_tab_and_session(
     assert window.store.session_id == "persisted_session"
     assert window.views.tabs.currentIndex() == 2
 
-    window.views.tabs.setCurrentIndex(6)
+    window.views.tabs.setCurrentWidget(window.views.artifacts_view)
     window.close()
 
     restored = state_store.load()

@@ -26,10 +26,12 @@ import psutil
 
 from project_core.locking import LockUnavailableError
 from runtime.agent_hosts.general_stop import general_stop
+from ui_common.context_picker.objects import object_target
 
 from ..chat.history_publication import BackgroundHistoryPublication
 from ..chat.workspace_store import AgentWorkspaceStore, default_sessions_root
-from .message_log import QUEUED, WORKING, MessageLog, MessageRefused, Notice, Place, UserMessage
+from . import inbox_pages
+from .message_log import QUEUED, WITHDRAWN, WORKING, MessageLog, MessageRefused, Notice, Place, UserMessage
 from .message_rows import MessageRows
 from .store import ConversationStore
 
@@ -239,7 +241,12 @@ class ConversationService:
                         answer = self._read(conversation, after)
                     left = deadline - time.monotonic()
                     if answer["events"] or left <= 0 or not waits or self._closed or over:
-                        return answer if named else {**answer, **self._elsewhere(client.session)}
+                        if not named:
+                            extra = self._elsewhere(client.session)
+                            if extra and inbox_pages.size(extra) > MAX_ANSWER_CHARS - inbox_pages.size(answer) - 1536:
+                                extra = {"other_projects_total": len(extra["other_projects"])}
+                            answer.update(extra)
+                        return answer
                     here = conversation.id if conversation is not None else client.session
                     if here != place:
                         self._leave(place, token)
@@ -264,6 +271,9 @@ class ConversationService:
             conversation = self._named(client, conversation_id, message_id)
             with self._writing(conversation) as log:
                 row = log.reply(outcome, key=key, digest=digest, message_id=message_id, task_id=task_id)
+                if row is not None:
+                    attached = conversation.rows[message_id]["metadata"]["objects"] if message_id else ()
+                    _check_reply_links(said, attached)
                 self._write(conversation, row, role="assistant", content=text, kind="agent_reply", metadata=said)
                 message = log.messages.get(message_id)
                 return {"conversation_id": conversation.id, "reply_id": log.replies[key][1],
@@ -276,6 +286,46 @@ class ConversationService:
             row = conversation.rows[message_id]
             return {"message_id": message_id, "state": message.state, "text": row["content"],
                     **row["metadata"], "images": _images(row)}
+
+    def read_part(self, client, ref: Mapping[str, Any]) -> dict[str, Any]:
+        """Only issued messages, replies and notices of this client's conversation are addressable."""
+        subject, field, offset = ref["id"], ref["field"], ref["offset"]
+        with self._changed:
+            owner = subject.partition(".")[0].partition("-")[0]
+            if not self.project.owns(self._known(owner).metadata):
+                raise MessageRefused("conversation_unknown")
+            conversation = self._find(client, owner)
+            if field == "questions":
+                value = self._questions(conversation)
+            elif field == "message_ids":
+                _, place = _parse_cursor(subject, owner)
+                notice = next((item for item in conversation.log.notices if item.place == place), None)
+                if notice is None:
+                    raise MessageRefused("cursor_invalid")
+                value = list(notice.withdrawn)
+            else:
+                message = conversation.log.messages.get(subject)
+                if message is not None and message.delivered_row and message.state != WITHDRAWN:
+                    if field == "text":
+                        value = conversation.rows[subject]["content"]
+                    elif field in ("tasks", "images"):
+                        value = self._event(conversation, message).get(field, [])
+                    else:
+                        raise MessageRefused("message_unknown")
+                elif field == "text" and any(reply == subject for _, reply in conversation.log.replies.values()):
+                    value = conversation.rows[subject]["content"]
+                else:
+                    raise MessageRefused("message_unknown")
+            text = value if field == "text" else json.dumps(value, ensure_ascii=False)
+            # A mutable list may change between calls. Never splice parts of different snapshots.
+            stamp = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            if offset < 0 or offset > len(text) or ref.get("revision", stamp) != stamp:
+                raise MessageRefused("cursor_invalid")
+            part = inbox_pages.text_page(text, offset, MAX_ANSWER_CHARS - 512)
+            answer = {"format": "text" if field == "text" else "json", "text": part}
+            if offset + len(part) < len(text):
+                answer["next_ref"] = {**inbox_pages.reference(subject, field, offset + len(part)), "revision": stamp}
+            return answer
 
     def image(self, client, message_id: str, number: int) -> tuple[str, bytes]:
         """Type and bytes of a picture of the message; no other picture is given without a consent."""
@@ -707,32 +757,45 @@ class ConversationService:
         with self._writing(conversation) as log:
             if after is not None:
                 self._write(conversation, log.confirm(after))
-            events, place, left, more = [], after or log.read, MAX_ANSWER_CHARS, False
-            given = []
-            for item in log.events(after):
-                event = self._event(conversation, item)
-                size = len(json.dumps(event, ensure_ascii=False))
-                if size > left:
-                    if events:
-                        more = True
-                        break
-                    _keep_first_objects(event, left)
-                events.append(event)
-                place, left = item.place, left - size
-                if isinstance(item, UserMessage):
-                    given.append(item.id)
-            self._write(conversation, log.deliver(given))
-            answer = {"conversation_id": conversation.id, "events": events,
-                      "cursor": f"{conversation.id}.{place[0]}.{place[1]}", "has_more": more}
+            events, place, more = [], after or log.read, False
+            answer = {"conversation_id": conversation.id, "events": events, "cursor": "", "has_more": False}
             if conversation.stopped:
                 answer["stopped"] = True
             if log.all_stopped:
                 answer["all_stopped"] = True
             if after is None:
-                answer["questions"] = [{"question_id": item.id, "text": conversation.rows[item.id]["content"]}
-                                       for item in log.questions.values() if item.open]
+                answer.update(inbox_pages.questions(self._questions(conversation), conversation.id, MAX_ANSWER_CHARS // 5))
                 answer["task_id"] = log.task.id if log.task else ""
+            # Cursor, tool instructions, pending counters. Picture flags are charged per event.
+            left = MAX_ANSWER_CHARS - min(1536, MAX_ANSWER_CHARS // 3) - inbox_pages.size(answer)
+            given = []
+            for item in log.events(after):
+                event = self._event(conversation, item)
+                picture_flags = len(event.get("images", ())) * len(', "attached": false')
+                size = inbox_pages.size(event) + 2 + picture_flags
+                if size > left:
+                    if events:
+                        more = True
+                        break
+                    if picture_flags > left // 4:
+                        event["images_total"] = len(event.pop("images"))
+                        event["images_ref"] = inbox_pages.reference(item.id, "images")
+                        picture_flags = 0
+                    inbox_pages.fit_event(event, f"{conversation.id}.{item.place[0]}.{item.place[1]}",
+                                          left - 2 - picture_flags)
+                    size = inbox_pages.size(event) + 2 + picture_flags
+                events.append(event)
+                place, left = item.place, left - size
+                if isinstance(item, UserMessage):
+                    given.append(item.id)
+            self._write(conversation, log.deliver(given))
+            answer.update(cursor=f"{conversation.id}.{place[0]}.{place[1]}", has_more=more)
             return answer
+
+    @staticmethod
+    def _questions(conversation: _Conversation) -> list[dict]:
+        return [{"question_id": item.id, "text": conversation.rows[item.id]["content"]}
+                for item in conversation.log.questions.values() if item.open]
 
     def _event(self, conversation: _Conversation, item: Notice | UserMessage) -> dict[str, Any]:
         if isinstance(item, Notice):
@@ -756,12 +819,17 @@ class ConversationService:
                 said = conversation.rows[item.last_reply]
                 event["last_reply"] = {"reply_id": item.last_reply, "outcome": said["metadata"]["outcome"],
                                        "text": said["content"]}
-            event["tasks"] = [{"task_id": task.id, "open": task.open, "ended": task.reason,
-                               "changes": [{"action": action, "status": status, "count": count}
-                                           for (action, status), count in Counter(
-                                               (action, status) for row, action, status in task.results
-                                               if row > item.delivered_row).items()]}
-                              for task in log.tasks_since(item)]
+            event["tasks"] = []
+            for task in log.tasks_since(item):
+                changes = Counter(task.changes_for(item.id))
+                summary = {"task_id": task.id, "open": task.open, "ended": task.reason,
+                           "changes": [{"action": action, "status": status, "count": count}
+                                       for (action, status), count in changes.items()]}
+                if any(at > item.delivered_row and owner != item.id for at, owner in task.changed_rows):
+                    summary["other_work_after_delivery"] = True
+                if not task.results or task.results[-1][0] < task.changed_rows[-1][0]:
+                    summary["result_unknown"] = True
+                event["tasks"].append(summary)
         return event
 
     @staticmethod
@@ -778,6 +846,23 @@ class ConversationService:
 def _behind_general_stop(log: MessageLog) -> bool:
     """The person has stopped all agents or let them go on, and this conversation does not say so yet."""
     return log.all_stopped != general_stop().active()
+
+
+def _check_reply_links(reply: Mapping[str, Any], attached: Iterable[Mapping]) -> None:
+    """Verify local numbers against the given message. Only the owner can check a live target."""
+    numbers = {item["number"] for item in attached}
+    addresses = [item["address"] for item in reply["objects"]]
+    for result in reply["results"]:
+        ref = result["object"]
+        if isinstance(ref, str):
+            addresses.append(ref)
+        elif type(ref) is not int or ref not in numbers:
+            raise MessageRefused("object_unknown", numbers=[ref])
+    for address in addresses:
+        try:
+            object_target(address)
+        except ValueError:
+            raise MessageRefused("object_address_invalid", address=address) from None
 
 
 def check_message(text: str, attached: bool) -> None:
@@ -823,19 +908,6 @@ def message_image_path(files: Path, image: Mapping[str, Any]) -> Path:
     """The file of a picture; an old dialogue keeps a PNG as a smaller JPEG."""
     path = files / image["file"]
     return path if path.exists() else path.with_suffix(".jpg")
-
-
-def _keep_first_objects(event: dict[str, Any], left: int) -> None:
-    """One message can carry more objects than an answer; the rest is read by its numbers."""
-    objects = event.pop("objects", [])
-    left -= len(json.dumps(event, ensure_ascii=False))
-    kept = []
-    for item in objects:
-        left -= len(json.dumps(item, ensure_ascii=False)) + 2
-        if left < 0:
-            break
-        kept.append(item)
-    event.update(objects=kept, objects_total=len(objects))
 
 
 def _parse_cursor(cursor: str, conversation_id: str) -> tuple[str, Place]:

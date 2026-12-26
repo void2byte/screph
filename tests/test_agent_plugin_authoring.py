@@ -10,7 +10,7 @@ from ai_agent.contracts import ActionRequest, ActionResult, ActionStatus
 from ai_agent.chat.tool_session import ToolCallCancelled
 from ai_agent.tools.service import AgentApplicationToolService
 from tests.test_agent_application_tools import approved, runtime_for, session_for
-from ai_agent.redaction import RedactionPolicy
+from ai_agent.chat.artifact_consent import ArtifactPolicy
 from ai_agent.chat.contracts import AgentChatRequest
 from ai_agent.contracts import AgentContextSnapshot
 from ai_agent.ui.delegated_execution import DelegatedTaskExecution
@@ -151,7 +151,7 @@ def test_prepared_package_follows_the_interface_language(qtbot, tmp_path):
 def test_real_agent_session_catalog_proposal_and_revocation(qtbot, tmp_path, revocation):
     runtime, owner = runtime_with_owner(tmp_path)
     session = session_for(runtime)
-    service = AgentApplicationToolService(session, policy=RedactionPolicy())
+    service = AgentApplicationToolService(session, policy=ArtifactPolicy())
     try:
         catalog = service.describe_catalog()
         assert "plugins.prepare_authoring" in {row["name"] for row in catalog["tools"]}

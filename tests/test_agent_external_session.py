@@ -98,8 +98,9 @@ def test_external_canvas_review_resume_receipt_and_stop(commands, tmp_path, qtbo
         assert "canvas.query_elements" in {tool["name"] for tool in catalog}
         context = payload(remote(qtbot, client.context))
         assert context["task"] == commands.request.text
-        from ai_agent.chat.application_guidance import APPLICATION_WORK_GUIDANCE, EXTERNAL_MCP_GUIDANCE
-        assert context["application_instructions"] == EXTERNAL_MCP_GUIDANCE
+        from ai_agent.chat.application_guidance import APPLICATION_WORK_GUIDANCE, EXTERNAL_TASK_GUIDANCE
+        assert context["application_instructions"] == EXTERNAL_TASK_GUIDANCE
+        assert "screph_app_" not in context["application_instructions"]
         from ai_agent.external.server_instructions import TASK_MCP_INSTRUCTIONS
         assert remote(qtbot, lambda: client.exchange({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
             "protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"},

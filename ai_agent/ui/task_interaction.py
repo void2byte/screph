@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QCoreApplication
-
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QCoreApplication, QTimer
 from PySide6.QtWidgets import QApplication
-from shiboken6 import isValid
 from ui_common import notifications
 
 from ai_agent.adapters.user_input import REQUEST_USER_INPUT_ACTION
@@ -28,7 +25,49 @@ class AgentTaskInteraction:
         self._dialog: AgentUserInputRequest | None = None
         self._clearing = False
         self._notified: set[tuple[str, ...]] = set()
-        self._review_popup = None
+        self._shown_review = None
+
+    def show_task_page(self, task):
+        window = self.workspace
+        if task.live_dialogue().state == "decision":
+            window.views.show_actions()
+            window._refresh_action_cards()
+        else:
+            window.views.show_dialogue()
+
+    def _selector_task(self):
+        window = self.workspace
+        if window.chat_tab is not None and window.connected_dialogue and window.history_read_only:
+            return window.chat_tab.task_window(window.store.session_id)
+        return None
+
+    @staticmethod
+    def _review_identity(task):
+        if task is None or task._task_interaction.pending or task._task_state.phase != "awaiting_confirmation":
+            return None
+        return task.store.session_id, task._task_state.task_id, frozenset(task._task_state.pending_action_ids)
+
+    def follow_review(self, records):
+        """Only offer to discard the previews that were actually presented in this panel."""
+        window = self.workspace
+        task = self._selector_task()
+        self._shown_review = None
+        if task is not None and any(row.get("id") in task._pending_preview_tokens for row in records):
+            self._shown_review = self._review_identity(task)
+        if window.history_read_only:
+            window.views.continue_edits_btn.setVisible(self._shown_review is not None)
+
+    def review_card(self, record, action):
+        """A person's click on a live card goes to its owner, which holds the transient frame and token."""
+        window = self.workspace
+        task = self._selector_task()
+        if task is None:
+            action(window, record)
+            return
+        record_id = record.get("id")
+        if record_id in task._pending_preview_tokens:
+            action(task, record)
+        window._refresh_action_cards()
 
     @staticmethod
     def is_question(record):
@@ -133,9 +172,9 @@ class AgentTaskInteraction:
             self._records.clear()
             if self._dialog is not None:
                 self._dialog.cancel_request()
-            if self._review_popup is not None and isValid(self._review_popup):
-                self._review_popup.close()
-            self._review_popup = None
+            if self._shown_review is not None:
+                self.workspace.views.continue_edits_btn.hide()
+            self._shown_review = None
         finally:
             self._clearing = False
 
@@ -157,19 +196,34 @@ class AgentTaskInteraction:
             return
         window._compact_chat.require_attention(actions=True)
         QApplication.beep()
-        self._review_popup = notifications.information(
-            window, QCoreApplication.translate('AgentWorkspaceWindow', 'Агент ждёт проверки'), QCoreApplication.translate('AgentWorkspaceWindow', 'Посмотрите предложение на вкладке «Действия». Подтвердите его или измените проект и нажмите «Продолжить с моими изменениями».'))
 
     def continue_with_user_changes(self):
         window = self.workspace
+        if window.history_read_only:
+            task = self._selector_task()
+            if self._shown_review is not None and self._shown_review == self._review_identity(task):
+                task._task_interaction.continue_with_user_changes()
+            window._refresh_action_cards()
+            return
         if window.is_chat_busy() or window._task_state.phase != "awaiting_confirmation" or self.pending:
             return
         try:
             window._delegated_execution.accept_user_changes()
-            action_ids = tuple(window._task_state.pending_action_ids)
+            action_ids = tuple(sorted(window._task_state.pending_action_ids))
+            # Resolve the original cards in the same journal as approval and
+            # rejection. Discarding just the volatile previews leaves stale buttons.
+            kinds = {}
+            for record in window.store.load_resolved_actions():
+                if record.get("id") not in window._pending_preview_tokens:
+                    continue
+                request = _action_request_from_record(record, context=window.context, confirmed=False)
+                if request.request_id in action_ids:
+                    window._append_approval_decision(source_record=record, decision="user_edited",
+                                                     request=request, refresh_summary=False)
+                    kinds[request.request_id] = request.kind
             window._discard_all_pending_preview_tokens()
             for action_id in action_ids:
-                window._task_state.decide(action_id, decision="user_edited")
+                window._task_state.decide(action_id, decision="user_edited", kind=kinds.get(action_id, ""))
             window.store.append_timeline_event(
                 kind="task_user_edited", surface=str(window.context.source),
                 competence=str(window.context.competence),

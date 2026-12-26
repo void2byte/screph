@@ -53,7 +53,7 @@ def _registered_titles() -> dict[str, str]:
 
 
 def _saved_title(name: str) -> str:
-    """A method the user saved from code or from a request to AI has a title of its own."""
+    """A method saved from code or a VLM request has a title of its own."""
     from screen_selector.cv.pipeline.artifact_repository import NamedPipelineRepositoryError
     from screen_selector.cv.programmable.library import PRESET_PREFIX, ProgrammableOperationLibrary
 
@@ -63,7 +63,7 @@ def _saved_title(name: str) -> str:
         return ProgrammableOperationLibrary().load(name).title
     except (ValueError, NamedPipelineRepositoryError, OSError):   # deleted, or saved on another machine
         return (QCoreApplication.translate("CustomCVMethod", "Код Python") if ":python_code:" in name
-                else QCoreApplication.translate("CustomCVMethod", "Запрос к ИИ"))
+                else QCoreApplication.translate("CustomCVMethod", "Запрос к модели VLM"))
 
 
 def tracking_state_label(state: str) -> str:

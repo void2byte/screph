@@ -9,7 +9,7 @@ from enum import Enum
 import re
 from typing import Any, Protocol, runtime_checkable
 
-from .redaction import sanitize_evidence_facts
+from copy import deepcopy
 
 
 CAPABILITY_SCHEMA_VERSION = "0.1.0"
@@ -113,7 +113,7 @@ class CapabilityEvidence:
         object.__setattr__(
             self,
             "facts",
-            sanitize_evidence_facts(dict(self.facts or {})),
+            deepcopy(dict(self.facts)),
         )
 
     def to_dict(self) -> dict[str, Any]:

@@ -2,7 +2,7 @@
 
 This module deliberately has no provider or agent-workspace knowledge.  A
 route is resolved once by the existing LLM profile owner and later supplied to
-the inference-only AI request executor.
+the inference-only VLM request executor.
 """
 
 from __future__ import annotations

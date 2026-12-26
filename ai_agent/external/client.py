@@ -41,6 +41,8 @@ WAIT_RELEASE_SECONDS = 3.0
 STOP_TOOLS = frozenset({"screph_app_cancel_task", "screph_app_input_emergency_stop"})
 # A dialog or a message can be what holds the running change, so its answer cannot wait for it.
 ANSWER_TOOLS = frozenset({"screph_app_reply", "screph_app_resolve", "screph_app_dialog_respond"})
+TASK_READ_TOOLS = frozenset({"screph_status", "screph_catalog", "screph_skills", "screph_context"})
+VCS_READS = frozenset({"status", "preview_merge"})
 # These change nothing. Every tool that is not named in the three lists counts as a change.
 READ_TOOLS = frozenset({
     "screph_app_status", "screph_app_instructions", "screph_app_skills", "screph_app_view",
@@ -48,7 +50,7 @@ READ_TOOLS = frozenset({
     "screph_app_dialog_operation_status", "screph_app_task_status", "screph_app_list_tasks",
     "screph_app_inspect_document", "screph_app_program_mode", "screph_app_list_projects",
     "screph_app_inspect_project", "screph_app_document_operation_status", "screph_app_code_instances",
-    "screph_app_instances", "screph_status", "screph_catalog", "screph_skills"})
+    "screph_app_instances"}) | TASK_READ_TOOLS
 
 
 class ClientError(RuntimeError):
@@ -238,10 +240,14 @@ def call_kind(request: dict) -> str:
     if request["method"] != "tools/call" or not isinstance(params, dict):
         return "read"
     name, arguments = params.get("name"), params.get("arguments")
-    if name == "screph_app_task_tool" and isinstance(arguments, dict):
-        name = arguments.get("tool")
     if not isinstance(name, str):
         return "change"
+    if name == "screph_app_task_tool" and isinstance(arguments, dict):
+        tool = arguments.get("tool")
+        return "read" if isinstance(tool, str) and tool in TASK_READ_TOOLS else "change"
+    if name == "screph_app_project_vcs" and isinstance(arguments, dict):
+        operation = arguments.get("operation")
+        return "read" if isinstance(operation, str) and operation in VCS_READS else "change"
     return ("stop" if name in STOP_TOOLS else "answer" if name in ANSWER_TOOLS
             else "read" if name in READ_TOOLS else "change")
 

@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
+import sys
 import threading
 import uuid
 from typing import Any, Mapping
@@ -10,7 +12,7 @@ from typing import Any, Mapping
 import numpy as np
 
 from .compiler import compile_subject
-from .contracts import CVCodeBundle, CVCodeError, CVCodeSubject, CVPortablePlan, canonical_bytes, digest
+from .contracts import MAX_SOURCE_BYTES, MAX_NATIVE_DEPENDENCY_BYTES, CVCodeBundle, CVCodeError, CVCodeSubject, CVPortablePlan, canonical_bytes, digest
 from .portable_runtime import crop_input, output_bundle, runtime_identity, numerical_runtime_identity, validate_input
 
 MAX_VERIFICATION_INPUTS = 8
@@ -176,14 +178,19 @@ class CVVerificationService:
         files = dict(self.bundle.files)
         if self.candidate_directory is None:
             return files
-        paths = {name: _regular_target(self.candidate_directory, name) for name in files if name.endswith(".py")}
+        paths = {name: _regular_target(self.candidate_directory, name) for name in files}
         try:
             with guard_codegen_workspace_writes(paths.values()):
                 for name, path in paths.items():
-                    data = _bounded_read(_regular_target(self.candidate_directory, name), 4 * 1024 * 1024)
+                    data = _bounded_read(_regular_target(self.candidate_directory, name),
+                                         MAX_SOURCE_BYTES if name.endswith(".py") else MAX_NATIVE_DEPENDENCY_BYTES)
                     if data is None:
                         raise CVCodeError("candidate_path", f"Declared candidate file is missing: {name}.")
+                    if name.endswith(".so") and digest(data) != digest(files[name]):
+                        raise CVCodeError("candidate_dependency_changed", f"Candidate native dependency differs from its delivered identity: {name}.")
                     files[name] = data
+                if sum(map(len, files.values())) > 64 * 1024 * 1024:
+                    raise CVCodeError("code_files_limit", "Candidate package exceeds its 64 MiB limit.")
         except EditorFileOperationError as exc:
             raise CVCodeError("candidate_editor_conflict", str(exc)) from exc
         return files
@@ -237,10 +244,11 @@ class CVVerificationService:
                 input_hash = digest(input_path.read_bytes())
                 output_path = session / f"output_{index:03d}"
                 entry = code / "verify_candidate.py"
+                inherited = ("SystemRoot", "WINDIR", "TEMP", "TMP") if sys.platform == "win32" else ("HOME", "LANG", "LC_ALL", "TMPDIR")
                 spec = ProcessLaunchSpec(launch_id="cv-verify-" + uuid.uuid4().hex, executable=str(self.executable),
                     argv=("-I", str(entry), str(input_path), str(output_path)), cwd=str(code),
                     subject=ProcessSubjectRef(self.subject.subject_id, plan.plan_digest, str(entry), "sha256:" + hashes["verify_candidate.py"]),
-                    inherited_environment=("SystemRoot", "WINDIR", "TEMP", "TMP"), timeout_seconds=self.timeout_seconds,
+                    inherited_environment=tuple(name for name in inherited if name in os.environ), timeout_seconds=self.timeout_seconds,
                     stop_grace_seconds=2.0)
                 self._execution = FinalCodeExecutionService(spec)
                 try:
@@ -248,7 +256,7 @@ class CVVerificationService:
                     snapshot = self._execution.wait_terminal(timeout=self.timeout_seconds + 15)
                     self._checkpoint()
                     if snapshot.state != "completed":
-                        raise CVCodeError("candidate_execution_failed", f"Candidate ended {snapshot.state}: {snapshot.stderr.tail}")
+                        raise CVCodeError("candidate_execution_failed", f"Candidate ended {snapshot.state}: {snapshot.stderr.tail or snapshot.error}")
                     candidate = _read_result(output_path)
                     comparison = compare_outputs(reference, candidate["output"])
                     if numerical_runtime_identity(reference_environment) != numerical_runtime_identity(candidate["environment"]):

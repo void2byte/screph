@@ -32,7 +32,7 @@ def test_openhands_default_models_are_local_to_chat_and_busy_controls_are_locked
         assert window.store.session_id == first
         assert profiles.get_role_selection("agent").model_id == "ollama_chat/qwen"
         window.views.set_chat_input_enabled(False, can_stop=True)
-        assert not selector.isEnabled() and not window.views.conversation_controls.isEnabled()
+        assert not selector.isEnabled() and not window.views.conversation_controls.backend.isEnabled()
         window.views.set_chat_input_enabled(True, can_stop=False)
         selector.combo.setCurrentIndex(selector._find_selection_index("other", "openai/other"))
         second = window.store.session_id

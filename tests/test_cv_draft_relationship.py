@@ -77,6 +77,31 @@ def _linear_canny_pipeline() -> PipelineSpec:
     return PipelineSpec(steps=[new_step("canny")])
 
 
+def test_restoring_a_bound_graph_does_not_prompt_to_save_but_a_subsequent_edit_does(qtbot):
+    from screen_selector.cv.panel.params import has_dirty_params
+    from screen_selector.cv.pipeline.method_graph_ui.workspace import CVMethodFlowWorkspace
+
+    panel = _WorkspacePanel()
+    qtbot.addWidget(panel)
+    workspace = CVMethodFlowWorkspace(panel)
+    qtbot.addWidget(workspace)
+    panel.last_roi = object()
+    panel._params_dirty = False
+    requests = []
+    panel.request_auto_recalculate_result = requests.append
+    panel._restoring_selection_analysis_state = True
+    workspace.graph_host.hydrate_graph_spec(
+        pipeline_spec_to_graph_spec(_linear_canny_pipeline()),
+        mutation_origin="history", mutation_operation="restore_deferred_cv",
+    )
+    panel._restoring_selection_analysis_state = False
+    assert not has_dirty_params(panel)
+    assert not requests
+    workspace.graph_host.changed.emit()
+    assert has_dirty_params(panel)
+    assert requests == ["method_graph_changed"]
+
+
 def test_generated_graph_is_execution_equivalent_to_linear_pipeline():
     linear = _linear_canny_pipeline()
     graph = pipeline_spec_to_graph_spec(linear)

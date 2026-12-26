@@ -180,6 +180,25 @@ def test_selected_execution_surface_routes_new_task(chat, monkeypatch, surface, 
     assert chat.store.load_messages()[0]["metadata"]["input_channel"] == input_channel
 
 
+def test_empty_desktop_switch_never_resubmits_a_previous_request_or_redirects_other_chats(chat, monkeypatch):
+    window, settings = chat.window, chat.runtime.settings_manager
+    monkeypatch.setattr(window, "submit_task_text", lambda *a, **k: pytest.fail("A switch cannot resend a task"))
+    window._task_state.request = SimpleNamespace(text="Previous request")
+    assert selected_surface(settings) == "embedded"
+    window.views.task_edit.clear()
+    window.views.codex_desktop_btn.click()
+    assert window.views.external_surface
+    assert window.views.conversation_controls.backend.isHidden() and window.views.llm_model_selector.isHidden()
+    assert selected_surface(settings, conversation=window.store) == "codex_desktop"
+    assert selected_surface(settings) == "embedded"
+    assert not window.views.task_edit.toPlainText()
+    window._task_state.request = None
+    window.views.codex_desktop_btn.click()
+    assert selected_surface(settings, conversation=window.store) == "embedded"
+    assert not window.views.external_surface
+    assert not window.views.conversation_controls.backend.isHidden() and not window.views.llm_model_selector.isHidden()
+
+
 def _capture_external_launches(window, monkeypatch):
     select_surface(window.runtime.settings_manager, "codex_desktop")
     launches = []

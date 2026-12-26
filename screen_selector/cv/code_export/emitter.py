@@ -6,8 +6,8 @@ from types import MappingProxyType
 from typing import Any
 
 from .compiler import compile_subject
-from .contracts import CODE_SCHEMA_VERSION, GENERATOR_VERSION, CVCodeBundle, CVCodeError, CVCodeSubject, CVPortablePlan, canonical_bytes, digest
-from .source_registry import OPERATIONS, build_source_closure
+from .contracts import CODE_SCHEMA_VERSION, GENERATOR_VERSION, MAX_SOURCE_BYTES, CVCodeBundle, CVCodeError, CVCodeSubject, CVPortablePlan, canonical_bytes, digest
+from .source_registry import OPERATIONS, NATIVE_EXTENSION_SUFFIX, build_source_closure
 
 
 def _literal(value: Any) -> str:
@@ -159,7 +159,6 @@ _VERIFY_SCRIPT = '''"""Explicit candidate launch entrypoint; imports never start
 from pathlib import Path
 import importlib.util
 import sys
-import numpy as np
 
 def main():
     package_root = Path(__file__).resolve().parent
@@ -167,6 +166,7 @@ def main():
     package = importlib.util.module_from_spec(spec)
     sys.modules["delivered_cv"] = package
     spec.loader.exec_module(package)
+    import numpy as np
     from delivered_cv.pipeline import run
     from delivered_cv._runtime import write_result, runtime_identity
     image = np.load(sys.argv[1], allow_pickle=False)
@@ -177,26 +177,35 @@ if __name__ == "__main__":
 '''
 
 
-def generate_bundle(subject: CVCodeSubject | CVPortablePlan) -> CVCodeBundle:
+def generate_bundle(subject: CVCodeSubject | CVPortablePlan, *, native_payload: dict[str, bytes] | None = None) -> CVCodeBundle:
     from utils.app_paths import get_resource_file
     captured = subject.subject if isinstance(subject, CVPortablePlan) else subject
     try:
         plan = subject if isinstance(subject, CVPortablePlan) else compile_subject(subject)
         payload = plan.payload
         step_types = {op["step_type"] for op in [*payload["presentation_operations"], *payload["operations"]] if op["role"] == "method"}
-        files, source_map = build_source_closure(step_types)
+        files, source_map = build_source_closure(step_types, native_payload=native_payload)
+        native = "algorithms" + NATIVE_EXTENSION_SUFFIX in files
         source, node_map = emit_pipeline(plan)
         files.update({"__init__.py": b'"""Configured CV method source package."""\n', "pipeline.py": source,
-                      "_runtime.py": get_resource_file("screen_selector", "cv", "code_export", "portable_runtime.py").read_bytes(),
-                      "_trace.py": get_resource_file("screen_selector", "cv", "code_export", "portable_trace.py").read_bytes(),
                       "verify_candidate.py": _VERIFY_SCRIPT.encode("utf-8")})
+        if native:
+            from runtime.native_payload import ABI_GUARD_SOURCE
+            files["__init__.py"] += ABI_GUARD_SOURCE
+        else:
+            files.update({"_runtime.py": get_resource_file("screen_selector", "cv", "code_export", "portable_runtime.py").read_bytes(),
+                          "_trace.py": get_resource_file("screen_selector", "cv", "code_export", "portable_trace.py").read_bytes()})
+        if sum(len(data) for name, data in files.items() if name.endswith(".py")) > MAX_SOURCE_BYTES:
+            raise CVCodeError("source_limit", "CV generated source exceeds its byte limit.")
         for name, data in files.items():
             if name.endswith(".py"):
                 ast.parse(data.decode("utf-8"), filename=name)
         requirements = ("numpy>=1.24", "opencv-python>=4.8")
         files["requirements.txt"] = ("\n".join(requirements) + "\n").encode()
         file_records = [{"path": name, "sha256": digest(data), "size": len(data),
-                         "media_type": "text/x-python" if name.endswith(".py") else "text/plain",
+                         "media_type": "application/octet-stream" if name.endswith(".so") else
+                                       "text/x-python" if name.endswith(".py") else
+                                       "application/json" if name.endswith(".json") else "text/plain",
                          "role": "cv_method_code" if name.endswith(".py") else "cv_dependencies"}
                         for name, data in sorted(files.items())]
         pipeline_digest = digest(source)
@@ -209,6 +218,8 @@ def generate_bundle(subject: CVCodeSubject | CVPortablePlan) -> CVCodeBundle:
                     "files": file_records, "source_closure": source_map, "source_map": node_map,
                     "inspection": {"schema": "cv.processing-trace.v1", "on_demand": True},
                     "verification": {"status": "not_verified"}, "draft": captured.draft}
+        if native:
+            manifest["native_runtime"] = {"implementation": "cpython", "python": "3.12", "platform": "linux", "machine": "x86_64"}
         manifest["bundle_digest"] = digest(canonical_bytes(manifest))
         files["manifest.json"] = canonical_bytes(manifest) + b"\n"
         return CVCodeBundle(captured.subject_id, MappingProxyType(files), manifest, requirements)

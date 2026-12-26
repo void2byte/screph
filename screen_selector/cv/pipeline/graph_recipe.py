@@ -56,6 +56,11 @@ def build_graph_execution_recipe(
         decision = analyze_presentation_graph_spec(spec)
         if not decision.allowed:
             raise ValueError(f"{decision.code}: {decision.message}")
+    if compiled_plan.execution_family != "frame":
+        raise ValueError(
+            "method-flow execution recipe requires execution_family='frame'; "
+            "temporal graphs must use the temporal runtime"
+        )
     if not compiled_plan.compatible:
         raise ValueError(
             "method-flow execution recipe requires a compatible compiled plan"
@@ -74,11 +79,6 @@ def build_graph_execution_recipe(
     )
     authoring_semantic_digest = compiled_plan.authoring_semantic_digest
     catalog_binding = compiled_plan.catalog_binding
-    if compiled_plan.execution_family != "frame":
-        raise ValueError(
-            "method-flow execution recipe requires execution_family='frame'; "
-            "temporal graphs must use the temporal runtime"
-        )
     enabled_nodes = {
         str(node.node_id): node
         for node in compiled_plan.nodes

@@ -37,7 +37,7 @@ def test_real_shipped_packages_filter_roles_modes_and_revoke_reads(tmp_path, mon
     assert "gui-visual-targets" in evidence["role_catalogs"]["assistant"]
     assert "gui-project-codegen" not in evidence["role_catalogs"]["assistant"]
     assert evidence["role_catalogs"]["code"] == [
-        "gui-project-codegen", "gui-runtime-coordinates", "gui-runtime-state-machine",
+        "gui-action-recording", "gui-project-codegen", "gui-runtime-coordinates", "gui-runtime-state-machine",
         "screph-plugin-authoring", "screph-project-workflow"]
     assert set(evidence["mode_matrix"]["industrial"]) - set(evidence["mode_matrix"]["uav"]) == {
         "cnc-runtime-vision", "industrial-calibration-tolerances", "industrial-dimensional-inspection",
@@ -72,7 +72,8 @@ def test_demo_mode_preview_keeps_industrial_code_knowledge():
     catalogues = {
         "industrial_follow_program": ["cnc-runtime-vision", "industrial-inspection-program", "ros2-codegen",
                                       "screph-plugin-authoring", "screph-project-workflow"],
-        "industrial_all_modes": ["cnc-runtime-vision", "gui-project-codegen", "gui-runtime-coordinates",
+        "industrial_all_modes": ["cnc-runtime-vision", "gui-action-recording", "gui-project-codegen",
+                                 "gui-runtime-coordinates",
                                  "gui-runtime-state-machine", "industrial-inspection-program",
                                  "robot-perception-replay-program", "robot-readonly-integration-contracts",
                                  "ros2-codegen", "screph-plugin-authoring", "screph-project-workflow",

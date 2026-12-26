@@ -2,14 +2,12 @@ import base64
 import json
 import logging
 import sys
-import traceback
 from typing import Any
 
 from .api import (
     SupportChatApiError,
     SupportChatHttpClient,
     get_default_api_base_url,
-    redact_sensitive,
 )
 from .ipc_protocol import (
     REQUEST_OPERATIONS,
@@ -50,10 +48,7 @@ class SupportChatHelperRunner:
             logger.info("Support chat helper interrupted")
             return 130
         except Exception as exc:
-            logger.exception(
-                "Support chat helper fatal error: %s",
-                redact_sensitive(f"{type(exc).__name__}: {exc}"),
-            )
+            logger.error("Support chat helper fatal error: error_type=%s", type(exc).__name__)
             return 1
         finally:
             logger.info("Support chat helper stopped")
@@ -81,17 +76,15 @@ class SupportChatHelperRunner:
             return True
         except Exception as exc:
             logger.error(
-                "Support chat helper command crashed: id=%s detail=%s\n%s",
-                request_id or "<missing>",
-                redact_sensitive(f"{type(exc).__name__}: {exc}"),
-                redact_sensitive(traceback.format_exc()),
+                "Support chat helper command crashed: error_type=%s",
+                type(exc).__name__,
             )
             self._write_error(
                 request_id,
                 SupportChatApiError(
                     translate("AccountMessages", "Helper-процесс чата завершил команду с ошибкой."),
                     code="helper_command_crashed",
-                    debug_detail=f"{type(exc).__name__}: {exc}",
+                    debug_detail=type(exc).__name__,
                 ),
             )
             return True

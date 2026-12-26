@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from runtime.qt_jobs import QtJobController
-from .contracts import CVCodeError
+from .contracts import CVCodeError, digest
 from .emitter import generate_bundle
 from .materialization import materialize_bundle
 from .panel_capture import CVCodePreview, capture_panel_preview
@@ -196,6 +196,10 @@ class CVCodeInspector(QDialog):
             data = self.bundle.files.get(name, b"")
             if name == "verification-report.json" and self.report is not None:
                 data = json.dumps(self.report, ensure_ascii=False, indent=2).encode("utf-8")
+            if name.endswith(".so"):
+                self.source.setPlainText(self.tr("Нативная зависимость: {name}\nРазмер: {size} байт\nSHA-256: {sha256}").format(
+                    name=name, size=len(data), sha256=digest(data)))
+                return
             self.source.setPlainText(data.decode("utf-8", errors="replace"))
 
     def _set_busy(self, busy):
@@ -290,7 +294,7 @@ class CVCodeInspector(QDialog):
             from ide_interaction.codegen.workspace_entry import open_codegen_workspace_file
             self._working_root = Path(result.value["workspace_root"])
             name = self.file_list.currentItem().text() if self.file_list.currentItem() else "pipeline.py"
-            if name not in result.value["paths"]:
+            if name not in result.value["paths"] or name.endswith(".so"):
                 name = "pipeline.py"
             try:
                 open_codegen_workspace_file(self._working_root, result.value["paths"][name],
@@ -322,6 +326,9 @@ class CVCodeInspector(QDialog):
         self.verify_button.setText(self.tr("Проверить эквивалентность"))
         self.cancel_button.setText(self.tr("Отмена"))
         self.source.setAccessibleName(self.tr("Исходный код, только чтение"))
+        current = self.file_list.currentItem()
+        if current is not None and current.text().endswith(".so"):
+            self._show_file(current.text())
 
     def changeEvent(self, event):
         if event.type() == QEvent.Type.LanguageChange:

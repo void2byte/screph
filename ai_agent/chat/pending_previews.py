@@ -64,8 +64,7 @@ class PendingToolPreviews:
                 or not request.request_id.startswith(turn_id + ":")):
             raise ValueError("agent.preview_authority_invalid")
         request = deepcopy(request)
-        size = len(json.dumps({"input": dict(request.input_payload), "context": request.context.__dict__},
-                              ensure_ascii=False, allow_nan=False).encode("utf-8"))
+        size = _request_size(request)
         if size > self.MAX_ITEM_BYTES:
             raise ValueError("agent.preview_authority_too_large")
         self._expire()
@@ -73,6 +72,34 @@ class PendingToolPreviews:
             raise ValueError("agent.preview_authority_duplicate")
         self._items[token] = PendingToolPreview(request, token, adapter_key, owner, turn_id, task_id,
             tuple(revisions), tuple(images), monotonic(), size)
+        self._trim()
+
+    def accept_first_save(self, adapters, *, session_id, turn_id, task_id, path):
+        """Only Selector can revalidate an element plan when its document gets a file."""
+        self._expire()
+        for token, pending in self._items.items():
+            context = pending.request.context
+            if (pending.turn_id != turn_id or pending.task_id != task_id or context.session_id != session_id
+                    or context.project_path or pending.adapter_key != "selector_commands"
+                    or adapters.get(pending.adapter_key) is not pending.owner or len(pending.revisions) != 1):
+                continue
+            key, owner, revision = pending.revisions[0]
+            if key != pending.adapter_key or owner is not pending.owner:
+                continue
+            request = replace(pending.request, context=replace(context, project_path=path))
+            size = _request_size(request)
+            if size > self.MAX_ITEM_BYTES:
+                continue
+            try:
+                updated = owner.preview_after_first_save(token, revision, path)
+            except (ValueError, RuntimeError, LookupError):
+                # The original invocation will fail the usual stale-context check.
+                continue
+            self._items[token] = replace(pending, request=request, revisions=((key, owner, updated),),
+                                         size_bytes=size)
+        self._trim()
+
+    def _trim(self):
         while len(self._items) > self.MAX_ITEMS or sum(item.size_bytes for item in self._items.values()) > self.MAX_TOTAL_BYTES:
             self._release(self._items.popitem(last=False)[1])
 
@@ -107,6 +134,11 @@ class PendingToolPreviews:
         discard = getattr(pending.owner, "discard_preview_token", None)
         if callable(discard):
             discard(pending.token)
+
+
+def _request_size(request):
+    return len(json.dumps({"input": dict(request.input_payload), "context": request.context.__dict__},
+                          ensure_ascii=False, allow_nan=False).encode("utf-8"))
 
 
 def _arguments(request):

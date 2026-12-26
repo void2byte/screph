@@ -156,7 +156,6 @@ class _FakeStreamingWorkspaceRuntime(_FakeWorkspaceActionRuntime):
         self.settings = SimpleNamespace(
             policy=AgentPolicy(),
             attachment_retention_mode="metadata_only",
-            show_redaction_report=True,
         )
         self.history_store = None
 
@@ -414,8 +413,8 @@ def test_workspace_chat_wraps_long_lines_without_width_growth(tmp_path):
     )
     assert window.views.task_edit.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Expanding
     assert window.views.task_edit.parent() is window.views.composer_frame
-    assert window.views.llm_model_selector.parent() is window.views.composer_frame
-    assert window.views.send_btn.parent() is window.views.composer_frame
+    assert window.views.composer_frame.isAncestorOf(window.views.llm_model_selector)
+    assert window.views.send_btn.parent() is window.views.composer_footer
 
     long_line = "x" * 10000
     store.append_message(role="user", content=long_line)
@@ -433,11 +432,15 @@ def test_workspace_chat_wraps_long_lines_without_width_growth(tmp_path):
     assert window.width() == max(420, initial_minimum_hint)
     assert frame.width() <= window.views.tabs.width()
     send_rect = window.views.send_btn.geometry()
-    clear_rect = window.views.clear_input_btn.geometry()
+    tools_rect = window.views.composer_menu_button.geometry()
     assert frame.contentsRect().contains(
         window.views.send_btn.mapTo(frame, window.views.send_btn.rect().center())
     )
-    assert not send_rect.intersects(clear_rect)
+    assert not send_rect.intersects(tools_rect)
+    assert abs(send_rect.center().y() - tools_rect.center().y()) <= 1
+    assert window.views.clear_input_action in window.views.composer_menu.actions()
+    window.views.clear_input_action.trigger()
+    assert not window.views.task_edit.toPlainText()
 
 
 def test_workspace_composer_enter_uses_send_button_and_shift_enter_keeps_newline(tmp_path):
@@ -471,7 +474,7 @@ def test_workspace_composer_enter_uses_send_button_and_shift_enter_keeps_newline
         window.views.set_chat_input_enabled(False, can_stop=True)
         assert not window.views.stop_btn.isHidden() and window.views.stop_btn.isEnabled()
         assert composer.isEnabled() and window.views.clear_input_action.isEnabled()
-        assert not window.views.conversation_controls.isEnabled()
+        assert not window.views.conversation_controls.backend.isEnabled()
         assert not window.views.conversation_controls.options_menu.isEnabled()
         QTest.keyClick(composer, Qt.Key.Key_Return)
         assert clicks == [True, True] and not stops

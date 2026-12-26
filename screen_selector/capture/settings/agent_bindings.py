@@ -66,7 +66,6 @@ def bind_capture(editor):
         "action_sequence": "action_sequence_settings",
         "automation_context": "automation_context_settings",
         "user_actions": "user_action_settings",
-        "privacy": "privacy_settings",
         "action_cv": "action_cv_consumer_settings",
         "timeline": "action_timeline_settings",
         "input_diagnostics": "input_diagnostics_settings",

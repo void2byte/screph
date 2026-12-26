@@ -7,6 +7,37 @@ import numpy as np
 MASK_OPERATIONS = ("union", "intersection", "subtract", "xor")
 
 
+def merge_rasters(rasters, *, kind: str) -> np.ndarray:
+    """Reduce aligned branches without stacking full-size arrays or weighting by order."""
+    if kind not in {"image", "mask"} or not rasters:
+        raise ValueError("Expected one or more images or masks.")
+    first = rasters[0]
+    for raster in rasters:
+        if not isinstance(raster, np.ndarray) or not raster.size or raster.dtype.kind not in "buif":
+            raise ValueError("Expected a nonempty numeric raster.")
+        if raster.shape != first.shape:
+            raise ValueError("Raster dimensions and channels must match.")
+        if raster.dtype.kind == "f" and not np.isfinite(raster).all():
+            raise ValueError("Raster pixels must be finite.")
+    dtype = np.result_type(*(raster.dtype for raster in rasters))
+    if kind == "mask":
+        result = first.astype(dtype, copy=True)
+        for raster in rasters[1:]:
+            np.maximum(result, raster, out=result)
+        return result
+    if len(rasters) == 1:
+        return first.copy()
+    result = first.astype(np.float64, copy=True)
+    for raster in rasters[1:]:
+        np.add(result, raster, out=result)
+    result /= len(rasters)
+    if dtype.kind in "bui":
+        np.rint(result, out=result)
+    if not np.isfinite(result).all():
+        raise ValueError("Image mean produced non-finite pixels.")
+    return result.astype(dtype, copy=False)
+
+
 def combine_masks(mask_a, mask_b, operation="union"):
     if operation not in MASK_OPERATIONS:
         raise ValueError("Unknown mask operation.")

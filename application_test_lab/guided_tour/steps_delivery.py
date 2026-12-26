@@ -65,7 +65,7 @@ class DeliverySteps:
         for name, expected in self.export_hashes.items():
             if digest((self.project_root / name).read_bytes()) != expected:
                 raise AssertionError('CV-код изменился между сохранением и запуском')
-        if digest((self.project_root / 'tour_detector.py').read_bytes()) != self.code_hashes['helper']:
+        if digest((self.project_root / self.code_hashes['helper_file']).read_bytes()) != self.code_hashes['helper']:
             raise AssertionError('Учебный алгоритм изменился перед запуском')
         from ..runtime_commands import script_python
         python = script_python(self.selector.settings_manager, self.context.python_executable)

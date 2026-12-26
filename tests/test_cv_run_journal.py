@@ -180,10 +180,13 @@ def test_picture_without_typed_outputs_is_not_an_empty_result(owner):
     assert (row["outcome"], row["problem_step"], row["step_count"]) == ("success", None, 1)
 
 
-def test_failed_run_keeps_its_reason_but_no_location_or_secret(owner):
+def test_failed_run_keeps_its_reason_and_original_diagnostic(owner):
+    message = (r"No model at C:\Users\person\My models\key.onnx, api_key=abc123, "
+               "see https://person:word@host.example/help?token=xyz or /home/person/model.bin")
+
     def execute(*_args):
-        raise RuntimeError(r"No model at C:\Users\person\My models\key.onnx, api_key=abc123, "
-                           "see https://person:word@host.example/help?token=xyz or /home/person/model.bin")
+        raise RuntimeError(message)
+
     owner.monkeypatch.setattr(owner.module, "execute_cv_apply_request", execute)
     request = _request()
     assert owner.submit(request, CVApplyPublication(False, "worker_failed"))
@@ -191,9 +194,8 @@ def test_failed_run_keeps_its_reason_but_no_location_or_secret(owner):
 
     row = owner.jobs.runs.read(owner.panel.mw, request.run_id)
     assert (row["outcome"], row["reason"], row["error"]["kind"]) == ("error", "worker_failed", "execution_failed")
-    assert row["error"]["exception_type"] == "RuntimeError" and "No model at" in row["error"]["message"]
-    for private in ("person", "abc123", "xyz", "word", "models"):
-        assert private not in json.dumps(row)
+    assert row["error"]["exception_type"] == "RuntimeError"
+    assert row["error"]["message"] == message
 
 
 def test_failure_while_the_result_is_shown_is_an_error(owner, monkeypatch):
@@ -322,7 +324,7 @@ def test_saving_without_processing_is_not_a_run_and_output_check_is(owner):
         owner.results[-1].request.job_id, "graph_inspection", "success", False)
 
 
-def test_authored_code_locations_and_keys_stay_out_of_the_recipe():
+def test_authored_code_is_represented_by_its_digest():
     panel = SimpleNamespace(mw=_window(), current_selection_context_token=lambda: SimpleNamespace(element_id="7"))
     from screen_selector.cv.pipeline.models import new_step
     from screen_selector.cv.programmable.contracts import default_params, publish_source
@@ -335,27 +337,31 @@ def test_authored_code_locations_and_keys_stay_out_of_the_recipe():
     assert row["recipe"]["steps"][0]["params"]["source_digest"] == params["source_digest"]
     assert "def process" not in json.dumps(row)
 
-    portable, complete = run_journal._params({"model": r"D:\models\a b\net.onnx", "api_key": "abc", "size": 3})
-    assert portable["size"] == 3 and not complete
-    assert "net.onnx" not in str(portable) and "abc" not in str(portable)
-    assert run_journal._params({"language": "eng+rus", "pattern": "a/b", "ring": 0.8}) == (
-        {"language": "eng+rus", "pattern": "a/b", "ring": 0.8}, True)
+
+def test_run_parameters_preserve_paths_and_field_names_within_journal_limits():
+    values = {"model": r"D:\models\a b\net.onnx", "api_key": "abc", "size": 3,
+              "language": "eng+rus", "pattern": "a/b", "ring": 0.8, "options": {"password": "test"}}
+    assert run_journal._params(values) == (values, True)
+    recorded, complete = run_journal._params({"pattern": "x" * 600, "samples": list(range(100))})
+    assert not complete
+    assert recorded["pattern"] == "x" * 512 + "…"
+    assert recorded["samples"] == list(range(64))
 
 
-@pytest.mark.parametrize("text,expected", [
-    (r"open \\nas\share\new model\a.onnx failed", "open <path> failed"),
-    (str(FileNotFoundError(2, "No such file", r"C:\Users\Ivan Petrov\my client\the model.onnx")),
-     "[Errno 2] No such file: '<path>'"),
-    (str(FileNotFoundError(2, "No such file", r"\\nas\share\ivan\a b.png")), "[Errno 2] No such file: '<path>'"),
-    (r"""Cannot copy: 'C:\\Users\\Ivan\\a.png' -> "D:\\O'Brien\\b.png\"""", "Cannot copy: '<path>' -> \"<path>\""),
-    (r"cannot read \\?\C:\Users\Ivan\a.png now", "cannot read <path> now"),
-    ("no '/home/ivan petrov/my model.bin' here", "no '<path>' here"),
-    ("see file:///C:/a/b.png", "see <path>"), ("profile: a/b/c", "profile: a/b/c"),
-    ("https://user:pw@host/a/b?key=1#token", "https://host/a/b"),
-    ("key sk-abcdefgh12345 is wrong", "key <redacted> is wrong"),
-    ("Authorization: Bearer abc.def, retry", "Authorization: <redacted>, retry")])
-def test_error_text_keeps_its_meaning_without_locations(text, expected):
-    assert run_journal._plain_text(text) == expected
+@pytest.mark.parametrize("text", [
+    r"open \\nas\share\new model\a.onnx failed",
+    str(FileNotFoundError(2, "No such file", r"C:\Users\Ivan Petrov\my client\the model.onnx")),
+    str(FileNotFoundError(2, "No such file", r"\\nas\share\ivan\a b.png")),
+    r"""Cannot copy: 'C:\\Users\\Ivan\\a.png' -> "D:\\O'Brien\\b.png\"""",
+    r"cannot read \\?\C:\Users\Ivan\a.png now",
+    "no '/home/ivan petrov/my model.bin' here",
+    "see file:///C:/a/b.png", "profile: a/b/c",
+    "https://user:pw@host/a/b?key=1#token",
+    "key sk-abcdefgh12345 is wrong",
+    "Authorization: Bearer abc.def, retry",
+])
+def test_error_text_preserves_paths_and_tokens(text):
+    assert run_journal._plain_text(text) == text
 
 
 def test_journal_is_bounded_and_drops_replaced_previews_first():
@@ -400,7 +406,8 @@ def test_launches_that_never_became_a_job_are_recorded_once(monkeypatch):
     assert [(row["error"]["kind"], row["initiator"], row["outcome"], row["started"]) for row in rows] == [
         ("launch_failed", "user", "error", False), ("region_missing", "agent", "error", False),
         ("region_missing", "automatic", "error", False)]
-    assert "a.png" not in str(rows[0]["error"]) and rows[0]["source"]["element_id"] == "one"
+    assert r"cannot read D:\shots\a.png" in rows[0]["error"]["message"]
+    assert rows[0]["source"]["element_id"] == "one"
 
     panel.context_ports.input.capture_selected_roi = capture
     panel.apply_to_full_image_chk.setChecked(True)

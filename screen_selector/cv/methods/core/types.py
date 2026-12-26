@@ -77,6 +77,7 @@ class CVInputPort:
     label: str = ""
     optional: bool = False
     description: str = ""
+    multi_input: bool = False
 
 
 @dataclass(frozen=True)
@@ -414,6 +415,9 @@ class CVResult:
     spatial_update: Any = None
     status: CVResultStatus | str | None = None
     issues: Tuple[CVIssue, ...] = ()
+    # Named outputs belong to the producing graph node. A CVFrame only has
+    # one slot per kind and cannot carry two independent masks, images, etc.
+    port_outputs: Dict[str, Any] | None = None
 
     @classmethod
     def from_any(cls, value: Any) -> "CVResult":

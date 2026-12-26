@@ -20,7 +20,6 @@ from .history_retention import (
     execute_agent_history_prune,
     preview_agent_history_prune,
 )
-from .redaction import redact_context_payload
 
 logger = logging.getLogger(__name__)
 
@@ -78,17 +77,6 @@ class AgentHistoryStore:
     ) -> Path:
         context = _context_payload(request)
         project_path = str(context.get("project_path") or "").strip()
-        protected_payload = redact_context_payload(
-            {
-                "context": context,
-                "message": result.message,
-                "input_payload": _jsonable_mapping(request.input_payload),
-                "preview_payload": _jsonable_mapping(result.preview_payload),
-                "output_payload": _jsonable_mapping(result.output_payload),
-                "warnings": list(result.warnings),
-            }
-        )
-        persisted = _jsonable_mapping(protected_payload.payload)
         event = {
             "ts": _now_iso(),
             "event": f"action_{phase}",
@@ -96,24 +84,17 @@ class AgentHistoryStore:
             "action_kind": result.kind or request.kind,
             "competence": result.competence,
             "status": result.status.value,
-            "message": persisted.get("message", ""),
+            "message": result.message,
             "error_code": result.error_code,
             "confirmed": bool(request.confirmed),
             "preview_token_digest": _opaque_token_digest(
                 request.preview_token or result.preview_token
             ),
-            "context": _jsonable_mapping(persisted.get("context")),
-            "input_payload": _jsonable_mapping(
-                persisted.get("input_payload")
-            ),
-            "preview_payload": _jsonable_mapping(
-                persisted.get("preview_payload")
-            ),
-            "output_payload": _jsonable_mapping(
-                persisted.get("output_payload")
-            ),
-            "warnings": list(persisted.get("warnings") or ()),
-            "redaction_report": protected_payload.report,
+            "context": context,
+            "input_payload": dict(request.input_payload),
+            "preview_payload": dict(result.preview_payload),
+            "output_payload": dict(result.output_payload),
+            "warnings": list(result.warnings),
         }
         path = self.append_event(event)
         if self.mirror_project_history and project_path:
@@ -121,7 +102,7 @@ class AgentHistoryStore:
             self._append_line(mirror_path, event)
             self._prune_if_due(mirror_path)
         if self.auto_save_turn_docs and _is_completed_action(phase, result):
-            self._write_action_turn(request=request, result=result, phase=phase)
+            self._write_action_turn(request=request, result=result, phase=phase, context=context)
         return path
 
     def _write_action_turn(
@@ -130,11 +111,11 @@ class AgentHistoryStore:
         request: ActionRequest,
         result: ActionResult,
         phase: str,
+        context: dict[str, Any],
     ) -> None:
         from .chat.session_storage import RUNTIME_ACTIONS
         from .chat.workspace_store import AgentWorkspaceStore
 
-        context = _context_payload(request)
         session_id = str(context.get("session_id") or RUNTIME_ACTIONS).strip()
         request_id = str(request.request_id or uuid4().hex).strip()
         compact = {
@@ -144,7 +125,7 @@ class AgentHistoryStore:
                 "preview_token_digest": _opaque_token_digest(
                     request.preview_token
                 ),
-                "input_payload": _jsonable_mapping(request.input_payload),
+                "input_payload": dict(request.input_payload),
             },
             "result": {
                 "kind": result.kind,
@@ -155,12 +136,11 @@ class AgentHistoryStore:
                 "preview_token_digest": _opaque_token_digest(
                     result.preview_token
                 ),
-                "preview_payload": _jsonable_mapping(result.preview_payload),
-                "output_payload": _jsonable_mapping(result.output_payload),
+                "preview_payload": dict(result.preview_payload),
+                "output_payload": dict(result.output_payload),
                 "warnings": list(result.warnings),
             },
         }
-        redacted = redact_context_payload({"context": context, **compact})
         store = AgentWorkspaceStore(
             sessions_root=self.sessions_root,
             session_id=session_id,
@@ -177,11 +157,8 @@ class AgentHistoryStore:
             title=f"{phase.title()}: {result.kind or request.kind}",
             summary=result.message or f"{result.kind or request.kind}: {result.status.value}",
             status=result.status.value,
-            context_snapshot=_jsonable_mapping(redacted.payload.get("context", {})),
-            action_plan={
-                "request": _jsonable_mapping(redacted.payload.get("request", {})),
-                "result": _jsonable_mapping(redacted.payload.get("result", {})),
-            },
+            context_snapshot=context,
+            action_plan=compact,
             execution_events=(
                 {
                     "event": f"action_{phase}",
@@ -190,7 +167,6 @@ class AgentHistoryStore:
                     "status": result.status.value,
                 },
             ),
-            redaction_report=redacted.report,
             metadata={
                 "phase": phase,
                 "request_id": request_id,
@@ -318,21 +294,8 @@ def _context_payload(request: ActionRequest) -> dict[str, Any]:
         "subject_id": context.subject_id,
         "project_path": context.project_path,
         "session_id": context.session_id,
-        "metadata": _jsonable_mapping(context.metadata),
+        "metadata": context.metadata,
     }
-
-
-def _jsonable_mapping(value: Any) -> dict[str, Any]:
-    if not isinstance(value, dict):
-        try:
-            value = dict(value or {})
-        except Exception:
-            return {}
-    try:
-        json.dumps(value, ensure_ascii=False, default=str)
-        return dict(value)
-    except Exception:
-        return json.loads(json.dumps(value, ensure_ascii=False, default=str))
 
 
 def _opaque_token_digest(value: object) -> str:

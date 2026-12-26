@@ -63,6 +63,53 @@ def test_dialogue_of_a_connected_agent_opens_in_the_window_and_starts_no_model(c
     assert (window.store.session_id, window.views.task_edit.toPlainText()) == (own, "Черновик для агента Screph")
 
 
+def test_archived_message_search_restores_mcp_controls_and_keeps_both_drafts(chat, connected, qtbot):
+    from PySide6.QtCore import Qt
+    from runtime.agent_hosts.mcp_server import McpClient
+    from tests.test_agent_session_archive import age_connected, one_pass
+
+    window, service = chat.window, connected.service
+    client = McpClient("claude-code", "1" * 32)
+    service.inbox(client, conversation_id=connected.code)
+    service.reply(client, key="done", outcome="done", conversation_id=connected.code,
+                  message_id=f"{connected.code}-1", text="Сдвинул на восемь пикселей")
+    store = age_connected(service, connected.code, 100, qtbot)
+    one_pass(store.sessions_root)
+    assert not store.paths.session_dir.exists()
+    views = window.views
+    views.task_edit.setPlainText("Мой черновик")
+    own = window.store.session_id
+    window.conversations.refresh()
+    panel = views.history_panel
+    panel.archive_button.click()
+    panel.search.setText("восемь пикселей")
+    qtbot.waitUntil(lambda: panel.entries.count() == 1, timeout=WAIT)
+    item = panel.entries.item(0)
+    assert item.data(Qt.ItemDataRole.UserRole) == connected.session_id
+    assert "Claude Code" in item.text() and not store.paths.session_dir.exists()
+    qtbot.mouseClick(panel.entries.viewport(), Qt.MouseButton.LeftButton,
+                     pos=panel.entries.visualItemRect(item).center())
+    qtbot.waitUntil(lambda: window.connected_dialogue == connected.code, timeout=WAIT)
+    page = views.connected_chat
+    qtbot.waitUntil(lambda: page.recipient is not None, timeout=WAIT)
+    assert views.title_label.text() == "Агент MCP" and "Claude Code" in page.recipient_label.text()
+    assert page.isVisible() and not views.composer_frame.isVisible() and views.codex_desktop_btn.isHidden()
+    panel.search.clear()
+    panel.archive_button.click()
+    page.field.setPlainText("Ещё левее")
+    page.send_button.click()
+    qtbot.waitUntil(lambda: not page.field.toPlainText(), timeout=WAIT)
+    assert service.state(connected.code)["rows"][-1]["content"] == "Ещё левее"
+    qtbot.waitUntil(lambda: page.phrase_button.isVisible() or page.footer.more.isVisible(), timeout=WAIT)
+    assert any(item["state"] == "queued" for item in page._state["messages"].values())
+    page.field.setPlainText("Черновик MCP")
+    window.conversations.open(own)
+    assert views.task_edit.isVisible() and views.task_edit.toPlainText() == "Мой черновик"
+    window.conversations.open(connected.session_id)
+    assert page.isVisible() and page.field.toPlainText() == "Черновик MCP"
+    assert not chat.sent
+
+
 def test_the_next_start_returns_to_the_connected_agent(chat, connected, qtbot):
     window, own = chat.window, chat.window.store.session_id
     window.conversations.show_screph()

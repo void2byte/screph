@@ -144,6 +144,9 @@ class MethodRegistry:
                     str(getattr(method, "step_type", "") or ""),
                     id(method),
                     _method_is_visible(method),
+                    # The graph catalog caches translated descriptors. Qt can
+                    # switch languages without replacing any registered method.
+                    str(getattr(method, "display_name", "") or ""),
                 )
                 for name, method in self._by_name[resolved_mode].items()
             )

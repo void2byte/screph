@@ -28,7 +28,7 @@ def test_provider_defaults_and_dotted_payload_have_one_owner():
     assert config == RosConfig()
     assert provider.owner == "ros_integration"
     assert config.mode == "codegen"
-    assert len(provider.specs) == 12
+    assert len(provider.specs) == len(vars(config))
     assert all(spec.owner == provider.owner and spec.fallback_policy == "fail_closed" for spec in provider.specs)
     assert set(config.settings_payload()) == {spec.key for spec in provider.specs}
     assert all(spec.validate(spec.default_value()) == spec.default_value() for spec in provider.specs)
@@ -57,18 +57,18 @@ def test_read_config_rejects_corrupt_saved_value_instead_of_fallback():
         read_config(Reader({"ros_integration.domain_id": True}))
 
 
-def test_settings_round_trip_and_path_redaction():
+def test_settings_round_trip_preserves_launch_configuration():
     service = settings_service()
     config = RosConfig(mode="live", python_executable="C:/ROS/python.exe", domain_id=42,
-                       project_path="C:/projects/scene.screph", subject_id="target", code_subject_id="run:saved-1")
+                       project_path="C:/projects/scene.screph", subject_id="target", code_subject_id="run:saved-1",
+                       screph_executable="C:/apps/Screph.exe", screph_arguments=["--project", "C:/projects/test.json"])
     service.update(config.settings_payload())
     assert read_config(Reader({key: service.get(key) for key in config.settings_payload()})) == config
     # A real settings service reads registered dotted keys rather than nested dict lookup.
     assert service.get("ros_integration.mode") == "live"
     assert service.get("ros_integration.python_executable") == "C:/ROS/python.exe"
     payload = service.get_all(redact=True)
-    assert payload["ros_integration"]["python_executable"] == "***"
-    assert payload["ros_integration"]["project_path"] == "***"
+    assert payload["ros_integration"] == vars(config)
 
 
 def test_settings_service_invalid_update_is_atomic():

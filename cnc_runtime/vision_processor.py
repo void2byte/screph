@@ -7,10 +7,11 @@ from pathlib import Path
 import queue
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
-from .screph_bridge import inspect_package, inside, sha, read_json, MAX_BYTES, frame_hash, NoNewFrame
+from .screph_bridge import inspect_package, inside, sha, read_json, MAX_BYTES, frame_hash, NoNewFrame, _child_command
 from .vision_map import adapt, ROLES
 from . import vision_wire
 import numpy as np
@@ -51,10 +52,11 @@ class Processor:
                 p.write_bytes(data)
             self.work=self.base/"data";self.work.mkdir()
             self.responses=queue.Queue(maxsize=2)
-            child=Path(__file__).with_name("vision_processor_child.py")
+            command=_child_command(python,'vision_processor_child',[package,self.kind,self.work],self.base/'runtime',
+                                   native='__compiled__' in globals() and sys.platform=='linux')
             env=os.environ.copy();env["OPENBLAS_NUM_THREADS"]="1";env["OMP_NUM_THREADS"]="1"
             from .process_tree import ProcessTree
-            self.tree=ProcessTree([str(python),"-I","-B",str(child),str(package),self.kind,str(self.work)],
+            self.tree=ProcessTree(command,
                 stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env)
             self.process=self.tree.process
             def errors():

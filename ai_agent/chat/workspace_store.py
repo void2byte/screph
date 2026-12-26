@@ -33,8 +33,7 @@ from .contracts import (
     AgentStoredAttachment,
     AgentTimelineEvent,
 )
-from .session_storage import archived_rows, dialogue_folders, is_archived
-from ..redaction import RedactionPolicy, redact_context_payload
+from .session_storage import archived_rows, archived_search_text, dialogue_folders, is_archived
 
 logger = logging.getLogger(__name__)
 _MAX_JSONL_RECORD_BYTES = 8 * 1024 * 1024
@@ -413,15 +412,9 @@ class AgentWorkspaceStore:
         message_id: str = "",
         action_id: str = "",
         metadata: dict[str, Any] | None = None,
-        redaction_policy: RedactionPolicy | None = None,
     ) -> dict[str, Any]:
         self.ensure_session()
-        redaction_result = redact_context_payload(
-            _jsonable_mapping(payload),
-            policy=redaction_policy,
-        )
-        context_payload = _jsonable_mapping(redaction_result.payload)
-        redaction_report = _jsonable_mapping(redaction_result.report)
+        context_payload = _jsonable_mapping(payload)
         snapshot_id = f"ctx_{uuid4().hex}"
         created_at = datetime.now(timezone.utc).isoformat(timespec="microseconds")
         snapshot = {
@@ -437,7 +430,6 @@ class AgentWorkspaceStore:
             "message_id": str(message_id or ""),
             "action_id": str(action_id or ""),
             "payload": context_payload,
-            "redaction_report": redaction_report,
             "metadata": _jsonable_mapping(metadata),
             "created_at": created_at,
         }
@@ -469,7 +461,6 @@ class AgentWorkspaceStore:
         artifact_refs: Iterable[Mapping[str, Any]] | None = None,
         before_snapshots: Mapping[str, Any] | None = None,
         after_snapshots: Mapping[str, Any] | None = None,
-        redaction_report: Mapping[str, Any] | None = None,
         metadata: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         self.ensure_session()
@@ -487,7 +478,6 @@ class AgentWorkspaceStore:
             artifact_refs=artifact_refs,
             before_snapshots=before_snapshots,
             after_snapshots=after_snapshots,
-            redaction_report=redaction_report,
             metadata=metadata,
         )
         self._refresh_session_index_safe()
@@ -773,21 +763,35 @@ def search_workspace_sessions(
     limit: int = 100,
 ) -> list[dict[str, Any]]:
     """Full-text search over live and archived sessions, newest first."""
-    needle = str(query or "").strip().lower()
-    sessions = list_workspace_sessions(sessions_root, limit=10_000, archived=True)
-    if not needle:
-        return sessions[: max(1, int(limit))]
-    tokens = [part for part in needle.split() if part]
-    matches: list[dict[str, Any]] = []
-    for row in sessions:
-        blob = _session_search_blob(row)
-        if all(token in blob for token in tokens):
-            item = dict(row)
-            item["match_excerpt"] = _match_excerpt(blob, tokens[0])
-            matches.append(item)
-            if len(matches) >= max(1, int(limit)):
-                break
+    root = Path(sessions_root) if sessions_root else default_sessions_root()
+    if not query.strip():
+        return list_workspace_sessions(root, limit=limit, archived=True)
+    indexed = list_workspace_sessions(root, limit=10_000, search_text=False, archived=True)
+    matches = []
+    for row in search_session_rows(root, indexed, query):
+        matches.append(row)
+        if len(matches) >= max(1, int(limit)):
+            break
     return matches
+
+
+def search_session_rows(root: Path, indexed: Iterable[dict[str, Any]], query: str) -> Iterator[dict[str, Any]]:
+    """Read one search index at a time. Never recreate a folder that moved to the archive during a search."""
+    tokens = query.lower().split()
+    if not tokens:
+        return
+    for row in indexed:
+        session_id = row["session_id"]
+        if row.get("archived"):
+            text = archived_search_text(root, session_id)
+        else:
+            paths = AgentSessionPaths(root=root, session_id=session_id)
+            text = _load_json_object(paths.session_index_json).get("search_text", "")
+        item = dict(row, search_text=text)
+        blob = _session_search_blob(item)
+        if all(token in blob for token in tokens):
+            item["match_excerpt"] = _match_excerpt(blob, tokens[0])
+            yield item
 
 
 def archive_description(paths: AgentSessionPaths) -> dict[str, Any]:
@@ -1149,7 +1153,6 @@ def write_workspace_turn_process_files(
     artifact_refs: Iterable[Mapping[str, Any]] | None = None,
     before_snapshots: Mapping[str, Any] | None = None,
     after_snapshots: Mapping[str, Any] | None = None,
-    redaction_report: Mapping[str, Any] | None = None,
     metadata: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     normalized_turn_id = _normalize_turn_id(turn_id)
@@ -1183,15 +1186,6 @@ def write_workspace_turn_process_files(
                 turn_dir / "artifact_refs.json",
                 {"schema_version": 1, "artifact_refs": artifact_ref_rows},
                 label="artifact_refs",
-            )
-        )
-    redaction_payload = _jsonable_mapping(redaction_report)
-    if redaction_payload:
-        file_refs.append(
-            _write_turn_json_file(
-                turn_dir / "redaction_report.json",
-                redaction_payload,
-                label="redaction_report",
             )
         )
     file_refs.extend(

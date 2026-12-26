@@ -164,21 +164,62 @@ the numbers. It is available in every program mode except GUI automation.
 
 ## Custom operations
 
-The operation list offers **"Python code"** and **"AI request"**. Describe the task by text or voice and define the inputs and outputs.
+The operation list offers **"Python code"** and **"VLM request"**. Describe the task by text or voice and define the inputs and outputs.
 For a "Python code" operation, you can generate the source with the selected model or
 open the editor and write Python yourself. Check and save
-the code before running. An "AI request" operation processes data with the selected model
-following your instruction; sending a connected image is turned on separately.
+the code before running.
+
+**VLM request** gives you access to general-purpose vision-language models.
+For example, ask a model to read a number on screen, compare two images or
+select objects from a detector's results. Some connected models only accept
+text. To send an image or mask, select a model that supports images and enable
+**Allow sending images and masks to the model**.
 
 Save a configured operation under your own name to choose it again.
 The single-operation list shows variants for which an image is enough.
-Use an operation with mandatory contours, text or other inputs in a
-graph and connect the corresponding connections. Without input data the operation does not work.
+Use a graph for required contours, text or multiple images.
+A VLM request needs at least one connected input.
+To compare several images, click “+” on the image row, name each input
+and refer to those names in the instruction. You can also add two text
+outputs such as `summary` and `details`. The card collects both answers
+in one request. Connect each input separately. You can leave inputs
+marked optional unconnected.
 
-A run is performed by the explicit "Run and save" action. Changing settings
-does not execute user code and does not send a model request automatically.
+A Python code card can define its ports in the source editor. This example
+splits bright and dark regions of one image into two masks.
+
+```python
+INPUTS = {"image": "image"}
+OUTPUTS = {"light": "mask", "dark": "mask"}
+
+def process(inputs):
+    import numpy as np
+    pixels = inputs["image"]
+    gray = pixels if pixels.ndim == 2 else pixels[:, :, :3].mean(axis=2)
+    light = (gray >= 128).astype(np.uint8) * 255
+    return {"light": light, "dark": 255 - light}
+```
+
+Save the code and apply the card settings. Connect an image to `image`.
+Route `light` and `dark` to separate branches. For a pair of images,
+declare `INPUTS = {"left": "image", "right": "image"}` and read each by key.
+Use `"roi": "mask?"` for an optional mask. Check `"roi" in inputs` before using it.
+A card with `INPUTS = {}` can produce its own data using `OUTPUTS = {"data": "values"}`.
+
+If the number of images can vary, declare `INPUTS = {"frames": "image+"}`
+or check **×N** in the form. Connect several outputs to `frames`.
+The script receives a list in `inputs["frames"]` even with a single image.
+For an optional list use `"image*"` and `inputs.get("frames", [])`.
+If order matters, use separately named inputs.
+
+Declare the dictionaries at the top level using string literals. Omit either
+dictionary to configure that side in the form. Click **+** to add another
+port of the same kind. Reconnect any ports you rename. Saving reads the
+declarations without running the script. Review the new version before
+execution. Authorized Python code can run in preview. Click **Run and save**
+to save the result.
 Python code runs with the permissions of your account; a separate process limits
-time and memory but does not isolate the file system and network. An "AI request"
+time and memory but does not isolate the file system and network. A "VLM request"
 operation may make a paid request on each new explicit run. A model error or refusal
 is shown as an error, not as the absence of found objects.
 
@@ -572,6 +613,13 @@ A graph is for workflows with branches and several inputs that a simple list can
 4. Read the status line and fix the problems that block the run.
 5. Click **"Run and save"**.
 
+Drag from the same output again to add a branch. If several inputs match,
+drop on the intended connector. An input marked **×N** accepts multiple
+connections. Each ordinary input accepts one source. Drag a connected
+ordinary input to change its destination. To change the source, hold Shift
+and drag from the output, choosing a branch if needed. Dropping on empty
+canvas while reconnecting removes the connection.
+
 An error in a branch that does not lead to the selected result or preview
 does not block running a graph for single frames. Such nodes are marked **"Outside selected outputs"**;
 their problems remain warnings. After you connect the branch to the selected
@@ -633,8 +681,14 @@ grayscale is not such an error.
 
 #### Masks, blending and data fields
 
-For common actions in a graph, forms with parameters are available:
+Choose how to combine the branches.
 
+- **Mean of images** accepts one or more images on `images`. All branches
+  have equal weight. Pixel values 15, 45 and 105 yield 55.
+- **Maximum of masks** accepts multiple masks on `masks`. It keeps the highest
+  value at each pixel, preserving intermediate levels. Both operations use
+  every active connection. Inspect each input in the step results to locate
+  a failed branch.
 - **"Mask operations"**: union, intersection, subtraction A minus B
   and exclusive OR. Connect both masks; the example in the form shows which
   white regions are kept. For subtraction, the A/B order matters. A black mask

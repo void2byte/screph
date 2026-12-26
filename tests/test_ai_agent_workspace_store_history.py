@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
-from types import SimpleNamespace
+from types import MappingProxyType, SimpleNamespace
 
 import pytest
 from PySide6.QtGui import QImage
@@ -13,7 +13,6 @@ from ai_agent import AIAgentRuntime, ActionRequest, ActionResult, ActionStatus
 from ai_agent.chat import load_project_mirror_index, load_project_mirror_rows
 from ai_agent.chat.workspace_store import AgentWorkspaceStore
 from ai_agent.history import AgentHistoryStore, load_recent_history
-from ai_agent.redaction import RedactionPolicy
 
 from tests.settings_test_double import MutableSettingsTestDouble
 
@@ -85,7 +84,7 @@ def test_assistant_history_store_writes_main_and_project_mirror(tmp_path):
     assert main_rows[0]["event"] == "action_preview"
     assert main_rows[0]["preview_token_digest"].startswith("sha256:")
     assert "preview-token-history" not in main_path.read_text(encoding="utf-8")
-    assert main_rows[0]["context"]["project_path"] == "[REDACTED_ABSOLUTE_PATH:result.json]"
+    assert main_rows[0]["context"]["project_path"] == str(project_path)
     assert mirror_rows[0]["action_kind"] == "canvas.split_region_grid"
 
 
@@ -114,9 +113,33 @@ def test_action_history_persists_opaque_request_ids_in_distinct_safe_turns(tmp_p
     assert all(len(path.parent.name) <= 120 and ":" not in path.parent.name for path in turn_paths)
 
 
+def test_history_and_turn_keep_the_same_project_fields_without_scanning(tmp_path):
+    store = AgentHistoryStore(
+        history_path=tmp_path / "history.jsonl", sessions_root=tmp_path / "sessions",
+        mirror_project_history=False, auto_save_turn_docs=True,
+    )
+    request = ActionRequest(
+        kind="workspace.view", request_id="read",
+        input_payload=MappingProxyType({"api_key": "sample"}),
+    )
+    result = ActionResult(
+        status=ActionStatus.APPLIED, kind=request.kind, competence="canvas",
+        output_payload=MappingProxyType({"rows": ({"id": 1, "note": "token=example"}, {"id": 2, "note": "safe"})}),
+    )
+    store.append_action(phase="apply", request=request, result=result)
+    audit, = store.load_recent()
+    turn, = (tmp_path / "sessions").glob("**/turns/*/action_plan.json")
+    plan = json.loads(turn.read_text(encoding="utf-8"))
+    assert not turn.with_name("redaction_report.json").exists()
+    assert "redaction_report" not in audit
+    assert audit["input_payload"] == plan["request"]["input_payload"] == {"api_key": "sample"}
+    assert audit["output_payload"] == plan["result"]["output_payload"] == {
+        "rows": [{"id": 1, "note": "token=example"}, {"id": 2, "note": "safe"}],
+    }
+
+
 def test_runtime_records_preview_history(tmp_path):
     from ai_agent.action_registry import AgentActionRegistry
-    from ai_agent.action_router import AgentActionRouter
     from ai_agent.contracts import ActionSpec
 
     registry = AgentActionRegistry()
@@ -131,8 +154,9 @@ def test_runtime_records_preview_history(tmp_path):
     runtime = AIAgentRuntime(
         settings_manager=_FakeSettingsManager(),
         history_store=store,
-        action_router=AgentActionRouter(registry=registry, adapters={"test": adapter}),
+        action_registry=registry,
     )
+    runtime.action_router.adapters["test"] = adapter
     result = runtime.preview_action(ActionRequest(
         kind="test.preview", context=_build_context_snapshot_for_test(subject_id="root"),
     ))
@@ -435,9 +459,6 @@ def test_agent_workspace_store_writes_and_indexes_context_snapshots(tmp_path):
         },
         reason="user_message",
         message_id="msg_demo",
-        redaction_policy=RedactionPolicy(
-            allowed_absolute_path_prefixes=(r"C:\project",),
-        ),
     )
 
     snapshot_path = store.paths.context_snapshots_dir / f"{snapshot['id']}.json"
@@ -445,16 +466,9 @@ def test_agent_workspace_store_writes_and_indexes_context_snapshots(tmp_path):
     snapshots = store.load_context_snapshots(limit=10)
     assert [item["id"] for item in snapshots] == [snapshot["id"]]
     assert snapshots[0]["payload"]["metadata"]["mode"] == "selection"
-    assert snapshots[0]["payload"]["metadata"]["refresh_token"] == (
-        "[REDACTED_SECRET]"
-    )
-    assert snapshots[0]["payload"]["metadata"]["debug_path"] == (
-        "[REDACTED_ABSOLUTE_PATH:secret.txt]"
-    )
-    assert snapshots[0]["redaction_report"]["has_redactions"] is True
-    assert snapshots[0]["redaction_report"]["summary"]["by_reason"][
-        "secret_key"
-    ] == 1
+    assert snapshots[0]["payload"]["metadata"]["refresh_token"] == "secret-refresh-token"
+    assert snapshots[0]["payload"]["metadata"]["debug_path"] == r"C:\Users\demo\secret.txt"
+    assert "redaction_report" not in snapshots[0]
     assert snapshots[0]["message_id"] == "msg_demo"
 
     rows = store.list_sessions(limit=10)
@@ -652,7 +666,6 @@ def test_agent_workspace_store_writes_turn_process_files_and_indexes_them(
         ),
         before_snapshots={"canvas_elements": {"count": 1}},
         after_snapshots={"canvas_elements": {"count": 4}},
-        redaction_report={"has_redactions": False},
     )
 
     turn_dir = store.paths.turn_dir("turn_canvas_split_1")
@@ -665,7 +678,7 @@ def test_agent_workspace_store_writes_turn_process_files_and_indexes_them(
     assert (turn_dir / "artifact_refs.json").exists()
     assert (turn_dir / "before" / "canvas_elements.json").exists()
     assert (turn_dir / "after" / "canvas_elements.json").exists()
-    assert (turn_dir / "redaction_report.json").exists()
+    assert not (turn_dir / "redaction_report.json").exists()
 
     records = store.load_turn_process_records(limit=10)
     assert [record["turn_id"] for record in records] == ["turn_canvas_split_1"]

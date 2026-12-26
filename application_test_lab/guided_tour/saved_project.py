@@ -47,7 +47,7 @@ def freeze_project(descriptor: Path, images: Path, cv_records: dict,
     return manifest
 
 
-def validate_snapshot(manifest: Path) -> dict:
+def validate_snapshot(manifest: Path, *, native_payload: dict[str, bytes] | None = None) -> dict:
     manifest = manifest.resolve(strict=True)
     document = json.loads(manifest.read_text(encoding='utf-8'))
     if document.get('format') != FORMAT or not isinstance(document.get('files'), dict):
@@ -70,7 +70,7 @@ def validate_snapshot(manifest: Path) -> dict:
     if ({'project/main.py', 'project/find_object.py'} & files.keys()
             or any(p.startswith('project/agent-output/') for p in files)):
         raise ValueError('Сохранённый пример уже содержит решение агента')
-    inspect_delivery(owned_file(root, document['descriptor']), document['cv_records'])
+    inspect_delivery(owned_file(root, document['descriptor']), document['cv_records'], native_payload=native_payload)
     return document
 
 

@@ -79,6 +79,7 @@ class VoiceAnnotationHandler(QObject):
         self.voice_session_runtime = voice_session_runtime
         self.widget = None
         self._request: VoiceRequest | None = None
+        self._send_after_terminal = False
         self._starting_request: VoiceRequest | None = None
         self._resetting = False
         self.annotation_update_callback = None
@@ -156,7 +157,10 @@ class VoiceAnnotationHandler(QObject):
                      or self.main_window_ref.tools_panel.shortcut_service.matches("canvas.agent.voice_task", event))):
             event.accept()
             if event.type() == QEvent.Type.KeyPress and not event.isAutoRepeat():
-                self.finalize_annotation()
+                if self._request.review_message and event.key() != Qt.Key.Key_Escape:
+                    self.stop_for_review()
+                else:
+                    self.finalize_annotation()
             return True
         return super().eventFilter(watched, event)
 
@@ -246,7 +250,7 @@ class VoiceAnnotationHandler(QObject):
         return False
 
     def _request_can_finish(self) -> bool:
-        """Words for the agent only join an unsent message, so a changed project does not void them."""
+        """Keep recognized words across project changes. Only the original project may receive a send."""
         return self._is_agent_task(self._request) or self._request_is_current()
 
     def _disconnect_widget_host(self) -> None:
@@ -373,6 +377,7 @@ class VoiceAnnotationHandler(QObject):
         if not request.is_current(self.main_window_ref):
             return False
         self._request = request
+        self._send_after_terminal = False
         self._starting_request = request
         try:
             self._set_editor_active(True)
@@ -381,6 +386,8 @@ class VoiceAnnotationHandler(QObject):
             widget = self._ensure_widget()
             if self._request is not request:
                 return False
+            if request.review_message:
+                widget.set_message_mode(True)
             try:
                 widget.set_voice_session_text(str(initial_text or ""))
             except Exception:
@@ -433,6 +440,8 @@ class VoiceAnnotationHandler(QObject):
     def _discard_current_request(self) -> VoiceRequest | None:
         request = self._request
         self._request = None
+        if request is not None and request.review_message and self.widget is not None:
+            self.widget.set_message_mode(False)
         self._set_editor_active(False)
         return request
 
@@ -446,11 +455,11 @@ class VoiceAnnotationHandler(QObject):
         elif request.kind is VoiceAnnotationSessionKind.ANNOTATION:
             self.annotation_cancelled.emit(request)
 
-    def _consume_completed_text(self, text: str) -> None:
+    def _consume_completed_text(self, text: str, *, send: bool = False) -> None:
         if not self._request_can_finish():
             return
         request = self._request
-        delivery = VoiceDelivery(request, text)
+        delivery = VoiceDelivery(request, text, send=send)
         self._discard_current_request()
         if self._request is None and self.widget is not None:
             self.widget.reset_voice_session_ui(hide_widget=True)
@@ -483,10 +492,10 @@ class VoiceAnnotationHandler(QObject):
                 return current
         return str(fallback or "").strip()
 
-    def _consume_or_cancel_text(self, text: str) -> None:
+    def _consume_or_cancel_text(self, text: str, *, send: bool = False) -> None:
         normalized = str(text or "").strip()
         if normalized:
-            self._consume_completed_text(normalized)
+            self._consume_completed_text(normalized, send=send)
             return
         dropped = self._discard_current_request()
         widget = self.widget
@@ -499,10 +508,17 @@ class VoiceAnnotationHandler(QObject):
             return
         if self._request is None:
             return
-        if self._has_correlated_handle():
+        if self._request.review_message:
+            # Only the checkmark (or Ctrl+Enter in the editor) asks to send a message.
+            if self._has_correlated_handle():
+                self._send_after_terminal = True
+                self.widget.finish_voice_session()
+            else:
+                self._consume_or_cancel_text(self._current_widget_text(), send=True)
+        elif self._has_correlated_handle():
             self._commit_after_terminal = True
-            return
-        self._consume_or_cancel_text(self._current_widget_text())
+        else:
+            self._consume_or_cancel_text(self._current_widget_text())
 
     def _keep_completed_editor_open(self, text: str) -> None:
         widget = self.widget
@@ -543,7 +559,10 @@ class VoiceAnnotationHandler(QObject):
         self._active_voice_session_id = None
         self._active_session_started_monotonic = None
         agent_task = self._is_agent_task(self._request)
-        commit_result = self._commit_after_terminal or agent_task
+        review = self._request.review_message
+        send = self._send_after_terminal and not self._recognition_error_reported
+        self._send_after_terminal = False
+        commit_result = self._commit_after_terminal or (agent_task and not review)
         self._commit_after_terminal = False
         final_text = str(event.final_text or "").strip()
         completed = event.status in {
@@ -552,7 +571,9 @@ class VoiceAnnotationHandler(QObject):
         }
         if completed:
             editor_text = final_text or self._current_widget_text()
-            if commit_result:
+            if send and final_text:
+                self._consume_or_cancel_text(final_text, send=True)
+            elif commit_result or (review and not editor_text):
                 self._consume_or_cancel_text(editor_text)
             else:
                 self._keep_completed_editor_open(editor_text)
@@ -649,7 +670,15 @@ class VoiceAnnotationHandler(QObject):
     def current_session_kind(self) -> str:
         return self._request.kind.value if self._request is not None else ""
 
+    def stop_for_review(self) -> None:
+        """End audio only. The same compact editor stays with this request until the person is done."""
+        if self._has_correlated_handle():
+            self.widget.finish_voice_session()
+        elif self._request is not None:
+            self._keep_completed_editor_open(self._current_widget_text())
+
     def finalize_annotation(self) -> bool:
+        self._send_after_terminal = False
         if not self._request_can_finish():
             return False
         if self._has_correlated_handle():

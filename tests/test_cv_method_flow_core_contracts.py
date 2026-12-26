@@ -662,7 +662,7 @@ def test_validation_checks_required_ports_not_only_payload_kinds() -> None:
     graph = _bound_graph(
         nodes=[
             build_graph_node("source_image", node_id="source"),
-            build_graph_node("merge_image", node_id="merge"),
+            build_graph_node("image_blend", node_id="merge"),
             build_graph_node("result_output", node_id="result"),
         ],
         edges=[
@@ -691,7 +691,7 @@ def test_validation_rejects_output_binding_to_non_sink_node() -> None:
     assert "must reference a result_output" in "\n".join(report.issues)
 
 
-def test_graph_compile_rejects_terminal_method_with_downstream_method() -> None:
+def test_graph_compile_permits_explicit_edges_after_linear_terminal_method() -> None:
     graph = _bound_graph(
         nodes=[
             build_graph_node("source_image", node_id="source"),
@@ -708,11 +708,10 @@ def test_graph_compile_rejects_terminal_method_with_downstream_method() -> None:
 
     plan = compile_graph_spec(graph)
 
-    assert plan.compatible is False
-    assert (
-        "Text / OCR: Terminal method cannot feed downstream method nodes: "
-        "gamma."
-    ) in plan.issues
+    assert plan.compatible
+    assert not plan.linear_pipeline_exportable
+    assert any(item.code == "graph_to_linear_method_contract_unsupported"
+               for item in plan.linear_export_diagnostics)
 
 
 def test_runtime_preflight_uses_compiled_graph_snapshot() -> None:
@@ -995,8 +994,8 @@ def test_merge_rejects_branches_with_different_spatial_generation() -> None:
         edges=[
             new_graph_edge("source", "image", "resize", "image"),
             new_graph_edge("source", "image", "gamma", "image"),
-            new_graph_edge("resize", "image", "merge", "image_a"),
-            new_graph_edge("gamma", "image", "merge", "image_b"),
+            new_graph_edge("resize", "image", "merge", "images", edge_id="input-a"),
+            new_graph_edge("gamma", "image", "merge", "images", edge_id="input-b"),
             new_graph_edge("merge", "image", "result", "image"),
         ],
     )
@@ -1013,7 +1012,7 @@ def test_merge_rejects_branches_with_different_spatial_generation() -> None:
     assert trace_by_id["merge"]["runtime_state"] == "error"
     assert trace_by_id["merge"]["debug"]["coherence_mismatch"][
         "spatial_generation_by_port"
-    ] == {"image_a": 1, "image_b": 0}
+    ] == {"input-a": 1, "input-b": 0}
 
 
 def test_merge_rejects_upstream_error_instead_of_using_other_branch(
@@ -1043,8 +1042,8 @@ def test_merge_rejects_upstream_error_instead_of_using_other_branch(
         ],
         edges=[
             new_graph_edge("source", "image", "failed", "image"),
-            new_graph_edge("failed", "image", "merge", "image_a"),
-            new_graph_edge("source", "image", "merge", "image_b"),
+            new_graph_edge("failed", "image", "merge", "images", edge_id="input-a"),
+            new_graph_edge("source", "image", "merge", "images", edge_id="input-b"),
             new_graph_edge("merge", "image", "result", "image"),
         ],
     )
@@ -1058,28 +1057,28 @@ def test_merge_rejects_upstream_error_instead_of_using_other_branch(
     }.issubset(issues)
     assert issues["method_flow_merge_input_error"]["details"][
         "error_input_ports"
-    ] == ["image_a"]
+    ] == ["images"]
     trace_by_id = {entry["id"]: entry for entry in trace}
     assert trace_by_id["merge"]["runtime_state"] == "error"
-    assert trace_by_id["merge"]["debug"]["error_input_ports"] == ["image_a"]
+    assert trace_by_id["merge"]["debug"]["error_input_ports"] == ["images"]
+    assert trace_by_id["merge"]["debug"]["error_edge_ids"] == ["input-a"]
     assert not any(
         payload["available"]
         for payload in trace_by_id["merge"]["output_payloads"]
     )
 
 
-def test_merge_payload_failure_is_coded_without_branch_a_fallback(
+def test_merge_payload_failure_is_coded_without_partial_result(
     monkeypatch,
 ) -> None:
     from screen_selector.cv.pipeline.method_graph_ui import (
         lazy_runtime as lazy_runtime_module,
     )
 
-    monkeypatch.setattr(
-        lazy_runtime_module,
-        "_merge_image_values",
-        lambda _image_a, _image_b: (None, "shape_mismatch"),
-    )
+    def reject_rasters(_values, *, kind):
+        raise ValueError("shape_mismatch")
+
+    monkeypatch.setattr(lazy_runtime_module, "merge_rasters", reject_rasters)
     graph = _bound_graph(
         nodes=[
             build_graph_node("source_image", node_id="source"),
@@ -1089,8 +1088,8 @@ def test_merge_payload_failure_is_coded_without_branch_a_fallback(
         ],
         edges=[
             new_graph_edge("source", "image", "gamma", "image"),
-            new_graph_edge("gamma", "image", "merge", "image_a"),
-            new_graph_edge("source", "image", "merge", "image_b"),
+            new_graph_edge("gamma", "image", "merge", "images", edge_id="input-a"),
+            new_graph_edge("source", "image", "merge", "images", edge_id="input-b"),
             new_graph_edge("merge", "image", "result", "image"),
         ],
     )
@@ -1178,8 +1177,8 @@ def test_merge_rejects_branches_with_different_source_identity(monkeypatch) -> N
         edges=[
             new_graph_edge("source", "image", "original-source", "image"),
             new_graph_edge("source", "image", "changed-source", "image"),
-            new_graph_edge("original-source", "image", "merge", "image_a"),
-            new_graph_edge("changed-source", "image", "merge", "image_b"),
+            new_graph_edge("original-source", "image", "merge", "images", edge_id="original"),
+            new_graph_edge("changed-source", "image", "merge", "images", edge_id="changed"),
             new_graph_edge("merge", "image", "result", "image"),
         ],
     )
@@ -1195,10 +1194,10 @@ def test_merge_rejects_branches_with_different_source_identity(monkeypatch) -> N
     assert "method_flow_incoherent_merge_input" in issues
     details = issues["method_flow_incoherent_merge_input"]["details"]
     assert details["kind"] == "source_identity"
-    assert details["source_identity_by_port"]["image_a"][
+    assert details["source_identity_by_port"]["original"][
         "canonical_source_ref"
     ] == "source-a"
-    assert details["source_identity_by_port"]["image_b"][
+    assert details["source_identity_by_port"]["changed"][
         "canonical_source_ref"
     ] == "source-b"
 

@@ -35,6 +35,7 @@ from .models import (
     graph_spec_semantic_digest,
     resolve_graph_output_binding,
 )
+from .execution_scope import active_graph_edges
 from .validation import GraphValidationReport, analyze_graph_spec
 from ..spec_identity import (
     CVCatalogBinding,
@@ -364,12 +365,14 @@ def compiled_graph_linear_projection_digest(plan: CompiledGraphPlan) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def _compiled_port(port: Any) -> CompiledGraphPort:
+def _compiled_port(port: Any, *, required_inputs: set[str] | None = None) -> CompiledGraphPort:
+    key = str(getattr(port, "key", "") or "").strip()
     return CompiledGraphPort(
-        key=str(getattr(port, "key", "") or "").strip(),
+        key=key,
         kind=str(getattr(port, "kind", "") or "").strip(),
         label=str(getattr(port, "label", "") or "").strip(),
-        optional=bool(getattr(port, "optional", False)),
+        optional=(key not in required_inputs if required_inputs is not None
+                  else bool(getattr(port, "optional", False))),
         multi_input=bool(getattr(port, "multi_input", False)),
     )
 
@@ -474,6 +477,7 @@ def _compile_graph_spec_with_validation(
     )
     spec = reconcile_graph_node_contracts(spec).spec
     cv_mode = graph_spec_cv_mode(spec)
+    execution_family = str(spec.execution_family or "frame").strip()
     catalog = get_graph_node_catalog(cv_mode)
     issues = list(validation.issues)
     warnings = list(validation.warnings)
@@ -524,7 +528,8 @@ def _compile_graph_spec_with_validation(
             if validation.node_reports[node_id].in_execution:
                 compiled_compatible = False
         implementation = None
-        if role == GraphNodeRole.METHOD.value:
+        # Sequence resolves providers against the run's temporal registry.
+        if execution_family == "frame" and role == GraphNodeRole.METHOD.value:
             implementation = method_registry.get_method_by_step_type(
                 node.node_type,
                 cv_mode=cv_mode,
@@ -557,8 +562,10 @@ def _compile_graph_spec_with_validation(
                     else CVSpatialBehavior()
                 ),
                 canonical_params=canonical_params,
+                # The selected contours input, reference and logic ports may
+                # be mandatory only for this instance of the card.
                 inputs=tuple(
-                    _compiled_port(port)
+                    _compiled_port(port, required_inputs=validation.node_reports[node_id].required_input_ports)
                     for port in tuple(node.inputs or ())
                 ),
                 outputs=tuple(
@@ -580,7 +587,6 @@ def _compile_graph_spec_with_validation(
         == GraphNodeRole.METHOD.value
     ]
     linear_export_diagnostics: list[ConversionDiagnostic] = []
-    execution_family = str(spec.execution_family or "frame").strip()
     is_linear = execution_family == "frame"
     if execution_family != "frame":
         linear_export_diagnostics.append(
@@ -602,6 +608,28 @@ def _compile_graph_spec_with_validation(
         )
     starts = 0
     for node in method_nodes:
+        descriptor = catalog.get(node.node_type)
+        linear_issue = ""
+        if descriptor and descriptor.terminal and outgoing.get(node.id):
+            linear_issue = "This operation must be last in a linear pipeline."
+        if node.node_type in {"python_code", "ai_request"}:
+            from ...programmable.contracts import resolve_contract
+            try:
+                contract = resolve_contract(node.params, node.node_type)
+            except ValueError as exc:
+                linear_issue = str(exc)
+            else:
+                if not contract.supports_linear:
+                    linear_issue = "A linear pipeline cannot represent these named ports."
+        if linear_issue:
+            is_linear = False
+            linear_export_diagnostics.append(ConversionDiagnostic(
+                code="graph_to_linear_method_contract_unsupported",
+                message=f"{node.title}: {linear_issue}",
+                category=ConversionCategory.UNSUPPORTED,
+                target=ConversionTarget.NODE, node_ids=(node.id,),
+                recommended_action="Keep the graph to preserve its explicit input and output bindings.",
+            ))
         in_degree = incoming.get(node.id, 0)
         out_degree = outgoing.get(node.id, 0)
         if in_degree > 1 or out_degree > 1:
@@ -865,10 +893,8 @@ def _compile_graph_spec_with_validation(
         for edge in sorted(
             (
                 edge
-                for edge in tuple(spec.edges or ())
-                if bool(getattr(edge, "enabled", True))
-                and str(edge.source_node_id or "") in enabled_nodes
-                and str(edge.target_node_id or "") in enabled_nodes
+                for edge in active_graph_edges(spec)
+                if edge.source_node_id in enabled_nodes and edge.target_node_id in enabled_nodes
             ),
             key=lambda item: (
                 str(item.source_node_id or ""),

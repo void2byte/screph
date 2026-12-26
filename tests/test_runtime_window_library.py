@@ -54,22 +54,33 @@ def lib(io, tmp_path, monkeypatch):
     return io
 
 
-def test_pointer_calls_send_the_callers_motion_profile_only_inside_the_block(lib):
+@pytest.mark.parametrize("profile", [MENU, dict(MENU, duration_factor=.5)])
+def test_pointer_calls_send_the_callers_motion_profile_only_inside_the_block(lib, profile):
     with lib.open() as port:
         frame = port.capture()
         assert port.click_area((0, 0, 1, 1), frame=frame).status == "completed"
-        with straightened_motion(**MENU):
-            assert current_motion() == dict(MENU, min_curvature=0.0)
+        with straightened_motion(**profile):
+            assert current_motion() == dict(profile, min_curvature=0.0)
             assert port.click_area((0, 0, 1, 1), frame=port.capture()).status == "completed"
             assert port.move_to_area((0, 0, 1, 1), frame=port.capture()).status == "completed"
             assert port.drag_from_to((0, 0, 1, 1), (1, 1, 1, 1), duration=.5, frame=port.capture()).release == "confirmed"
+            assert port.scroll(-2, area=(1, 1, 1, 1), frame=port.capture()).status == "completed"
         assert current_motion() is None
     sent = lib.device.arguments
     assert "motion" not in sent[0][1] and sent[0][2].motion == ()
     for operation, arguments, capability in sent[1:]:
-        assert arguments["motion"] == dict(MENU, min_curvature=0.0)
-        assert dict(capability.motion)["straightness"] == 0.9 and dict(capability.motion)["candidate_count"] == 3
-    assert [s[0] for s in sent] == [CLICK, CLICK, MOVE, DRAG]
+        assert dict(capability.motion) == arguments["motion"] == dict(profile, min_curvature=0.0)
+    assert [s[0] for s in sent] == [CLICK, CLICK, MOVE, DRAG, SCROLL]
+
+
+@pytest.mark.parametrize("bad", [True, False, None, "0.5", 0, -1, float("inf"), float("nan"), 10**512])
+def test_duration_validation_matches_on_both_ends(bad):
+    profile = dict(straightness=0, duration_factor=bad)
+    with pytest.raises(ValueError), straightened_motion(**profile):
+        pytest.fail("accepted invalid duration factor")
+    assert current_motion() is None
+    with pytest.raises(Refused, match="window.invalid_motion"):
+        WindowAction.parse(MOVE, dict(area=[0, 0, 1, 1], motion=profile), BINDING)
 
 
 def test_library_input_uses_the_same_command_pipeline_and_receipt(lib):
@@ -79,8 +90,9 @@ def test_library_input_uses_the_same_command_pipeline_and_receipt(lib):
             receipt = port.call("click_area", [0, 0, 1, 1], frame=frame, modifiers=["CTRL"], pause_after=0.2)
         assert receipt.status == "completed" and receipt.release == "confirmed" and len(receipt.command_id) == 32
         assert port.receipt(receipt.command_id).command_id == receipt.command_id
-        assert port.call("scroll", -3, frame=port.capture(), area=[0, 0, 1, 1]).release == "not_held"
-        assert port.call("press_hotkey", "CTRL", "A", frame=port.capture()).status == "completed"
+        with straightened_motion(0, duration_factor=.5):
+            assert port.call("scroll", -3, frame=port.capture(), area=[0, 0, 1, 1]).release == "not_held"
+            assert port.call("press_hotkey", "CTRL", "A", frame=port.capture()).status == "completed"
         assert port.call("type_text", "Literal", frame=port.capture()).status == "completed"
         with pytest.raises(Refused, match="invalid_library_call"):
             port.call("drag_mouse_raw", [0, 0], frame=port.capture())
@@ -94,7 +106,8 @@ def test_library_input_uses_the_same_command_pipeline_and_receipt(lib):
     assert [s[0] for s in sent] == [LIBRARY_INPUT] * 4
     assert [s[2].action for s in sent] == [CTRL_CLICK, SCROLL, HOTKEY, TEXT]
     assert dict(sent[0][2].options) == {"pause_after": 0.2} and dict(sent[0][2].motion)["max_curvature"] == 0.08
-    assert sent[1][2].ticks == -3
+    assert sent[1][2].ticks == -3 and dict(sent[1][2].motion)["duration_factor"] == .5
+    assert sent[2][2].motion == ()
 
 
 def test_library_input_requires_its_assigned_operation(io):
@@ -159,14 +172,15 @@ def test_node_applies_motion_and_options_around_the_library_call(tmp_path, monke
     def perform(operation, **fields):
         return device.perform(operation, dict(element="screen", **fields), binding, phases.append)
 
+    profile = dict(MENU, duration_factor=.5)
     assert perform(LIBRARY_INPUT, method="click_area", args=[[1, 2, 3, 4]],
-                   kwargs=dict(motion=MENU, clicks=2, interval=0.05)) == "confirmed"
-    assert perform(MOVE, area=[5, 6, 1, 1], motion=MENU) == "not_held"
+                   kwargs=dict(motion=profile, clicks=2, interval=0.05)) == "confirmed"
+    assert perform(MOVE, area=[5, 6, 1, 1], motion=profile) == "not_held"
     assert perform(MOVE, area=[5, 6, 1, 1]) == "not_held"
     click, move, plain = calls
-    assert click[1] == (11, 22, 3, 4) and click[2] == dict(MENU, min_curvature=0.0)
+    assert click[1] == (11, 22, 3, 4) and click[2] == dict(profile, min_curvature=0.0)
     assert click[3]["clicks"] == 2 and click[3]["interval"] == 0.05 and click[3]["pause_before"] == 0
-    assert move[2] == dict(MENU, min_curvature=0.0) and plain[2] is None
+    assert move[2] == dict(profile, min_curvature=0.0) and plain[2] is None
     assert current_motion() is None
 
 

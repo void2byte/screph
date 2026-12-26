@@ -442,7 +442,11 @@ def test_reading_does_not_wait_for_a_change_or_another_wait(application):
     agent.tool(4, "screph_app_task_tool", task_id="t", tool="screph_status", arguments={})
     agent.send("tools/list", 5)
     assert "result" in agent.answer(3) and "result" in agent.answer(4) and "result" in agent.answer(5)
-    assert not release.is_set() and len(agent.messages) == 3
+    agent.tool(6, "screph_context")
+    agent.tool(7, "screph_app_task_tool", task_id="t", tool="screph_context", arguments={})
+    agent.tool(8, "screph_app_project_vcs", operation="preview_merge")
+    assert all("result" in agent.answer(n) for n in (6, 7, 8))
+    assert not release.is_set() and len(agent.messages) == 6
     release.set()
     assert "result" in agent.answer(1) and "result" in agent.answer(2)
     assert agent.close() == 0
@@ -451,8 +455,8 @@ def test_reading_does_not_wait_for_a_change_or_another_wait(application):
 def test_changes_run_one_at_a_time_in_the_order_of_the_client(application):
     release = application.hold["screph_app_task_tool"] = threading.Event()
     agent = StdioClient(ScrephClient(application.descriptor))
-    names = ["screph_app_task_tool", "screph_app_save_document", "screph_context", "screph_app_new_tool"]
-    # screph_context starts a new turn and an unknown tool may change anything: both keep their place.
+    names = ["screph_app_task_tool", "screph_app_save_document", "screph_call", "screph_app_new_tool"]
+    # A domain action and an unknown tool must both keep their place.
     for number, name in enumerate(names):
         agent.tool(number, name, tool="screph_call")
     wait_until(lambda: application.calls)

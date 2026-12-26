@@ -19,11 +19,7 @@ def _params(params):
     for key, value in sorted(params.items(), key=lambda item: str(item[0])):
         if not isinstance(key, str):
             continue
-        if any(part in key.lower() for part in ("path", "file", "password", "secret", "token", "url", "endpoint")):
-            continue
-        if isinstance(value, (bool, int)) or isinstance(value, float) and math.isfinite(value):
-            result[key] = value
-        elif isinstance(value, str) and not any(c in value for c in ("/", "\\", ":", "\n")):
+        if isinstance(value, (str, bool, int)) or isinstance(value, float) and math.isfinite(value):
             result[key] = value
         elif isinstance(value, (list, tuple)) and all(type(v) in (int, float, bool) for v in value):
             if all(not isinstance(v, float) or math.isfinite(v) for v in value):

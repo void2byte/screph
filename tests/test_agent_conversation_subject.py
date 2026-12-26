@@ -132,6 +132,8 @@ def test_continuation_after_confirmation_stays_with_the_subject_of_its_task(chat
     provider[0].invoke = invoke
     window = chat.window
     _select(chat, "2")
+    mode = window.views.task_mode_combo
+    mode.setCurrentIndex(mode.findData("manual"))
     window.submit_task_text("Удали эту рамку")
     qtbot.waitUntil(lambda: window._task_state.phase == "awaiting_confirmation" and not window.is_chat_busy(),
                     timeout=20000)

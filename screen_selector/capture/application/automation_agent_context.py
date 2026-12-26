@@ -5,7 +5,6 @@ from datetime import datetime
 from uuid import UUID
 
 from .automation_context_exporter import WINDOWS_UI_GUIDANCE
-from .automation_redaction import AutomationRedactionPolicy, AutomationRedactor
 
 
 def project_agent_context(recording: dict, manifest: dict, context: dict) -> dict:
@@ -15,17 +14,11 @@ def project_agent_context(recording: dict, manifest: dict, context: dict) -> dic
     if manifest.get("schema_version") != 1 or context.get("schema_version") != 1:
         raise ValueError("Unsupported automation context version")
     mode = manifest.get("agent_export_mode")
-    if mode not in {"redacted", "unfiltered"}:
+    if mode != "unfiltered":
         raise ValueError("Agent export is disabled for this recording")
-    redaction = manifest.get("redaction")
     if (manifest.get("agent_context_exported") is not True
-            or not isinstance(redaction, dict)
-            or redaction.get("agent_export_allowed") is not True
             or context.get("agent_export_mode") != mode):
         raise ValueError("Recording agent export policy is inconsistent")
-    if mode == "redacted" and (redaction.get("enabled") is not True
-                              or redaction.get("raw_text_exported") is not False):
-        raise ValueError("Recording has no valid filtered export")
     export_id = manifest.get("export_id")
     if not isinstance(export_id, str) or str(UUID(export_id)) != export_id:
         raise ValueError("Recording export identity is missing; export the recording again")
@@ -61,19 +54,13 @@ def project_agent_context(recording: dict, manifest: dict, context: dict) -> dic
         if uia is not None and (not isinstance(uia, dict)
                                or uia.get("source_event_id") not in event_ids):
             raise ValueError("Windows UI observation does not match the recorded action")
-    # Reapply the gate after optional downstream enrichment. Do not rely on a
-    # 'redacted' label while forwarding newly added free text unchanged.
-    filtered = AutomationRedactor(AutomationRedactionPolicy(
-        enabled=mode == "redacted", profile="strict" if mode == "redacted" else "off",
-    )).redact_steps_for_agent(steps)
     return {
         "schema": "screph.recording-code-context.v1",
         "export_id": export_id,
         "recording_session": session,
         "agent_export_mode": mode,
-        "redaction_state": filtered.report["state"],
         "ai_trust_level": "hypothesis",
         "windows_ui_guidance": WINDOWS_UI_GUIDANCE,
         "frames_included": False,
-        "steps": filtered.steps,
+        "steps": steps,
     }

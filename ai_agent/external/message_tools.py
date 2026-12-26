@@ -12,7 +12,7 @@ import logging
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
 from runtime.agent_hosts.mcp_server import McpCall, McpClient, McpToolResult, McpToolSpec
-from ui_common.context_picker.objects import UNAVAILABLE, described, object_owners, object_target
+from ui_common.context_picker.objects import CHANGED, SAME, UNAVAILABLE, described, object_owners, object_target
 
 from ..conversations.message_log import OUTCOMES, WITHDRAWN, MessageRefused
 from ..conversations.service import MAX_ANSWER_CHARS, MAX_TEXT_CHARS, MAX_WAIT_SECONDS, ConversationService
@@ -42,7 +42,8 @@ def message_catalog() -> tuple[McpToolSpec, ...]:
             "withdrawals, decisions and stops. Call it when an answer of any Screph tool carries pending or the "
             "person mentions a message. Needs no task. Without cursor everything unfinished comes again. A message "
             "with previously_delivered was given before: check its last_reply and tasks and do not repeat what is "
-            "done."), _schema((), {
+            "done. changes are linked to this message. With other_work_after_delivery or result_unknown inspect "
+            "the project before retrying. Pass any *_ref to screph_app_resolve as read_ref for the rest."), _schema((), {
                 "conversation_id": conversation,
                 "cursor": {"type": "string", "minLength": 1, "maxLength": 128,
                            "description": "From your last answer of this tool: confirms that you have read it."},
@@ -51,7 +52,8 @@ def message_catalog() -> tuple[McpToolSpec, ...]:
         McpToolSpec(REPLY, (
             "Answer the person in Screph, beside their message; they do not see your own chat there. Send "
             "outcome=working when you take a message without opening a task for it, then done, question or declined "
-            "with a text. The answer to a question comes as a new message. Without message_id the text starts a "
+            "with a text. Use question only for interactive work. In unattended work report blockers without asking. "
+            "The answer to a question comes as a new message. Without message_id the text starts a "
             "conversation or continues yours."),
             _schema(("idempotency_key", "outcome"), {
                 "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 128,
@@ -77,8 +79,16 @@ def message_catalog() -> tuple[McpToolSpec, ...]:
                             "description": "Your open task which works on this message."}})),
         McpToolSpec(RESOLVE, (
             "Read objects of a message as they are now. state: same or changed since the message was sent (changed "
-            "names the facts), deleted, other_project, unavailable. Also returns pictures of the message which did "
-            f"not fit into {INBOX}. Pass message_id, with numbers for a part of it, or addresses."), _schema((), {
+            "names the facts), deleted, other_project, unavailable. Set state covers only the returned members. "
+            "Also returns pictures of the message which did "
+            f"not fit into {INBOX}. Pass message_id with optional numbers, addresses, or read_ref alone. "
+            "For a *_ref from the inbox, append text and follow next_ref until absent. Parse JSON only at the end."
+        ), _schema((), {
+                "read_ref": _schema(("id", "field", "offset"), {
+                    "id": {"type": "string", "minLength": 1, "maxLength": 128},
+                    "field": {"enum": ["text", "questions", "tasks", "images", "message_ids"]},
+                    "offset": {"type": "integer", "minimum": 0},
+                    "revision": {"type": "string", "maxLength": 64}}),
                 "message_id": message,
                 "objects": numbers("Numbers of the objects; all of them by default."),
                 "first_member": {"type": "integer", "minimum": 1,
@@ -115,43 +125,35 @@ class MessageTools:
         return self._with_pictures(received.client, answer, [
             (event["message_id"], image) for event in answer["events"] for image in event.get("images", ())])
 
-    def _reply(self, received: McpCall, *, idempotency_key: str, objects: Sequence[Mapping] = (),
-               **said: Any) -> dict[str, Any]:
-        for item in objects:
-            try:
-                object_target(item["address"])
-            except ValueError:
-                raise ControlRefusal(
-                    "agent.control.object_address_invalid", address=item["address"],
-                    message="This is not an address of an object. The answer was not sent.",
-                    next=f"Take addresses from {INBOX}, {RESOLVE} or screph_app_view and never compose them.",
-                ) from None
-        answer = self._service.reply(received.client, key=idempotency_key, objects=objects, **said)
+    def _reply(self, received: McpCall, *, idempotency_key: str, **said: Any) -> dict[str, Any]:
+        answer = self._service.reply(received.client, key=idempotency_key, **said)
         if answer["message_state"] == WITHDRAWN:  # the person sees the answer all the same
             raise MessageRefused("message_withdrawn", reply_id=answer["reply_id"])
         return {"status": "completed", **answer}
 
     def _resolve(self, received: McpCall, *, message_id: str = "", objects: Sequence[int] = (),
                  first_member: int = 1, images: Sequence[int] = (),
-                 addresses: Sequence[str] = ()) -> dict[str, Any] | McpToolResult:
-        if bool(message_id) == bool(addresses):
+                 addresses: Sequence[str] = (), read_ref: Mapping[str, Any] | None = None) -> dict[str, Any] | McpToolResult:
+        if (sum(map(bool, (message_id, addresses, read_ref))) != 1
+                or not message_id and (objects or images or first_member != 1)):
             raise ControlRefusal("agent.control.resolve_subject_required",
-                                 message="Name one message or a list of addresses.",
-                                 next="Pass message_id, with numbers if you need only a part of it, or addresses.")
+                                 message="Choose one subject to read.",
+                                 next="Pass message_id with optional numbers, addresses, or read_ref alone.")
+        if read_ref:
+            return {"status": "completed", **self._service.read_part(received.client, read_ref)}
         if addresses:
             return {"status": "completed", **_fitted(self._addressed(addresses), 1)}
         message = self._service.message(received.client, message_id)
         sent = {item["number"]: item for item in message["objects"]}
         pictures = {item["image"]: item for item in message["images"]}
         if unknown := [number for number in objects if number not in sent]:
-            raise ControlRefusal("agent.control.object_unknown", numbers=unknown,
-                                 message="The message has no objects with these numbers.",
-                                 next=f"Take the numbers from the objects of the message in {INBOX}.")
+            raise MessageRefused("object_unknown", numbers=unknown)
         if any(number not in pictures for number in images):
             raise MessageRefused("image_unknown")
         chosen = [sent[number] for number in objects] if objects or images else list(sent.values())
-        answer = {"status": "completed", "message_id": message_id,
-                  **_fitted(self._in_gui(lambda: object_owners().resolve(chosen)) if chosen else [], first_member)}
+        page, later = _object_page(chosen, first_member)
+        current = self._in_gui(lambda: object_owners().resolve(page)) if page else []
+        answer = {"status": "completed", "message_id": message_id, **_fitted(current, first_member, later)}
         if images:
             answer["images"] = [pictures[number] for number in images]
         return self._with_pictures(received.client, answer, [(message_id, pictures[number]) for number in images],
@@ -226,38 +228,65 @@ def _advice(answer: Mapping[str, Any]) -> str:
                              f"changes, or in a task which is already open, call {REPLY} with outcome=working. When "
                              "the result is checked, answer done, question or declined."),
         (answer.get("has_more"), "There is more: read again with this cursor."),
-        (answer.get("other_projects"), "Messages of other projects can be read when the person opens those projects."),
+        (answer.get("other_projects") or answer.get("other_projects_total"),
+         "Messages of other projects can be read when the person opens those projects."),
     ) if applies)
 
 
-def _fitted(rows: Iterable[dict[str, Any]], first_member: int) -> dict[str, Any]:
+def _size(row: Mapping[str, Any]) -> int:
+    return len(json.dumps(row, ensure_ascii=False)) + 2
+
+
+def _object_page(objects: Sequence[dict[str, Any]], first: int) -> tuple[list[dict[str, Any]], list[int]]:
+    """Estimate a page from the immutable snapshot before asking the GUI for today's facts."""
+    page = []
+    left = MAX_ANSWER_CHARS - 512  # envelope, continuation and instructions
+    for index, item in enumerate(objects):
+        members = item.get("members")
+        row = dict(item) if members is None else {**item, "members": []}
+        left -= _size({**_public(row), "state": SAME})
+        if left < 0 and page:
+            return page, [other["number"] for other in objects[index:]]
+        if members is not None:
+            for offset in range(first - 1, len(members)):
+                member = members[offset]
+                size = _size({**_public(member), "state": SAME})
+                if size > left and (page or row["members"]):
+                    if not row["members"]:
+                        return page, [other["number"] for other in objects[index:]]
+                    row["next_member"] = offset + 1
+                    return [*page, row], [other["number"] for other in objects[index + 1:]]
+                row["members"].append(member)
+                left -= size
+        page.append(row)
+    return page, []
+
+
+def _fitted(rows: Iterable[dict[str, Any]], first_member: int, later: Sequence[int] = ()) -> dict[str, Any]:
     """As many objects as one answer holds. A set that is too large for it is read in parts."""
     shown: list[dict[str, Any]] = []
     rest: list[Any] = []
-    left = MAX_ANSWER_CHARS
-
-    def size(row: Mapping[str, Any]) -> int:
-        return len(json.dumps(row, ensure_ascii=False)) + 2
+    left = MAX_ANSWER_CHARS - 384
 
     for row in rows:
         members = row.pop("members", None)
         row = _public(row)
         if members is not None:
             row["members"] = []
-        if rest or shown and size(row) > left:
+        if rest or shown and _size(row) > left:
             rest.append(row["number"] if "number" in row else row["address"])
             continue
         shown.append(row)
-        left -= size(row)
-        for number, member in enumerate(members or (), 1):
-            if number < first_member:
-                continue
+        left -= _size(row)
+        for number, member in enumerate(members or (), first_member):
             member = _public(member)
-            if row["members"] and size(member) > left:
+            if _size(member) > left and (row["members"] or len(shown) > 1):
                 row["next_member"] = number
+                row["state"] = CHANGED if any(m["state"] != SAME for m in row["members"]) else SAME
                 break
             row["members"].append(member)
-            left -= size(member)
+            left -= _size(member)
+    rest.extend(later)
     advice = []
     if any("next_member" in row for row in shown):
         advice.append("For the rest of a set pass its number and first_member=next_member.")
@@ -331,6 +360,12 @@ _REFUSALS = {
         "The person withdrew a message which you were given. What is already changed stays.",
         f"Stop the work on it. Read {INBOX}, then once more with the cursor it returned: after that Screph accepts "
         "changes for other messages again."),
+    "object_unknown": (
+        "The message has no objects with these numbers.",
+        f"Use the message_id and integer object numbers from the same message in {INBOX}."),
+    "object_address_invalid": (
+        "This is not an address of an object. The answer was not sent.",
+        f"Take addresses from {INBOX}, {RESOLVE} or screph_app_view and never compose them."),
     "other_project": (
         "This conversation belongs to another project: project_path, empty for one that was never saved.",
         "Ask the person to open that project, or start another conversation by leaving conversation_id out."),

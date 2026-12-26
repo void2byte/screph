@@ -4,10 +4,8 @@ import logging
 from typing import Any
 
 from PySide6.QtCore import QCoreApplication
-from PySide6.QtGui import QFont, QFontMetricsF
-from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QFont, QFontMetricsF, QGuiApplication
 
-from ...methods.core.output_modes import normalize_output_modes, output_mode_labels
 from .models import GraphNodeRole, GraphNodeSpec, get_graph_node_layout_size
 from . import extract_contours_contract as contour_contract
 from .node_chrome_layout import NODE_RESIZE_FOOTER_HEIGHT, node_header_min_width
@@ -31,6 +29,8 @@ def _node_port_display_text(port: object, *, is_output: bool) -> str:
     labels = {
         "condition": QCoreApplication.translate('CVMethodGraphView', "Условие"),
         "image": QCoreApplication.translate('CVMethodGraphView', "Изображение"),
+        "images": QCoreApplication.translate('CVMethodGraphView', "Изображения"),
+        "masks": QCoreApplication.translate('CVMethodGraphView', "Маски"),
         "mask": QCoreApplication.translate('CVMethodGraphView', "Маска"),
         "contours": QCoreApplication.translate('CVMethodGraphView', "Контуры"),
         "detections": QCoreApplication.translate('CVMethodGraphView', "Объекты"),
@@ -200,40 +200,6 @@ def _node_subtitle_text(
     return str(getattr(node, "node_type", "") or "")
 
 
-def _node_output_modes(node: GraphNodeSpec) -> tuple[str, ...]:
-    try:
-        value = (getattr(node, "params", {}) or {}).get("output_mode")
-    except Exception as exc:
-        logger.debug(
-            "method_graph_view: failed to read output_mode node_id=%s",
-            str(getattr(node, "id", "") or ""),
-            exc_info=exc,
-        )
-        value = None
-    return normalize_output_modes(value)
-
-
-def _result_mode_key(node: GraphNodeSpec) -> str:
-    output_modes = _node_output_modes(node)
-    if len(output_modes) > 1:
-        return "multi"
-    if output_modes:
-        return output_modes[0]
-    return "binary"
-
-
-def _result_mode_label(node: GraphNodeSpec) -> str:
-    output_modes = _node_output_modes(node)
-    if len(output_modes) > 1:
-        return ", ".join(output_mode_labels(output_modes))
-    mode = _result_mode_key(node)
-    if mode == "cutout":
-        return QCoreApplication.translate('CVMethodGraphView', "вырезка")
-    if mode == "grayscale":
-        return QCoreApplication.translate('CVMethodGraphView', "оттенки серого")
-    return QCoreApplication.translate('CVMethodGraphView', "бинарная маска")
-
-
 def _raw_port_info(port: object, *, is_output: bool) -> dict[str, Any]:
     direction = "output" if is_output else "input"
     key = str(getattr(port, "key", "") or "").strip()
@@ -245,80 +211,33 @@ def _raw_port_info(port: object, *, is_output: bool) -> dict[str, Any]:
         "key": key,
         "kind": kind,
         "optional": optional,
+        "multi_input": port.multi_input,
         "display_name": key or kind or ("output" if is_output else "input"),
         "display_text": _node_port_display_text(port, is_output=is_output),
-        "match_keys": {key} if key else set(),
-        "display_role": "port",
     }
-
-
-def _supports_collapsed_result_output(node: GraphNodeSpec) -> bool:
-    if node.node_type in {"graph_subgraph", "graph_repeat", "roi_map", "python_code", "ai_request"}:
-        return False
-    if len(_node_output_modes(node)) > 1:
-        return False
-    output_keys = {
-        str(getattr(port, "key", "") or "").strip()
-        for port in (getattr(node, "outputs", ()) or ())
-    }
-    return "mask" in output_keys and "image" in output_keys
 
 
 def _build_display_port_entries(node: GraphNodeSpec, *, is_output: bool) -> list[dict[str, Any]]:
-    raw_ports = list(getattr(node, "outputs", ()) if is_output else getattr(node, "inputs", ()) or ())
-    if node.node_type in {"graph_subgraph", "graph_repeat", "graph_input"}:
-        return [{**_raw_port_info(port, is_output=is_output), "display_text": str(port.label or port.key)} for port in raw_ports]
-    if not is_output or not _supports_collapsed_result_output(node):
-        return [_raw_port_info(port, is_output=is_output) for port in raw_ports]
-
-    ports_by_key = {
-        str(getattr(port, "key", "") or "").strip(): port
-        for port in raw_ports
-    }
-    preferred_key = "mask" if _result_mode_key(node) == "binary" else "image"
-    preferred_port = ports_by_key.get(preferred_key) or ports_by_key.get("mask") or ports_by_key.get("image")
-    if preferred_port is None:
-        return [_raw_port_info(port, is_output=is_output) for port in raw_ports]
-
-    collapsed_kind = str(getattr(preferred_port, "kind", "") or "").strip()
-    collapsed_optional = bool(getattr(preferred_port, "optional", False))
-    collapsed_match_keys = {
-        key
-        for key in ("mask", "image")
-        if key in ports_by_key
-    }
-    collapsed_display = {
-        "direction": "output",
-        "is_output": True,
-        "key": str(getattr(preferred_port, "key", "") or "").strip(),
-        "kind": collapsed_kind,
-        "optional": collapsed_optional,
-        "display_name": QCoreApplication.translate('CVMethodGraphView', "результат"),
-        "display_text": _result_mode_label(node),
-        "match_keys": collapsed_match_keys,
-        "display_role": "collapsed_result",
-        "display_mode": _result_mode_key(node),
-        "display_mode_label": _result_mode_label(node),
-    }
-
-    entries: list[dict[str, Any]] = []
-    collapsed_added = False
-    for port in raw_ports:
-        key = str(getattr(port, "key", "") or "").strip()
-        if key in {"mask", "image"}:
-            if not collapsed_added:
-                entries.append(collapsed_display)
-                collapsed_added = True
-            continue
-        entries.append(_raw_port_info(port, is_output=is_output))
-    if not collapsed_added:
-        entries.insert(0, collapsed_display)
+    """One connector per declared port, independent of the selected preview mode."""
+    entries = []
+    for port in (node.outputs if is_output else node.inputs):
+        entry = _raw_port_info(port, is_output=is_output)
+        if node.node_type in {"graph_subgraph", "graph_repeat", "graph_input", "python_code", "ai_request"}:
+            entry["display_text"] = port.label or port.key
+        if port.multi_input:
+            entry["display_text"] += " ×N"
+        entries.append(entry)
     return entries
 
 
 def _estimated_node_total_width(node: GraphNodeSpec) -> float:
-    app = QApplication.instance()
-    base_font = app.font() if app is not None else QFont()
+    stored_size = get_graph_node_layout_size(node)
+    minimum_width = max(240.0, stored_size[0] if stored_size else 0.0)
+    app = QGuiApplication.instance()
+    if not isinstance(app, QGuiApplication):
+        # A detached MCP draft has no font database until a GUI exists.
+        return minimum_width
+    base_font = app.font()
     title_font = QFont(base_font)
     title_font.setBold(True)
     body_font = QFont(base_font)
@@ -352,9 +271,5 @@ def _estimated_node_total_width(node: GraphNodeSpec) -> float:
         validation=False, runtime=True, locked=False, disabled=not node.enabled,
         title_width=title_width + 2.0,
     )
-    width = max(240.0, header_width, body_metrics.horizontalAdvance(node_type_text) + 24.0,
-                (ports_width * 2.0) + 40.0)
-    stored_size = get_graph_node_layout_size(node)
-    if stored_size is not None:
-        width = max(width, float(stored_size[0]))
-    return width
+    return max(minimum_width, header_width, body_metrics.horizontalAdvance(node_type_text) + 24.0,
+               (ports_width * 2.0) + 40.0)

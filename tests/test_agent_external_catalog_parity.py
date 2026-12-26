@@ -83,11 +83,10 @@ def test_external_roi_runs_prepare_hook_and_uses_runtime_factory(host, monkeypat
         assert isinstance(external.dispatcher.session, AgentToolSession)
         tools = external.call("screph_catalog", {})["tools"]
         assert tools == list(external.dispatcher.session.catalog)
+        # With full access there is no user question tool, hence only the ROI domain.
+        assert external.request.metadata["task_mode"] == "delegated"
         assert {row["name"] for row in tools} == {
-            "cv.roi.describe", "cv.roi.propose", "cv.roi.status", "cv.roi.cancel",
-            "agent.request_user_input", "agent.use_competence"}
-        discovery = next(row for row in tools if row["name"] == "agent.use_competence")
-        assert set(discovery["input_schema"]["properties"]["competence"]["enum"]) == {"agent", "cv"}
+            "cv.roi.describe", "cv.roi.propose", "cv.roi.status", "cv.roi.cancel"}
     finally:
         window.stop_task()
         if external is not None:

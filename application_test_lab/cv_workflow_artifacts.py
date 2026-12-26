@@ -15,6 +15,30 @@ from screen_selector.cv.code_export import (
 from screen_selector.selector.persistence.project_package_reader import ProjectPackageReader
 
 
+def _materialize_demo_runner(project: Path) -> None:
+    from runtime.native_payload import ABI_GUARD_SOURCE, payload_files, stage_payload
+
+    files = payload_files("demo-worker")
+    if files is None:
+        shutil.copyfile(Path(__file__).parent / "assets" / "cv_workflow_runner.py", project / "run_demo.py")
+        return
+    if "cv_workflow_runner.cpython-312-x86_64-linux-gnu.so" not in files:
+        raise RuntimeError("Native CV demo runner inventory is invalid")
+    stage_payload("demo-worker", project / "_cv_demo_native")
+    expected = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+    (project / "run_demo.py").write_text(
+        ABI_GUARD_SOURCE.decode("utf-8") + "from pathlib import Path\nimport hashlib\nimport sys\n"
+        "root = Path(__file__).resolve().parent\n"
+        f"expected = {expected!r}\n"
+        "for name, digest in expected.items():\n"
+        "    if hashlib.sha256((root / '_cv_demo_native' / name).read_bytes()).hexdigest() != digest:\n"
+        "        raise RuntimeError('Delivered native demo dependency digest mismatch: ' + name)\n"
+        "sys.path.insert(0, str(root / '_cv_demo_native'))\n"
+        "from cv_workflow_runner import main\nmain(root)\n",
+        encoding="utf-8",
+    )
+
+
 def prepare_verifications(descriptor, source_image, python_executable, output, records, provenance):
     package = ProjectPackageReader().read(str(descriptor))
     if not package.ok:
@@ -45,7 +69,7 @@ def prepare_verifications(descriptor, source_image, python_executable, output, r
             "expected_mask_sha256": record["mask_sha256"],
         })
     # This program depends only on the delivered project, NumPy and OpenCV.
-    shutil.copyfile(Path(__file__).parent / "assets" / "cv_workflow_runner.py", descriptor.parent / "run_demo.py")
+    _materialize_demo_runner(descriptor.parent)
     if not cv2.imwrite(str(descriptor.parent / "original.png"), source_image):
         raise RuntimeError("Could not include the original image in the delivered project")
     (descriptor.parent / "demo-inputs.json").write_text(json.dumps({

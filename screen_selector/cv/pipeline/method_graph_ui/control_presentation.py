@@ -10,6 +10,8 @@ _TITLES = {
     "graph_repeat": QT_TRANSLATE_NOOP("CVGraphControl", "Повторять обработку"),
     "graph_input": QT_TRANSLATE_NOOP("CVGraphControl", "Вход вложенной схемы"),
     "mask_combine": QT_TRANSLATE_NOOP("CVGraphControl", "Операции с масками"),
+    "merge_image": QT_TRANSLATE_NOOP("CVGraphControl", "Среднее изображений"),
+    "merge_mask": QT_TRANSLATE_NOOP("CVGraphControl", "Максимум масок"),
     "image_blend": QT_TRANSLATE_NOOP("CVGraphControl", "Смешать изображения"),
     "extract_value": QT_TRANSLATE_NOOP("CVGraphControl", "Извлечь значение"),
     "mask_intersection": QT_TRANSLATE_NOOP("CVGraphControl", "Пересечение двух масок"),
@@ -20,7 +22,7 @@ _TITLES = {
     "condition_elements": QT_TRANSLATE_NOOP("CVGraphControl", "Число элементов: условие"),
     "condition_text": QT_TRANSLATE_NOOP("CVGraphControl", "Текст: условие"),
     "condition_value": QT_TRANSLATE_NOOP("CVGraphControl", "Данные: условие"),
-    "logic_boolean": QT_TRANSLATE_NOOP("CVGraphControl", "Логика: И / ИЛИ / НЕ"),
+    "logic_boolean": QT_TRANSLATE_NOOP("CVGraphControl", "Логика: И / ИЛИ / XOR / НЕ"),
     "if_image": QT_TRANSLATE_NOOP("CVGraphControl", "Выбор по условию: изображение"),
     "if_mask": QT_TRANSLATE_NOOP("CVGraphControl", "Выбор по условию: маска"),
     "if_contours": QT_TRANSLATE_NOOP("CVGraphControl", "Выбор по условию: контуры"),
@@ -34,6 +36,13 @@ _TITLES = {
 }
 
 _TEXTS = (
+    QT_TRANSLATE_NOOP("CVGraphControl", "Для НЕ нужен только вход a. Для И, ИЛИ и XOR подключите a и b."),
+    QT_TRANSLATE_NOOP("CVGraphControl", "Выполняется при обработке последовательности кадров."),
+    QT_TRANSLATE_NOOP("CVGraphControl", "Этот тип пока недоступен при обработке последовательности кадров."),
+    QT_TRANSLATE_NOOP("CVGraphControl", "Подключите один из двух входов. Для mask нужна маска, для image — изображение."),
+    QT_TRANSLATE_NOOP("CVGraphControl", "Служебные порты metrics и artifacts не передаются в обычный выход покадрового графа."),
+    QT_TRANSLATE_NOOP("CVGraphControl", "Подключите одно или несколько изображений к одному входу. У всех изображений одинаковый вес."),
+    QT_TRANSLATE_NOOP("CVGraphControl", "Подключите одну или несколько масок к одному входу. В каждом пикселе сохраняется наибольшее значение."),
     QT_TRANSLATE_NOOP("CVGraphControl", "Гамма-коррекция как вложенная схема с вынесенным параметром. Откройте тело схемы для редактирования. Модели не нужны."),
     QT_TRANSLATE_NOOP("CVGraphControl", "Три последовательных вызова схемы коррекции. Лимит повторов и времени настраивается; условие остановки доступно после добавления выхода values."),
     QT_TRANSLATE_NOOP("CVGraphControl", "YOLO → десять объектов → границы и их доля внутри каждой области. Нужна локальная модель YOLO; результат содержит ID, область, статус и выходы каждого объекта."),

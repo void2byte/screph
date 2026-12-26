@@ -15,22 +15,20 @@ from PySide6.QtCore import QObject, Qt, Signal, Slot
 
 from ai_agent.chat.contracts import AgentChatResult
 from ai_agent.chat.llm_handoff import build_llm_handoff_payload, handoff_policy_for_request
-from ai_agent.chat.application_guidance import EXTERNAL_MCP_GUIDANCE
+from ai_agent.chat.application_guidance import EXTERNAL_MCP_GUIDANCE, EXTERNAL_TASK_GUIDANCE
 from ai_agent.chat.gui_call import GuiCall
 from ai_agent.chat.tool_dispatcher import AgentToolDispatcher
 from ai_agent.chat.tool_session import ToolCallCancelled, ToolCallNotStarted, ToolCallUnfinished
 from ai_agent.chat.transient_images import AgentImageError
-from ai_agent.redaction import redact_context_payload
 from ai_agent.tools.mcp_server import _agent_tool_catalog
 from ai_agent.tools.service import AgentApplicationToolService
 from runtime.agent_hosts.mcp_server import (AuthenticatedLoopbackMcpServer, McpCall, McpClient, McpToolResult,
                                             McpToolSpec)
 from . import change_queue
+from .client import TASK_READ_TOOLS
 from .refusals import ControlRefusal, ended_task, explanation, refusal
 from .server_instructions import TASK_MCP_INSTRUCTIONS
 
-# These change nothing. ``screph_call`` depends on the risk of its action.
-TASK_READ_TOOLS = frozenset({"screph_status", "screph_catalog", "screph_skills", "screph_context"})
 
 
 def external_catalog():
@@ -230,7 +228,7 @@ class ExternalAgentSession(QObject):
                 self.conversation.require_leader(received.client)
             self.client_name = received.client.name or self.client_name
             if name != "screph_status" and not self._accepts_work():
-                return self._yielded_state(self.service, self._generation)
+                return self._yielded_state(self._generation)
             if not self._changes(name, arguments):
                 return self._perform(name, arguments)
             with change_queue.CHANGES.turn(call_label(name, arguments), received.client.name, self._stopped) as turn:
@@ -250,7 +248,7 @@ class ExternalAgentSession(QObject):
                 return refusal(self._stopped())
             raise
         except Exception as exc:
-            # The transport answers with one redacted failure; the reason stays in the log.
+            # The transport answers with one failure; the reason stays in the log.
             logging.getLogger(__name__).warning(
                 "agent.external_call_failed tool=%s error=%s", name, type(exc).__name__, exc_info=True)
             raise
@@ -278,9 +276,9 @@ class ExternalAgentSession(QObject):
         # The turn is read here: a change has waited for its place meanwhile.
         service, request, generation = self.service, self.request, self._generation
         if name == "screph_status":
-            return self._status(service, generation)
+            return self._status(generation)
         if not self._accepts_work():
-            return self._yielded_state(service, generation)
+            return self._yielded_state(generation)
         if name == "screph_context":
             started = perf_counter()
             self._prepare_skills(service, request)
@@ -359,10 +357,10 @@ class ExternalAgentSession(QObject):
             self.conversation.record_change(tool, receipt.get("status", ""))
         return output
 
-    def _yielded_state(self, service, generation):
+    def _yielded_state(self, generation):
         """The turn waits for the host or the person, unless the task has already ended."""
         try:
-            task = self._status(service, generation).get("task") or {}
+            task = self._status(generation).get("task") or {}
         except ControlRefusal:
             if self._stopped():
                 raise
@@ -382,7 +380,8 @@ class ExternalAgentSession(QObject):
     def _context(self, service, request):
         service._require_active()
         payload = build_llm_handoff_payload(request).payload
-        payload["application_instructions"] = EXTERNAL_MCP_GUIDANCE
+        payload["application_instructions"] = (
+            EXTERNAL_MCP_GUIDANCE if self.conversation is not None else EXTERNAL_TASK_GUIDANCE)
         payload["skills"] = service.skills.prompt_catalog()
         payload["selected_skill_instructions"] = service.skills.selected_text()
         from ai_agent.chat.image_payload import prepare_image_payload
@@ -395,7 +394,6 @@ class ExternalAgentSession(QObject):
         if request.transient_images:
             service.validate_images()
         with prepare_image_payload(request, should_stop=self.closed.is_set) as (image_path, manifest):
-            manifest = redact_context_payload(manifest, policy=service.policy).payload
             self._delivered_images = manifest
             payload["delivered_images"] = manifest
             content = [{"type": "text", "text": json.dumps(payload, ensure_ascii=False, allow_nan=False)}]
@@ -407,7 +405,7 @@ class ExternalAgentSession(QObject):
         service._require_active()
         return McpToolResult(content)
 
-    def _status(self, service, generation):
+    def _status(self, generation):
         call = _GuiRead(generation, self._stopped)
         self._status_requested.emit(call)
         change_queue.finish_on_gui(call, self._stopped)
@@ -417,7 +415,7 @@ class ExternalAgentSession(QObject):
             raise call.error
         if generation != self._generation or call.result is None:
             return {"status": "turn_changed", "message": "Read screph_status again for the current turn."}
-        return redact_context_payload(call.result, policy=service.policy).payload
+        return call.result
 
     @Slot(object)
     def _read_status(self, call):

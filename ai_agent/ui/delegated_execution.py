@@ -12,7 +12,7 @@ import time
 from PySide6.QtCore import QTimer
 
 from ai_agent.adapters.action_recording import JOB_ACTIONS as RECORDING_JOB_ACTIONS
-from ai_agent.chat.task_grant import DelegatedTaskGrant
+from ai_agent.chat.task_grant import TASK_MODES, DelegatedTaskGrant, full_task_access
 from ai_agent.chat.transient_images import MESSAGE_PICTURE
 from ai_agent.contracts import ActionStatus
 from runtime.agent_hosts.codex.permission_policy import capture_permission_policy
@@ -57,7 +57,7 @@ class DelegatedTaskExecution:
         self._revision = None
         self._records.clear()
         self.permission_policy = None
-        if mode not in {"manual", "adaptive", "delegated"}:
+        if mode not in TASK_MODES:
             raise ValueError("agent.invalid_task_mode")
         window = self.workspace
         from .application_integration import attach_application_surfaces
@@ -121,7 +121,7 @@ class DelegatedTaskExecution:
                        "task_mode": self.grant.mode, "delegated_task": self.grant.summary()})
 
     def queue(self, records):
-        if not self.grant or self.grant.permission_mode != "full_access":
+        if not self.grant or not full_task_access(self.grant.mode, self.grant.permission_mode):
             return
         # Owner-declared user answers (including a response after emergency
         # input Stop) cannot be fabricated by an automatic approval.

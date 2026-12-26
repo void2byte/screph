@@ -1,6 +1,8 @@
 """Finite local application-control contract, separate from task domain tools."""
 from runtime.agent_hosts.mcp_server import McpToolSpec
+from ai_agent.chat.task_grant import TASK_MODES
 
+from .client import VCS_READS
 from .message_tools import INBOX, REPLY, RESOLVE, message_catalog
 
 # These wait for no running change: they stop, only read, or answer the window
@@ -13,7 +15,6 @@ _BESIDE_CHANGES = frozenset({
     "screph_app_inspect_document", "screph_app_program_mode", "screph_app_list_projects",
     "screph_app_inspect_project", "screph_app_document_operation_status", "screph_app_code_instances",
     INBOX, REPLY, RESOLVE})
-VCS_READS = frozenset({"status", "preview_merge"})
 # All that an agent may still call when the person has closed Screph to connected agents:
 # the state of the program, its own tasks and the stop of input. A tool not named here is closed.
 WITHOUT_ACCESS = frozenset({
@@ -104,8 +105,8 @@ def control_catalog():
             "surface": {"enum": ["selector", "settings"]},
             "execution": {"enum": ["external", "embedded"],
                           "description": "Use external for independent MCP work. embedded starts Screph's model and requires the user's explicit instruction to involve it."},
-            "mode": {"enum": ["manual", "adaptive", "delegated"],
-                     "description": "Task review/admission policy; delegated does not authorize an embedded model or change execution=external."},
+            "mode": {"enum": list(TASK_MODES),
+                     "description": "manual asks for approval of changes. delegated with full_access works without questions or change prompts. The confirm setting still requires review. Neither mode authorizes an embedded model or changes execution=external."},
             "artifact_consent": {"type": "boolean"},
             "output_root": {"type": "string", "maxLength": 4096},
             "code_scope": _schema({

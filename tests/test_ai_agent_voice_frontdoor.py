@@ -19,6 +19,7 @@ class _Workspace:
         self.locked = False
         self.draft = []
         self.kept = []
+        self.sent = []
         self.status = ""
         self.views = SimpleNamespace(status_label=SimpleNamespace(
             setText=lambda text: setattr(self, "status", text)
@@ -30,6 +31,8 @@ class _Workspace:
     def set_initial_task(self, text, *, repeat):
         assert repeat
         self.draft.append(text)
+    def submit_initial_task(self, text):
+        self.sent.append(text)
     def keep_for_later(self, text, *, repeat):
         assert repeat
         self.kept.append(text)
@@ -68,6 +71,15 @@ def test_dictated_task_waits_in_the_draft_with_the_selection_of_its_recording(co
     assert [item["id"] for item in query.payload["output"]["elements"]] == ["2"]
 
 
+def test_checkmark_sends_once_and_a_project_change_keeps_the_words(voice_host):
+    captured = selector_ui.prepare_selector_voice_task(voice_host)
+    selector_ui.stage_selector_voice_task(voice_host, "Проверь", voice_context=captured, send=True)
+    voice_host.canvas_controller._source_revision += 1
+    selector_ui.stage_selector_voice_task(voice_host, "Старый кадр", voice_context=captured, send=True)
+    assert voice_host.workspace.sent == ["Проверь"]
+    assert voice_host.workspace.draft == ["Старый кадр"]
+
+
 @pytest.mark.parametrize("busy", ["task", "navigation"])
 def test_dictation_leaves_the_running_task_alone(commands, voice_host, busy):
     window = voice_host.ai_agent_workspace = voice_host.workspace
@@ -100,7 +112,7 @@ def test_dictation_outlives_a_project_change_without_the_old_subject(commands, v
 
 def test_dictation_needs_an_enabled_agent(commands, voice_host):
     commands.settings.values["ai_agent.enabled"] = False
-    with pytest.raises(RuntimeError, match="Включите"):
+    with pytest.raises(RuntimeError, match="Агент Screph выключен"):
         selector_ui.prepare_selector_voice_task(voice_host)
 
 
@@ -109,6 +121,7 @@ def test_voice_settings_project_common_role_and_common_switch(commands, qtbot):
     qtbot.addWidget(widget)
     assert widget.model_selector._role == "agent"
     assert widget.model_label.text() == "Модель по умолчанию для агента:"
+    assert "для текста и голоса" in widget.enabled_checkbox.text()
     changed = []
     widget.settings_changed.connect(changed.append)
     widget.enabled_checkbox.setChecked(False)

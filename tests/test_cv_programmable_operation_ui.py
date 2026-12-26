@@ -107,6 +107,75 @@ def test_manual_source_is_published_only_after_validation(qtbot):
     assert params["revision"] == 1
 
 
+def test_published_python_controls_only_the_declared_port_matrix(qtbot):
+    panel = _Panel()
+    qtbot.addWidget(panel)
+    widget = ProgrammableOperationSettingsWidget("python_code", {}, panel=panel)
+    qtbot.addWidget(widget)
+    widget.trusted_code.setChecked(True)
+    source = """OUTPUTS = {"light": "mask", "dark": "mask"}
+def process(inputs):
+    channel = inputs["image"][:, :, 0]
+    return {"light": channel, "dark": 255 - channel}"""
+    assert widget._publish_source(source)
+    params = widget.get_params()
+    assert not params["trusted_code"]
+    assert widget.input_ports.isEnabled()
+    assert not widget.output_ports.isEnabled()
+    assert [port["key"] for port in widget.output_ports.ports()] == ["light", "dark"]
+    assert widget.output_ports.ports() == params["contract"]["outputs"]
+    assert not widget._publish_source("OUTPUTS = {}\ndef process(inputs): return inputs")
+    assert widget.get_params() == params
+    assert widget._publish_source("INPUTS = {}\ndef process(inputs): return {}")
+    assert not widget.input_ports.isEnabled()
+    assert not widget.input_ports.ports()
+    assert widget.output_ports.isEnabled()
+    assert widget.get_params()["contract"]["outputs"] == params["contract"]["outputs"]
+
+
+def test_code_can_be_authored_before_wiring_a_new_graph_card(qtbot):
+    from screen_selector.cv.pipeline.method_graph_ui.catalog import build_graph_node
+    from screen_selector.cv.pipeline.method_graph_ui.node_settings_dialog import AdvancedMethodNodeSettingsDialog
+
+    dialog = AdvancedMethodNodeSettingsDialog(build_graph_node("python_code"), None)
+    qtbot.addWidget(dialog)
+    widget = dialog._programmable_widget
+    assert widget.generate_button.isEnabled()
+    assert widget._publish_source('INPUTS = {}\nOUTPUTS = {"score": "values"}\ndef process(inputs): return {"score": 0}')
+    assert dialog.get_result()[2]["contract"]["inputs"] == []
+
+
+def test_python_matrix_preserves_multi_input_across_saves(qtbot):
+    panel = _Panel()
+    qtbot.addWidget(panel)
+    widget = ProgrammableOperationSettingsWidget("python_code", {}, panel=panel)
+    qtbot.addWidget(widget)
+    widget.input_ports.rows["image"][3].setChecked(True)
+    assert widget.get_params()["contract"]["inputs"][0]["multi_input"]
+    assert widget._publish_source('INPUTS = {"tiles": "image*"}\ndef process(inputs): return inputs')
+    assert widget.input_ports.ports() == [
+        {"key": "tiles", "kind": "image", "optional": True, "multi_input": True},
+    ]
+
+
+def test_ai_request_matrix_can_add_separately_named_images_and_texts(qtbot):
+    from PySide6.QtWidgets import QToolButton
+    from screen_selector.cv.programmable.contracts import resolve_contract
+
+    widget = ProgrammableOperationSettingsWidget("ai_request", {})
+    qtbot.addWidget(widget)
+    widget.findChild(QToolButton, "cvProgrammableInputAdd_image").click()
+    widget.findChild(QToolButton, "cvProgrammableOutputAdd_text").click()
+    params = widget.get_params()
+    contract = resolve_contract(params, "ai_request")
+    assert [port.key for port in contract.inputs] == ["image", "image_2"]
+    assert [port.key for port in contract.outputs] == ["text", "text_2"]
+    assert not contract.supports_single_image
+    widget.set_params(params)
+    assert widget.input_ports.ports() == params["contract"]["inputs"]
+    assert widget.output_ports.ports() == params["contract"]["outputs"]
+
+
 def test_local_model_selection_and_shutdown_are_widget_owned(qtbot):
     panel = _Panel()
     qtbot.addWidget(panel)

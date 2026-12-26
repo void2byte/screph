@@ -4,9 +4,10 @@ from types import SimpleNamespace
 
 import cv2
 import numpy as np
+import pytest
 
 from screen_selector.capture.application.temporal_reader import (
-    ImageSequenceTemporalFrameReader, TemporalInputEntry, TemporalInputSnapshot,
+    DecodedFramePacket, ImageSequenceTemporalFrameReader, TemporalInputEntry, TemporalInputSnapshot,
     TemporalReadSpec,
 )
 from screen_selector.capture.application.temporal_source_service import (
@@ -35,9 +36,11 @@ from screen_selector.cv.temporal import (
     validate_temporal_graph,
     temporal_graph_from_method_flow,
 )
-from screen_selector.cv.temporal.output_schema import TemporalOutputSchema
 from screen_selector.cv.pipeline.method_graph_ui.catalog import build_graph_node
+from screen_selector.cv.pipeline.method_graph_ui.compiler import compile_graph_spec
 from screen_selector.cv.pipeline.method_graph_ui.models import GraphEdgeSpec, GraphSpec
+from screen_selector.cv.temporal.contracts import TemporalExecutionContext
+from screen_selector.cv.temporal.output_schema import TemporalOutputSchema
 from screen_selector.cv.temporal.processors.motion import MotionMog2Processor
 
 
@@ -220,6 +223,59 @@ def test_method_editor_temporal_subset_compiles_without_dropping_nodes_or_edges(
     ] == "temporal_motion_detector"
     assert provenance["compiled_graph"]["edges"][0]["edge_id"] == "edge"
     assert len(provenance["compiled_graph_digest"]) == 64
+
+
+def test_temporal_editor_and_runtime_fan_out_one_stream_to_independent_detectors():
+    source = build_graph_node("source_frame_stream", node_id="source")
+    first = build_graph_node("temporal_motion_detector", node_id="first")
+    second = build_graph_node("temporal_motion_detector", node_id="second")
+    second.params["reference_frames"] = 1
+    graph = GraphSpec(
+        nodes=[source, first, second],
+        edges=[
+            GraphEdgeSpec("one", "source", "frames", "first", "frames"),
+            GraphEdgeSpec("two", "source", "frames", "second", "frames"),
+        ],
+        execution_family="temporal",
+    )
+
+    plan = compile_graph_spec(graph)
+    assert plan.compatible, plan.issues
+    assert not plan.linear_pipeline_exportable
+    assert set(plan.ordered_method_node_ids) == {"first", "second"}
+
+    processor = TemporalGraphProcessor(
+        temporal_graph_from_method_flow(graph), build_default_temporal_provider_registry()
+    )
+    packet = DecodedFramePacket(
+        0, SourceFrameRef("asset", "revision", source_frame_ordinal=0),
+        None, np.zeros((8, 8, 3), dtype=np.uint8), "BGR",
+    )
+    processor.open(TemporalExecutionContext("fan-out"))
+    try:
+        observations = processor.process(packet)
+    finally:
+        processor.close("completed")
+
+    assert {
+        item.payload["temporal_node_id"]: item.payload["warmup"]
+        for item in observations if item.output_kind == "motion_metric"
+    } == {"first": False, "second": True}
+
+
+@pytest.mark.parametrize("output, input_", [("unknown", "frames"), ("frames", "unknown")])
+def test_temporal_lowering_preserves_the_editor_port_contract(output, input_):
+    graph = GraphSpec(
+        nodes=[
+            build_graph_node("source_frame_stream", node_id="source"),
+            build_graph_node("temporal_motion_detector", node_id="motion"),
+        ],
+        edges=[GraphEdgeSpec("broken", "source", output, "motion", input_)],
+        execution_family="temporal",
+    )
+    assert not compile_graph_spec(graph).compatible
+    with pytest.raises(ValueError, match="broken"):
+        temporal_graph_from_method_flow(graph)
 
 
 def test_method_editor_temporal_lowering_respects_enabled_nodes_and_edges():

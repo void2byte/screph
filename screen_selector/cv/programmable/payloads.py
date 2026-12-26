@@ -83,15 +83,24 @@ def _payload(kind, value):
 def validate_inputs(contract: OperationContract, values: dict) -> dict:
     if set(values) - {p.key for p in contract.inputs}:
         raise ContractError("Undeclared input payload.")
+    from .values import CVValuePayload
+
+    def normalize(kind, value):
+        return _payload(kind, value.value if isinstance(value, CVValuePayload) else value)
+
     result = {}
     for port in contract.inputs:
         if port.key not in values or (values[port.key] is None and port.kind != "values"):
             if port.optional:
                 continue
             raise ContractError(f"Required input is not connected: {port.key}.")
-        result[port.key] = _payload(port.kind, values[port.key])
-    if not result:
-        raise ContractError("A programmable operation requires at least one connected input.")
+        value = values[port.key]
+        if port.multi_input:
+            if not isinstance(value, (list, tuple)) or not value:
+                raise ContractError(f"Expected a list of connected values for {port.key}.")
+            result[port.key] = [normalize(port.kind, item) for item in value]
+        else:
+            result[port.key] = normalize(port.kind, value)
     return result
 
 
@@ -99,9 +108,12 @@ def validate_outputs(contract: OperationContract, values: dict, inputs: dict, *,
     if not isinstance(values, dict) or set(values) != {p.key for p in contract.outputs}:
         raise ContractError("Returned keys must exactly match the declared outputs.")
     result = {p.key: _payload(p.kind, values[p.key]) for p in contract.outputs}
-    raster_shapes = [inputs[p.key].shape[:2] for p in contract.inputs
-                     if p.kind in {"image", "mask"} and p.key in inputs]
-    expected_shape = raster_shapes[0] if raster_shapes else spatial_shape
+    expected_shape = spatial_shape
+    for port in contract.inputs:
+        if port.kind in {"image", "mask"} and port.key in inputs:
+            raster = inputs[port.key]
+            expected_shape = (raster[0] if port.multi_input else raster).shape[:2]
+            break
     for port in contract.outputs:
         if port.kind == "elements":
             from .geometry import resolve_hough_lines

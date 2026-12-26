@@ -35,8 +35,8 @@ def test_cv_topic_tracks_selected_operation_and_hides_for_unrelated_methods(qtbo
 
     for mode, topic, scenarios in (
         ("Edges", "cv-edges", ("demo.cv-methods", "demo.cv-practice-edges")),
-        ("Color", "cv-color", ("demo.cv-practice-color",)),
-        ("AdaptiveThreshold", "cv-threshold", ("demo.cv-practice-threshold",)),
+        ("Color", "cv-color", ("demo.cv-practice-color", "demo.applied-color")),
+        ("AdaptiveThreshold", "cv-threshold", ("demo.cv-practice-threshold", "demo.applied-document")),
         ("PythonCode", "cv-code", ("demo.cv-code-method",)),
         ("AIRequest", "cv-ai", ("demo.cv-ai-method",)),
     ):
@@ -46,6 +46,7 @@ def test_cv_topic_tracks_selected_operation_and_hides_for_unrelated_methods(qtbo
         assert not button.isHidden()
         assert button.objectName() == f"demoHelp_{topic}"
 
+    assert get_topic("cv-ai").title == "Операция «Запрос к модели VLM»"
     editor.set_mode("")
     assert button.isHidden()
 
@@ -73,4 +74,4 @@ def test_cv_header_action_shares_existing_help_row(qtbot):
 
 
 def test_linear_chain_topic_is_specific_to_pipeline():
-    assert get_topic("cv-pipeline").scenario_ids == ("demo.cv-pipeline",)
+    assert get_topic("cv-pipeline").scenario_ids == ("demo.applied-color", "demo.cv-pipeline")

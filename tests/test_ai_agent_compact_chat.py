@@ -14,7 +14,8 @@ from ai_agent.chat.workspace_state import AgentWorkspaceStateStore
 from ai_agent.chat.workspace_store import AgentWorkspaceStore
 from ai_agent.contracts import ActionRequest, ActionResult, ActionStatus, AgentContextSnapshot
 from ai_agent.ui import compact_chat_controller
-from ai_agent.ui.compact_chat import AgentCompactChat, compact_chat_geometry, compact_response
+from ai_agent.ui.compact_chat import AgentCompactChat, compact_response
+from ui_common.placement import free_place
 from ai_agent.ui.workspace import AgentWorkspaceWindow
 from tests.test_ai_agent_workspace_chat_runtime import _FakeWorkspaceActionRuntime
 
@@ -228,7 +229,7 @@ def test_question_and_review_restore_existing_full_surfaces_and_sound(surface, q
     (QRect(900, -200, 640, 480), QRect(920, -170, 600, 260)),
 ])
 def test_placement_is_bounded_and_avoids_target_even_on_offset_and_small_screens(bounds, target):
-    rectangle = compact_chat_geometry(bounds, bounds, target, QSize(360, 190), QSize(220, 110))
+    rectangle = free_place(bounds, bounds, target, QSize(360, 190), QSize(220, 110))
     assert rectangle is not None and bounds.contains(rectangle)
     assert not rectangle.intersects(target.adjusted(-12, -12, 12, 12))
     assert rectangle.width() >= 220 and rectangle.height() >= 110
@@ -236,7 +237,7 @@ def test_placement_is_bounded_and_avoids_target_even_on_offset_and_small_screens
 
 def test_fullscreen_target_has_no_false_safe_placement():
     bounds = QRect(0, 0, 800, 600)
-    assert compact_chat_geometry(bounds, bounds, bounds, QSize(360, 190), QSize(220, 110)) is None
+    assert free_place(bounds, bounds, bounds, QSize(360, 190), QSize(220, 110)) is None
 
 
 def test_growing_target_restores_full_chat_so_stop_and_restore_stay_reachable(surface, qtbot):

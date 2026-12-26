@@ -9,6 +9,24 @@ array shape does not define it. A method in the catalog does not prove that its
 model or runtime is present: an `unknown` dependency in `cv.describe_operation`
 is not ready.
 
+Read `cv.list_available_methods` for `graph_node_types` (frame) and
+`temporal_node_types` (sequence). Use exact keys with
+`cv.describe_operation(category="node", key=...)`. Check actual node ports and
+`validation.input_ports_by_node` in `cv.inspect_graph`. Fan out any output.
+For a `multi_input` port, repeat `connect` with different source outputs.
+`merge_image.images` averages all connected images with equal weights.
+`merge_mask.masks` takes the pixelwise maximum. Use `image_blend` for weights
+or `mask_combine` for binary operations on A and B.
+
+For a VLM request (`ai_request`), set `params.instruction` and
+`params.contract` in `add_node` or `update_node`. Give each branch its own
+input and connect each key explicitly in the same patch. The graph
+can send several images and receive several named text or geometry outputs
+in one request. Use the actual keys from the instance contract. Repeated
+geometry kinds use port-qualified selection IDs in the request so two
+detectors can both supply an object with the same ID. The operation returns
+the original records. Image upload still requires explicit permission.
+
 ## Choosing operations
 
 First read the catalog and the contracts of suitable CV/ML operations. Implement
@@ -43,7 +61,8 @@ defined by the contract of this step, not by an example.
 
 - `image`: uint8, H×W or H×W×(1, 3, 4); color channels are in BGR order.
 - `mask`: uint8, H×W.
-- An output raster is not empty and keeps the height and width of the input.
+- Raster outputs keep the dimensions of the first connected raster in declaration
+  order, or the working frame if none is connected.
 - Coordinates are in the working pixel space of the connected input. After an
   internal upscale or warp, map the geometry back to that space.
 - `values` preserves 0/False/None. Empty geometry is `[]`, empty text is `''`.
@@ -52,16 +71,26 @@ defined by the contract of this step, not by an example.
   `points`, `line_segments`, `hough_lines`, `circles`, `ellipses` and `keypoints`.
   The format is not inferred from the ndarray shape.
 
-Publish the source with the `publish_code` operation of `cv.patch_pipeline_spec`.
-Pass the `step_id` and set `expected_source_revision` to the current `revision` of
-the step; `cv.explain_pipeline` returns both. Then `cv.review_pipeline_code`
-authorizes the exact source and contract digests under the current policy. The
-model does not set `trusted_code`; a new publication or a changed step setting
-resets trust.
+A graph Python node may declare its own ports at module scope using literal
+dictionaries such as `INPUTS = {"left": "image", "right": "image", "roi": "mask?"}`
+and `OUTPUTS = {"light": "mask", "dark": "mask"}`. Use a unique key per port
+in each direction. Omit a dictionary to keep that side of the current
+contract. An optional unconnected input is absent. Use `INPUTS = {}` for a
+generator. Use `"image+"` to collect one or more images as a list on one
+input. For an optional list use `"image*"` and `inputs.get(key, [])`. These
+suffixes apply to all Python input kinds. List order follows source node ID
+and output key. Name the ports separately when order matters. Repeated kinds,
+list inputs and generators need a graph.
 
-Both tools work only with a `python_code` step of the linear chain.
-`cv.patch_graph_spec` does not accept source code or trust for a graph node: if a
-graph needs new code, report this limitation.
+Publish via `publish_code` with `source` and the current `expected_source_revision`
+(0 for a new node). Use `cv.patch_pipeline_spec` with `step_id` for a linear step
+or `cv.patch_graph_spec` with `node_id` for a graph. A graph batch may add the
+node with `as`, publish via `$alias`, then connect the declared ports by key.
+Read the actual node ID and both digests from `code_publications`.
+Use `cv.review_pipeline_code` with exactly one of `node_id` and `step_id`,
+plus `source_digest` and `source_contract_digest` to authorize that version
+under the current policy. Publishing resets trust. The model cannot set
+`trusted_code`.
 
 An unsupported runtime is an explicit blocker, not permission to install a backend
 or choose the global Python.

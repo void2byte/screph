@@ -3,8 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
-from .catalog import build_graph_node, graph_spec_cv_mode
+from .catalog import build_graph_node, get_graph_node_descriptor, graph_spec_cv_mode
 from .models import (
+    UNIQUE_NODE_TYPES,
     GraphEdgeSpec,
     GraphNodeSpec,
     GraphOutputBinding,
@@ -13,13 +14,6 @@ from .models import (
     resolve_graph_output_binding,
 )
 from .extract_contours_contract import activate_extract_contours_input
-
-
-_UNIQUE_NODE_TYPES = {
-    "source_image",
-    "source_point_prompt",
-    "result_output",
-}
 
 
 @dataclass
@@ -81,7 +75,7 @@ def add_graph_node(
     normalized_type = str(node_type or "").strip()
     if not normalized_type:
         return GraphEditResult(False, "Node type is required.")
-    if normalized_type in _UNIQUE_NODE_TYPES:
+    if normalized_type in UNIQUE_NODE_TYPES:
         if any(
             str(getattr(node, "node_type", "") or "") == normalized_type
             for node in (spec.nodes or [])
@@ -153,6 +147,14 @@ def update_graph_node(
     node = _get_node(spec, target_id)
     if node is None:
         return GraphEditResult(False, "Selected node was not found.")
+    if params is not None:
+        try:
+            descriptor = get_graph_node_descriptor(node.node_type, cv_mode=graph_spec_cv_mode(spec), params=params)
+        except (ValueError, TypeError) as exc:
+            return GraphEditResult(False, str(exc))
+        if descriptor is not None:
+            node.inputs = descriptor.inputs
+            node.outputs = descriptor.outputs
     if title is not None:
         normalized_title = str(title or "").strip()
         node.title = normalized_title or str(node.node_type or node.id or "Node")
@@ -163,6 +165,21 @@ def update_graph_node(
     if metadata is not None:
         node.metadata = dict(metadata or {})
     return GraphEditResult(True, "Node updated.", node=node)
+
+
+def unavailable_graph_inputs(
+    spec: GraphSpec, source_node_id: str, source_port_key: str,
+) -> dict[tuple[str, str], str]:
+    """Explain which input slots cannot accept a new wire from this output."""
+    repeated = {(node.id, port.key) for node in spec.nodes for port in node.inputs if port.multi_input}
+    reasons = {}
+    for edge in spec.edges:
+        slot = (edge.target_node_id, edge.target_port_key)
+        if edge.source_node_id == source_node_id and edge.source_port_key == source_port_key:
+            reasons[slot] = "These ports are already connected."
+        elif edge.enabled and slot not in repeated:
+            reasons.setdefault(slot, "Target input already has an incoming link.")
+    return reasons
 
 
 def connect_graph_nodes(
@@ -191,22 +208,9 @@ def connect_graph_nodes(
             False,
             f'Port kind mismatch: "{source_port.kind}" -> "{target_port.kind}".',
         )
-    if any(
-        str(edge.source_node_id or "") == str(source.id or "")
-        and str(edge.source_port_key or "") == str(source_port.key or "")
-        and str(edge.target_node_id or "") == str(target.id or "")
-        and str(edge.target_port_key or "") == str(target_port.key or "")
-        for edge in (spec.edges or [])
-    ):
-        return GraphEditResult(False, "These ports are already connected.")
-    if not bool(getattr(target_port, "multi_input", False)):
-        if any(
-            str(edge.target_node_id or "") == str(target.id or "")
-            and str(edge.target_port_key or "") == str(target_port.key or "")
-            and bool(getattr(edge, "enabled", True))
-            for edge in (spec.edges or [])
-        ):
-            return GraphEditResult(False, "Target input already has an incoming link.")
+    conflict = unavailable_graph_inputs(spec, source.id, source_port.key).get((target.id, target_port.key))
+    if conflict:
+        return GraphEditResult(False, conflict)
     if _has_path(spec, str(target.id or ""), str(source.id or "")):
         return GraphEditResult(False, "This link would create a cycle in the processing graph.")
 

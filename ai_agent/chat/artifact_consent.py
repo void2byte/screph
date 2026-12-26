@@ -5,8 +5,28 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-from ..redaction import build_redaction_policy
 from .workspace_store import AgentWorkspaceStore
+
+
+@dataclass(frozen=True)
+class ArtifactPolicy:
+    """Attachment choices for this turn, including consent to send files."""
+
+    default_payload_mode: str = "text_only"
+    allow_images: bool = False
+    allow_artifacts: bool = False
+    require_artifact_consent: bool = True
+    artifact_consent_granted: bool = False
+
+
+def build_artifact_policy(settings: Any = None, *, artifact_consent_granted: bool = False) -> ArtifactPolicy:
+    return ArtifactPolicy(
+        default_payload_mode=str(getattr(settings, "context_payload_mode", "text_only") or "text_only"),
+        allow_images=bool(getattr(settings, "allow_images", False)),
+        allow_artifacts=bool(getattr(settings, "allow_artifacts", False)),
+        require_artifact_consent=bool(getattr(settings, "require_artifact_consent", True)),
+        artifact_consent_granted=artifact_consent_granted,
+    )
 
 
 @dataclass(frozen=True)
@@ -68,7 +88,7 @@ def inspect_workspace_artifact_consent(
     from ..conversations.store import ConversationStore
 
     native_images = history_needs_consent(ConversationStore(store).read())
-    policy = build_redaction_policy(
+    policy = build_artifact_policy(
         settings,
         artifact_consent_granted=artifact_consent_granted,
     )
@@ -140,24 +160,33 @@ def collect_context_artifact_refs(
     return _dedupe_refs(tuple(refs))
 
 
-def artifacts_allowed_by_policy(policy: Any) -> bool:
-    if not bool(getattr(policy, "allow_artifacts", False)):
-        return False
-    if bool(getattr(policy, "require_artifact_consent", True)) and not bool(
-        getattr(policy, "artifact_consent_granted", False)
-    ):
-        return False
-    return True
+def context_without_attachment_refs(value: Any) -> Any:
+    """Deliver attachment references once, through the turn's attachment context.
+
+    The snapshot and recent messages/actions may still contain the original
+    candidates. They must not reintroduce a file omitted by the consent owner.
+    """
+    if isinstance(value, Mapping):
+        return {
+            key: context_without_attachment_refs(item)
+            for key, item in value.items()
+            if not ((_is_artifact_ref_key(str(key)) or str(key).lower() == "image_refs")
+                    and isinstance(item, (Mapping, list, tuple)))
+        }
+    if isinstance(value, (list, tuple)):
+        return [context_without_attachment_refs(item) for item in value]
+    return value
+
+
+def artifacts_allowed_by_policy(policy: ArtifactPolicy) -> bool:
+    return policy.allow_artifacts and (not policy.require_artifact_consent or policy.artifact_consent_granted)
 
 
 def _refs_from_value(value: Any) -> tuple[Mapping[str, Any], ...]:
     items = (value,) if isinstance(value, Mapping) else value
     if not isinstance(items, (list, tuple)):
         return ()
-    return tuple(
-        dict(item) for item in items if isinstance(item, Mapping)
-        and not (bool(item.get("redacted")) and str(item.get("reason") or "").strip())
-    )
+    return tuple(dict(item) for item in items if isinstance(item, Mapping))
 
 
 def _dedupe_refs(refs: tuple[Mapping[str, Any], ...]) -> tuple[Mapping[str, Any], ...]:
@@ -190,13 +219,11 @@ def _is_artifact_ref_key(key: str) -> bool:
     }
 
 
-def artifact_policy_for_policy(policy: Any, artifacts_allowed: bool) -> str:
+def artifact_policy_for_policy(policy: ArtifactPolicy, artifacts_allowed: bool) -> str:
     if artifacts_allowed:
         return "included"
-    if not bool(getattr(policy, "allow_artifacts", False)):
+    if not policy.allow_artifacts:
         return "disabled_by_settings"
-    if bool(getattr(policy, "require_artifact_consent", True)) and not bool(
-        getattr(policy, "artifact_consent_granted", False)
-    ):
+    if policy.require_artifact_consent and not policy.artifact_consent_granted:
         return "consent_required"
     return "blocked_by_context_policy"

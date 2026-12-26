@@ -59,7 +59,7 @@ def project_workflow_specs() -> tuple[ActionSpec, ...]:
             summary="Submit a generation task to the configured Code host for the exact saved "
                     "project revision. The host asks which file categories to copy; originals are the default. "
                     "Pass the owner-issued saved_receipt unchanged, including "
-                    "receipt_id and identity digests; canonical_path is display-only and may be redacted. "
+                    "receipt_id and identity digests; canonical_path is display-only. "
                     "Code consumes saved CV bindings through "
                     "automation_runtime.evaluate_project_cv. Delivery acceptance is not a completed coding turn.",
             risk_level=ActionRiskLevel.MEDIUM, permission_required=True,
@@ -73,7 +73,7 @@ def project_workflow_specs() -> tuple[ActionSpec, ...]:
             kind="project.handoff_status", competence="codegen", adapter_key="project_workflow",
             title=QCoreApplication.translate('AgentProjectWorkflow', "Проверить результат Code"),
             summary="Read observed Handoff v2 evidence and the correlated managed result. "
-                    "Terminal failures include bounded redacted result_details when available. "
+                    "Terminal failures include bounded result_details when available. "
                     "A Desktop delivery may remain unobserved.",
             risk_level=ActionRiskLevel.READ_ONLY, can_apply_directly=True,
             input_schema={"type": "object", "additionalProperties": False,
@@ -348,14 +348,13 @@ class ProjectWorkflowAgentAdapter:
             current = Path(str(getattr(self.canvas, "current_project_file_path", "") or "")).resolve(strict=False)
             committed = (bool(getattr(handler, "_agent_save_canonical_committed", False))
                          and canonical.is_file() and current == canonical.resolve(strict=False))
-            from ai_agent.redaction import redact_context_payload
             diagnostics = getattr(handler, "_agent_save_failure_diagnostics", None)
             return ActionResult.failed(kind=spec.kind, competence=spec.competence,
                                        code="agent.project_workflow.save_failed",
                                        message=QCoreApplication.translate('AgentProjectWorkflow', "Сохранение проекта не завершилось. Проверьте диагностику Selector."),
                                        details={"canonical_committed": committed,
                                                 "saved_project_path": str(canonical) if committed else "",
-                                                "save_diagnostics": redact_context_payload(diagnostics).payload})
+                                                "save_diagnostics": diagnostics})
         try:
             from ide_interaction.agent_handoff_v2.snapshot.publisher import CanonicalProjectRevision
             revision = CanonicalProjectRevision.capture(Path(destination[2]))
@@ -365,16 +364,15 @@ class ProjectWorkflowAgentAdapter:
             # The Selector owner completed Save. A receipt for a
             # later Code action must not revoke that success or invent authority
             # for an unavailable saved revision. Preserve the publication guards.
-            from ai_agent.redaction import redact_context_payload
             return ActionResult(
                 status=ActionStatus.APPLIED, kind=spec.kind, competence=spec.competence,
                 message=QCoreApplication.translate('AgentProjectWorkflow', "Редактируемый проект сохранён. Передача в Code недоступна; проверьте предупреждение."),
                 output_payload={"canonical_committed": True, "saved_project_path": destination[2],
                                 "handoff_available": False,
-                                "warning": redact_context_payload({
+                                "warning": {
                                     "code": "agent.project_workflow.saved_receipt_unavailable",
                                     "reason": str(exc)[:240],
-                                }).payload},
+                                }},
             )
         return ActionResult(status=ActionStatus.APPLIED, kind=spec.kind,
                             competence=spec.competence, message=QCoreApplication.translate('AgentProjectWorkflow', "Редактируемый проект сохранён."),
@@ -706,11 +704,7 @@ class ProjectWorkflowAgentAdapter:
                     and latest["completion_status"] in {"failed", "cancelled"}):
                 details = result.get("details")
                 if isinstance(details, str) and details.strip():
-                    from ai_agent.redaction import redact_context_payload
-                    from ide_interaction.codegen.agent_core.staged_artifacts import redact_diagnostic_text
-                    redacted = redact_context_payload({
-                        "result_details": redact_diagnostic_text(details)}).payload
-                    payload["result_details"] = redacted["result_details"][:4096]
+                    payload["result_details"] = details[:4096]
             from ide_interaction.codegen.native_result_evidence import sanitize_native_execution_evidence
             native_execution = sanitize_native_execution_evidence(result.get("native_execution"))
             if latest and snapshot["observed_state"] == "terminal" and native_execution:

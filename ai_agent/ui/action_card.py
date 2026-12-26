@@ -163,7 +163,9 @@ class AgentActionRecordCard(QFrame):
             | Qt.TextInteractionFlag.TextSelectableByMouse
         )
         self.title_label.setWordWrap(True)
+        self.meta_label.setWordWrap(True)
         self.summary_label.setWordWrap(True)
+        self.frame_link.setWordWrap(True)
         self.error_label.setWordWrap(True)
         self.policy_label.setWordWrap(True)
         for label in (self.title_label, self.meta_label, self.summary_label, self.error_label, self.policy_label):
@@ -171,7 +173,6 @@ class AgentActionRecordCard(QFrame):
 
         button_row = QHBoxLayout()
         button_row.addStretch(1)
-        button_row.addWidget(self.inspect_btn)
         button_row.addWidget(self.edit_btn)
         button_row.addWidget(self.reject_btn)
         button_row.addWidget(self.revert_btn)
@@ -191,6 +192,7 @@ class AgentActionRecordCard(QFrame):
         layout.addWidget(self.error_label)
         layout.addWidget(self.policy_label)
         layout.addWidget(self.command_details, 1)
+        layout.addWidget(self.inspect_btn, 0, Qt.AlignmentFlag.AlignRight)
         layout.addLayout(button_row)
 
         self.apply_btn.clicked.connect(self._emit_apply)
@@ -241,13 +243,18 @@ class AgentActionRecordCard(QFrame):
             self.frame_link.setText(f'<a href="{escape(url, quote=True)}">{escape(frame_label(self._history_frame))}</a>')
         else:
             self.frame_link.setTextFormat(Qt.TextFormat.PlainText)
-            self.frame_link.setText(self.tr("Изображение {id}. Переход к кадру не сохранён.").format(id=image_id)
+            # Keep the full transient frame ID in the tooltip, not in the minimum width of the dock.
+            short_id = str(image_id)[:20] + "…" if len(str(image_id)) > 20 else image_id
+            self.frame_link.setText(self.tr("Изображение {id}. Переход к кадру не сохранён.").format(id=short_id)
                                     if image_id else "")
         self.frame_link.setToolTip("\n".join(str(part) for part in (image_id, url) if part))
         self.frame_link.setVisible(bool(url or image_id))
         self._show_command_details(record)
-        self.inspect_btn.setVisible(action_kind == "canvas.create_regions" and bool(
-            _record_metadata_mapping(record).get("preview_payload", {}).get("regions")))
+        self.inspect_btn.setVisible(
+            action_kind == "canvas.create_regions"
+            and _action_record_requires_approval(record)
+            and bool(metadata.get("preview_payload", {}).get("regions"))
+        )
         error_code = str(record.get("error_code") or "").strip()
         if error_code and error_code != "agent.confirmation_required":
             self.error_label.setText(self.tr('Код: {0}').format(error_code))
@@ -287,8 +294,10 @@ class AgentActionRecordCard(QFrame):
         from .canvas_change_details import canvas_change_details
 
         if record.get("action_kind") == "cv.review_pipeline_code" and isinstance(preview, Mapping):
+            target = (self.tr("Узел: {node}").format(node=preview["node_id"])
+                      if "node_id" in preview else self.tr("Шаг: {step}").format(step=preview.get("step_id", "")))
             lines = [self.tr("Проверьте исходник перед разрешением локального выполнения."),
-                     self.tr("Шаг: {step}").format(step=preview.get("step_id", "")),
+                     target,
                      "SHA-256: " + str(preview.get("source_digest", "")),
                      self.tr("Контракт данных: {digest}").format(digest=preview.get("source_contract_digest", "")),
                      json.dumps(preview.get("contract", {}), ensure_ascii=False, indent=2),
@@ -1978,9 +1987,6 @@ def _capture_details(kind: str, payload: Mapping[str, Any]) -> str:
             event_count = summary.get("event_count")
             if event_count not in (None, ""):
                 parts.append(f"events={event_count}")
-            redaction_state = str(summary.get("redaction_state") or "").strip()
-            if redaction_state:
-                parts.append(f"redaction={redaction_state}")
             return " | ".join(parts)
     if kind == "capture.explain_action_cv_artifacts":
         summary = payload.get("context_summary")
@@ -2393,8 +2399,6 @@ def _settings_details(kind: str, payload: Mapping[str, Any]) -> str:
     validation_status = str(summary.get("validation_status") or "").strip()
     if validation_status:
         parts.append(f"status={validation_status}")
-    if bool(summary.get("is_redacted")):
-        parts.append("redacted")
     issue_count = summary.get("issue_count")
     if issue_count not in (None, "", 0):
         parts.append(f"issues={issue_count}")

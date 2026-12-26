@@ -15,10 +15,11 @@ DOCUMENTATION_DEMONSTRATIONS = {
     },
     "getting_started": {
         None: ("demo.program-overview", "demo.canvas-project", "demo.setup-models-accounts"),
-        "Mode selection": ("demo.documentation-surfaces",),
-        "Main interface areas": ("demo.program-overview", "demo.documentation-surfaces"),
-        "First project": ("demo.canvas-project", "demo.applied-coins"),
-        "Additional setup": ("demo.setup-models-accounts", "demo.agent-skills", "demo.applied-workspace"),
+        "Mode and task": ("demo.documentation-surfaces",),
+        "Workspace window and new project": ("demo.program-overview", "demo.documentation-surfaces", "demo.canvas-project"),
+        "First area and object properties": ("demo.canvas-project", "demo.applied-coins"),
+        "One operation and a result check": ("demo.processing-panel", "demo.cv-methods"),
+        "Next task route": ("demo.setup-models-accounts", "demo.agent-skills", "demo.applied-workspace"),
     },
     "program_modes": {
         None: ("demo.documentation-surfaces",),
@@ -50,7 +51,7 @@ DOCUMENTATION_DEMONSTRATIONS = {
     },
     "cv_gui_manual": {
         None: ("demo.processing-panel", "demo.cv-methods", "demo.cv-pipeline"),
-        "Main process": ("demo.processing-panel", "demo.cv-methods"),
+        "From annotating an example to running a program": ("demo.processing-panel", "demo.cv-methods"),
         "Source and area of interest": ("demo.canvas-project", "demo.applied-document"),
         "Operation categories": ("demo.cv-methods", "demo.cv-code-method", "demo.cv-ai-method"),
         "One operation": (
@@ -58,7 +59,7 @@ DOCUMENTATION_DEMONSTRATIONS = {
             "demo.cv-practice-color", "demo.cv-practice-threshold",
         ),
         "Processing chain": ("demo.cv-pipeline", "demo.applied-color"),
-        "Processing graph": ("demo.processing-panel", "demo.documentation-surfaces"),
+        "Processing graph": ("demo.cv-graph", "demo.cv-pipeline", "demo.processing-panel", "demo.documentation-surfaces"),
         "Preview, save and apply": ("demo.processing-panel", "demo.canvas-comparison", "demo.cv-methods"),
         "Reviewing the proposed change": ("demo.applied-color", "demo.applied-document", "demo.cv-lighting"),
         "Models and dependencies": ("demo.setup-models-accounts",),

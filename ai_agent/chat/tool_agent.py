@@ -23,7 +23,6 @@ from .answer_stream import AgentAnswerStream
 from .prompt_payload import final_prompt_chars
 from .run_ledger import AgentRunLedger
 from .application_guidance import APPLICATION_WORK_GUIDANCE
-from ..redaction import redact_context_payload
 
 
 def run_tool_agent(request, *, llm_runtime, invoke_request, handoff, dispatcher,
@@ -72,7 +71,6 @@ def _run_tool_agent(request, *, llm_runtime, invoke_request, handoff, dispatcher
                          "model": responses[-1].model if responses else invoke_request.model_id,
                          "prompt": {"chars": prompt_sizes, "payload_chars": tool_payload_sizes,
                                     "protocol_overhead_chars": protocol_overheads},
-                         "llm_handoff_redaction": handoff.compact_report(),
                          "delivered_images": handoff.payload.get("delivered_images", {})},
             warnings=tuple(str(warning) for response in responses for warning in response.warnings),
             metadata={"runtime": "AgentToolAgent", "bridge": "LLMRuntimeRouter", "llm_feature": invoke_request.feature,
@@ -89,7 +87,7 @@ def _run_tool_agent(request, *, llm_runtime, invoke_request, handoff, dispatcher
             raise ToolCallCancelled(QCoreApplication.translate("AgentToolAgent", 'Запрос агенту отменён.'))
         if request.transient_images:
             dispatcher.validate_images()
-        if request.messages is not None and (written := request.messages.take(handoff.policy)):
+        if request.messages is not None and (written := request.messages.take()):
             conversation.append({"user_message": written})
         from .catalog_projection import compact_tool_catalog
         system = system_prefix + "\n" + _json(compact_tool_catalog(catalog))
@@ -128,7 +126,7 @@ def _run_tool_agent(request, *, llm_runtime, invoke_request, handoff, dispatcher
             return result("failed", QCoreApplication.translate("AgentToolAgent", 'Модель вернула неверный вызов инструмента. Изменения не применены.'),
                           code="agent.invalid_tool_response")
         if choice["type"] == "answer":
-            if request.messages is not None and (written := request.messages.take(handoff.policy)):
+            if request.messages is not None and (written := request.messages.take()):
                 conversation += [{"unsent_answer": choice["answer"]}, {"user_message": written}]
                 continue
             return result("completed", choice["answer"])
@@ -158,7 +156,7 @@ def _run_tool_agent(request, *, llm_runtime, invoke_request, handoff, dispatcher
         if getattr(execution, "catalog", None) is not None:
             catalog = execution.catalog
             names = {item["name"] for item in catalog}
-        payload = redact_context_payload(dict(execution.payload), policy=handoff.policy).payload
+        payload = deepcopy(dict(execution.payload))
         trace.append({"step": step + 1, "kind": kind, "status": payload.get("status"),
                       "error_code": payload.get("error_code", ""),
                       "total_count": dict(payload.get("output") or {}).get("total_count")})
@@ -171,7 +169,7 @@ def _run_tool_agent(request, *, llm_runtime, invoke_request, handoff, dispatcher
             # No further LLM call can turn a preview into a claim of execution.
             return result("awaiting_confirmation", str(execution.payload["message"]), proposals=execution.proposed_actions,
                           code="agent.tool_action_prepared")
-        conversation.append({"tool": kind, "arguments": redact_context_payload(arguments, policy=handoff.policy).payload,
+        conversation.append({"tool": kind, "arguments": arguments,
                              "result": payload})
         step += 1
 

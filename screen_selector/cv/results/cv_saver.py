@@ -59,11 +59,11 @@ from screen_selector.cv.methods.core.output_modes import (
     OUTPUT_SELECTION_METADATA_KEY,
     normalize_output_modes,
     output_mode_to_kind,
-    primary_output_mode,
 )
 from screen_selector.cv.processing.image_processor import (
     apply_output_mode_rgba_with_window,
 )
+from screen_selector.cv.programmable.contracts import KINDS as RESULT_KINDS
 from screph_process.messages import QT_TRANSLATE_NOOP
 
 logger = logging.getLogger(__name__)
@@ -533,11 +533,6 @@ def _safe_fragment(value: str, fallback: str) -> str:
     return sanitize_artifact_part(str(value or "").strip(), fallback=fallback)
 
 
-def _get_current_output_mode(panel, mode_key: str) -> str:
-    selected = _get_current_output_modes(panel, mode_key)
-    return primary_output_mode(selected, default=()) if selected else ""
-
-
 def _get_pipeline_runtime_output_modes(panel) -> tuple[str, ...]:
     frame = getattr(panel, "_pipeline_frame", None)
     metadata = getattr(frame, "data", None)
@@ -641,7 +636,18 @@ def _infer_primary_output_kind(series_kind: str, output_mode: str) -> str:
     return "cutout"
 
 
+def _pipeline_result_kinds(frame, mode_key: str) -> list[str]:
+    """Use the accepted sink, not the output mode of an intermediate branch."""
+    if mode_key != "Pipeline":
+        return []
+    kinds = (getattr(frame, "data", None) or {}).get("declared_result_kinds") or ()
+    return [kind for kind in kinds if kind in RESULT_KINDS]
+
+
 def _resolve_output_selection_state(panel, mode_key: str, *, series_kind: str) -> Dict[str, Any]:
+    declared = _pipeline_result_kinds(_result_frame_for_persistence(panel), mode_key)
+    if declared:
+        return _resolve_output_selection_values([], declared, mode_key=mode_key, series_kind=series_kind)
     return _resolve_output_selection_values(
         list(_get_current_output_modes(panel, mode_key)),
         list(_get_programmable_output_kinds(panel, mode_key)),
@@ -675,12 +681,9 @@ def _resolve_output_selection_values(selected_output_modes, declared_output_kind
         }
 
     if declared_output_kinds:
+        priority = ("mask", *RESULT_KINDS) if series_kind == "cv_mask" else RESULT_KINDS
         primary_output_kind = next(
-            (
-                kind
-                for kind in ("image", "mask", "contours", "detections", "elements", "text")
-                if kind in declared_output_kinds
-            ),
+            (kind for kind in priority if kind in declared_output_kinds),
             declared_output_kinds[0],
         )
         return {
@@ -1034,7 +1037,9 @@ def _build_structured_cv_metadata(
             mode = get_current_algo_mode_key(panel)
         except Exception:
             mode = ""
-        selected_output_modes = list(_get_current_output_modes(panel, mode))
+        selected_output_modes = _resolve_output_selection_state(
+            panel, mode, series_kind=kind,
+        )["selected_output_modes"]
         payload.setdefault("annotation_summary", annotation_text)
         payload.setdefault("annotation_full", annotation_text)
         snapshot = dict(payload.setdefault("config_snapshot", {}) or {})
@@ -2510,7 +2515,11 @@ def persist_background_cv_bundle(
         if selected:
             break
     terminal = root.steps[-1] if root.steps else None
-    declared = declared_output_kinds(terminal.method_key, terminal.params) if terminal else ()
+    declared = _pipeline_result_kinds(frame, mode)
+    if declared:
+        selected = ()
+    elif terminal:
+        declared = declared_output_kinds(terminal.method_key, terminal.params)
     output_state = _resolve_output_selection_values(
         list(selected), list(declared), mode_key=mode, series_kind=series_kind,
     )

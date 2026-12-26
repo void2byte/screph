@@ -13,7 +13,7 @@ from ai_agent.adapters.cv_method_parameters import CVMethodParameterActions
 from ai_agent.adapters.cv_transactions import CVPreviewTransactions
 from ai_agent.adapters.cv_pipeline_authoring import (
     REVIEW_PIPELINE_CODE, build_step, code_receipt, describe_steps, execution_runtime,
-    find_step, patch_step_params, publish_step_code,
+    find_step, patch_step_params, publish_node_code, publish_step_code,
 )
 from ai_agent.adapters.cv_practice import open_practice, practice_context
 from ai_agent.adapters.cv_method_catalog import CVRegistryMethodCatalog
@@ -378,6 +378,8 @@ class CVAgentAdapter:
                 revert_token, kind=CV_PATCH_PIPELINE_SPEC_ACTION
             )
         if kind == REVIEW_PIPELINE_CODE:
+            if "previous_graph_spec" in revert_token:
+                return self._revert_graph_spec_action(revert_token, kind=kind)
             return self._revert_pipeline_spec_action(revert_token, kind=kind)
         if kind == CV_PATCH_GRAPH_SPEC_ACTION:
             return self._revert_graph_spec_action(
@@ -1161,16 +1163,16 @@ class CVAgentAdapter:
                 deserialize_graph_spec,
             )
 
+            from screen_selector.cv.panel.params import explicit_parameter_edit
             patched_spec = deserialize_graph_spec(resolved["patched_graph_spec"])
-            _apply_graph_editor_transition(
-                editor,
-                patched_spec,
-                previous_payload=resolved["previous_graph_spec"],
-                mutation_operation=CV_PATCH_GRAPH_SPEC_ACTION,
-                expected_authority_generation=resolved.get(
-                    "previous_graph_authority_generation"
-                ),
-            )
+            with explicit_parameter_edit(self.cv):
+                _apply_graph_editor_transition(
+                    editor,
+                    patched_spec,
+                    previous_payload=resolved["previous_graph_spec"],
+                    mutation_operation=CV_PATCH_GRAPH_SPEC_ACTION,
+                    expected_authority_generation=resolved["previous_graph_authority_generation"],
+                )
         except Exception as exc:
             logger.exception("agent.cv.graph_patch_apply_failed")
             return _failed(
@@ -1242,15 +1244,15 @@ class CVAgentAdapter:
                 deserialize_graph_spec,
             )
 
-            _apply_graph_editor_transition(
-                editor,
-                deserialize_graph_spec(previous_graph_spec),
-                previous_payload=applied_graph_spec,
-                mutation_operation=f"revert:{kind}",
-                expected_authority_generation=revert_token.get(
-                    "applied_graph_authority_generation"
-                ),
-            )
+            from screen_selector.cv.panel.params import explicit_parameter_edit
+            with explicit_parameter_edit(self.cv):
+                _apply_graph_editor_transition(
+                    editor,
+                    deserialize_graph_spec(previous_graph_spec),
+                    previous_payload=applied_graph_spec,
+                    mutation_operation=f"revert:{kind}",
+                    expected_authority_generation=revert_token.get("applied_graph_authority_generation"),
+                )
         except Exception as exc:
             logger.exception("agent.cv.graph_spec_revert_failed")
             return _failed(
@@ -1948,6 +1950,15 @@ def _build_graph_validation_summary_from_spec(
             "warnings": list(getattr(report, "warnings", []) or []),
             "notes": list(getattr(report, "notes", []) or []),
             "ordered_node_ids": list(getattr(report, "ordered_node_ids", []) or []),
+            "input_ports_by_node": {
+                node_id: {
+                    "required": sorted(node.required_input_ports),
+                    "optional": sorted(node.optional_input_ports),
+                    "connected": sorted(node.connected_input_ports),
+                    "missing": sorted(node.required_input_ports - node.connected_input_ports),
+                }
+                for node_id, node in report.node_reports.items()
+            },
             "node_count": len(list(getattr(graph_spec, "nodes", []) or [])),
             "edge_count": len(list(getattr(graph_spec, "edges", []) or [])),
             "finding_counts": {
@@ -2146,7 +2157,11 @@ def _build_runtime_trace_summary(
             entry.get("compat_warnings") or []
         ):
             warning_steps += 1
-        if list(entry.get("issues") or []):
+        # Graph rows store issues in debug, linear steps store them directly.
+        debug = entry.get("debug")
+        if isinstance(debug, Mapping) and debug.get("issues"):
+            entry["issues"] = debug["issues"]
+        if entry.get("issues"):
             issue_steps += 1
     summary = {
         "runtime_kind": runtime_kind,
@@ -2405,6 +2420,8 @@ def _build_graph_inspection(
         "nodes": nodes,
         "edges": edges,
         "last_run_available": bool(trace_map),
+        **({"execution_runtime": execution_runtime(cv)}
+           if any(node["node_type"] == "python_code" for node in nodes) else {}),
         "validation": {
             key: validation.get(key)
             for key in (
@@ -2412,6 +2429,7 @@ def _build_graph_inspection(
                 "issues",
                 "warnings",
                 "ordered_node_ids",
+                "input_ports_by_node",
                 "finding_counts",
                 "findings",
             )
@@ -3622,6 +3640,7 @@ def _resolve_graph_patch_payload(
         "operations_requested": list(operations_payload),
         "operations_normalized": normalized_ops,
         "operation_digest": _graph_operation_digest(normalized_ops),
+        "code_publications": [item["publication"] for item in normalized_ops if "publication" in item],
         "before_nodes": _graph_nodes_summary(current_graph_spec),
         "after_nodes": _graph_nodes_summary(patched_spec),
         "before_edges": _graph_edges_summary(current_graph_spec),
@@ -3976,6 +3995,24 @@ def _apply_graph_patch_operations(
     normalized_ops: list[dict[str, Any]] = []
     warnings: list[str] = []
     batch_node_aliases: dict[str, str] = {}
+
+    def configure_new_node(node, operation):
+        patch = operation.get("params", {})
+        node.params.update(seed_new_operation_params(
+            panel, node.node_type, cv_mode=cv_mode, explicit_params=patch))
+        if not patch:
+            return None
+        params, error = _normalize_graph_node_param_patch(
+            node, patch, cv_mode=cv_mode, spec=spec, adapter_key=adapter_key)
+        if error is not None:
+            return error
+        # Later connect operations in this batch already use the instance keys.
+        edited = update_graph_node(patched_spec, node.id, params=params)
+        if not edited.ok:
+            return _failed(spec, "agent.cv.graph_patch_update_node_failed", edited.message,
+                           {"adapter_key": adapter_key})
+        return None
+
     for raw_op in operations_payload:
         if not isinstance(raw_op, Mapping):
             logger.error("agent.cv.graph_patch_operation_invalid")
@@ -4021,26 +4058,12 @@ def _apply_graph_patch_operations(
                 or raw_op.get("node")
                 or ""
             ).strip()
-            resolved_type = _resolve_graph_node_type_token(token, catalog)
-            if not resolved_type:
-                logger.error(
-                    "agent.cv.graph_patch_unknown_insert_node token=%s", token
-                )
-                return (
-                    None,
-                    normalized_ops,
-                    warnings,
-                    ActionResult.failed(
-                        kind=spec.kind,
-                        competence=spec.competence,
-                        code="agent.cv.graph_patch_unknown_insert_node",
-                        message=QCoreApplication.translate(
-                            "AgentMessages",
-                            "Неизвестный CV graph node для вставки: {token!r}",
-                        ).format(token=token),
-                        details={"adapter_key": adapter_key, "unknown_node": token},
-                    ),
-                )
+            resolved_type, type_error = _resolve_graph_node_type_token(
+                token, catalog, spec=spec, adapter_key=adapter_key,
+                unknown_code="agent.cv.graph_patch_unknown_insert_node",
+            )
+            if type_error is not None:
+                return None, normalized_ops, warnings, type_error
             edge_id, edge_error = _resolve_graph_edge_reference(
                 patched_spec,
                 raw_op,
@@ -4114,15 +4137,9 @@ def _apply_graph_patch_operations(
                     ),
                 )
             inserted_node = getattr(add_result, "node", None)
-            inserted_node.params.update(seed_new_operation_params(
-                panel, resolved_type, cv_mode=cv_mode, explicit_params=raw_op.get("params", {})))
-            if "params" in raw_op:
-                normalized_params, params_error = _normalize_graph_node_param_patch(
-                    inserted_node, raw_op["params"], cv_mode=cv_mode,
-                    spec=spec, adapter_key=adapter_key)
-                if params_error is not None:
-                    return None, normalized_ops, warnings, params_error
-                inserted_node.params = normalized_params
+            params_error = configure_new_node(inserted_node, raw_op)
+            if params_error is not None:
+                return None, normalized_ops, warnings, params_error
             source_output = _graph_port_by_key(
                 getattr(source_node, "outputs", ()),
                 getattr(edge, "source_port_key", ""),
@@ -4238,24 +4255,12 @@ def _apply_graph_patch_operations(
                 or raw_op.get("node")
                 or ""
             ).strip()
-            resolved_type = _resolve_graph_node_type_token(token, catalog)
-            if not resolved_type:
-                logger.error("agent.cv.graph_patch_unknown_node token=%s", token)
-                return (
-                    None,
-                    normalized_ops,
-                    warnings,
-                    ActionResult.failed(
-                        kind=spec.kind,
-                        competence=spec.competence,
-                        code="agent.cv.graph_patch_unknown_node",
-                        message=QCoreApplication.translate(
-                            "AgentMessages",
-                            "Неизвестный CV graph node: {token!r}",
-                        ).format(token=token),
-                        details={"adapter_key": adapter_key, "unknown_node": token},
-                    ),
-                )
+            resolved_type, type_error = _resolve_graph_node_type_token(
+                token, catalog, spec=spec, adapter_key=adapter_key,
+                unknown_code="agent.cv.graph_patch_unknown_node",
+            )
+            if type_error is not None:
+                return None, normalized_ops, warnings, type_error
             title = str(raw_op.get("title") or "").strip() or None
             position = _graph_patch_position(
                 raw_op, len(list(getattr(patched_spec, "nodes", []) or []))
@@ -4287,15 +4292,9 @@ def _apply_graph_patch_operations(
                     ),
                 )
             node = getattr(result, "node", None)
-            node.params.update(seed_new_operation_params(
-                panel, resolved_type, cv_mode=cv_mode, explicit_params=raw_op.get("params", {})))
-            if "params" in raw_op:
-                normalized_params, params_error = _normalize_graph_node_param_patch(
-                    node, raw_op["params"], cv_mode=cv_mode,
-                    spec=spec, adapter_key=adapter_key)
-                if params_error is not None:
-                    return None, normalized_ops, warnings, params_error
-                node.params = normalized_params
+            params_error = configure_new_node(node, raw_op)
+            if params_error is not None:
+                return None, normalized_ops, warnings, params_error
             normalized_ops.append(
                 {
                     "op": "add_node",
@@ -4483,26 +4482,12 @@ def _apply_graph_patch_operations(
                 or raw_op.get("node")
                 or ""
             ).strip()
-            resolved_type = _resolve_graph_node_type_token(token, catalog)
-            if not resolved_type:
-                logger.error(
-                    "agent.cv.graph_patch_unknown_remove_node token=%s", token
-                )
-                return (
-                    None,
-                    normalized_ops,
-                    warnings,
-                    ActionResult.failed(
-                        kind=spec.kind,
-                        competence=spec.competence,
-                        code="agent.cv.graph_patch_unknown_remove_node",
-                        message=QCoreApplication.translate(
-                            "AgentMessages",
-                            "Неизвестный CV graph node для удаления: {token!r}",
-                        ).format(token=token),
-                        details={"adapter_key": adapter_key, "unknown_node": token},
-                    ),
-                )
+            resolved_type, type_error = _resolve_graph_node_type_token(
+                token, catalog, spec=spec, adapter_key=adapter_key,
+                unknown_code="agent.cv.graph_patch_unknown_remove_node",
+            )
+            if type_error is not None:
+                return None, normalized_ops, warnings, type_error
             node_ids = [
                 str(getattr(node, "id", "") or "")
                 for node in list(getattr(patched_spec, "nodes", []) or [])
@@ -4621,6 +4606,15 @@ def _apply_graph_patch_operations(
                 warnings.append(
                     f"resolved graph node {node_reference!r} -> {node_id!r}"
                 )
+            continue
+        if op == "publish_code":
+            try:
+                publication = publish_node_code(patched_spec, raw_op)
+            except (TypeError, ValueError) as exc:
+                return None, normalized_ops, warnings, _failed(
+                    spec, "agent.cv.graph_code_publication_invalid", str(exc), {"adapter_key": adapter_key},
+                )
+            normalized_ops.append({"op": op, "node_id": publication["node_id"], "publication": publication})
             continue
         if op == "update_node":
             node_reference = str(
@@ -4973,7 +4967,7 @@ def _auto_layout_graph_spec(
     spec: ActionSpec,
     adapter_key: str,
 ) -> tuple[dict[str, Any] | None, ActionResult | None]:
-    from screen_selector.cv.pipeline.method_graph_ui.compiler import compile_graph_spec
+    from screen_selector.cv.pipeline.method_graph_ui.graph_layout import auto_layout_graph
 
     try:
         horizontal_spacing = max(
@@ -5000,7 +4994,11 @@ def _auto_layout_graph_spec(
             details={"adapter_key": adapter_key, "operation": dict(operation)},
         )
     try:
-        plan = compile_graph_spec(graph_spec)
+        positions = auto_layout_graph(
+            graph_spec,
+            horizontal_spacing=horizontal_spacing,
+            vertical_spacing=vertical_spacing,
+        )
     except Exception as exc:
         logger.exception("agent.cv.graph_patch_auto_layout_compile_failed")
         return None, ActionResult.failed(
@@ -5013,37 +5011,10 @@ def _auto_layout_graph_spec(
             ).format(exc=exc),
             details={"adapter_key": adapter_key},
         )
-    nodes_by_id = {
-        str(getattr(node, "id", "") or ""): node
-        for node in list(getattr(graph_spec, "nodes", []) or [])
-    }
-    ordered_ids = [
-        str(node_id or "")
-        for node_id in list(getattr(plan, "ordered_node_ids", []) or [])
-    ]
-    missing_ids = sorted(
-        node_id for node_id in nodes_by_id if node_id not in ordered_ids
-    )
-    ordered_ids.extend(missing_ids)
-    positions: dict[str, list[float]] = {}
-    x = 40.0
-    y = 40.0
-    column = 0
-    for node_id in ordered_ids:
-        node = nodes_by_id.get(node_id)
-        if node is None:
-            continue
-        position = (x + column * horizontal_spacing, y)
-        node.position = position
-        positions[node_id] = [position[0], position[1]]
-        column += 1
-        if column >= 3:
-            column = 0
-            y += vertical_spacing
     return {
         "horizontal_spacing": horizontal_spacing,
         "vertical_spacing": vertical_spacing,
-        "positions": positions,
+        "positions": {key: list(point) for key, point in positions.items()},
     }, None
 
 
@@ -5076,14 +5047,28 @@ def _normalize_graph_node_param_patch(
     )
 
     node_type = str(getattr(node, "node_type", "") or "").strip()
+    from screen_selector.cv.pipeline.method_graph_ui.control_contracts import control_defaults, validate_control_params
+
+    if control_defaults(node_type) is not None:
+        # Control nodes are graph operations, not linear steps. Validate the
+        # complete instance (e.g. a threshold change keeps its old operator).
+        merged = {**node.params, **patch}
+        try:
+            validate_control_params(node_type, merged)
+        except (ValueError, TypeError) as exc:
+            return None, ActionResult.failed(kind=spec.kind, competence=spec.competence,
+                code="agent.cv.graph_patch_node_params_invalid", message=str(exc),
+                details={"adapter_key": adapter_key, "node_type": node_type})
+        return merged, None
+    remapped = remap_step_param_aliases(node_type, dict(patch))
     if node_type == "python_code":
         from .cv_pipeline_authoring import PROTECTED_CODE_PARAMS
-        if set(patch) & PROTECTED_CODE_PARAMS:
+        if set(remapped) & PROTECTED_CODE_PARAMS:
             return None, ActionResult.failed(kind=spec.kind, competence=spec.competence,
                 code="agent.cv.graph_code_params_protected",
                 message=QCoreApplication.translate("AgentCVCodeReview", "Источник и доверие к коду изменяются только через публикацию и подтверждение проверки."))
     try:
-        _validate_structured_graph_params(node_type, patch)
+        _validate_structured_graph_params(node_type, remapped)
     except ValueError as exc:
         return None, ActionResult.failed(kind=spec.kind, competence=spec.competence,
                                         code="agent.cv.graph_structured_params_invalid", message=str(exc))
@@ -5107,7 +5092,6 @@ def _normalize_graph_node_param_patch(
             ).format(node_type=node_type),
             details={"adapter_key": adapter_key, "node_type": node_type},
         )
-    remapped = remap_step_param_aliases(node_type, dict(patch))
     schema_names = {
         str(getattr(param, "name", "") or "").strip()
         for param in schema
@@ -5162,21 +5146,26 @@ def _normalize_graph_node_param_patch(
         )
     merged = dict(getattr(node, "params", {}) or {})
     merged.update(normalized_patch)
+    if node_type == "python_code" and merged != node.params:
+        merged["trusted_code"] = False
     return merged, None
 
 
 def _validate_structured_graph_params(node_type, params):
-    """Only this finite operation receives structured Agent parameters."""
+    """Validate structured graph fields with the corresponding CV owner."""
     if node_type == "python_code":
         from .cv_pipeline_authoring import PROTECTED_CODE_PARAMS
         if set(params or {}) & PROTECTED_CODE_PARAMS:
             raise ValueError("Published code and trust require the source publication/review boundary.")
     for key, value in dict(params or {}).items():
-        if isinstance(value, Mapping) or key == "rules":
-            if node_type != "layout_regions" or key != "rules":
-                raise ValueError("Structured Agent parameters are allowed only for layout_regions.rules")
+        if node_type == "ai_request" and key == "contract":
+            from screen_selector.cv.programmable.contracts import resolve_contract
+            resolve_contract({"contract": value}, node_type)
+        elif node_type == "layout_regions" and key == "rules":
             from vision.cv_algorithms.layout_regions import validate_layout_rules
             validate_layout_rules(value)
+        elif isinstance(value, Mapping) or key in {"rules", "contract"}:
+            raise ValueError("Structured graph parameters are allowed only for layout_regions.rules and ai_request.contract.")
 
 
 def _graph_port_by_key(ports: object, port_key: object):
@@ -5248,31 +5237,20 @@ def _build_graph_draft_spec(
                     details={"adapter_key": adapter_key, "node": raw_node},
                 ),
             )
-        resolved_type = _resolve_graph_node_type_token(node_type, catalog)
-        if not resolved_type:
-            logger.error("agent.cv.graph_draft_unknown_node token=%s", node_type)
-            return (
-                None,
-                normalized_nodes,
-                [],
-                warnings,
-                ActionResult.failed(
-                    kind=spec.kind,
-                    competence=spec.competence,
-                    code="agent.cv.graph_draft_unknown_node",
-                    message=QCoreApplication.translate(
-                        "AgentMessages",
-                        "Неизвестный CV graph node: {node_type!r}",
-                    ).format(node_type=node_type),
-                    details={"adapter_key": adapter_key, "unknown_node": node_type},
-                ),
-            )
+        resolved_type, type_error = _resolve_graph_node_type_token(
+            node_type, catalog, spec=spec, adapter_key=adapter_key,
+            unknown_code="agent.cv.graph_draft_unknown_node",
+        )
+        if type_error is not None:
+            return None, normalized_nodes, [], warnings, type_error
         if resolved_type != node_type:
             warnings.append(f"normalized graph node {node_type!r} -> {resolved_type!r}")
         try:
             _validate_structured_graph_params(resolved_type, params)
+            from screen_selector.cv.pipeline.method_graph_ui.control_contracts import validate_control_params
+            validate_control_params(resolved_type, params)
             params = seed_new_operation_params(panel, resolved_type, cv_mode=cv_mode, explicit_params=params)
-        except ValueError as exc:
+        except (ValueError, TypeError) as exc:
             return None, normalized_nodes, [], warnings, ActionResult.failed(
                 kind=spec.kind, competence=spec.competence,
                 code="agent.cv.graph_structured_params_invalid", message=str(exc))
@@ -5383,22 +5361,53 @@ def _resolve_graph_draft_node_payload(
     return str(raw_node or "").strip(), {}, ""
 
 
-def _resolve_graph_node_type_token(token: str, catalog: Mapping[str, Any]) -> str:
+def _operation_type_matches(token: str, catalog: Mapping[str, Any], aliases) -> list[str]:
+    """Resolve keys before titles and search aliases, regardless of catalog order."""
+    if token in catalog:
+        return [token]
     normalized = _normalize_token(token)
     if not normalized:
-        return ""
-    by_normalized: dict[str, str] = {}
-    for node_type, descriptor in dict(catalog or {}).items():
-        key = str(node_type or "").strip()
-        by_normalized.setdefault(_normalize_token(key), key)
-        title = str(getattr(descriptor, "title", "") or "")
-        if title:
-            by_normalized.setdefault(_normalize_token(title), key)
-        for alias in tuple(getattr(descriptor, "search_aliases", ()) or ()):
-            by_normalized.setdefault(_normalize_token(alias), key)
-        for alias in _graph_node_aliases(key):
-            by_normalized.setdefault(_normalize_token(alias), key)
-    return by_normalized.get(normalized, "")
+        return []
+    keys = [key for key in catalog if _normalize_token(key) == normalized]
+    if keys:
+        return keys
+    # Agents also use the operation names from the source-language manual.
+    # Look up the owner's existing Qt translation before broad search terms.
+    for title in dict.fromkeys((normalized, _normalize_token(QCoreApplication.translate("CVOperationNames", token)))):
+        matches = [key for key, entry in catalog.items() if _normalize_token(entry.title) == title]
+        if matches:
+            return matches
+    return [key for key, entry in catalog.items()
+            if any(_normalize_token(alias) == normalized for alias in aliases(key, entry))]
+
+
+def _resolve_graph_node_type_token(
+    token: str,
+    catalog: Mapping[str, Any],
+    *,
+    spec: ActionSpec,
+    adapter_key: str,
+    unknown_code: str,
+) -> tuple[str, ActionResult | None]:
+    matches = _operation_type_matches(token, catalog, _graph_node_aliases)
+    if len(matches) == 1:
+        return matches[0], None
+    if matches:
+        return "", _failed(
+            spec, "agent.cv.graph_node_type_ambiguous",
+            QCoreApplication.translate(
+                "AgentMessages",
+                "Неоднозначное название карточки {token!r}. Укажите точный node_type.",
+            ).format(token=token),
+            {"adapter_key": adapter_key, "reference": token, "candidate_node_types": matches},
+        )
+    return "", _failed(
+        spec, unknown_code,
+        QCoreApplication.translate(
+            "AgentMessages", "Неизвестный CV graph node: {token!r}",
+        ).format(token=token),
+        {"adapter_key": adapter_key, "unknown_node": token},
+    )
 
 
 def _resolve_graph_node_reference(
@@ -5567,7 +5576,9 @@ def _resolve_graph_edge_reference(
     )
 
 
-def _graph_node_aliases(node_type: str) -> tuple[str, ...]:
+def _graph_node_aliases(node_type: str, descriptor: object) -> tuple[str, ...]:
+    from screen_selector.cv.pipeline.method_graph_ui.operation_search import operation_aliases
+
     aliases = {
         "source_image": (
             "source",
@@ -5587,9 +5598,9 @@ def _graph_node_aliases(node_type: str) -> tuple[str, ...]:
         ),
         "preview_output": ("preview", "preview sink", "предпросмотр"),
         "canny": ("edges", "edge", "canny edges"),
-        "contours_detect": ("contours", "contour", "extract contours"),
+        "contours_detect": ("contours", "contour"),
     }
-    return tuple(aliases.get(str(node_type or "").strip(), ()))
+    return operation_aliases(node_type, descriptor) + aliases.get(node_type, ())
 
 
 def _first_compatible_graph_ports(source_node: object, target_node: object):
@@ -5692,6 +5703,9 @@ def _graph_operation_digest(
                     "removed": int(operation.get("removed") or 0),
                 }
             )
+        elif op == "publish_code":
+            item.update({"summary": f"publish code {operation['node_id']}",
+                         "node_id": operation["node_id"], "revision": operation["publication"]["revision"]})
         elif op == "update_node":
             params = operation.get("params")
             changed = ["title", "enabled"]
@@ -5959,19 +5973,7 @@ def _apply_pipeline_patch_operations(
                     ),
                 )
             before = len(steps)
-            resolved_aliases = {
-                _normalize_token(resolved),
-                *(
-                    _normalize_token(alias)
-                    for alias in _pipeline_step_aliases(resolved)
-                ),
-            }
-            steps = [
-                item
-                for item in steps
-                if _normalize_token(getattr(item, "type", "") or "")
-                not in resolved_aliases
-            ]
+            steps = [item for item in steps if item.type != resolved]
             removed = before - len(steps)
             if removed == 0:
                 warnings.append(f"remove_type skipped: {resolved!r} not present")
@@ -6127,25 +6129,14 @@ def _current_graph_editor(
 def _resolve_pipeline_step_type_token(
     token: str, definitions: Mapping[str, Any]
 ) -> str:
-    normalized = _normalize_token(token)
-    if not normalized:
-        return ""
-    by_normalized: dict[str, str] = {}
-    for step_type, definition in dict(definitions or {}).items():
-        step_key = str(step_type or "").strip()
-        title = str(getattr(definition, "title", "") or "")
-        by_normalized.setdefault(_normalize_token(step_key), step_key)
-        if title:
-            by_normalized.setdefault(_normalize_token(title), step_key)
-        for alias in _pipeline_step_aliases(step_key):
-            by_normalized.setdefault(_normalize_token(alias), step_key)
-    return by_normalized.get(normalized, "")
+    matches = _operation_type_matches(token, definitions, _pipeline_step_aliases)
+    return matches[0] if len(matches) == 1 else ""
 
 
-def _pipeline_step_aliases(step_type: str) -> tuple[str, ...]:
+def _pipeline_step_aliases(step_type: str, _definition: object) -> tuple[str, ...]:
     aliases = {
         "canny": ("edges", "edge", "canny edges"),
-        "contours_detect": ("contours", "extract contours", "contour"),
+        "contours_detect": ("contours", "contour"),
         "adaptive_threshold": ("adaptive threshold", "threshold"),
         "color_kmeans": ("color kmeans", "kmeans"),
         "text_ocr": ("ocr", "text ocr", "text"),

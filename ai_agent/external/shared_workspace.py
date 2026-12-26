@@ -12,14 +12,14 @@ import tempfile
 
 from project_core.locking import AdvisoryFileLock
 from utils.app_paths import get_runtime_file
-from .server_instructions import OPENING_RULES
+from .server_instructions import TASK_OPENING_RULES
 
 
 SIDECARS = ("client.py", "connection.py", "workspace_router.py", "discovery.py")
 WORKSPACE_INSTRUCTIONS = f"""# Screph
 
 This workspace groups chats from the Screph application.
-{OPENING_RULES}
+{TASK_OPENING_RULES}
 
 Read only the exact HANDOFF.md supplied in this chat's opening message, then
 its TASK.md in full. There is no shared current task or current connection.

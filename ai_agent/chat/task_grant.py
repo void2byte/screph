@@ -15,25 +15,35 @@ import time
 from typing import Any, Mapping
 
 
+TASK_MODES = ("manual", "delegated")
+
+
+def full_task_access(task_mode: str, permission_mode: str) -> bool:
+    """Only this combination runs without interactive questions or change approvals."""
+    return task_mode == "delegated" and permission_mode == "full_access"
+
+
 DELEGATION_GUIDANCE = (
-    "task_mode selects manual, adaptive, or delegated execution. In manual mode each change "
-    "is reviewed by the user. In adaptive mode choose which in-scope steps to do yourself and "
-    "when a concrete user decision would improve the result. In delegated mode persist through "
-    "the complete goal and request user input only when missing information, authority, or a "
-    "real blocker makes it necessary. In adaptive/delegated mode Screph has a bounded user task grant. "
+    "Screph has two task modes. manual requires user approval for every change. "
+    "delegated uses the captured permission_mode. With confirm the user still reviews "
+    "each change. Only delegated with full_access runs unattended. In that case make "
+    "reasonable choices within the user's objective and verify them. Do not pause for "
+    "questions, request approvals or send a question through another channel. If required "
+    "information or authority is missing, complete the independent work, then report the "
+    "specific blocker and unfinished work in the final answer. Never invent user consent. "
+    "In delegated mode Screph has a bounded user task grant. "
     "Prepare changes through the same tools and stop at each proposal; the host applies in-scope "
     "changes and resumes you with verified receipts and fresh state. "
     "Application settings and connected text documents use this same flow. Read exact revisions before "
     "editing; a saved setting may require a new request or application restart, as its receipt states. "
     "Continue the entire original "
     "goal across those turns, not just its first step. Do not ask to confirm changes already in "
-    "that live scope. permission_mode is independent of task_mode. With full_access the host "
+    "that live scope. With delegated and full_access the host "
     "authorizes all registered actions available in the current tool context unless the user disables them in settings, "
     "including Canvas deletion, locking and exact project Undo/Redo. Read fresh query/history references and revisions; "
-    "owner locks, source guards, Stop and action/time limits still apply. With full_access the host can "
+    "owner locks, source guards, Stop and action/time limits still apply. In this mode the host can "
     "authorize the exact published CV code revision within the live task without another human "
-    "approval; use cv.review_pipeline_code after publication and before execution. With confirm "
-    "each change requires user review. Manual task mode still reviews every change. "
+    "approval; use cv.review_pipeline_code after publication and before execution. "
     "The grant covers published owner tools only; it does not add arbitrary eval or shell access. "
     "Owner-required answers from the user and emergency Stop decisions remain user responses. "
     "Coding handoffs use their captured native execution permissions. "
@@ -44,7 +54,7 @@ DELEGATION_GUIDANCE = (
     "review the new revision, then rerun within the task's action and time limits. Do not blindly "
     "repeat actions with unknown effects or override cancellation, changed context or revoked authority. "
     "Recipe validation must reuse its frozen parameters on the validation input."
-    " When a response from the user is needed, call agent.request_user_input with concrete questions "
+    " When reviewing changes with the user, if needed and available, call agent.request_user_input with concrete questions "
     "and stop at its proposal. Only the UI can answer. Never put an invented answer in task memory. "
     "After user_edited decisions inspect current state and continue from the user's changes; "
     "the previous unapplied proposal was discarded."

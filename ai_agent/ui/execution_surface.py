@@ -20,9 +20,7 @@ def select_surface(settings, value, *, conversation=None):
         raise ValueError("agent.invalid_execution_surface")
     if conversation is not None:
         from ai_agent.conversations.store import ConversationStore
-        binding = ConversationStore(conversation)
-        if binding.read().get("execution_surface"):
-            binding.select_execution_surface(value)
-            return
+        ConversationStore(conversation).select_execution_surface(value)
+        return
     if settings.set_setting("ai_agent.agent.execution_surface", value) is False:
         raise ValueError("agent.execution_surface_not_saved")

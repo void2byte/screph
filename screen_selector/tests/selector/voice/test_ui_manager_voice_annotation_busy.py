@@ -318,7 +318,7 @@ def test_agent_voice_task_ready_goes_to_the_shared_agent_draft(monkeypatch):
     ))
 
     assert dispatched == [
-        (manager.main_window_ref, "Сделай текущий выбранный элемент дочерним предыдущему", {"voice_context": context})
+        (manager.main_window_ref, "Сделай текущий выбранный элемент дочерним предыдущему", {"voice_context": context, "send": False})
     ]
 
 

@@ -15,6 +15,7 @@ from ai_agent.chat.workspace_store import AgentWorkspaceStore
 from ai_agent.conversations.service import ConversationProject, ConversationService, MessageImage
 from ai_agent.conversations.store import ConversationStore
 from ai_agent.external.activity import ExternalAgentActivity
+from ai_agent.model_access import READY, REFUSED, UNCHECKED, ModelAccess
 from ai_agent.ui import screph_dialogues as module
 from ai_agent.ui.agent_messages import AgentMessages
 from ai_agent.ui.queued_messages import QueuedMessages
@@ -66,6 +67,7 @@ class Window(QWidget):
         composer.content_layout = QVBoxLayout(composer)
         QVBoxLayout(self).addWidget(composer)
         self.views = SimpleNamespace(
+            model_access=SimpleNamespace(access=ModelAccess(READY, "")),
             composer_frame=composer, transcript_view=transcript, task_edit=task_edit, status_label=QLabel(self),
             frame_attachment=SimpleNamespace(frames=(), clear=lambda: None), messages={},
             draft_pending=lambda: bool(task_edit.toPlainText()), dictation=None)
@@ -127,6 +129,7 @@ def program(tmp_path, monkeypatch):
     settings = Settings({"ai_agent.enabled": True, "ai_agent.agent.default_backend": "custom",
                          "ai_agent.context.allow_images": True,
                          "ai_agent.context.default_payload_mode": "text_with_images"})
+    monkeypatch.setattr(module, "model_access", lambda *_: ModelAccess(READY, ""))
     windows, selector = [], QWidget()
     selector.settings_manager, selector.ai_agent_workspace = settings, None
     selector.show()
@@ -234,6 +237,20 @@ def test_the_first_reading_is_told_even_when_there_is_nobody(program):
     program.rows()
     program.rows()
     assert told == [True]
+
+
+def test_model_connection_is_explained_before_sending_to_either_dialogue(program, monkeypatch):
+    menu = program.window("menu", "Разметь меню")
+    menu.views.model_access.access = ModelAccess(REFUSED, "Нужен ключ")
+    program.settings["ai_agent.agent.default_backend"] = "openhands"
+    monkeypatch.setattr(module, "model_access", lambda *_: ModelAccess(UNCHECKED, "Проверка входа"))
+    program.rows()
+    existing, new = program.messages.rows
+    assert (existing.hint, new.hint) == ("Нужен ключ", "Проверка входа")
+    assert existing.configure_model is new.configure_model is module.open_model_connections
+    menu.views.model_access.access = ModelAccess(READY, "private@example.org")
+    program.rows()
+    assert program.messages.rows[0].hint == "прочтёт сразу" and program.messages.rows[0].configure_model is None
 
 
 def test_a_free_agent_begins_and_the_field_of_its_window_stays(program):
@@ -398,7 +415,7 @@ def test_an_engine_with_its_own_history_takes_pictures_only_when_they_may_stay_t
 
 def test_the_dialogue_shows_what_was_attached_and_opens_it(program, monkeypatch):
     opened = []
-    monkeypatch.setattr("ai_agent.ui.message_links.QDesktopServices.openUrl", lambda url: opened.append(url.toLocalFile()))
+    monkeypatch.setattr("ai_agent.ui.message_links.QDesktopServices.openUrl", lambda url: opened.append(url.toLocalFile()) or True)
     monkeypatch.setattr("ai_agent.ui.message_links.object_owners",
                         lambda: SimpleNamespace(reveal=lambda target: opened.append(target.key) or DELETED))
     menu = program.window("menu")

@@ -19,7 +19,6 @@ from screen_selector.cv.methods.core.presentation_policy import (
 
 
 RECIPE_SCHEMA_VERSION = 2
-_SECRET_PARTS = ("password", "passwd", "secret", "api_key", "apikey", "private_key", "access_token", "auth_token")
 
 
 def _package_version(*names: str) -> str:
@@ -70,14 +69,7 @@ def _safe(value: Any, *, path="root") -> Any:
     if isinstance(value, (list, tuple)):
         return [_safe(item, path=f"{path}[]") for item in value]
     if isinstance(value, Mapping):
-        result = {}
-        for key, item in value.items():
-            name = str(key)
-            lowered = name.lower()
-            if any(part in lowered for part in _SECRET_PARTS):
-                raise ValueError(f"Secret-like setting is forbidden in execution recipe: {path}.{name}")
-            result[name] = _safe(item, path=f"{path}.{name}")
-        return result
+        return {str(key): _safe(item, path=f"{path}.{key}") for key, item in value.items()}
     raise TypeError(f"Execution recipe value is not JSON-safe at {path}: {type(value).__name__}")
 
 

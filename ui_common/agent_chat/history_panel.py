@@ -29,7 +29,7 @@ class ChatHistoryPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
         layout.setSpacing(6)
-        header = QHBoxLayout()
+        header = self.header = QHBoxLayout()
         header.setContentsMargins(0, 0, 0, 0)
         header.setSpacing(4)
         header.setProperty("screph_keep_spread_row", True)
@@ -59,7 +59,7 @@ class ChatHistoryPanel(QWidget):
             "padding: 5px 6px; background: palette(base); }"
             "QLineEdit:focus { border-color: palette(highlight); }"
         )
-        self.search.textChanged.connect(self._render_filtered)
+        self.search.textChanged.connect(self._query_changed)
         self.entries = QListWidget(self.body)
         self.entries.setObjectName("chatHistoryEntries")
         self.entries.setTextElideMode(Qt.TextElideMode.ElideRight)
@@ -136,19 +136,27 @@ class ChatHistoryPanel(QWidget):
                     entries.clearSelection()
                     entries.setCurrentRow(current)
 
-    def _render_filtered(self, *_):
+    def _query_changed(self):
+        self._render_filtered()
+
+    def _filtered_rows(self):
         query = self.search.text().casefold().strip()
+        for row in self._rows:
+            title = row.get("title") or self.tr("Новый диалог")
+            label = " ".join((title, row.get("subtitle") or "", row.get("date") or ""))
+            if not query or query in label.casefold():
+                yield row
+
+    def _render_filtered(self, *_):
         with QSignalBlocker(self.entries), QSignalBlocker(self.image_entries):
             self.entries.clear()
             self.image_entries.clear()
-            for row in self._rows:
+            for row in self._filtered_rows():
                 title = str(row.get("title") or self.tr("Новый диалог"))
                 subtitle = str(row.get("subtitle") or "")
                 date = str(row.get("date") or "")
                 detail = " · ".join(part for part in (subtitle, date) if part)
-                if query and query not in (title + " " + detail).casefold():
-                    continue
-                item = QListWidgetItem(title + ("\n" + detail if detail else ""))
+                item = QListWidgetItem("\n".join(filter(None, (title, detail, row.get("excerpt")))))
                 item.setData(Qt.ItemDataRole.UserRole, str(row["id"]))
                 item.setToolTip(item.text())
                 entries = (self.image_entries if row.get("category") == "image_processing"

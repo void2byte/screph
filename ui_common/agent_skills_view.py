@@ -147,7 +147,13 @@ class SkillsBrowser(QWidget):
         self.create_button.clicked.connect(self._create)
         self.close_button.clicked.connect(self.close_requested)
         self.retranslate_ui()
-        self.refresh()
+        # The settings page is built with every chat. Discover native skills only when it is opened.
+        self._load_on_show = True
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self._load_on_show:
+            self.refresh()
 
     def _button(self, name):
         button = QPushButton(self)
@@ -174,6 +180,7 @@ class SkillsBrowser(QWidget):
     def refresh(self):
         if self._closed or self._busy:
             return
+        self._load_on_show = False
         self._busy = True
         self._error = ""
         self._cancel("preview")
@@ -379,7 +386,9 @@ class SkillsBrowser(QWidget):
         self._skills = []
         self._errors = []
         self._filter()
-        self.refresh()
+        self._load_on_show = not self.isVisible()
+        if not self._load_on_show:
+            self.refresh()
 
     def classification_text(self, skill):
         parts = []

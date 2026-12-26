@@ -583,18 +583,22 @@ class RelativeInputEmulator:
         if distance == 0:
             return []
         prepared = self._select_prepared_track(distance)
-        if duration_seconds is None:
-            commands = _constrain_commands(_project_prepared_track(prepared, delta), current_position)
+        duration_factor = _motion_profile().duration_factor
+        if duration_seconds is None and duration_factor == 1.0:
+            commands = _project_prepared_track(prepared, delta)
         else:
-            # Use the requested drag duration for the recording clock.
+            # Retime just the selected recording. The prepared database belongs to the device settings.
             track = prepared.source
             relative_points = _transform_track_points(track, delta)
             relative_points[-1] = delta
-            # Scale the recording's clock once, before the common sampler.
-            # Zero requests the fastest paced curve, never a report burst.
-            nominal_ms = max(duration_seconds * 1000, MOTION_MIN_INTERVAL_SECONDS * 1000)
-            time_factor = self._mouse_speed_factor * nominal_ms / track.duration_ms
+            time_factor = self._mouse_speed_factor * duration_factor
+            if duration_seconds is not None:
+                # Zero requests the fastest paced drag curve, never a report burst.
+                nominal_ms = max(duration_seconds * 1000, MOTION_MIN_INTERVAL_SECONDS * 1000)
+                time_factor = time_factor * nominal_ms / track.duration_ms
             commands = _commands_from_points(relative_points, track.times, time_factor=time_factor)
+        if duration_seconds is None:
+            commands = _constrain_commands(commands, current_position)
         reports = commands.commands if isinstance(commands, ScreenMotionPlan) else commands
         if reports:
             max_step = (

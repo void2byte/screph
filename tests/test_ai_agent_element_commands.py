@@ -37,7 +37,8 @@ def commands(qtbot, tmp_path):
     settings = _FakeSettingsManager({"ai_agent.enabled": True})
     runtime = AIAgentRuntime(
         settings_manager=settings,
-        history_store=AgentHistoryStore(history_path=tmp_path / "history.jsonl", mirror_project_history=False),
+        history_store=AgentHistoryStore(history_path=tmp_path / "history.jsonl", sessions_root=tmp_path / "sessions",
+                                        mirror_project_history=False),
     )
     runtime.attach("selector_canvas", canvas)
     context = AgentContextSnapshot(source="selector", competence="canvas", subject_type="element", subject_id=large.id)

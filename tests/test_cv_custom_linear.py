@@ -97,7 +97,7 @@ def test_invalid_custom_instance_contract_is_reported_not_raised() -> None:
                 id="custom",
                 type="python_code",
                 params={
-                    "contract": _contract(inputs=(), outputs=("image",)),
+                    "contract": _contract(inputs=("image",), outputs=()),
                 },
             )
         ]
@@ -113,6 +113,17 @@ def test_invalid_custom_instance_contract_is_reported_not_raised() -> None:
     assert plan.compatible is False
     assert plan.issue_code == "incompatible_step"
     assert plan.issue_step_ids == ("custom",)
+
+
+def test_inputless_python_operation_requires_graph_instead_of_an_implicit_frame():
+    params = {"contract": _contract(inputs=(), outputs=("values",))}
+    spec = PipelineSpec(steps=[StepSpec(id="custom", type="python_code", params=params)])
+
+    report = analyze_pipeline_spec(spec)["custom"]
+
+    assert not report.compatible
+    assert "graph" in report.issues[0]
+    assert not compile_pipeline_spec(spec).compatible
 
 
 def test_rejecting_linear_settings_stops_custom_method_jobs(qtbot) -> None:

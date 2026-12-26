@@ -59,7 +59,7 @@ def test_read_projections_keep_provenance_without_executable_targets():
         assert excluded not in text
 
 
-def test_cv_memory_omits_free_text_and_redacts_even_with_source_secrets():
+def test_cv_memory_preserves_schema_parameters_verbatim():
     output = {"method_parameters": {
         "source": "cv.method_parameters", "revision": "b" * 64, "mode": "Edges",
         "params": {"threshold1": 20, "input_path": "C:/private/image.png",
@@ -69,7 +69,8 @@ def test_cv_memory_omits_free_text_and_redacts_even_with_source_secrets():
     fact, = observation_for_read("cv.explain_method", {}, output, request_id="r1")
     assert fact["value"]["omitted_parameter_count"] == 2
     assert fact["value"]["parameters"]["threshold1"] == 20
-    for secret in ("C:/private", "private free text", "superprivatevalue"):
+    assert fact["value"]["parameters"]["variant"] == "token=superprivatevalue"
+    for secret in ("C:/private", "private free text"):
         assert secret not in json.dumps(fact)
     assert output["method_parameters"]["params"]["variant"] == "token=superprivatevalue"
     assert observation_for_read("cv.explain_method", {}, {}, request_id="r1") == ()

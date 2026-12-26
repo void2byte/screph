@@ -122,6 +122,8 @@ def test_agent_skills_browser_releases_cancelled_jobs_too(qtbot, deaths):
 
     browser = module.SkillsBrowser(SimpleNamespace(list_skills=list_skills), ports=skills_browser_ports())
     qtbot.addWidget(browser)
+    assert not browser._jobs and not calls
+    browser.show()
     qtbot.waitUntil(lambda: bool(calls))
     changed = []
     browser.catalog_changed.connect(lambda: changed.append(True))

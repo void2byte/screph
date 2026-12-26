@@ -6,7 +6,6 @@ import pytest
 from PySide6.QtGui import QImage
 
 from ai_agent.contracts import ActionRequest, ActionResult, ActionStatus
-from ai_agent.redaction import redact_context_payload
 from screen_selector.selector.domain.image_source import CanvasImageSource
 from screen_selector.selector.domain.models import ScreenElement
 from screen_selector.selector.domain.selection_area import mark_as_selection_area
@@ -227,7 +226,6 @@ def test_reading_names_the_key_the_description_and_the_frame(stage):
     stage.show(FRAME_C)
     on_c = stage.element("late", (10, 10, 30, 30))
     page = service.inspect_objects({})
-    assert redact_context_payload(page).payload == page  # an agent without image consent reads the same
     rows = {(row["object_kind"], row["id"]): row for row in page["objects"]}
     button = rows["element", ids["button"]]
     assert button["key"] == canvas.elements_cache[ids["button"]].uuid_val

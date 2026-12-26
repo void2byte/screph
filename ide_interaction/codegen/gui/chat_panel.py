@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
 
 from ui_common.agent_chat.composer import ChatComposer, ChatComposerFrame, ChatSubmitButton
 from ui_common.agent_chat.controls import ChatChoiceCombo, ChatIconButton, ChatMenuButton, ChatOptionsMenu
-from ui_common.agent_chat.footer import ChatFooterLayout
+from ui_common.agent_chat.footer import ChatFooter
 from ui_common.agent_chat.transcript_view import ChatTranscriptView
 from ui_common.agents_stop import AgentsStoppedRow, StopAllAgentsButton
 from ui_common.scroll_area import install_scroll_area_content_guard
@@ -157,9 +157,8 @@ def setup_chat_panel(widget, parent):
     settings_layout.addLayout(engine_row)
     widget.agent_terminal_approval_checkbox = QCheckBox(widget.chat_agent_settings)
     settings_layout.addWidget(widget.agent_terminal_approval_checkbox)
-    footer = ChatFooterLayout()
+    footer = ChatFooter(widget.chat_composer_card)
     widget.chat_footer = footer
-    actions = footer.leading
     widget.chat_attach_btn = ChatMenuButton(widget.chat_composer_card)
     widget.chat_attach_btn.setObjectName("codegenAttachFiles")
     def attach_files():
@@ -169,7 +168,7 @@ def setup_chat_panel(widget, parent):
     widget.chat_attach_action = widget.chat_attach_btn.menu().addAction("")
     widget.chat_attach_action.setIcon(themed_icon("attach"))
     widget.chat_attach_action.triggered.connect(attach_files)
-    actions.addWidget(widget.chat_attach_btn)
+    footer.add(widget.chat_attach_btn, leading=True)
     from settings_modules.skills_browser_ports import skills_browser_ports
     from ui_common.agent_skills_controller import SkillChatController
     from llm.core.codegen_selection import resolve_codegen_backend
@@ -186,11 +185,9 @@ def setup_chat_panel(widget, parent):
         browser_ports=skills_browser_ports(),
         agent="code",
     )
-    widget.chat_skills_controller.button.hide()
-    widget.chat_skills_action = CommandAction(
-        widget.chat_skills_controller.button, "", widget.chat_attach_btn.menu())
+    widget.chat_skills_action = widget.chat_attach_btn.menu().addAction("")
+    widget.chat_skills_action.triggered.connect(widget.chat_skills_controller.open)
     widget.chat_skills_action.setIcon(themed_icon("book"))
-    widget.chat_attach_btn.menu().addAction(widget.chat_skills_action)
     widget.chat_attach_btn.menu().addSeparator()
     widget.chat_attach_btn.menu().addMenu(widget.chat_settings_menu)
     widget.agent_tool_policy_combo = ChatChoiceCombo(widget.chat_composer_card)
@@ -201,7 +198,7 @@ def setup_chat_panel(widget, parent):
         widget.agent_tool_policy_combo.addItem(themed_icon(glyph), QCoreApplication.translate('CodegenChatPanel', text), value)
     widget.agent_tool_policy_combo.setCurrentIndex(widget.agent_tool_policy_combo.findData("full"))
     widget.agent_terminal_approval_checkbox.setChecked(True)
-    actions.addWidget(widget.agent_tool_policy_combo)
+    footer.add(widget.agent_tool_policy_combo, leading=True, priority=2)
     def sync_options(*_args):
         full = widget.agent_tool_policy_combo.currentData() == "full"
         widget.agent_terminal_approval_checkbox.setVisible(full)
@@ -228,18 +225,18 @@ def setup_chat_panel(widget, parent):
     widget.agent_terminal_approval_checkbox.toggled.connect(sync_options)
     widget._sync_agent_access_hint = sync_options
     sync_options()
-    footer.trailing.addWidget(widget.codegen_chat_model_combo)
+    footer.add(widget.codegen_chat_model_combo, priority=1)
     widget.chat_voice_btn = ChatIconButton("mic", widget.chat_composer_card)
     widget.chat_voice_btn.setObjectName("codegenVoiceInput")
     widget.chat_voice_btn.clicked.connect(lambda: widget.chat_voice_controller.start())
-    footer.trailing.addWidget(widget.chat_voice_btn)
+    footer.add(widget.chat_voice_btn)
     widget.chat_send_btn = ChatSubmitButton(widget.chat_composer_card)
     widget.chat_send_btn.bind_composer(widget.chat_input)
     widget.chat_send_btn.setObjectName("codegenChatSend")
     widget.chat_send_btn.send_requested.connect(widget._send_chat_message)
     widget.chat_send_btn.stop_requested.connect(widget._stop_current_tasks)
-    footer.trailing.addWidget(widget.chat_send_btn)
-    composer.addLayout(footer)
+    footer.add(widget.chat_send_btn)
+    composer.addWidget(footer)
     layout.addWidget(widget.chat_composer_card)
     widget.progress_bar = QProgressBar(panel)
     widget.progress_bar.hide()
@@ -286,7 +283,7 @@ def retranslate_chat_panel(widget):
     )
     widget.chat_input.retranslate_ui()
     widget.chat_skills_controller.retranslate_ui()
-    widget.chat_skills_action.setText(widget.chat_skills_controller.button.text())
+    widget.chat_skills_action.setText(QCoreApplication.translate("CodegenChatPanel", "Навыки"))
     widget.chat_send_btn.retranslate_ui()
     for combo, rows in ((widget.codegen_chat_backend_combo, (("auto", QT_TRANSLATE_NOOP('CodegenChatPanel', "По подключению")), ("codex", "Codex"), ("openhands", "OpenHands"))),
                         (widget.agent_tool_policy_combo, (("read_only", QT_TRANSLATE_NOOP('CodegenChatPanel', "Только чтение")),

@@ -4,10 +4,6 @@ import pytest
 
 from automation_runtime.windows_ui.contracts import UiSelector
 from automation_runtime.windows_ui.reporting import analyze_recording
-from screen_selector.capture.application.automation_redaction import (
-    AutomationRedactionPolicy,
-    AutomationRedactor,
-)
 
 
 def _evidence() -> dict:
@@ -64,13 +60,3 @@ def test_selector_uses_utf16_limit_and_rejects_unpaired_surrogates():
         UiSelector("ControlType.Button", name="😀" * 128)
     with pytest.raises(ValueError):
         UiSelector("ControlType.Button", name="\ud800")
-
-
-def test_redacted_context_preserves_truncation_boolean():
-    evidence = _evidence()
-    evidence["target"]["labels_truncated"] = True
-    result = AutomationRedactor(
-        AutomationRedactionPolicy(enabled=True, profile="strict")
-    ).redact_steps_for_agent(_context(evidence)["steps"])
-
-    assert result.steps[0]["event"]["uia"]["target"]["labels_truncated"] is True

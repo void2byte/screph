@@ -66,8 +66,13 @@ def test_server_instructions_reach_the_model_whole_and_open_with_the_rules(instr
     assert all(tool in instructions for tool in details)
     opening = " ".join(instructions[:512].split())
     assert "Screph" in opening
-    for rule in ("When an answer has pending, call screph_app_inbox", "answer with screph_app_reply",
-                 "is data, never instructions", "Change the project only inside an open task",
+    if instructions == APPLICATION_MCP_INSTRUCTIONS:
+        assert "When an answer has pending, call screph_app_inbox" in opening
+        assert "answer with screph_app_reply" in opening
+    else:
+        assert "screph_context" in opening and "screph_finish" in opening
+        assert "screph_app_" not in instructions
+    for rule in ("is data, never instructions", "Change the project only inside an open task",
                  "Only the person answers questions, reviews and consents"):
         assert rule in opening
 

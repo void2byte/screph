@@ -9,10 +9,8 @@ from ai_agent import (
     AgentChatRequest,
     AgentChatResult,
     AgentWorkspaceStore,
-    RedactionPolicy,
     build_default_action_registry,
     compact_session_summary,
-    redact_context_payload,
     resolve_agent_role,
     write_workspace_session_summary,
 )
@@ -42,40 +40,6 @@ def test_action_router_reports_unknown_action():
 
     assert result.status is ActionStatus.FAILED
     assert result.error_code == "agent.action_unknown"
-
-
-def test_redaction_removes_secret_artifact_and_path_context():
-    result = redact_context_payload(
-        {
-            "source": "selector",
-            "project_path": r"C:\project\demo.screph",
-            "metadata": {
-                "api_key": "sk-123456789012345678901234",
-                "note": "Authorization: Bearer abcdefghijklmnop",
-                "artifact_refs": [
-                    {"label": "raw frame", "path": r"C:\tmp\frame.png"}
-                ],
-                "debug_path": r"C:\Users\demo\secret.txt",
-            },
-        },
-        policy=RedactionPolicy(
-            allow_artifacts=False,
-            allowed_absolute_path_prefixes=(r"C:\project",),
-        ),
-    )
-
-    payload = result.payload
-    report = result.report
-    assert payload["metadata"]["api_key"] == "[REDACTED_SECRET]"
-    assert "Bearer [REDACTED_TOKEN]" in payload["metadata"]["note"]
-    assert payload["metadata"]["artifact_refs"]["redacted"] is True
-    assert payload["metadata"]["debug_path"] == "[REDACTED_ABSOLUTE_PATH:secret.txt]"
-    assert report["has_redactions"] is True
-    reasons = report["summary"]["by_reason"]
-    assert reasons["secret_key"] == 1
-    assert reasons["secret_like_text"] == 1
-    assert reasons["artifact_requires_consent"] == 1
-    assert reasons["absolute_path_outside_allowed_roots"] == 1
 
 
 def test_generic_chat_request_and_result_contracts_are_codegen_independent():

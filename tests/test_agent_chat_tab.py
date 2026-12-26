@@ -123,6 +123,44 @@ def test_objects_wait_for_the_dialogue_of_their_agent(desk, connected):
     assert "диалог с агентом Claude Code не открылся" in desk.chat.views.status_label.text()
 
 
+def test_menu_keeps_the_object_in_the_selector_while_mcp_owns_the_task(desk, connected, monkeypatch, qtbot):
+    from ai_agent.conversations.coordination import conversation_coordinator
+    from ai_agent.conversations.service import ConversationService
+    from ai_agent.ui.workspace import AgentWorkspaceWindow
+
+    field = desk.chat
+    root = field.store.sessions_root
+    service = ConversationService(root)
+    monkeypatch.setattr(agent_roster, "conversation_service", lambda: service)
+    monkeypatch.setattr(connected, "_service", service)
+    code = service.create(session="a" * 32, agent="tester")
+    session = service.session_id(code)
+    store = AgentWorkspaceStore(sessions_root=root, session_id=session, mirror_project_history=False)
+    task = AgentWorkspaceWindow(runtime=field.runtime, context=field.context, store=store,
+                                application_control_owned=True)
+    qtbot.addWidget(task)
+    task._controlled_attached, task._controlled_execution = True, "external"
+    coordinator = conversation_coordinator()
+    coordinator.register(task)
+    monkeypatch.setattr(connected, "rows", (agent_messages.MessageRecipient(
+        code, "a" * 32, "tester", "Проверка", "", False),))
+    try:
+        desk.message("a")
+        assert desk.tab.in_sight() and not task.isVisible()
+        assert field.conversations.shown == (session, code)
+        assert field.history_read_only and coordinator.owner_window(session, root) is task
+        assert listed(field) == ["1: Рамка «Вход»"]
+        discarded = []
+        monkeypatch.setattr(field.runtime, "discard_tool_previews", lambda **args: discarded.append(args))
+        field.conversations.show_screph()
+        assert {"session_id": session} not in discarded
+    finally:
+        coordinator.unregister(task)
+        task._controlled_attached = False
+        task.close()
+        service.close()
+
+
 def test_a_closed_chat_is_still_the_one_written_to_last(desk, connected, monkeypatch):
     assert desk.tab.recipient.agent == "Claude Code"
     monkeypatch.setattr(type(desk.chat.queued_messages), "written_at", "2026-12-24T12:00:00+00:00")

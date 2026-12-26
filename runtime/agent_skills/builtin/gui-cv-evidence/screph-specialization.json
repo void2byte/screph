@@ -4,7 +4,7 @@
   "name": "gui-cv-evidence",
   "title": "GUI CV algorithm and result verification",
   "description": "Author and evaluate GUI CV workflows by typed ports, an independent reference, hard negatives and source/recipe provenance.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "skill_entry": "SKILL.md",
   "modes": [
     "gui_automation"
@@ -17,8 +17,8 @@
     "assistant"
   ],
   "files": {
-    "references/evidence-loop.md": "fa8db25857105888f0bd6ac56a0dbe676292aa37721d6078eb704a2952cc743c",
-    "SKILL.md": "1e99b6d0c5336ab661b12e82f9c96fe2e80fb842afb79a7d24b6592cd6f91916",
+    "references/evidence-loop.md": "00d5a193dd874d0b569bcdfdf3ea574692e73dd4fd6585ae0335d6716c5145e8",
+    "SKILL.md": "b4804ac5c206ff77410eecdff2d2ba73d0a24b56c73fc4953209a814a001c04d",
     "references/skill-effect.md": "4e97b4caf3981ac6a62b021b5b0215b432046d40a2a7d13e871c0b51fd75501a"
   }
 }

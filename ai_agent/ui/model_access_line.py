@@ -57,18 +57,13 @@ class ModelAccessLine(QLabel):
         """A check that failed is worth another one, but only when the person comes back."""
         self._asked = None
         self._look_again()
-        if self.access.failed:
+        if self.access.account and self.access.failed:
             self._check()
 
     def _read(self) -> ModelAccess:
         if self._of is None:
             return ModelAccess(READY, "")
-        try:
-            return model_access(self._settings, self._of[0], **self._of[1])
-        except Exception:
-            # The person can still send: the request itself names the reason.
-            logger.exception("The connection of the models of a dialogue could not be read")
-            return ModelAccess(READY, "")
+        return model_access(self._settings, self._of[0], **self._of[1])
 
     def _look_again(self) -> None:
         if not self._seen():
@@ -83,7 +78,7 @@ class ModelAccessLine(QLabel):
         return parent is not None and parent.isVisible()
 
     def _check(self) -> None:
-        if self._job.is_running or not self._seen():
+        if not self.access.account or self._job.is_running or not self._seen():
             return
         from llm.core.chatgpt import get_chatgpt_service
 
@@ -120,7 +115,10 @@ class ModelAccessLine(QLabel):
             self.setText("<b>{title}</b> {reason} {way} <a href=\"connections\">{link}</a>".format(
                 title=escape(self.tr("Агент Screph недоступен.")), reason=escape(access.text), way=escape(way),
                 link=escape(self.tr("Открыть подключения к моделям"))))
-        self.setVisible(access.state == REFUSED)
+        elif access.state == UNCHECKED:
+            self.setText('{reason} <a href="connections">{link}</a>'.format(
+                reason=escape(access.text), link=escape(self.tr("Открыть подключения к моделям"))))
+        self.setVisible(access.state != READY)
 
     def changeEvent(self, event) -> None:
         super().changeEvent(event)

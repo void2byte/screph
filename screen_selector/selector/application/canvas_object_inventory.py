@@ -140,7 +140,7 @@ def object_facts(canvas, objects) -> list[dict]:
         if len(text) > DESCRIPTION_LIMIT:
             row["description_truncated"] = True
         if kind != "edge":
-            row["placed_frame"] = places.get(address)  # agent redaction drops a key named "frame"
+            row["placed_frame"] = places.get(address)
         facts.append(row)
     return facts
 

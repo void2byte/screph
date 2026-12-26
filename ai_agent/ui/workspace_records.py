@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import replace
-from pathlib import PureWindowsPath
 from typing import Any, Mapping
 from PySide6.QtCore import QCoreApplication
 from ai_agent.chat import AgentChatResult
@@ -16,7 +15,6 @@ from ai_agent.contracts import (
     ProposedAction,
 )
 from ai_agent.permissions import action_requires_confirmation
-from ai_agent.redaction import build_redaction_policy, redact_context_payload
 
 
 def _action_request_from_record(
@@ -255,16 +253,6 @@ def _chat_turn_title(user_message: Mapping[str, Any]) -> str:
     return _clip_text(content, limit=120)
 
 
-def _redacted_process_context_payload(
-    context_payload: Mapping[str, Any],
-) -> dict[str, Any]:
-    payload = redact_context_payload(
-        _mapping(context_payload),
-        policy=build_redaction_policy(_mapping(context_payload)),
-    )
-    return _mapping(payload.payload)
-
-
 def _process_artifact_refs_from_chat_result(
     chat_result: AgentChatResult,
     *,
@@ -302,6 +290,10 @@ def _format_count_map(values: Mapping[str, int]) -> str:
 
 
 def _approval_summary(decision: str, title: str) -> str:
+    if decision == "user_edited":
+        return QCoreApplication.translate(
+            "AgentMessages", "По выбору пользователя агент продолжит работу без действия «{action_kind}»."
+        ).format(action_kind=title)
     if decision == "approved":
         return QCoreApplication.translate(
             "AgentMessages",
@@ -414,64 +406,36 @@ def _compact_session_row(row: dict[str, Any]) -> str:
     metadata = _mapping(row.get("metadata"))
     last_message = _mapping(row.get("last_message"))
     last_action = _mapping(row.get("last_action"))
+    tr = QCoreApplication.translate
     lines = [
-        " | ".join(
-            part
-            for part in (
-                str(row.get("updated_at") or row.get("created_at") or ""),
-                str(row.get("session_id") or ""),
-                "archived" if row.get("archived") else "",
-                f"messages={int(row.get('message_count') or 0)}",
-                f"actions={int(row.get('action_count') or 0)}",
-                f"contexts={int(row.get('context_snapshot_count') or 0)}",
-            )
-            if part
-        )
+        str(row.get("session_id") or ""),
+        str(row.get("updated_at") or row.get("created_at") or ""),
+        tr("AgentHistoryPanel", "В архиве") if row.get("archived") else "",
+        tr("AgentHistoryPanel", "Сообщений {messages} · действий {actions} · снимков контекста {contexts}").format(
+            messages=int(row.get("message_count") or 0), actions=int(row.get("action_count") or 0),
+            contexts=int(row.get("context_snapshot_count") or 0)),
     ]
-    surface = str(metadata.get("surface") or "").strip()
-    competence = str(metadata.get("competence") or "").strip()
-    project_path = str(metadata.get("project_path") or "").strip()
-    chips = [part for part in (surface, competence, project_path) if part]
-    if chips:
-        lines.append("context: " + " | ".join(chips))
-    message_content = str(last_message.get("content") or "").strip()
-    if message_content:
-        role = str(last_message.get("role") or "").strip()
-        prefix = f"last message {role}: " if role else "last message: "
-        lines.append(prefix + message_content)
-    action_kind = str(last_action.get("action_kind") or "").strip()
-    if action_kind:
-        status = str(last_action.get("status") or "").strip()
-        summary = str(last_action.get("summary") or "").strip()
-        lines.append(
-            "last action: "
-            + " | ".join(part for part in (action_kind, status, summary) if part)
-        )
-    last_context = _mapping(row.get("last_context_snapshot"))
-    context_id = str(last_context.get("id") or "").strip()
-    if context_id:
-        lines.append(
-            "last context: "
-            + " | ".join(
-                part
-                for part in (
-                    context_id,
-                    str(last_context.get("source") or ""),
-                    str(last_context.get("competence") or ""),
-                    str(last_context.get("subject_id") or ""),
-                )
-                if part
-            )
-        )
-    excerpt = str(row.get("match_excerpt") or "").strip()
-    if excerpt:
-        lines.append("match: " + excerpt)
+    metadata_fields = (metadata.get(key) for key in ("surface", "competence", "project_path"))
+    lines.append(" · ".join(str(value) for value in metadata_fields if value))
+    if last_message.get("content"):
+        lines.append(tr("AgentHistoryPanel", "Последнее сообщение · {role}").format(
+            role=last_message.get("role", "")))
+        lines.append(str(last_message["content"]))
+    if last_action.get("action_kind"):
+        lines.append(tr("AgentHistoryPanel", "Последнее действие"))
+        lines.append(" · ".join(str(last_action[key]) for key in ("action_kind", "status", "summary")
+                                if last_action.get(key)))
+    context = _mapping(row.get("last_context_snapshot"))
+    if context.get("id"):
+        lines.append(tr("AgentHistoryPanel", "Последний контекст"))
+        lines.append(" · ".join(str(context[key]) for key in ("id", "source", "competence", "subject_id")
+                                if context.get(key)))
+    if row.get("match_excerpt"):
+        lines.extend((tr("AgentHistoryPanel", "Фрагмент совпадения"), str(row["match_excerpt"])))
     return "\n".join(line for line in lines if line)
 
 
 def _compact_context_snapshot(snapshot: Mapping[str, Any]) -> dict[str, Any]:
-    report = _mapping(snapshot.get("redaction_report"))
-    summary = _mapping(report.get("summary"))
     return {
         "id": str(snapshot.get("id") or ""),
         "created_at": str(snapshot.get("created_at") or ""),
@@ -483,8 +447,6 @@ def _compact_context_snapshot(snapshot: Mapping[str, Any]) -> dict[str, Any]:
         "project_path": str(snapshot.get("project_path") or ""),
         "message_id": str(snapshot.get("message_id") or ""),
         "action_id": str(snapshot.get("action_id") or ""),
-        "has_redactions": bool(report.get("has_redactions")),
-        "redacted_item_count": int(summary.get("redacted_item_count") or 0),
     }
 
 
@@ -538,39 +500,6 @@ def _chat_result_status_text(result: AgentChatResult) -> str:
     if result.status == "blocked":
         return QCoreApplication.translate("AgentMessages", "Агент не может выполнить этот запрос.")
     return f"Запрос агенту завершён: {result.status}".strip()
-
-
-def _compact_redaction_report(snapshot: Mapping[str, Any]) -> dict[str, Any]:
-    report = _mapping(snapshot.get("redaction_report"))
-    summary = _mapping(report.get("summary"))
-    findings = report.get("findings")
-    if not isinstance(findings, list):
-        findings = []
-    return {
-        "context_snapshot_id": str(snapshot.get("id") or ""),
-        "has_redactions": bool(report.get("has_redactions")),
-        "summary": summary,
-        "findings": [
-            {
-                "path": str(_mapping(finding).get("path") or ""),
-                "reason": str(_mapping(finding).get("reason") or ""),
-                "action": str(_mapping(finding).get("action") or ""),
-                "count": int(_mapping(finding).get("count") or 0),
-            }
-            for finding in findings
-        ],
-    }
-
-
-def _context_allowed_path_prefixes(payload: Mapping[str, Any]) -> tuple[str, ...]:
-    project_path = str(payload.get("project_path") or "").strip()
-    if not project_path:
-        return ()
-    try:
-        project_dir = str(PureWindowsPath(project_path).parent)
-    except Exception:
-        project_dir = ""
-    return tuple(part for part in (project_path, project_dir) if part and part != ".")
 
 
 def _compact_artifact_ref(ref: Mapping[str, Any]) -> str:

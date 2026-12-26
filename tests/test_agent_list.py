@@ -38,6 +38,18 @@ def dialogue(key, **about):
     return LiveDialogue(key=key, window=about.pop("window", key), title=about.pop("title", key), show=lambda: None, **about)
 
 
+def test_check_the_model_before_writing_and_keep_stop_first(commands):
+    issue = "Ключ не задан"
+    facts = AgentFacts(model_issue=issue)
+    idle, = agent_rows(facts, commands)
+    live, = agent_rows(AgentFacts(dialogues=(dialogue("d", hint=issue, needs_model=True),),
+                                 on_screen=frozenset({"d"})), commands)
+    for row in (idle, live):
+        assert (row.detail, row.command, row.group) == (issue, "settings", "away")
+    stopped, = agent_rows(replace(facts, all_stopped=True), commands)
+    assert stopped.detail != issue and not stopped.command
+
+
 def connected(number, agent="Claude Code", **about):
     return MessageRecipient(number, f"session-{number}", agent, about.pop("title", "разметка меню"),
                             about.pop("hint", "прочитает сразу"), False, **about)

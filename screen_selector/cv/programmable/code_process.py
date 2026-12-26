@@ -18,6 +18,7 @@ import tempfile
 import uuid
 from collections.abc import Callable, Mapping
 
+from runtime.native_payload import NativePayloadError, SUFFIX, stage_payload
 from runtime.process_host import (
     ControlledProcessHost,
     ProcessLaunchSpec,
@@ -37,6 +38,19 @@ MAX_TIMEOUT_SECONDS = 300.0
 MIN_MEMORY_LIMIT_MB = 64
 MAX_MEMORY_LIMIT_MB = 32_768
 _WORKER_ASSETS = ("code_worker.py", "wire.py", "process_limits.py")
+
+
+_NATIVE_ABI_ERROR = "SCREPH_NATIVE_RUNTIME_INCOMPATIBLE"
+_NATIVE_BOOTSTRAP = (
+    "import platform,sys,sysconfig; "
+    "compatible = (sys.implementation.name == 'cpython' and "
+    "sys.version_info[:2] == (3, 12) and sys.platform == 'linux' and "
+    "platform.machine() == 'x86_64' and "
+    "sysconfig.get_config_var('SOABI') == 'cpython-312-x86_64-linux-gnu'); "
+    f"compatible or sys.exit('{_NATIVE_ABI_ERROR}: packaged CV worker requires CPython 3.12 Linux x86_64'); "
+    "sys.path.insert(0, sys.argv.pop(1)); "
+    "from code_worker import main; raise SystemExit(main())"
+)
 
 
 class CodeExecutionError(RuntimeError):
@@ -72,17 +86,17 @@ def execute_code(
     executable = _resolve_python_executable(python_executable)
 
     try:
-        worker_root, worker_digest = _prepared_worker_assets()
-        identity = dict(request_id=uuid.uuid4().hex, worker_sha256=worker_digest,
-                        source_sha256=hashlib.sha256(source_bytes).hexdigest())
-        payload = encode_memory_message(inputs, identity=identity, source=source_bytes.decode("utf-8"))
-        collector = _MemoryOutput()
-        # Every call still has an isolated working directory and fresh process.
-        # Source, frame arrays and result values are transferred only through RAM.
         execution = _CodeExecutionOwner()
         try:
+            work_root = Path(execution.workspace.name)
+            worker_root, worker_digest, native_payload = _worker_assets(work_root / "worker")
+            identity = dict(request_id=uuid.uuid4().hex, worker_sha256=worker_digest,
+                            source_sha256=hashlib.sha256(source_bytes).hexdigest())
+            # The worker always receives source, frames and results through RAM.
+            payload = encode_memory_message(inputs, identity=identity, source=source_bytes.decode("utf-8"))
+            collector = _MemoryOutput()
             spec = _launch_spec(executable=executable, worker_root=worker_root,
-                                work_root=Path(execution.workspace.name), identity=identity,
+                                work_root=work_root, identity=identity, native_payload=native_payload,
                                 timeout_seconds=timeout, memory_limit_mb=memory)
             try:
                 process = ControlledProcessHost().start(spec, on_output=collector.observe)
@@ -113,6 +127,11 @@ def execute_code(
                 if cancel_requested is not None and cancel_requested():
                     raise CodeExecutionError("cancelled", "CV execution cancelled before result publication")
                 return result
+            if native_payload and _NATIVE_ABI_ERROR in receipt.stderr_tail:
+                raise CodeExecutionError(
+                    "runtime_incompatible",
+                    "Packaged CV worker requires a CPython 3.12 Linux x86_64 runtime",
+                )
             if receipt.state is ProcessTerminalState.PROTOCOL_ERROR:
                 code = "process_protocol_error"
             elif receipt.process_tree_cleanup_error:
@@ -180,6 +199,18 @@ _WORKER_CACHE = None
 def _asset_version(path):
     info = path.stat()
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def _worker_assets(target):
+    try:
+        native_root = stage_payload("cv-worker", target)
+    except NativePayloadError as exc:
+        raise CodeExecutionError("worker_asset_invalid", "Packaged CV worker payload is invalid") from exc
+    if native_root is None:
+        root, digest = _prepared_worker_assets()
+        return root, digest, False
+    worker = native_root / ("code_worker" + SUFFIX)
+    return native_root, hashlib.sha256(worker.read_bytes()).hexdigest(), True
 
 
 def _prepared_worker_assets():
@@ -271,12 +302,14 @@ class _CodeExecutionOwner:
         return True
 
 
-def _launch_spec(*, executable, worker_root, work_root, identity, timeout_seconds, memory_limit_mb):
-    worker = worker_root / "code_worker.py"
+def _launch_spec(*, executable, worker_root, work_root, identity, timeout_seconds, memory_limit_mb,
+                 native_payload):
+    worker = worker_root / ("code_worker" + (SUFFIX if native_payload else ".py"))
+    entry = ("-c", _NATIVE_BOOTSTRAP, str(worker_root)) if native_payload else (str(worker),)
     inherited = tuple(name for name in ("SystemRoot", "WINDIR", "TEMP", "TMP", "HOME") if name in os.environ)
     return ProcessLaunchSpec(
         launch_id="cv-code-" + identity["request_id"], executable=str(executable),
-        argv=("-I", "-B", str(worker), "--identity", json.dumps(identity, separators=(",", ":")),
+        argv=("-I", "-B", *entry, "--identity", json.dumps(identity, separators=(",", ":")),
               "--memory-limit-mb", str(memory_limit_mb)),
         cwd=str(work_root),
         subject=ProcessSubjectRef(subject_id="cv-code",

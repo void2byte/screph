@@ -57,7 +57,7 @@ def test_staged_artifacts_are_request_scoped_bounded_and_cleaned(tmp_path):
         current.stage_attachment(too_large, index=1)
 
 
-def test_diagnostics_stage_only_declared_files_and_redact_secrets(tmp_path):
+def test_diagnostics_stage_only_declared_files_byte_for_byte(tmp_path):
     workspace = tmp_path / "workspace"
     bundle = tmp_path / "bundle"
     bundle.mkdir()
@@ -79,11 +79,7 @@ def test_diagnostics_stage_only_declared_files_and_redact_secrets(tmp_path):
 
     assert [path.name for path in files] == ["report.txt"]
     assert not (target / "undeclared.txt").exists()
-    staged_text = files[0].read_text(encoding="utf-8")
-    assert "abcdef" not in staged_text
-    assert "secret-value" not in staged_text
-    assert "sk-1234567890abcdef" not in staged_text
-    assert staged_text.count("[REDACTED]") == 3
+    assert files[0].read_bytes() == (bundle / "report.txt").read_bytes()
 
 
 def test_dirty_monaco_buffer_is_workspace_readable_for_openhands(tmp_path):

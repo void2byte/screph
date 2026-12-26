@@ -186,7 +186,7 @@ class OwnChatsWindow(QDialog):
 
     def _label(self, chat: AgentChat) -> str:
         return {WRITE: self.tr("Написать"), OPEN: self.tr("Открыть в Codex"),
-                CONNECT: self.tr("Подключить…")}[self._command(chat)]
+                CONNECT: self.tr("Настроить подключение…")}[self._command(chat)]
 
     def _filter(self) -> None:
         words, program = self.search.text().casefold().split(), self.program.currentData()
@@ -249,7 +249,7 @@ class OwnChatsWindow(QDialog):
     # -- the language
 
     def retranslate_ui(self) -> None:
-        self.setWindowTitle(self.tr("Продолжить чат"))
+        self.setWindowTitle(self.tr("Чаты Codex и Claude Code"))
         self.search.setPlaceholderText(self.tr("Имя или папка"))
         self.search.setAccessibleName(self.tr("Поиск чата"))
         self.program.setItemText(0, self.tr("Все программы"))

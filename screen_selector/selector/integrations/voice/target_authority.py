@@ -145,11 +145,12 @@ class VoiceRequest:
     kind: VoiceAnnotationSessionKind
     target: VoiceAnnotationTarget | None = None
     consumer_context: object = field(default=None, repr=False)
+    review_message: bool = False  # a chat can send from the recorder, unlike an ordinary text editor
 
     @classmethod
-    def create(cls, window, kind, *, target=None, consumer_context=None):
+    def create(cls, window, kind, *, target=None, consumer_context=None, review_message=False):
         project = target.project if target is not None else VoiceProjectAuthority.capture(window)
-        return cls(uuid.uuid4().hex, project, kind, target, consumer_context)
+        return cls(uuid.uuid4().hex, project, kind, target, consumer_context, review_message)
 
     def is_current(self, window) -> bool:
         return self.project.is_current(window) and (self.target is None or self.target.is_current(window))
@@ -159,6 +160,7 @@ class VoiceRequest:
 class VoiceDelivery:
     request: VoiceRequest
     text: str = field(repr=False)
+    send: bool = False  # explicit checkmark, never a recovered transcript
 
     def is_current(self, window) -> bool:
         return self.request.is_current(window)

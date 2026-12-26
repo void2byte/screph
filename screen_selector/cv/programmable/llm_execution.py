@@ -1,9 +1,10 @@
-"""Inference-only LLM execution for programmable CV AI requests."""
+"""Inference-only LLM execution for programmable CV VLM requests."""
 
 from __future__ import annotations
 
 import json
 import math
+from collections import Counter
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any, Callable, Mapping
@@ -12,14 +13,14 @@ from llm.core.contracts import LLMInvokeRequest
 from llm.core.router import LLMRuntimeRouter
 from llm.core.profiles import LLMProfileService
 
+from .contracts import AI_OUTPUT_KINDS, ContractError, OperationContract
 from .llm_attachments import AttachmentError, create_image_attachments
 from .model_route import PreparedModelRoute
 
 _MAX_PROMPT_BYTES = 48 * 1024
 _MAX_TEXT_BYTES = 16 * 1024
 _MAX_ITEMS_PER_PORT = 256
-_ALLOWED_KINDS = frozenset({"image", "mask", "contours", "detections", "elements", "text"})
-_GEOMETRY_KINDS = frozenset({"contours", "detections", "elements"})
+_GEOMETRY_KINDS = frozenset(AI_OUTPUT_KINDS) - {"text"}
 _RECORD_GEOMETRY_FIELDS = (
     "geometry", "bbox", "box", "xyxy", "xywh", "bounds", "points", "contour", "center",
 )
@@ -44,7 +45,7 @@ class AIRequestResult:
 def execute_ai_request(
     instruction: str,
     inputs: Mapping[str, object],
-    contract,
+    contract: OperationContract,
     *,
     route: PreparedModelRoute,
     metadata: Mapping[str, object] | None = None,
@@ -54,8 +55,12 @@ def execute_ai_request(
 ) -> AIRequestResult:
     """Ask one selected model for strict decisions; it cannot run tools or code."""
     _check_cancel(cancel_requested)
+    try:
+        contract.validate_ai_request()
+    except ContractError as exc:
+        raise AIRequestError("invalid_contract", str(exc)) from exc
     if not isinstance(inputs, Mapping):
-        raise AIRequestError("invalid_input", "AI request inputs must be a mapping")
+        raise AIRequestError("invalid_input", "VLM request inputs must be a mapping")
     timeout = _bounded_timeout(timeout_seconds)
     context, snapshots, attachments = _prepare_context(inputs, contract, metadata, route)
     try:
@@ -88,7 +93,7 @@ def execute_ai_request(
         _check_cancel(cancel_requested)
         error_code = str(getattr(response, "error_code", "") or "")
         if error_code:
-            raise AIRequestError(error_code, "The selected model did not complete the AI request")
+            raise AIRequestError(error_code, "The selected model did not complete the VLM request")
         raw = str(getattr(response, "text", "") or "")
         payload = _parse_response(raw)
         outputs = _validate_outputs(payload, contract, snapshots)
@@ -112,37 +117,38 @@ def _invoke(request: LLMInvokeRequest, route: PreparedModelRoute, invoke):
         return invoke(request)
     service = route._profile_service
     if not isinstance(service, LLMProfileService):
-        raise AIRequestError("router_required", "AI request route has no owned profile service")
+        raise AIRequestError("router_required", "VLM request route has no owned profile service")
     return LLMRuntimeRouter(service).invoke(request)
 
 
-def _prepare_context(inputs: Mapping[str, object], contract, metadata, route: PreparedModelRoute):
-    ports = _ports(contract, "inputs")
-    allowed = {str(getattr(port, "key", "")): str(getattr(port, "kind", "")) for port in ports}
+def _prepare_context(inputs: Mapping[str, object], contract: OperationContract, metadata, route: PreparedModelRoute):
+    ports = contract.inputs
+    undeclared = set(inputs) - {port.key for port in ports}
+    if undeclared:
+        raise AIRequestError("unknown_input", f"Input port is not declared: {next(iter(undeclared))}")
+    kind_counts = Counter(port.kind for port in ports)
     context: dict[str, object] = {}
     snapshots: dict[str, dict[str, object]] = {}
     for port in ports:
-        key = str(getattr(port, "key", ""))
-        if key not in inputs and not bool(getattr(port, "optional", False)):
-            raise AIRequestError("missing_input", f"AI request input is required: {key}")
-    image_ports = [port for port in ports if str(getattr(port, "kind", "")) in {"image", "mask"} and str(getattr(port, "key", "")) in inputs]
-    if image_ports and not route.accepts_images:
-        raise AIRequestError("vision_not_supported", "The selected model has no positive image-input capability")
-    for key, value in inputs.items():
-        key = str(key)
-        kind = allowed.get(key)
-        if kind not in _ALLOWED_KINDS:
-            raise AIRequestError("unknown_input", f"Input port is not declared: {key}")
-        if kind == "image":
-            context[key] = {"kind": "image", "attachment": True}
+        key, kind = port.key, port.kind
+        if key not in inputs:
+            if port.optional:
+                continue
+            raise AIRequestError("missing_input", f"VLM request input is required: {key}")
+        value = inputs[key]
+        if kind in {"image", "mask"}:
+            if not route.accepts_images:
+                raise AIRequestError("vision_not_supported", "The selected model has no positive image-input capability")
+            context[key] = {"kind": kind, "attachment": True}
         elif kind in _GEOMETRY_KINDS:
-            rows, snapshot = _geometry_rows(value, kind)
+            # Two detectors can both number their first object "0". Qualify
+            # IDs only in the prompt and map the selection to original records.
+            prefix = f"{key}:" if kind_counts[kind] > 1 else ""
+            rows, snapshot = _geometry_rows(value, kind, prefix=prefix)
             context[key] = {"kind": kind, "items": rows}
             snapshots[key] = snapshot
         elif kind == "text":
             context[key] = {"kind": "text", "value": _text_value(value)}
-        elif kind == "mask":
-            context[key] = {"kind": "mask", "attachment": True}
     safe_metadata = _safe_metadata(metadata)
     try:
         attachments = create_image_attachments(inputs, ports)
@@ -156,30 +162,21 @@ def _prepare_context(inputs: Mapping[str, object], contract, metadata, route: Pr
     return {"ports": context, "metadata": safe_metadata}, snapshots, attachments
 
 
-def _response_contract(contract) -> dict[str, object]:
-    outputs = []
-    for port in _ports(contract, "outputs"):
-        key, kind = str(getattr(port, "key", "")), str(getattr(port, "kind", ""))
-        if not key or kind not in _ALLOWED_KINDS:
-            raise AIRequestError("invalid_contract", "Invalid AI request output contract")
-        outputs.append({"key": key, "kind": kind, "optional": bool(getattr(port, "optional", False))})
+def _response_contract(contract: OperationContract) -> dict[str, object]:
     return {
         "status": ["selected", "none", "insufficient_input", "refusal"],
-        "outputs": outputs,
+        "outputs": [port.to_dict() for port in contract.outputs],
         "selection": "Geometry output values must be {selected_ids: [incoming stable ids]}",
     }
 
 
-def _ai_request_response_format(route: PreparedModelRoute, contract) -> dict[str, object]:
+def _ai_request_response_format(route: PreparedModelRoute, contract: OperationContract) -> dict[str, object]:
     if route.profile.kind != "chatgpt":
         return {"type": "json_object"}
     properties: dict[str, object] = {}
     required: list[str] = []
-    for port in _ports(contract, "outputs"):
-        key = str(getattr(port, "key", ""))
-        kind = str(getattr(port, "kind", ""))
-        if not key:
-            raise AIRequestError("invalid_contract", "Invalid AI request output contract")
+    for port in contract.outputs:
+        key, kind = port.key, port.kind
         if kind == "text":
             properties[key] = {"type": "string", "maxLength": _MAX_TEXT_BYTES}
         elif kind in _GEOMETRY_KINDS:
@@ -198,7 +195,7 @@ def _ai_request_response_format(route: PreparedModelRoute, contract) -> dict[str
         else:
             raise AIRequestError(
                 "unsupported_output",
-                f"AI request output kind requires an explicit adapter: {kind}",
+                f"VLM request output kind requires an explicit adapter: {kind}",
             )
         required.append(key)
     return {
@@ -246,19 +243,16 @@ def _parse_response(raw: str) -> dict[str, object]:
     return value
 
 
-def _validate_outputs(payload: dict[str, object], contract, snapshots: Mapping[str, dict[str, object]]) -> dict[str, object]:
+def _validate_outputs(payload: dict[str, object], contract: OperationContract,
+                      snapshots: Mapping[str, dict[str, object]]) -> dict[str, object]:
     raw_outputs = payload["outputs"]
     assert isinstance(raw_outputs, dict)
-    declared = {str(getattr(port, "key", "")): port for port in _ports(contract, "outputs")}
-    if set(raw_outputs) - set(declared):
+    if set(raw_outputs) - {port.key for port in contract.outputs}:
         raise AIRequestError("unknown_output", "The model returned an undeclared output")
     result: dict[str, object] = {}
-    for key, port in declared.items():
-        optional = bool(getattr(port, "optional", False))
-        kind = str(getattr(port, "kind", ""))
+    for port in contract.outputs:
+        key, kind = port.key, port.kind
         if key not in raw_outputs:
-            if optional:
-                continue
             raise AIRequestError("missing_output", f"The model omitted required output: {key}")
         value = raw_outputs[key]
         if payload.get("status") == "none" and kind == "text" and value != "":
@@ -271,7 +265,7 @@ def _validate_outputs(payload: dict[str, object], contract, snapshots: Mapping[s
         elif kind == "text":
             result[key] = _bounded_text(value, _MAX_TEXT_BYTES)
         else:
-            raise AIRequestError("unsupported_output", f"AI request output kind requires an explicit adapter: {kind}")
+            raise AIRequestError("unsupported_output", f"VLM request output kind requires an explicit adapter: {kind}")
     return result
 
 
@@ -296,7 +290,7 @@ def _select_original(value: object, kind: str, snapshots: Mapping[str, dict[str,
     return selected
 
 
-def _geometry_rows(value: object, kind: str) -> tuple[list[dict[str, object]], dict[str, object]]:
+def _geometry_rows(value: object, kind: str, *, prefix: str) -> tuple[list[dict[str, object]], dict[str, object]]:
     if not isinstance(value, (list, tuple)) or len(value) > _MAX_ITEMS_PER_PORT:
         # ndarray and other sequence-like CV payloads are accepted without
         # converting the original items, so selection can return them exactly.
@@ -312,7 +306,8 @@ def _geometry_rows(value: object, kind: str) -> tuple[list[dict[str, object]], d
         original = item
         if not isinstance(item, Mapping):
             item = {"geometry": _finite_geometry(item)}
-        item_id = str(item.get("id") or index)
+        raw_id = item.get("id")
+        item_id = prefix + str(index if raw_id is None or raw_id == "" else raw_id)
         if not item_id or item_id in items:
             raise AIRequestError("invalid_geometry", "Incoming geometry ids must be unique")
         items[item_id] = original
@@ -401,13 +396,6 @@ def _safe_metadata(metadata: Mapping[str, object] | None) -> dict[str, object]:
     return {str(key): _finite_geometry(value) if key != "source_identity" else _bounded_text(value, 512) for key, value in metadata.items()}
 
 
-def _ports(contract, attribute: str) -> tuple[object, ...]:
-    ports = getattr(contract, attribute, ())
-    if not isinstance(ports, tuple):
-        ports = tuple(ports) if isinstance(ports, (list, tuple)) else ()
-    return ports
-
-
 def _bounded_text(value: object, maximum: int) -> str:
     if not isinstance(value, str):
         raise AIRequestError("invalid_text", "Expected a text value")
@@ -420,7 +408,7 @@ def _bounded_text(value: object, maximum: int) -> str:
 def _json_bytes(value: object, *, maximum: int) -> str:
     text = json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     if len(text.encode("utf-8")) > maximum:
-        raise AIRequestError("context_too_large", "AI request context exceeds the limit")
+        raise AIRequestError("context_too_large", "VLM request context exceeds the limit")
     return text
 
 
@@ -443,7 +431,7 @@ def _bounded_int(value: object, lower: int, upper: int) -> int:
 
 def _check_cancel(callback) -> None:
     if callback is not None and callback():
-        raise AIRequestError("cancelled", "AI request execution was cancelled")
+        raise AIRequestError("cancelled", "VLM request execution was cancelled")
 
 
 __all__ = ["AIRequestError", "AIRequestResult", "execute_ai_request"]

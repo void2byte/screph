@@ -1,4 +1,4 @@
-"""Source-delivered worker for trusted programmable CV transforms."""
+"""Worker for trusted programmable CV transforms in the selected Python."""
 
 from __future__ import annotations
 

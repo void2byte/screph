@@ -1,4 +1,4 @@
-"""Finite linear-step authoring and exact-source execution authorization.
+"""Linear and graph authoring and exact-source execution authorization.
 
 CV owns parameter definitions, source publication, editor state and execution.
 This adapter prepares those owner contracts; it never executes model source.
@@ -109,29 +109,62 @@ def find_step(steps, step_id):
     return matches[0]
 
 
+def _publish_code(params, operation):
+    from screen_selector.cv.programmable.contracts import publish_source
+
+    revision = params.get("revision", 0)
+    if type(revision) is not int or operation["expected_source_revision"] != revision:
+        raise ValueError("The published code revision changed; read the current operation again.")
+    published = publish_source(params, operation["source"])
+    published["trusted_code"] = False
+    return published
+
+
 def publish_step_code(step, operation, definitions):
-    from screen_selector.cv.programmable.contracts import publish_source, resolve_contract
+    from screen_selector.cv.programmable.contracts import resolve_contract
     from .cv_workflow_schemas import cv_workflow_input_schemas
     validate(cv_workflow_input_schemas()["cv.patch_pipeline_spec"], {"operations": [dict(operation)]})
     if set(operation) - {"op", "step_id", "source", "expected_source_revision", "contract", "title", "timeout_seconds", "memory_limit_mb"}:
         raise ValueError("Unsupported code publication fields.")
     if step.type != "python_code":
         raise ValueError("Code can be published only to a python_code step.")
-    if type(step.params.get("revision", 0)) is not int or operation["expected_source_revision"] != step.params.get("revision", 0):
-        raise ValueError("The published code revision changed; read the current step again.")
     settings = {key: operation[key] for key in ("title", "timeout_seconds", "memory_limit_mb") if key in operation}
     params = patch_step_params(step, settings, definitions)
     if "contract" in operation:
         params["contract"] = deepcopy(operation["contract"])
     resolve_contract(params, "python_code")
-    params = publish_source(params, operation["source"])
-    params["trusted_code"] = False
-    return params
+    return _publish_code(params, operation)
 
 
-def code_receipt(step):
-    return {"step_id": step.id, **{key: deepcopy(step.params.get(key)) for key in
-            ("source_digest", "source_contract_digest", "revision", "trusted_code")}}
+def _code_node(graph, node_id):
+    matches = [node for node in graph.nodes if node.id == node_id]
+    if len(matches) != 1 or matches[0].node_type != "python_code":
+        raise ValueError("node_id must identify exactly one current python_code node.")
+    return matches[0]
+
+
+def publish_node_code(graph, operation):
+    from screen_selector.cv.pipeline.method_graph_ui.edit_ops import update_graph_node
+    from .cv_workflow_schemas import _GRAPH_PUBLICATION
+
+    validate(_GRAPH_PUBLICATION, operation)
+    node = _code_node(graph, operation["node_id"])
+    result = update_graph_node(graph, node.id, params=_publish_code(node.params, operation))
+    if not result.ok:
+        raise ValueError(result.message)
+    return code_receipt(node, graph=True)
+
+
+def code_receipt(target, *, graph=False):
+    receipt = {key: target.params[key] for key in
+               ("source_digest", "source_contract_digest", "revision", "trusted_code")}
+    if graph:
+        receipt["node_id"] = target.id
+        for side in ("inputs", "outputs"):
+            receipt[side] = deepcopy(target.params["contract"][side])
+    else:
+        receipt["step_id"] = target.id
+    return receipt
 
 
 def describe_steps(current):
@@ -152,36 +185,58 @@ def describe_steps(current):
 
 
 def review_pipeline_code(adapter, request, spec, status):
-    from .cv import (_current_pipeline_editor, _serialize_current_pipeline_spec,
-                     _apply_pipeline_editor_transition, _preview_token_digest)
-    from screen_selector.cv.pipeline.models import deserialize_pipeline_spec
+    from .cv import (_current_pipeline_editor, _current_graph_editor,
+                     _apply_pipeline_editor_transition, _apply_graph_editor_transition,
+                     _preview_token_digest)
     from screen_selector.cv.programmable.contracts import validate_published_source
 
-    editor, error = _current_pipeline_editor(adapter.cv, spec, adapter_key=adapter.key)
+    graph = "node_id" in request.input_payload
+    if graph:
+        from screen_selector.cv.pipeline.method_graph_ui.models import (
+            deserialize_graph_spec as deserialize, serialize_graph_spec as serialize,
+        )
+        editor, error = _current_graph_editor(adapter.cv, spec, adapter_key=adapter.key)
+        family, target_key = "graph", "node_id"
+    else:
+        from screen_selector.cv.pipeline.models import (
+            deserialize_pipeline_spec as deserialize, serialize_pipeline_spec as serialize,
+        )
+        editor, error = _current_pipeline_editor(adapter.cv, spec, adapter_key=adapter.key)
+        family, target_key = "pipeline", "step_id"
     if error:
         return error
+    current = editor.get_graph_spec if graph else editor.get_spec
+    generation = editor.get_graph_authority_generation if graph else editor.get_pipeline_authority_generation
+    previous_key, patched_key = f"previous_{family}_spec", f"patched_{family}_spec"
+    generation_key = f"previous_{family}_authority_generation"
+
+    def review_target(recipe, target_id):
+        if graph:
+            return _code_node(recipe, target_id)
+        step = find_step(recipe.steps, target_id)
+        if step.type != "python_code":
+            raise ValueError("Review requires a python_code step.")
+        return step
 
     def prepare():
         try:
             from .cv_workflow_schemas import cv_workflow_input_schemas
-            Draft202012Validator(cv_workflow_input_schemas()[REVIEW_PIPELINE_CODE]).validate(dict(request.input_payload))
-            before = _serialize_current_pipeline_spec(editor)
-            after_spec = deserialize_pipeline_spec(before)
-            step = find_step(after_spec.steps, request.input_payload["step_id"])
-            if step.type != "python_code":
-                raise ValueError("Review requires a python_code step.")
-            source = validate_published_source(step.params)
+            validate(cv_workflow_input_schemas()[REVIEW_PIPELINE_CODE], dict(request.input_payload))
+            before = serialize(current())
+            after_spec = deserialize(before)
+            target = review_target(after_spec, request.input_payload[target_key])
+            source = validate_published_source(target.params)
             for key in ("source_digest", "source_contract_digest"):
-                if request.input_payload[key] != step.params[key]:
+                if request.input_payload[key] != target.params[key]:
                     raise ValueError("Code publication identity changed; request a new review.")
-            step.params["trusted_code"] = True
-            from screen_selector.cv.pipeline.models import serialize_pipeline_spec
-            return {"adapter_key": "cv", "step_id": step.id, "source": source,
-                    "contract": deepcopy(step.params["contract"]), **code_receipt(step),
+            target.params["trusted_code"] = True
+            return {"adapter_key": "cv", "source": source,
+                    "contract": deepcopy(target.params["contract"]), **code_receipt(target, graph=graph),
                     "review_required": "exact_source_authorization",
-                    "context_summary": {"step_id": step.id, "step_type": step.type, "code_review": True},
-                    "previous_pipeline_spec": before, "patched_pipeline_spec": serialize_pipeline_spec(after_spec),
-                    "previous_pipeline_authority_generation": editor.get_pipeline_authority_generation()}, None
+                    "context_summary": {target_key: target.id, "node_type" if graph else "step_type": "python_code",
+                                        "code_review": True},
+                    previous_key: before, patched_key: serialize(after_spec),
+                    generation_key: generation()}, None
         except Exception as exc:
             return None, ActionResult.failed(kind=spec.kind, competence=spec.competence,
                     code="agent.cv.code_review_invalid", message=str(exc))
@@ -198,13 +253,19 @@ def review_pipeline_code(adapter, request, spec, status):
             code="agent.cv.code_review_confirmation_required", message=QCoreApplication.translate(
                 "AgentCVCodeReview", "Для исполнения опубликованного кода нужно подтверждение его проверки."))
     try:
-        _apply_pipeline_editor_transition(editor, deserialize_pipeline_spec(payload["patched_pipeline_spec"]),
-            panel=adapter.cv, previous_payload=payload["previous_pipeline_spec"], silent=False, mutation_operation=spec.kind,
-            expected_authority_generation=payload["previous_pipeline_authority_generation"])
-        applied = _serialize_current_pipeline_spec(editor)
-        verified = find_step(deserialize_pipeline_spec(applied).steps, payload["step_id"])
+        transition = dict(previous_payload=payload[previous_key], mutation_operation=spec.kind,
+                          expected_authority_generation=payload[generation_key])
+        candidate = deserialize(payload[patched_key])
+        if graph:
+            from screen_selector.cv.panel.params import explicit_parameter_edit
+            with explicit_parameter_edit(adapter.cv):
+                _apply_graph_editor_transition(editor, candidate, **transition)
+        else:
+            _apply_pipeline_editor_transition(editor, candidate, panel=adapter.cv, silent=False, **transition)
+        applied = serialize(current())
+        verified = review_target(deserialize(applied), payload[target_key])
         validate_published_source(verified.params)
-        expected = find_step(deserialize_pipeline_spec(payload["patched_pipeline_spec"]).steps, payload["step_id"])
+        expected = review_target(deserialize(payload[patched_key]), payload[target_key])
         if verified.params != expected.params or verified.params["trusted_code"] is not True:
             raise ValueError("Code review postcondition failed.")
     except Exception as exc:
@@ -212,8 +273,8 @@ def review_pipeline_code(adapter, request, spec, status):
             code="agent.cv.code_review_stale", message=str(exc))
     return ActionResult(status=status, kind=spec.kind, competence=spec.competence,
         message=QCoreApplication.translate("AgentCVCodeReview", "Проверка кода подтверждена для выбранного шага CV."),
-        output_payload={**payload, "review_receipt": {**code_receipt(verified), "reviewed": True},
+        output_payload={**payload, "review_receipt": {**code_receipt(verified, graph=graph), "reviewed": True},
             "applied_preview_token_digest": _preview_token_digest(token),
             "revert_token": {"kind": spec.kind, "adapter_key": "cv", "competence": spec.competence,
-                "previous_pipeline_spec": payload["previous_pipeline_spec"], "applied_pipeline_spec": applied,
-                "applied_pipeline_authority_generation": editor.get_pipeline_authority_generation()}})
+                previous_key: payload[previous_key], f"applied_{family}_spec": applied,
+                f"applied_{family}_authority_generation": generation()}})

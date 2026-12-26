@@ -7,9 +7,9 @@ from base64 import b64encode
 import json
 import threading
 
+from ..adapters.user_input import REQUEST_USER_INPUT_ACTION
 from ..chat.tool_session import ToolCallCancelled, ToolCallUnfinished, ToolExecution
 from ..conversations.message_log import MessageRefused
-from ..redaction import redact_context_payload
 
 
 class AgentApplicationToolService:
@@ -49,9 +49,14 @@ class AgentApplicationToolService:
                 self.calls += 1
                 return ToolExecution({
                     "status": "blocked", "error_code": "agent.tool_not_allowed",
-                    "message": "This tool is not in the active catalog. Read screph_catalog; "
-                               "use agent.use_competence to select its domain, then retry. "
-                               "No application change was made.",
+                    "message": (
+                        "Interactive questions are unavailable for this task in every domain. "
+                        "Continue the authorized work and report any remaining blocker in the final answer."
+                        if name == REQUEST_USER_INPUT_ACTION else
+                        "This tool is not in the active catalog. Read screph_catalog; "
+                        "use agent.use_competence to select its domain, then retry. "
+                        "No application change was made."
+                    ),
                 })
             if not isinstance(arguments, dict):
                 raise ValueError("Tool arguments must be an object.")
@@ -73,7 +78,7 @@ class AgentApplicationToolService:
 
     def call(self, name: str, arguments: dict) -> dict:
         execution = self.invoke(name, arguments)
-        return redact_context_payload(dict(execution.payload), policy=self.policy).payload
+        return deepcopy(dict(execution.payload))
 
     def call_content(self, name: str, arguments: dict):
         """Deliver binary tool output through the native engine's image channel."""
@@ -83,7 +88,7 @@ class AgentApplicationToolService:
 
         with self._lock:
             execution = self.invoke(name, arguments)
-            payload = redact_context_payload(dict(execution.payload), policy=self.policy).payload
+            payload = deepcopy(dict(execution.payload))
             content = [{"type": "text", "text": json.dumps(payload, ensure_ascii=False, allow_nan=False)}]
             if execution.images:
                 if not self.policy.allow_images:
@@ -103,7 +108,7 @@ class AgentApplicationToolService:
     def describe_catalog(self) -> dict:
         with self._lock:
             self._require_active()
-            return redact_context_payload({"tools": deepcopy(self.catalog)}, policy=self.policy).payload
+            return {"tools": deepcopy(list(self.catalog))}
 
     def _require_active(self):
         if self._closed or self.proposals or self.should_stop and self.should_stop():

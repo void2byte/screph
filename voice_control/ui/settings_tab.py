@@ -40,34 +40,8 @@ from voice_control.ui.provider_usage import ProviderUsageControl
 logger = logging.getLogger(__name__)
 
 
-_SENSITIVE_CONFIG_KEYS = {
-    "api_key",
-    "provider_api_key",
-    "voice_api_key_override",
-    "iam_token",
-    "token",
-    "secret",
-    "password",
-}
-
-
 def _is_vosk_available() -> bool:
     return importlib.util.find_spec("vosk") is not None
-
-
-def _mask_sensitive_config(value: Any):
-    if isinstance(value, dict):
-        masked = {}
-        for key, item in value.items():
-            key_text = str(key or "")
-            if key_text.lower() in _SENSITIVE_CONFIG_KEYS and item:
-                masked[key] = "***"
-            else:
-                masked[key] = _mask_sensitive_config(item)
-        return masked
-    if isinstance(value, list):
-        return [_mask_sensitive_config(item) for item in value]
-    return value
 
 
 class _ProviderSettingsStack(QStackedWidget):
@@ -303,9 +277,8 @@ class SettingsTabRecognizer(QWidget):
                 refresh_hook()
             except Exception as exc:
                 logger.debug(
-                    "Failed to refresh data when opening the settings page '%s'",
-                    current_id,
-                    exc_info=exc,
+                    "Failed to refresh the settings page '%s': error_type=%s",
+                    current_id, type(exc).__name__,
                 )
 
     def _connect_live_settings_signals(self) -> None:
@@ -402,9 +375,7 @@ class SettingsTabRecognizer(QWidget):
             )
             return False
 
-        if not hasattr(current_settings_widget, "is_valid") or not hasattr(
-            current_settings_widget, "get_settings"
-        ):
+        if not hasattr(current_settings_widget, "is_valid"):
             notifications.warning(
                 self,
                 self.tr("Ошибка"),
@@ -423,20 +394,11 @@ class SettingsTabRecognizer(QWidget):
             )
             return False
 
-        config = current_settings_widget.get_settings()
-        logger.info(
-            "Applying settings for %s with configuration: %s",
-            recognizer_type,
-            _mask_sensitive_config(config),
-        )
-
         try:
             self.save_settings(recognizer_type=recognizer_type)
         except Exception as error:
             logger.error(
-                "Error saving recognizer settings: %s",
-                error,
-                exc_info=True,
+                "Error saving recognizer settings: error_type=%s", type(error).__name__,
             )
             self.apply_hint_label.setText(
                 self.tr("Изменения не сохранены: {}").format(error)
@@ -503,8 +465,7 @@ class SettingsTabRecognizer(QWidget):
                     self._loaded_settings_widgets.add(r_type)
                 except Exception as e:
                     logger.error(
-                        f"Error loading specific settings for '{r_type}': {e}",
-                        exc_info=True,
+                        "Error loading settings for '%s': error_type=%s", r_type, type(e).__name__,
                     )
         finally:
             self._loading_settings = False
@@ -585,10 +546,9 @@ class SettingsTabRecognizer(QWidget):
                 widget,
             )
             self._loaded_settings_widgets.add(recognizer_type)
-        except Exception:
-            logger.exception(
-                "Failed to load settings page for '%s'",
-                recognizer_type,
+        except Exception as exc:
+            logger.error(
+                "Failed to load settings page for '%s': error_type=%s", recognizer_type, type(exc).__name__,
             )
         if self._live_signals_connected:
             self._connect_widget_live_settings_signals(

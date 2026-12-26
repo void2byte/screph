@@ -264,7 +264,7 @@ def test_general_history_focuses_live_owner_then_is_readonly_after_close(host, t
         before=saved()
         general.conversations.open(session)
         assert general.store.session_id == session and general._processing_history_read_only
-        assert general.views.llm_model_selector.isHidden() and general.views.conversation_controls.isHidden()
+        assert general.views.llm_model_selector.isHidden() and general.views.conversation_controls.backend.isHidden()
         monkeypatch.setattr(general, "_submit_task", lambda *a,**kw: pytest.fail("unbound dispatch"))
         general.submit_task_text("change current ROI")
         assert "исходную рамку" in general.views.status_label.text()
@@ -294,7 +294,7 @@ def test_general_history_focuses_live_owner_then_is_readonly_after_close(host, t
         finally:
             coordinator._operations.pop(started.operation_id)
         assert general.store.session_id == initial and coordinator._window(initial,root) is general
-        assert not general.views.llm_model_selector.isHidden() and not general.views.conversation_controls.isHidden()
+        assert not general.views.llm_model_selector.isHidden() and not general.views.conversation_controls.backend.isHidden()
         assert not started.cancelled
         # A person may read next to the live chat. An agent of this window gets no access from it.
         general.conversations._switch(AgentWorkspaceStore(sessions_root=root,session_id=session),read_only=True)

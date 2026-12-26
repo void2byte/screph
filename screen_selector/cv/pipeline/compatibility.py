@@ -183,6 +183,10 @@ def _resolve_step_descriptor(
     if method is None:
         return None, ""
     try:
+        if step.type in {"python_code", "ai_request"}:
+            from ..programmable.contracts import resolve_contract
+            if not resolve_contract(step.params, step.type).supports_linear:
+                return None, "Use a graph for operations without inputs, with list inputs or with repeated input or output kinds."
         return method.resolve_descriptor(dict(step.params or {})), ""
     except Exception as exc:
         message = str(exc or "").strip() or type(exc).__name__

@@ -129,6 +129,18 @@ def test_cv_adapter_create_pipeline_draft_preview():
     assert payload["pipeline_validation"]["status"] in {"ok", "warning"}
 
 
+def test_pipeline_patch_distinguishes_extract_contours_from_contours_detect():
+    runtime, _ = _pipeline_runtime()
+    result = runtime.preview_action(ActionRequest("cv.patch_pipeline_spec", {
+        "operations": [
+            {"op": "append", "steps": ["extract_contours"]},
+            {"op": "remove_type", "step": "contours_detect"},
+        ],
+    }))
+    assert result.status is ActionStatus.PREVIEW, result.message
+    assert result.preview_payload["after_summary"]["step_types"] == ["hsv_mask", "extract_contours"]
+
+
 def test_pipeline_mutation_preview_requires_guarded_authority():
     from screen_selector.cv.pipeline.models import PipelineSpec
 

@@ -3,7 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List
 
-from .catalog import build_graph_node, get_graph_node_catalog, graph_spec_cv_mode
+from .catalog import build_graph_node, graph_spec_cv_mode, reconcile_graph_node_contracts
+from .execution_scope import active_graph_edges
 from .edit_ops import connect_graph_nodes, remove_graph_node
 from .lock_state import is_graph_node_locked
 from .models import (
@@ -12,6 +13,7 @@ from .models import (
     GraphNodeSpec,
     GraphOutputBinding,
     GraphSpec,
+    graph_node_is_active_for_spec,
     resolve_graph_output_binding,
 )
 from screph_process.messages import translate
@@ -37,145 +39,52 @@ class GraphRepairResult:
 
 
 def _enabled_nodes(spec: GraphSpec) -> list[GraphNodeSpec]:
-    return [
-        node
-        for node in (spec.nodes or [])
-        if isinstance(node, GraphNodeSpec) and bool(getattr(node, "enabled", True))
-    ]
-
-
-def _enabled_edges(spec: GraphSpec) -> list[GraphEdgeSpec]:
-    return [
-        edge
-        for edge in (spec.edges or [])
-        if isinstance(edge, GraphEdgeSpec) and bool(getattr(edge, "enabled", True))
-    ]
-
-
-def _port_map(
-    node: GraphNodeSpec,
-    *,
-    outputs: bool,
-    cv_mode: object,
-) -> dict[str, object]:
-    catalog = get_graph_node_catalog(cv_mode)
-    descriptor = catalog.get(str(node.node_type or ""))
-    ports = (
-        getattr(node, "outputs", ())
-        or getattr(descriptor, "outputs", ())
-        if outputs
-        else getattr(node, "inputs", ())
-        or getattr(descriptor, "inputs", ())
-    )
-    return {
-        str(getattr(port, "key", "") or ""): port
-        for port in (ports or ())
-    }
+    return [node for node in spec.nodes if graph_node_is_active_for_spec(spec, node)]
 
 
 def _find_invalid_edges(spec: GraphSpec) -> list[GraphEdgeSpec]:
-    cv_mode = graph_spec_cv_mode(spec)
-    nodes_by_id = {str(node.id or ""): node for node in _enabled_nodes(spec)}
-    invalid_edges: list[GraphEdgeSpec] = []
-    for edge in _enabled_edges(spec):
-        source = nodes_by_id.get(str(edge.source_node_id or ""))
-        target = nodes_by_id.get(str(edge.target_node_id or ""))
-        if source is None or target is None:
-            invalid_edges.append(edge)
-            continue
-        source_port = _port_map(source, outputs=True, cv_mode=cv_mode).get(str(edge.source_port_key or ""))
-        target_port = _port_map(target, outputs=False, cv_mode=cv_mode).get(str(edge.target_port_key or ""))
-        if source_port is None or target_port is None:
-            invalid_edges.append(edge)
-            continue
-        if str(getattr(source_port, "kind", "") or "") != str(getattr(target_port, "kind", "") or ""):
-            invalid_edges.append(edge)
-    return invalid_edges
+    nodes = {node.id: node for node in _enabled_nodes(spec)}
+    inputs = {(node.id, port.key): port.kind for node in nodes.values() for port in node.inputs}
+    outputs = {(node.id, port.key): port.kind for node in nodes.values() for port in node.outputs}
+    invalid = []
+    for edge in active_graph_edges(spec):
+        kind = outputs.get((edge.source_node_id, edge.source_port_key))
+        if not kind or kind != inputs.get((edge.target_node_id, edge.target_port_key)):
+            invalid.append(edge)
+    return invalid
 
 
 def _find_orphan_nodes(spec: GraphSpec) -> list[GraphNodeSpec]:
-    enabled_nodes = _enabled_nodes(spec)
-    enabled_edges = _enabled_edges(spec)
-    incoming: dict[str, int] = {str(node.id or ""): 0 for node in enabled_nodes}
-    outgoing: dict[str, int] = {str(node.id or ""): 0 for node in enabled_nodes}
-    for edge in enabled_edges:
-        outgoing[str(edge.source_node_id or "")] = outgoing.get(str(edge.source_node_id or ""), 0) + 1
-        incoming[str(edge.target_node_id or "")] = incoming.get(str(edge.target_node_id or ""), 0) + 1
-    orphan_nodes: list[GraphNodeSpec] = []
-    for node in enabled_nodes:
-        role = str(getattr(node.role, "value", node.role) or "")
-        if role in {GraphNodeRole.SOURCE.value, GraphNodeRole.SINK.value}:
-            continue
-        if is_graph_node_locked(node):
-            continue
-        node_id = str(node.id or "")
-        if incoming.get(node_id, 0) == 0 and outgoing.get(node_id, 0) == 0:
-            orphan_nodes.append(node)
-    return orphan_nodes
+    # An authored connection counts even when its branch is temporarily disabled.
+    linked = {node_id for edge in spec.edges for node_id in (edge.source_node_id, edge.target_node_id)}
+    return [
+        node for node in _enabled_nodes(spec)
+        if node.id not in linked and not is_graph_node_locked(node)
+        and node.role not in {GraphNodeRole.SOURCE, GraphNodeRole.SINK}
+    ]
 
 
 def _find_result_output_candidate(spec: GraphSpec) -> dict[str, Any] | None:
-    cv_mode = graph_spec_cv_mode(spec)
-    enabled_nodes = _enabled_nodes(spec)
-    if not enabled_nodes:
+    if spec.execution_family != "frame":
         return None
-    enabled_edges = _enabled_edges(spec)
-    result_nodes = [
-        node
-        for node in enabled_nodes
-        if str(node.node_type or "") == "result_output"
-    ]
-    result_incoming = {
-        str(node.id or ""): 0
-        for node in result_nodes
-    }
-    outgoing_by_source: dict[str, list[GraphEdgeSpec]] = {}
-    for edge in enabled_edges:
-        outgoing_by_source.setdefault(str(edge.source_node_id or ""), []).append(edge)
-        if str(edge.target_node_id or "") in result_incoming:
-            result_incoming[str(edge.target_node_id or "")] += 1
-    if any(count > 0 for count in result_incoming.values()):
+    enabled_nodes = _enabled_nodes(spec)
+    result_nodes = [node for node in enabled_nodes if node.node_type == "result_output"]
+    result_ids = {node.id for node in result_nodes}
+    if any(edge.target_node_id in result_ids for edge in active_graph_edges(spec)):
+        return None
+    reusable_result = next((node for node in result_nodes if not is_graph_node_locked(node)), None)
+    if result_nodes and reusable_result is None:
         return None
 
-    sink_input_kinds = {"elements", "detections", "text", "contours", "mask", "image"}
-    kind_priority = ["elements", "detections", "text", "contours", "mask", "image"]
-    ordered_nodes = list(enabled_nodes)
-    for node in reversed(ordered_nodes):
-        if is_graph_node_locked(node):
+    kind_priority = ("elements", "detections", "text", "values", "contours", "mask", "image", "preview")
+    for node in reversed(enabled_nodes):
+        if is_graph_node_locked(node) or node.role == GraphNodeRole.SINK:
             continue
-        role = str(getattr(node.role, "value", node.role) or "")
-        if role == GraphNodeRole.SINK.value:
-            continue
-        output_ports = list(_port_map(node, outputs=True, cv_mode=cv_mode).values())
-        if not output_ports:
-            continue
-        ordered_ports = sorted(
-            output_ports,
-            key=lambda port: (
-                kind_priority.index(str(getattr(port, "kind", "") or ""))
-                if str(getattr(port, "kind", "") or "") in kind_priority
-                else len(kind_priority)
-            ),
-        )
         chosen_port = next(
-            (
-                port
-                for port in ordered_ports
-                if str(getattr(port, "kind", "") or "") in sink_input_kinds
-            ),
-            None,
+            (port for kind in kind_priority for port in node.outputs if port.kind == kind), None
         )
         if chosen_port is None:
             continue
-        reusable_result = next(
-            (
-                result_node
-                for result_node in result_nodes
-                if result_incoming.get(str(result_node.id or ""), 0) == 0
-                and not is_graph_node_locked(result_node)
-            ),
-            None,
-        )
         return {
             "source_node_id": str(node.id or ""),
             "source_port_key": str(getattr(chosen_port, "key", "") or ""),
@@ -186,6 +95,7 @@ def _find_result_output_candidate(spec: GraphSpec) -> dict[str, Any] | None:
 
 
 def suggest_graph_repairs(spec: GraphSpec) -> list[GraphRepairSuggestion]:
+    spec = reconcile_graph_node_contracts(spec).spec
     suggestions: list[GraphRepairSuggestion] = []
 
     invalid_edges = _find_invalid_edges(spec)

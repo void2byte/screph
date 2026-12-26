@@ -14,7 +14,6 @@ from typing import Any, Mapping
 
 from jsonschema import Draft202012Validator
 
-from ..redaction import RedactionPolicy, redact_context_payload
 
 
 SOURCE_TO_TOOL = {
@@ -57,7 +56,7 @@ _AUTHORITY_KEYS = {
 
 
 def normalize_observation(payload: Mapping[str, Any]) -> dict[str, Any] | None:
-    """Accept qualified finite evidence; redact even local memory by default."""
+    """Keep a detached copy of qualified finite evidence."""
     try:
         if not _valid_json(payload):
             return None
@@ -70,14 +69,18 @@ def normalize_observation(payload: Mapping[str, Any]) -> dict[str, Any] | None:
             return None
         if (payload["freshness"] == "observed") != (payload["invalidation_reason"] == ""):
             return None
-        # Facts never retain attachments, credentials or absolute paths, even
-        # if the original read had one-turn attachment consent.
-        clean = redact_context_payload(payload, policy=RedactionPolicy()).payload
-        if not _VALIDATOR.is_valid(clean):
-            return None
-        return clean
+        return _copy_json(payload)
     except (ValueError, TypeError, KeyError, OverflowError, RecursionError):
         return None
+
+
+def _copy_json(value: Any) -> Any:
+    """Make repeated occurrences independent, just as a JSON round trip would."""
+    if isinstance(value, Mapping):
+        return {key: _copy_json(item) for key, item in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [_copy_json(item) for item in value]
+    return value
 
 
 def _valid_json(value: Any) -> bool:

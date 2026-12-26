@@ -2,8 +2,8 @@
 
 The job owner records every run it admits, whoever started it. A record holds
 the recipe, the source identity, the step outcomes and the reason of a missing
-result. It never holds pixels, file locations, credentials or authored code, and
-it is not part of the project. All methods belong to the GUI thread.
+result. The journal excludes pixels and authored code and stays outside the
+project. All methods belong to the GUI thread.
 """
 
 from __future__ import annotations
@@ -14,15 +14,14 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from functools import wraps
+from itertools import islice
 import hashlib
 import json
-import re
 from typing import Any
 from uuid import uuid4
 
 import numpy as np
 
-from capability_registry.redaction import sanitize_evidence_facts
 from runtime.qt_jobs import JobStatus
 from screen_selector.cv.methods.core.types import CVResultStatus, is_problem_status
 from screen_selector.cv.panel.roles import CVPanelRole
@@ -44,37 +43,22 @@ _RUNNING = "running"
 _DETAILS = ("recipe", "steps", "steps_omitted", "issues")
 _COUNTED_KINDS = ("mask", "contours", "detections", "elements", "text", "values")
 
-_URL = re.compile(r"(\b\w+://)(?:[^/\s@'\"]*@)?([^\s'\"<>?#]*)(?:[?#][^\s'\"<>]*)?")
-_PATH = re.compile(
-    r"\bfile:/[^\s'\"<>|]*"
-    # An OSError quotes the whole path and doubles its backslashes.
-    r"|(?<=')(?:[A-Za-z]:[\\/]|\\\\|~?/[^'/\r\n]+/)[^'\r\n]*(?=')"
-    r"|(?<=\")(?:[A-Za-z]:[\\/]|\\\\|~?/[^\"/\r\n]+/)[^\"\r\n]*(?=\")"
-    # A folder name may contain spaces; the last component ends at a space.
-    r"|(?:(?:\\{2,}[?.]\\+)?(?<![A-Za-z])[A-Za-z]:|\\{2,}[^\\/\s'\"<>|]+)[\\/]+"
-    r"(?:[^\\/:*?'\"<>|\r\n]+[\\/]+)*[^\\/:*?'\"<>|\s]*"
-    r"|(?<![\w.:/\\>])~?/(?:[^/\s'\"<>|:]+/)+[^\s'\"<>|:]*"
-)
-_SECRET = re.compile(
-    r"(?i)\b([\w-]*(?:api[_-]?key|password|secret|authorization|(?:access|auth|bearer)[_-]?token)[\w-]*)"
-    r"(\s*[:=]\s*)(?:bearer\s+)?[^\s,;]+|\bsk-[\w-]{8,}"
-)
-
 
 def _plain_text(value: object, limit: int = _MAX_TEXT) -> str:
-    text = _URL.sub(r"\1\2", str(value or ""))
-    text = _SECRET.sub(r"\1\2<redacted>", _PATH.sub("<path>", text)).strip()
+    text = str(value or "")
     return text if len(text) <= limit else text[:limit] + "…"
 
 
-def _without_paths(value: Any) -> Any:
+def _bounded_param(value: Any, depth: int = 0) -> Any:
+    """Bound the JSON already decoded from the request before storing a recipe."""
+    if depth >= 4:
+        return "<truncated>"
     if isinstance(value, str):
-        # Longer values were already bounded by the shared redaction.
-        return _plain_text(value, 1024)
+        return _plain_text(value, 512)
     if isinstance(value, dict):
-        return {key: _without_paths(item) for key, item in value.items()}
+        return {key: _bounded_param(item, depth + 1) for key, item in islice(value.items(), 64)}
     if isinstance(value, list):
-        return [_without_paths(item) for item in value]
+        return [_bounded_param(item, depth + 1) for item in value[:64]]
     return value
 
 
@@ -151,13 +135,13 @@ def _source(panel: object, request: CVApplyRequest, target: object) -> dict[str,
 
 
 def _params(params: object) -> tuple[dict[str, Any], bool]:
-    """Portable parameters and whether they are exactly the executed ones."""
+    """Journal parameters and whether they are exactly the executed ones."""
 
     original = dict(params) if isinstance(params, Mapping) else {}
-    public = {key: value for key, value in original.items()
-              if key != "source" or "source_digest" not in original}
-    portable = _without_paths(sanitize_evidence_facts(public))
-    return portable, portable == original
+    items = ((key, value) for key, value in original.items()
+             if key != "source" or "source_digest" not in original)
+    recorded = {key: _bounded_param(value) for key, value in islice(items, 64)}
+    return recorded, recorded == original
 
 
 def _recipe(request: CVApplyRequest) -> tuple[dict[str, Any], frozenset[str]]:

@@ -2125,6 +2125,52 @@ def test_cv_saver_resolves_pipeline_mask_from_runtime_output_selection():
     assert panel.method_params_editor.last_mode is None
 
 
+@pytest.mark.parametrize("outputs,primary", [
+    (["mask", "contours", "values"], "mask"),
+    (["contours", "values"], "contours"),
+    (["values"], "values"),
+])
+def test_cv_saver_uses_explicit_graph_sink_over_an_intermediate_output_mode(outputs, primary):
+    from types import SimpleNamespace
+    from screen_selector.cv.results.cv_saver import _resolve_output_selection_state, OUTPUT_SELECTION_METADATA_KEY
+
+    panel = _DummySaverPanel("Pipeline", {})
+    panel._pipeline_frame = SimpleNamespace(data={
+        "declared_result_kinds": outputs,
+        OUTPUT_SELECTION_METADATA_KEY: {"selected_output_modes": ["cutout"]},
+    })
+    state = _resolve_output_selection_state(panel, "Pipeline", series_kind="cv_result")
+    assert state["declared_output_kinds"] == outputs
+    assert state["primary_output_kind"] == primary
+    assert state["selected_output_modes"] == (["binary"] if "mask" in outputs else [])
+    assert state["warnings"] == []
+
+
+def test_pipeline_save_preserves_the_mask_and_separately_routed_results(tmp_path):
+    from screen_selector.cv.programmable.values import CVValuePayload
+    from screen_selector.cv.results.cv_saver import _persist_cv_bundle_for_panel
+
+    roi = np.full((6, 8, 3), 100, dtype=np.uint8)
+    frame = CVFrame.from_roi_image(roi)
+    frame.data["declared_result_kinds"] = ["mask", "contours", "values"]
+    frame.mask = np.zeros(roi.shape[:2], dtype=np.uint8)
+    frame.mask[2:4, 2:6:2] = 255
+    frame.contours = [np.array([[[1, 1]], [[6, 1]], [[6, 4]], [[1, 4]]], dtype=np.int32)]
+    frame.values = CVValuePayload({"lines": 1})
+    panel = _DummySaverPanel("Pipeline", {})
+    panel._pipeline_frame = frame
+    panel.last_mask, panel.last_contours = frame.mask, frame.contours
+    _attach_custom_saver_context(panel, tmp_path, ScreenElement(0, 0, 8, 6, id="1", name="ROI"), roi)
+
+    metadata = _persist_cv_bundle_for_panel(
+        panel, series_kind="cv_result", primary_output_kind="mask", result_frame=frame,
+    )
+    assert metadata["declared_output_kinds"] == frame.data["declared_result_kinds"]
+    np.testing.assert_array_equal(cv2.imread(metadata["primary_output_path"], cv2.IMREAD_UNCHANGED), frame.mask)
+    assert CVValuePayload.from_data(_returned_data(metadata)["values"]).value == {"lines": 1}
+    assert metadata["result_payloads"]["contours"] == [[[1, 1], [6, 1], [6, 4], [1, 4]]]
+
+
 def test_cv_saver_rejects_pipeline_result_without_output_selection_contract():
     from screen_selector.cv.results.cv_saver import _resolve_output_selection_state
 

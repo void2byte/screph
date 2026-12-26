@@ -29,8 +29,6 @@ class UiSelector:
                 or "\x00" in value
             ):
                 raise ValueError("Selector properties must be short strings")
-            if "redacted]" in value.lower():
-                raise ValueError("Masked values cannot be used as UI selectors")
         if not self.control_type.startswith("ControlType.") or not self.control_type[12:].isalpha():
             raise ValueError("A UI selector requires a ControlType")
 

@@ -44,7 +44,8 @@ def test_native_settings_menu_holds_reading_and_selected_action_only_for_demo(qt
     if demonstration:
         ex.menu_timing = DemoTiming().with_overrides(reason="Exercise the native demo timer", region_dwell=.12, before_click=.1)
     parent.show()
-    _menu_click(ex, action.objectName(), gear=True)
+    # The journey yields presentation steps only with a presentation owner.
+    assert list(_menu_click(ex, action.objectName(), gear=True)) == []
     evidence = ex.final_evidence["native_menu_actions"][0]
     assert evidence["triggered"] and not menu.isVisible()
     assert len(evidence["holds"]) == 2

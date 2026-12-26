@@ -23,7 +23,6 @@ from ...chat.transient_images import approved_image_refs
 from ...chat.llm_handoff import build_llm_handoff_payload
 from ...chat.application_guidance import MCP_DOMAIN_GUIDANCE
 from ...conversations.native_history import require_image_history_access
-from ...redaction import redact_context_payload
 from ...tools.service import AgentApplicationToolService
 from .messages import error_answer
 from llm.core.native_execution import NativeAgentExecution
@@ -64,8 +63,8 @@ class _AddedText:
     def __init__(self, messages):
         self.messages, self.queued, self.unanswered = messages, "", False
 
-    def send(self, client, execution, policy, cancelled):
-        if self.messages is None or self.queued or not (written := self.messages.take(policy)):
+    def send(self, client, execution, cancelled):
+        if self.messages is None or self.queued or not (written := self.messages.take()):
             return
         try:
             client.request("turn/steer", {"threadId": execution.thread_id, "expectedTurnId": execution.turn_id,
@@ -130,7 +129,6 @@ class CodexBackend:
                 image_refs = approved_image_refs(request.as_dict()["attachment_context"]) if image_path else ()
                 require_image_history_access(row, request, handoff.policy,
                                              vision="image" in model.modalities, new_images=bool(image_path))
-                manifest = redact_context_payload(manifest, policy=handoff.policy).payload
                 from runtime.agent_skills import SkillLibrary, task_kind_for_competence
 
                 skills = SkillLibrary(runtime.settings_manager, project_path=project, backend="codex", agent="assistant",
@@ -317,7 +315,7 @@ class CodexBackend:
             if deadline is not None and time.monotonic() >= deadline + execution.paused_seconds:
                 raise CodexError("Codex task reached its time limit", code="timeout")
             if begun == execution.turn_id:
-                added.send(client, execution, tools.policy, cancelled)
+                added.send(client, execution, cancelled)
             try:
                 method, payload = events.get(timeout=.1)
             except queue.Empty:

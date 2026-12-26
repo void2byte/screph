@@ -47,7 +47,7 @@ def test_failed_owner_save_returns_current_report_and_clears_it_before_next_atte
     assert error["expected"] == "a" * 64
     assert error["actual"] == "b" * 64
     assert error["asset_ref"] == "features/feature-1/source_crop.png"
-    assert error["path"].startswith("[REDACTED_ABSOLUTE_PATH")
+    assert error["path"] == "C:/private/source.png"
     assert report["artifact_validation_report"]["asset_state_errors"][0]["path"] == "C:/private/source.png"
 
     monkeypatch.setattr(owner, "has_project_content", lambda _: False)

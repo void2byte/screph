@@ -56,6 +56,8 @@ def test_confirmation_resumes_goal_with_new_query_and_one_usage_budget(
     commands, provider, tmp_path, qtbot, monkeypatch, empty_proposal_answer
 ):
     window = window_for(commands, tmp_path, qtbot)
+    mode = window.views.task_mode_combo
+    mode.setCurrentIndex(mode.findData("manual"))
     calls = []
     queries = []
     proposal_answers = []
@@ -185,6 +187,8 @@ def test_terminal_confirmation_restores_send_without_triggering_stop(
     commands, provider, tmp_path, qtbot, monkeypatch, decision
 ):
     window = window_for(commands, tmp_path, qtbot)
+    mode = window.views.task_mode_combo
+    mode.setCurrentIndex(mode.findData("manual"))
     calls = []
 
     def invoke(call):

@@ -342,6 +342,65 @@ def test_source_asset_materialized_and_cleaned_without_ros():
     assert not any(thread.name.startswith("ros-client-") for thread in threading.enumerate())
 
 
+def test_native_worker_materialization_uses_only_selected_python_and_cleans_up(tmp_path, monkeypatch):
+    """A Python worker stand-in tests dispatch/lifecycle, not compiled module loading."""
+    from ros_integration.bridge import transport
+    selected = str(Path(sys.executable).absolute())
+    # Keep the native branch and real protocol process; only replace the binary
+    # with an importable stand-in so this source test does not compile a worker.
+    monkeypatch.setattr(transport, 'NATIVE_WORKER_NAME', 'bridge_worker.py')
+    assert b'CPython 3.12' in transport.ABI_GUARD_SOURCE
+    monkeypatch.setattr(transport, 'ABI_GUARD_SOURCE', b'# portable stand-in\n')
+    source = 'def main():\n' + ''.join('    ' + line + '\n' for line in FAKE_WORKER.splitlines())
+    monkeypatch.setattr(transport, 'payload_files', lambda group: {'bridge_worker.py': source.encode()})
+    def no_raw_source(package):
+        raise AssertionError('Native bridge must not read its worker source asset')
+    monkeypatch.setattr(transport, 'files', no_raw_source)
+    instance = RosBridgeClient(selected)
+    try:
+        assert instance.start()['available'] is True
+        root = Path(instance._source_dir.name)
+        assert not (root / 'worker.py').exists()
+        assert b'from bridge_worker import main' in (root / 'launch.py').read_bytes()
+        assert (root / 'launch.py').read_bytes().startswith(transport.ABI_GUARD_SOURCE)
+        assert instance._process.args[0] == selected
+        assert instance.request('status') == {}
+    finally:
+        instance.stop()
+    assert not root.exists()
+
+
+def test_missing_packed_native_bridge_does_not_fall_back_to_source(monkeypatch):
+    from ros_integration.bridge import transport
+    from runtime.native_payload import NativePayloadError
+    def missing(group):
+        assert group == 'ros-bridge'
+        raise NativePayloadError('Missing native payload receipt: ros-bridge')
+    monkeypatch.setattr(transport, 'payload_files', missing)
+    monkeypatch.setattr(transport, 'files', lambda package: pytest.fail('Missing native worker used source fallback'))
+    instance = RosBridgeClient(sys.executable)
+    with pytest.raises(BridgeError) as error:
+        instance.start()
+    assert error.value.code == 'native_payload_missing'
+    assert 'Missing native payload receipt' in str(error.value)
+    assert instance._process is None and instance._source_dir is None
+
+
+def test_native_bridge_reports_selected_runtime_abi_error(monkeypatch):
+    from ros_integration.bridge import transport
+    monkeypatch.setattr(transport, 'NATIVE_WORKER_NAME', 'bridge_worker.py')
+    source = ("import sys\ndef main():\n"
+              "    sys.stderr.write('This Screph native export requires CPython 3.12 / Linux x86_64')\n"
+              "    return 1\n")
+    monkeypatch.setattr(transport, 'payload_files', lambda group: {'bridge_worker.py': source.encode()})
+    instance = RosBridgeClient(sys.executable)
+    with pytest.raises(BridgeError) as error:
+        instance.start(timeout=5)
+    assert error.value.code == 'native_runtime_incompatible'
+    assert 'CPython 3.12 / Linux x86_64' in str(error.value)
+    assert instance._process is None and instance._source_dir is None
+
+
 def test_native_ros_stdout_is_reserved_for_protocol(tmp_path):
     """An explicitly fake ROS installation tests fd isolation, not ROS readiness."""
     source = Path(__file__).resolve().parents[1] / "ros_integration/bridge/assets/worker.py.txt"

@@ -39,15 +39,12 @@ class VoiceAnnotationView(QWidget):
         self._pause_available = False
         self._pause_active = False
         self._quick_selection_state = None
+        self.message_mode = False
         self._init_ui()
 
     def retranslate_ui(self):
         self.settings_button.setToolTip(self.tr("Открыть настройки распознавания"))
-        self.done_button.setToolTip(self.tr("Завершить аннотацию (Ctrl+Enter)"))
-        self.close_button.setToolTip(
-            self.tr("Закрыть виджет аннотации, не сохраняя распознанный текст")
-        )
-        self.record_button.setToolTip(self.tr("Начать запись"))
+        self._translate_actions()
         self.set_pause_state(
             available=self._pause_available,
             paused=self._pause_active,
@@ -64,6 +61,22 @@ class VoiceAnnotationView(QWidget):
         self.text_edit.setPlaceholderText(
             self.tr("Здесь появится распознанный текст...")
         )
+
+    def set_message_mode(self, enabled: bool):
+        self.message_mode = enabled
+        self._translate_actions()
+
+    def _translate_actions(self):
+        done = self.tr("Отправить сообщение агенту (Ctrl+Enter)") if self.message_mode else self.tr(
+            "Завершить аннотацию (Ctrl+Enter)")
+        close = self.tr("Отменить диктовку без отправки") if self.message_mode else self.tr(
+            "Закрыть виджет аннотации, не сохраняя распознанный текст")
+        record = self.tr("Начать запись")
+        if self.record_button.isChecked():
+            record = self.tr("Остановить и проверить текст") if self.message_mode else self.tr("Остановить запись")
+        for button, label in ((self.done_button, done), (self.close_button, close), (self.record_button, record)):
+            button.setToolTip(label)
+            button.setAccessibleName(label)
 
     def _init_ui(self):
         # Main layout
@@ -91,7 +104,6 @@ class VoiceAnnotationView(QWidget):
         self.pulse_animation.setDuration(800)  # Animation duration in ms
         self.pulse_animation.setLoopCount(-1)  # Infinite repetition
 
-        self._update_record_button_style(False)  # Initial state - not recording
 
         top_layout.addWidget(self.record_button)
 
@@ -253,6 +265,7 @@ class VoiceAnnotationView(QWidget):
         self.setMinimumHeight(40)
         self.resize(300, 40)
 
+        self._update_record_button_style(False)
         self.retranslate_ui()
 
     def set_stream_controls_visible(self, visible: bool):
@@ -582,7 +595,7 @@ class VoiceAnnotationView(QWidget):
             self.record_button.setChecked(True)
             # Use QIcon for the recording state
             self.record_button.setIcon(load_icon("record_stop.svg"))
-            self.record_button.setToolTip(self.tr("Остановить запись"))
+            self._translate_actions()
             record_icon_style = """
                 QPushButton {
                     /* background-color: #ff4444; */
@@ -619,7 +632,7 @@ class VoiceAnnotationView(QWidget):
             self.record_button.setChecked(False)
             # Use QIcon for the NOT recording state
             self.record_button.setIcon(load_icon("record_start.svg"))
-            self.record_button.setToolTip(self.tr("Начать запись"))
+            self._translate_actions()
             self.pulse_animation.stop()  # Stop the animation
             initial_record_icon_style = """
                 QPushButton {

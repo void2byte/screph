@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 import pytest
 from PySide6.QtCore import QUrl
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMenu
 
 from ai_agent.conversations.message_log import MessageRefused
 from ai_agent.conversations.service import ConversationProject, ConversationService
@@ -83,6 +83,36 @@ def visible(window, name):
     return getattr(window.chat, name).isVisible()
 
 
+def test_switch_removes_old_name_and_controls_before_the_new_agent_is_read(window):
+    chat = window.chat
+    window.shown()
+    chat.field.setPlainText("Первый вопрос")
+    chat.send_button.click()
+    window.shown()
+    assert chat.phrase_button.isVisible()
+    second = window.service.create(session="2" * 32, agent="Codex")
+    chat.show_conversation(second)
+    assert chat.recipient is None and not chat.send_button.isEnabled()
+    assert not chat.phrase_button.isVisible() and not chat.stop_button.isVisible()
+    assert chat.recipient_label.text() == "Открываем диалог…" and not chat.hint_label.text()
+    window.shown()
+    assert "Codex" in chat.recipient_label.text()
+
+
+def test_failure_from_previous_agent_does_not_replace_the_new_chat_notice(window):
+    chat = window.chat
+    window.shown()
+    second = window.service.create(session="2" * 32, agent="Codex")
+    chat._read()
+    first_ticket = chat._reading
+    assert first_ticket
+    chat.show_conversation(second)
+    chat._refused(first_ticket, "Не удалось открыть предыдущий диалог")
+    window.shown()
+    assert "Codex" in chat.recipient_label.text()
+    assert not chat.notice_label.isVisible()
+
+
 def test_a_message_shows_what_becomes_of_it(window):
     chat, service, code = window.chat, window.service, window.code
     window.shown()
@@ -107,7 +137,7 @@ def test_a_message_shows_what_becomes_of_it(window):
     service.begin_change("t1")
     service.record_change("t1", "elements.update", "applied")
     reply = service.reply(AGENT, key="1", outcome="done", message_id=message, text="Готово")["reply_id"]
-    assert label(window, message) == "№ 1 · отвечено · изменений: 1"
+    assert label(window, message) == "№ 1 · отвечено · применено 1"
     assert window.shown()[reply].label.startswith("Claude Code, ") and not window.shown()[message].actions
 
     chat.stop_button.click()
@@ -149,17 +179,69 @@ def test_objects_open_their_place(window):
     service.inbox(AGENT)
     reply = service.reply(AGENT, key="1", outcome="done", message_id=message, text="Готово", results=[
         {"object": 1, "status": "skipped", "reason": "закрыта", "frames": [3, 4]}], objects=[
-        {"address": object_address(FRAME), "label": "Та же рамка"},
-        {"address": "screph://object/made-up", "label": "Выдумка"}])["reply_id"]
+        {"address": object_address(FRAME), "label": "Та же рамка"}])["reply_id"]
     window.click(message, "1: Рамка «Вход»")
     window.click(reply, "1: Рамка «Вход» — пропущено: закрыта (кадры: 3, 4)")
     window.click(reply, "Та же рамка")
     assert owner.shown == [FRAME] * 3 and not visible(window, "notice_label")
-    window.click(reply, "Выдумка")
+    chat._carry_out(reply, "address:screph://object/made-up")
     assert "показать этот объект нельзя" in chat.notice_label.text()
     owner.there = False
     window.click(message, "1: Рамка «Вход»")
     assert "больше нет" in chat.notice_label.text() and len(owner.shown) == 3
+
+
+def test_result_links_and_owner_outcomes_are_distinct(window):
+    service, code = window.service, window.code
+    frame = {"number": 1, **message_object(FRAME, ObjectFacts("frame", "Вход", {}))}
+    message = service.send(code, "Сдвинь", objects=[frame])
+    service.inbox(AGENT)
+    service.open_task(AGENT, "t1", message_id=message)
+    for status in ("applied", "blocked", "failed", "unknown"):
+        service.begin_change("t1")
+        service.record_change("t1", "canvas.move_objects", status)
+    reply = service.reply(AGENT, key="1", outcome="done", message_id=message, text="Готово", results=[
+        {"object": object_address(FRAME), "status": "done"}, {"object": 1, "status": "done"}])["reply_id"]
+    row = window.shown()[reply]
+    assert len(row.objects) == 1 and row.objects[0][1].startswith("address:")
+    assert "Готово" in row.content and "Screph" in row.content
+    for badge in ("применено 1", "заблокировано 1", "с ошибкой 1", "исход неизвестен 1"):
+        assert badge in row.content
+    assert "Вход" in row.objects[0][0] and "агента" in row.objects[0][0]
+    window.click(reply, row.objects[0][0])
+    assert window.owner.shown == [FRAME]
+    window.chat._carry_out(reply, "object:99")
+    assert visible(window, "notice_label") and window.owner.shown == [FRAME]
+    consultation = service.send(code, "Объясни")
+    service.inbox(AGENT)
+    explanation = service.reply(AGENT, key="2", outcome="done", message_id=consultation, text="Ответ")
+    assert window.shown()[explanation["reply_id"]].content == "Ответ"
+
+
+def test_question_reports_attachment_and_actual_delivery_only(window):
+    service, code = window.service, window.code
+    question = service.reply(AGENT, key="q", outcome="question", text="Покажите", needs=["узел графа"])["reply_id"]
+    frame = {"number": 1, **message_object(FRAME, ObjectFacts("frame", "Вход", {}))}
+    answer = service.send(code, "Вот рамка", answers=question, objects=[frame])
+    text = window.shown()[question].content
+    assert "узел графа" in text and "1 из 1" not in text
+    assert "Приложено объектов — 1" in text and "в очереди" in text
+    service.withdraw(code, answer)
+    assert "отозвано" in window.shown()[question].content
+
+
+def test_set_navigation_lets_the_person_choose_a_member(window):
+    second = TargetRef("domain", "selector", '["element","b"]', project_id="menu")
+    members = [message_object(target, ObjectFacts("frame", title, {}))
+               for target, title in ((FRAME, "Вход"), (second, "Выход"))]
+    message = window.service.send(window.code, "", objects=[
+        {"number": 1, "kind": "set", "label": "Меню", "members": members, "count": 2}])
+    window.click(message, "1: Меню")
+    menu = QApplication.activePopupWidget()
+    assert isinstance(menu, QMenu) and not window.owner.shown
+    menu.actions()[1].trigger()
+    menu.close()
+    assert window.owner.shown == [second]
 
 
 def test_no_text_is_lost(window):

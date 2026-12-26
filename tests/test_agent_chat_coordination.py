@@ -1,5 +1,6 @@
 """Independent ordinary chat owners with controlled, cancellable workers."""
 from dataclasses import replace
+import json
 from threading import Event
 import time
 import os
@@ -135,11 +136,13 @@ def test_busy_foreign_scope_self_send_and_noncurrent_origin_are_rejected(parent_
 def test_dialogue_of_a_connected_agent_is_listed_by_its_agent_and_stays_closed(parent_owner):
     parent, service, origin, _, _, _ = parent_owner
     store = AgentWorkspaceStore(sessions_root=parent.store.sessions_root, mirror_project_history=False)
-    store.ensure_session(parent._session_metadata())
+    store.ensure_session({**parent._session_metadata(), "root_session_id": parent.store.session_id})
     store.append_message(role="user", content="Shorten the box")
     ConversationStore(store).bind_external("k7m2q9", agent="claude-code", client_session="a" * 32)
     row = next(row for row in service.list_chats(origin)["chats"] if row["session_id"] == store.session_id)
     assert (row["external_agent"], row["label"]) == ("claude-code", "Claude Code")
+    assert not row["can_read"] and not row["can_send"] and row["send_blocked_by"] == "chat.external_owner"
+    assert "waiting" not in row and "queue_held" not in row and "busy" not in row
     assert not service.list_chats(origin, query="Shorten")["chats"]
     with pytest.raises(ValueError, match="chat.external_owner"):
         service.read_chat(origin, store.session_id)
@@ -169,15 +172,22 @@ def test_parent_stop_cancels_exact_child_and_late_result_cannot_publish_answer(p
     assert not service.protected_session_ids(parent.store.sessions_root)
 
 
-def test_read_chat_redacts_text_and_never_returns_attachment_or_authority_metadata(parent_owner):
+def test_read_chat_preserves_text_and_project_values_without_transferring_attachments_or_authority(parent_owner):
     parent, service, origin, _, _, _ = parent_owner
-    parent.store.append_message(role="user", content="token=secret123 hello", metadata={
+    text = r"token=secret123 hello C:\Users\Имя Фамилия\Проект\кадр.png"
+    facts = {"image_ref": r"C:\Users\Имя Фамилия\кадр.png", "frame": {"asset_id": "f1"}, "access_token": "fixture"}
+    parent.store.append_message(role="user", content=text, metadata={
         "access_token": "hidden", "attachments": ["private.png"], "grant": "not-authority"})
+    parent.store.append_message(role="user", content="A project object", metadata={
+        "objects": [{"number": 1, "kind": "frame", "label": "Frame", "facts": facts}]})
     parent.store.append_message(role="tool", content="private tool transcript")
     output = service.read_chat(origin, parent.store.session_id)
     assert output["untrusted_text"] is True
-    assert len(output["messages"]) == 1 and "secret123" not in output["messages"][0]["text"]
-    assert "metadata" not in output["messages"][0]
+    first, second = output["messages"]
+    assert first["text"] == text
+    assert json.loads(second["text"].splitlines()[2])["facts"] == facts
+    assert "metadata" not in first and "metadata" not in second
+    assert "private.png" not in str(output) and "not-authority" not in str(output)
     assert service.history_projection(parent.store.session_id, requester=parent) == {}
 
 
@@ -268,16 +278,19 @@ def test_unrestricted_origin_gets_finite_tools_but_explicit_empty_policy_and_sto
 
 def test_large_persisted_answer_has_explicit_read_reference_without_data_loss(parent_owner, qtbot, monkeypatch):
     parent, service, origin, _, _, _ = parent_owner
-    answer = "A" * 21000
+    answer = r"token=secret123 C:\Projects\A\input.png " + "A" * 18000 + r" token=fixture " + "B" * 7500
     monkeypatch.setattr(AgentChatSessionRuntime, "run", lambda _self, request, **kwargs:
         AgentChatResult(request.request_id, request.session_id, "completed", answer=answer))
-    row = service.submit(origin, "spawn", {"message": "Long answer"})
+    label = r"C:\Projects\A\input.png token=fixture"
+    row = service.submit(origin, "spawn", {"message": "Long answer", "label": label})
     qtbot.waitUntil(lambda: service.status(origin, row["operation_id"])["terminal"], timeout=15000)
     status = service.status(origin, row["operation_id"])
+    listed = next(item for item in service.subagents(parent) if item["operation_id"] == row["operation_id"])
+    assert listed["label"] == label
     assert status["answer_truncated"] and status["answer"] == answer[:18000]
     reference = dict(status["read_ref"])
-    reference["offset"] = 1  # The preceding message is the submitted user task.
-    parts = []
+    assert reference["text_offset"] == 18000
+    parts = [status["answer"]]
     while True:
         page = service.read_chat(origin, **reference)
         parts.extend(message["text"] for message in page["messages"])
@@ -285,6 +298,10 @@ def test_large_persisted_answer_has_explicit_read_reference_without_data_loss(pa
             break
         reference.update(offset=page["next_offset"], text_offset=page["next_text_offset"])
     assert "".join(parts) == answer
+    with pytest.raises(ValueError, match="chat.operation_not_owned"):
+        service.read_chat(origin, **{**reference, "operation_id": "0" * 32})
+    with pytest.raises(ValueError, match="chat.answer_changed"):
+        service.read_chat(origin, **{**reference, "message_id": "wrong"})
 
 
 def test_history_bound_keeps_active_private_child_even_after_older_catalog_exceeds_limit(parent_owner, qtbot):

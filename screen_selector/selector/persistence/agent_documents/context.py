@@ -27,7 +27,7 @@ from .sanitizing import (
     _drop_empty,
     _drop_empty_recursive,
     _mapping,
-    _sanitize,
+    _bounded_value,
 )
 
 
@@ -261,13 +261,13 @@ def _build_context_payload(
     if bool(profile["include_capture_context"]):
         context["capture"] = _drop_empty(
             {
-                "context": _sanitize(
+                "context": _bounded_value(
                     canonical_payload.get("context"),
                     path="capture.context",
                     profile=profile,
                     audit=audit,
                 ),
-                "capture_context": _sanitize(
+                "capture_context": _bounded_value(
                     canonical_payload.get("capture_context"),
                     path="capture.capture_context",
                     profile=profile,
@@ -282,7 +282,7 @@ def _build_context_payload(
     if bool(profile["include_ui_state"]):
         context["editor_state"] = _drop_empty(
             {
-                key: _sanitize(
+                key: _bounded_value(
                     canonical_payload.get(key),
                     path=f"editor_state.{key}",
                     profile=profile,
@@ -304,7 +304,7 @@ def _build_context_payload(
             if canonical_payload.get(name):
                 audit.omitted_sections[name] = "disabled_by_profile"
     if bool(profile["include_diagnostics"]):
-        context["diagnostics"] = _sanitize(
+        context["diagnostics"] = _bounded_value(
             canonical_payload.get("metadata"),
             path="diagnostics",
             profile=profile,

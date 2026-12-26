@@ -108,11 +108,11 @@ def test_reset_writes_declared_default_after_confirmation():
     assert manager.writes == [("ui.scale", 100)]
 
 
-def test_secret_detection_blocks_redacted_scope_and_key_markers():
+def test_secret_detection_blocks_explicit_owner_flags():
     specs = [
         SettingSpec("provider.api_key", default="", redact=True),
         SettingSpec("auth.credential", default="", scope="secret"),
-        SettingSpec("voice.backend.user_token", default=""),
+        SettingSpec("voice.backend.value", default="", redact=True),
     ]
     manager = _SettingsManager(specs, {})
     adapter = SettingsDependenciesAgentAdapter(settings_manager=manager)

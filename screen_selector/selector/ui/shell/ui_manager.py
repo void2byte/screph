@@ -271,12 +271,15 @@ class UIManager:
     def start_agent_voice_task(self, defer_ms=None):
         """Start dictating a message to the agent; asked again during the recording, end it."""
         if self._is_recording_agent_task():
-            self.auto_finalize_if_pending()
+            if self.voice_annotation_handler.current_request.review_message:
+                self.voice_annotation_handler.stop_for_review()
+            else:
+                self.auto_finalize_if_pending()
             return
         from ui_common.agent_ui_hooks import agent_ui_hooks
         context = agent_ui_hooks().prepare_selector_voice_task(self.main_window_ref)
         self._agent_request = request = VoiceRequest.create(
-            self.main_window_ref, VoiceAnnotationSessionKind.AGENT_TASK, consumer_context=context)
+            self.main_window_ref, VoiceAnnotationSessionKind.AGENT_TASK, consumer_context=context, review_message=True)
         if defer_ms is not None:
             QTimer.singleShot(max(0, int(defer_ms)), lambda: self._proceed_with_agent_voice_task(request))
         else:
@@ -302,7 +305,8 @@ class UIManager:
     def dictate_message(self, dictation: MessageDictation) -> None:
         """Record words for a message field; like words said after the agent key, they outlive the project."""
         self._agent_request = request = VoiceRequest.create(
-            self.main_window_ref, VoiceAnnotationSessionKind.AGENT_TASK, consumer_context=dictation)
+            self.main_window_ref, VoiceAnnotationSessionKind.AGENT_TASK, consumer_context=dictation,
+            review_message=dictation.send_button is not None)
         self._proceed_with_agent_voice_task(request)
 
     def forget_dictation(self, dictation: MessageDictation) -> None:
@@ -458,9 +462,10 @@ class UIManager:
         text = delivery.text.strip()
         closing = getattr(self.main_window_ref, "_selector_close_accepted", False)
         try:
+            send = delivery.send and not closing and delivery.is_current(self.main_window_ref)
             if isinstance(delivery.request.consumer_context, MessageDictation):
                 # The window of the message may outlive this one.
-                if not delivery.request.consumer_context.insert(text) and not closing:
+                if not delivery.request.consumer_context.insert(text, send=send) and not closing:
                     notifications.warning(self.main_window_ref, self.tr("Голосовая команда"), self.tr(
                         "Окно, в которое вы диктовали, уже закрыто.\n\nНадиктованный текст:\n{text}").format(text=text))
                 return
@@ -470,7 +475,7 @@ class UIManager:
                 raise RuntimeError("agent.voice_session_context_missing")
             from ui_common.agent_ui_hooks import agent_ui_hooks
             agent_ui_hooks().stage_selector_voice_task(
-                self.main_window_ref, text, voice_context=delivery.request.consumer_context,
+                self.main_window_ref, text, voice_context=delivery.request.consumer_context, send=send,
             )
         except Exception as exc:
             logger.exception("agent.voice_dispatch_failed")

@@ -1,4 +1,4 @@
-"""Short-lived, explicit image attachments for programmable CV AI requests."""
+"""Short-lived, explicit image attachments for programmable CV VLM requests."""
 
 from __future__ import annotations
 
@@ -11,8 +11,7 @@ from typing import Mapping
 import numpy as np
 from PIL import Image
 
-_MAX_PIXELS = 24_000_000
-_MAX_ATTACHMENTS = 2
+from llm.core.image_inputs import MAX_INPUT_IMAGES, MAX_INPUT_IMAGE_PIXELS
 
 
 class AttachmentError(ValueError):
@@ -41,7 +40,7 @@ def create_image_attachments(inputs: Mapping[str, object], ports) -> ImageAttach
             key, kind = str(getattr(port, "key", "")), str(getattr(port, "kind", ""))
             if key not in inputs or kind not in {"image", "mask"}:
                 continue
-            if len(created) >= _MAX_ATTACHMENTS:
+            if len(created) >= MAX_INPUT_IMAGES:
                 raise AttachmentError("Too many image attachments")
             indexes[key] = len(created)
             created.append(_write_png(inputs[key], kind))
@@ -57,7 +56,7 @@ def _write_png(value: object, kind: str) -> Path:
     if value.ndim < 2 or value.size == 0:
         raise AttachmentError(f"{kind} input must be a non-empty raster")
     height, width = int(value.shape[0]), int(value.shape[1])
-    if height * width > _MAX_PIXELS:
+    if height * width > MAX_INPUT_IMAGE_PIXELS:
         raise AttachmentError("Image attachment exceeds the pixel limit")
     if kind == "image":
         image = _image_from_bgr(value)

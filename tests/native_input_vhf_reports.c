@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include "../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/windows_native/native_driver/vhf/vhf_reports.h"
+#include "../screph_input/windows_native/native_driver/vhf/vhf_reports.h"
 
 typedef struct _SUBMIT_PROBE {
     int FailedId;

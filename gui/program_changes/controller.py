@@ -83,13 +83,13 @@ class ProgramChangesController(QObject):
         """What is on this computer together with what the open conversation says about it."""
         if self._session is None or not self._session.recipient_scope:
             return self._received
-        requests = {item["document_sha256"]: item for item in self._requests()}
+        requests_by_digest = {item["document_sha256"]: item for item in self._requests()}
         from auth.chat.request_contract import MAX_REQUESTS  # A window without an account has this controller too.
 
-        complete = len(requests) < MAX_REQUESTS  # the site leaves out the oldest finished ones
+        complete = len(requests_by_digest) < MAX_REQUESTS  # the site leaves out the oldest finished ones
         result = []
         for item in self._received:
-            request = requests.get(item.record.request_sha256)
+            request = requests_by_digest.get(item.record.request_sha256)
             result.append(replace(
                 item, elsewhere=request is None and complete,
                 shipped_in=request["released_version"] if request and request["status"] == "shipped" else ""))
@@ -328,9 +328,9 @@ class ProgramChangesController(QObject):
         self.changed.emit()
 
     def _withdraw_and_report(self) -> None:
-        requests = {item["document_sha256"]: item for item in self._requests()}
+        requests_by_digest = {item["document_sha256"]: item for item in self._requests()}
         for item in self._received:
-            record, request = item.record, requests.get(item.record.request_sha256)
+            record, request = item.record, requests_by_digest.get(item.record.request_sha256)
             if request is None:
                 continue
             offered = request["change"]
@@ -346,8 +346,8 @@ class ProgramChangesController(QObject):
                 elif (record.off_reason in (OFF_PERSON, OFF_START_FAILED)
                       and request["feedback"] not in ("reverted", "not_it")):
                     self._reports.setdefault(record.request_sha256, "reverted")
-        for sha256 in tuple(self._reports.keys() & requests.keys()):
-            request, action = requests[sha256], self._reports.pop(sha256)
+        for sha256 in tuple(self._reports.keys() & requests_by_digest.keys()):
+            request, action = requests_by_digest[sha256], self._reports.pop(sha256)
             self._sent[request["number"]] = (sha256, action, request["state_version"])
             self._session.act_on_request(request["number"], action)
 

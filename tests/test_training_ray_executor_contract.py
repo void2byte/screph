@@ -20,7 +20,6 @@ from training_experiments.external_run_record import (
     write_external_run_record,
 )
 from training_experiments.ray_executor import RayJobInfo, RayJobsClient
-import training_experiments.ray_executor as ray_executor
 from training_experiments.ray_runner_protocol import (
     RayClassificationRunnerRequest,
     decode_ray_runner_request,
@@ -488,6 +487,34 @@ def test_ray_credentials_cannot_be_embedded_in_dashboard_url(tmp_path: Path) -> 
         )
 
 
+def test_dashboard_does_not_forward_requests_to_redirects():
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from threading import Thread
+
+    from training_experiments.ray_executor import RayExecutorError
+
+    hits = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            hits.append(self.path)
+            self.send_response(302)
+            self.send_header("Location", "/elsewhere")
+            self.end_headers()
+
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            client = RayJobsClient(f"http://127.0.0.1:{server.server_port}")
+            with pytest.raises(RayExecutorError, match="HTTP 302"):
+                client.version()
+            assert hits == ["/api/version"]
+        finally:
+            server.shutdown()
+            thread.join()
+
+
 def test_ray_jobs_client_reads_bearer_token_from_file(
     tmp_path: Path,
     monkeypatch,
@@ -510,11 +537,11 @@ def test_ray_jobs_client_reads_bearer_token_from_file(
         captured.append((request, timeout))
         return _Response()
 
-    monkeypatch.setattr(ray_executor, "urlopen", _urlopen)
     client = RayJobsClient(
         "https://ray-head:8265",
         auth_token_path=str(token_path),
     )
 
+    monkeypatch.setattr(client._opener, "open", _urlopen)
     assert client.version() == {"ray_version": "2.57.0"}
     assert captured[0][0].get_header("Authorization") == "Bearer secret-token"

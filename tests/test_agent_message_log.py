@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections import deque
 import copy
-import pickle
 import random
 
 import pytest
@@ -213,7 +212,7 @@ def test_a_returning_agent_sees_which_tasks_changed_the_project(agent):
 def test_rows_folded_again_give_the_same_state(agent):
     rows = []
     apply = agent.log.apply
-    agent.log.apply = lambda row: (rows.append(pickle.loads(pickle.dumps(row))), apply(row))
+    agent.log.apply = lambda row: (rows.append(copy.deepcopy(row)), apply(row))
     agent.do("take", "a" * 32, "claude-code")
     agent.do("send")
     agent.inbox()

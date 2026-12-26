@@ -9,7 +9,8 @@ The cache is evidence-free convenience: any failure to read or write it is ignor
 from __future__ import annotations
 
 import hashlib
-import marshal
+import json
+import math
 import os
 import sys
 import tempfile
@@ -17,8 +18,9 @@ from pathlib import Path
 
 from screph_input.mouse_tracks import MAX_FILE_BYTES, MouseTrack, load_mouse_tracks
 
-_FORMAT = b"screph-track-cache-1\n"
+_FORMAT = b"screph-track-cache-2\n"
 _KEEP_ENTRIES = 8
+_MAX_ENTRY_BYTES = 128 * 1024 * 1024
 _parsed: dict[str, tuple[MouseTrack, ...]] = {}
 
 
@@ -32,18 +34,31 @@ def _entry(kind: str, key: str) -> Path:
     return _directory() / f"{name}.{kind}"
 
 
+def _numbers(value):
+    """The cache holds only nested tuples of finite motion data, never Python objects."""
+    if isinstance(value, list):
+        return tuple(_numbers(item) for item in value)
+    if value is None or type(value) in (bool, int) or (type(value) is float and math.isfinite(value)):
+        return value
+    raise ValueError("Invalid motion cache value")
+
+
 def read_entry(kind: str, key: str):
     """Return the stored value, or None when it is absent, foreign or damaged."""
     try:
-        data = _entry(kind, key).read_bytes()
+        with _entry(kind, key).open("rb") as stream:
+            data = stream.read(_MAX_ENTRY_BYTES + 1)
+        if len(data) > _MAX_ENTRY_BYTES:
+            return None
         header = len(_FORMAT) + 32
         if not data.startswith(_FORMAT) or len(data) <= header:
             return None
         payload = data[header:]
-        # marshal is only handed bytes whose digest this module wrote.
+        # The digest checks for corruption. The cache itself is not trusted.
         if hashlib.sha256(payload).digest() != data[len(_FORMAT):header]:
             return None
-        return marshal.loads(payload)
+        rows = json.loads(payload)
+        return _numbers(rows) if isinstance(rows, list) else None
     except Exception:
         return None
 
@@ -52,7 +67,9 @@ def write_entry(kind: str, key: str, value) -> None:
     temporary = None
     try:
         path = _entry(kind, key)
-        payload = marshal.dumps(value)
+        payload = json.dumps(value, allow_nan=False, separators=(",", ":")).encode("ascii")
+        if len(_FORMAT) + 32 + len(payload) > _MAX_ENTRY_BYTES:
+            return
         path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=path.parent, suffix=".tmp", delete=False) as stream:
             temporary = Path(stream.name)

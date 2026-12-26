@@ -49845,16 +49845,6 @@ Error: {exc}</translation>
         <translation>Empty response from the LLM</translation>
     </message>
     <message>
-        <location filename="../ide_interaction/codegen/llm_ext/litellm_client.py" line="103" />
-        <source>API base профиля пуст</source>
-        <translation>The profile's API base is empty</translation>
-    </message>
-    <message>
-        <location filename="../ide_interaction/codegen/llm_ext/litellm_client.py" line="120" />
-        <source>Нет ответа от LiteLLM</source>
-        <translation>No response from LiteLLM</translation>
-    </message>
-    <message>
         <location filename="../ide_interaction/codegen/local_state_service.py" line="96" />
         <source>Не удалось загрузить локальное состояние codegen. Состояние интерфейса будет сброшено по умолчанию.</source>
         <translation>Could not load the local codegen state. The interface state will be reset to defaults.</translation>

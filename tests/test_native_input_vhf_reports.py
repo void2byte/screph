@@ -33,12 +33,19 @@ def _compile(tmp_path: Path) -> Path:
         # vcvars supplies the Windows SDK/UCRT include and library paths.
         vcvars = Path(compiler).parents[6] / "Auxiliary/Build/vcvars64.bat"
         assert vcvars.is_file(), f"MSVC environment setup was not found: {vcvars}"
-        command = (
-            f'call "{vcvars}" >nul && "{compiler}" /nologo /W4 /WX /TC '
-            f'/Fe:"{output}" /Fo:"{tmp_path / "vhf_reports.obj"}" "{source}"'
+        # Only the fixed environment setup runs under cmd. Pass paths to cl as argv.
+        setup = subprocess.run(
+            [str(Path(os.environ["SystemRoot"]) / "System32/cmd.exe"), "/d", "/u", "/c",
+             "call vcvars64.bat >nul && set"],
+            cwd=vcvars.parent, stdout=subprocess.PIPE, encoding="utf-16-le", check=True,
         )
-        result = subprocess.run(command, shell=True, cwd=tmp_path,
-                                capture_output=True, text=True)
+        env = dict(line.split("=", 1) for line in setup.stdout.splitlines()
+                   if "=" in line and not line.startswith("="))
+        result = subprocess.run(
+            [compiler, "/nologo", "/W4", "/WX", "/TC", f"/Fe:{output}",
+             f"/Fo:{tmp_path / 'vhf_reports.obj'}", str(source)],
+            cwd=tmp_path, env=env, capture_output=True, text=True,
+        )
     else:
         compiler = shutil.which("cc")
         if not compiler:

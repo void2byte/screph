@@ -9072,16 +9072,6 @@
       "sha256": "b1ac02636d417660aa881475568af4f595c85f338f5f84c3120f56a8554a7cb1"
     },
     {
-      "path": "gui/llm_settings/__init__.py",
-      "bytes": 303,
-      "sha256": "2a7d2fc304abc5b92994621144b9e87d6d9cc765306e4fc5c6ca7a64df26f42d"
-    },
-    {
-      "path": "gui/llm_settings/litellm_cache.py",
-      "bytes": 2548,
-      "sha256": "7ab5f4a6e793feed08f49079d2e2aa29e86619db35657a3ae0d0b44f24d241cd"
-    },
-    {
       "path": "gui/llm_settings_bootstrap.py",
       "bytes": 950,
       "sha256": "df54d7f1a3244b7407f2745f1c0b511d8148a729dd77606605b4f08ee001a2b3"
@@ -9148,8 +9138,8 @@
     },
     {
       "path": "gui/program_changes/controller.py",
-      "bytes": 17943,
-      "sha256": "588ba9081abddec3d6ba4f84bea691fb8082833426169fc072b4808f6c011bc0"
+      "bytes": 18013,
+      "sha256": "4a29328529a41e090c376bcc29aa1eec1a441b45b7e367c4817dbbdb731f667f"
     },
     {
       "path": "gui/program_changes/difference_view.py",
@@ -9343,13 +9333,13 @@
     },
     {
       "path": "i18n/en_US_auto.qm",
-      "bytes": 4948671,
-      "sha256": "b5c0405bd6371a8aef1bdba62e93d944764d2b6a7e45df5b4564b8f2b4c326cc"
+      "bytes": 4948393,
+      "sha256": "e8eab54fa6d5d3e379be5bb00d4833d6731fe2c45c2dbe78e23cc5fff3dca61a"
     },
     {
       "path": "i18n/en_US_auto.ts",
-      "bytes": 7634493,
-      "sha256": "58ac8d03c1fe213899a3a1f5eb14c7b88dd21f97aebc70ada7ca0a984462bcd5"
+      "bytes": 7634000,
+      "sha256": "ccfb562b30db4ac9fcdd52f2d125831107292f3d8048443ed6a2c553fb3e047d"
     },
     {
       "path": "i18n/ru_RU_auto.qm",
@@ -9358,8 +9348,8 @@
     },
     {
       "path": "i18n/ru_RU_auto.ts",
-      "bytes": 8142996,
-      "sha256": "238dd01d6a0a3490a94602e7cd60125b841ff8468fee79c39599a640d0b98dd8"
+      "bytes": 8142524,
+      "sha256": "4a99ea005404c0515c09c5faa74e8458b37f2895312949d614f0c9918b2bebd2"
     },
     {
       "path": "i18n/tools/apply_tr_from_report.py",
@@ -9413,13 +9403,13 @@
     },
     {
       "path": "i18n/zh_CN_auto.qm",
-      "bytes": 3701603,
-      "sha256": "85f1c5966b55de4fc58315d30edda7bbdb96b590450843bf56802890e15f1cef"
+      "bytes": 3701381,
+      "sha256": "e157dcf073da878498e37fa0e4f7a64e357bf1a46054883198edee2d544b0c88"
     },
     {
       "path": "i18n/zh_CN_auto.ts",
-      "bytes": 7537903,
-      "sha256": "a61e87be4d5a791650724660ec9b975b47957e312f4db09b851aa311882a3876"
+      "bytes": 7537420,
+      "sha256": "6700fe2345c5881edc0a00b29bfc3c327efe80b1cd5632236e9a06a5c4a269ae"
     },
     {
       "path": "ide_interaction/__init__.py",
@@ -10400,16 +10390,6 @@
       "path": "ide_interaction/codegen/language_server_entry.py",
       "bytes": 642,
       "sha256": "7e17d0876a55692cecdf62de904517047df38d037e4294dc992939ffb785797e"
-    },
-    {
-      "path": "ide_interaction/codegen/llm_ext/__init__.py",
-      "bytes": 314,
-      "sha256": "9fc456b7a021cf58dc4e06ee5657a625182478f8fd3f9afd18029c37950b6879"
-    },
-    {
-      "path": "ide_interaction/codegen/llm_ext/litellm_client.py",
-      "bytes": 10720,
-      "sha256": "f6c13d09435b04edfcaac651bc06ac9bdfe19b3dab6ffe1a195aca06b961534a"
     },
     {
       "path": "ide_interaction/codegen/local_state_schema.py",
@@ -22678,8 +22658,8 @@
     },
     {
       "path": "screen_selector/selector/application/result_open_service.py",
-      "bytes": 6641,
-      "sha256": "b6b084275ab3b1619574667d22a84ae3a8cccd05ec16ac1ccecbeeed64e76cb9"
+      "bytes": 6451,
+      "sha256": "d8a89072af28d7bda80f5e9577bccf84f8b262770585d2defb28393a2f1cdffc"
     },
     {
       "path": "screen_selector/selector/application/runtime_map.py",
@@ -27098,8 +27078,8 @@
     },
     {
       "path": "screph_input/input_devices/track_cache.py",
-      "bytes": 4663,
-      "sha256": "d0c03db8179db152236560cdee76c72bc9d1e8ae175db90a5e77ff1a498747b4"
+      "bytes": 5414,
+      "sha256": "25567666085527611fa1008521da2c87be1301e742ec620cb5a41cc09e3d53d0"
     },
     {
       "path": "screph_input/input_devices/uinput_protocol.py",
@@ -28823,8 +28803,8 @@
     },
     {
       "path": "tests/native_input_vhf_reports.c",
-      "bytes": 5780,
-      "sha256": "cf556145c2065cecba532fdfefccc0c85c19db5217cb485a590db997e66fc9dc"
+      "bytes": 5725,
+      "sha256": "d82a37f00e7cbf0e996540ac29f4476a1bbefe2365071c94f015ff9b216f1bf3"
     },
     {
       "path": "tests/platform_action_helpers.py",
@@ -29383,8 +29363,8 @@
     },
     {
       "path": "tests/test_agent_message_log.py",
-      "bytes": 13832,
-      "sha256": "3ad60b0055dc11e5b1f237710b434aafd43aad11720ed9b9625c66a8f03d0473"
+      "bytes": 13805,
+      "sha256": "a111b18d18015ecd0b81e719aac4127eb4880a8c5baedf6c102a63458880c010"
     },
     {
       "path": "tests/test_agent_message_queue.py",
@@ -30913,8 +30893,8 @@
     },
     {
       "path": "tests/test_auth.py",
-      "bytes": 880,
-      "sha256": "a691387b6e1e283a6c8d1344ba6484aba2c16c88add4cb19de66efe3f02900ef"
+      "bytes": 1388,
+      "sha256": "c3c1a12ccbd68b09a1cdb15f2101be1b3a090766d98ebfe28f19336250ef6265"
     },
     {
       "path": "tests/test_auth_dev_mode.py",
@@ -31143,8 +31123,8 @@
     },
     {
       "path": "tests/test_camera_calibration_target_sequence.py",
-      "bytes": 12161,
-      "sha256": "db861ed33f39d66676cc9b9682520735942f4c5aade968d2d2fd1ebfc6a2c477"
+      "bytes": 12566,
+      "sha256": "b9b0f7a9d520a5e3a3568abaa1ddca1da910a95fe00c729fde60ef6bba5a1e42"
     },
     {
       "path": "tests/test_camera_calibration_ui_audit.py",
@@ -35378,8 +35358,8 @@
     },
     {
       "path": "tests/test_hashed_resource_checkout.py",
-      "bytes": 9492,
-      "sha256": "5aa9bc9295ae2d82adf8d92a7ad0a5d302b071237950bd9d1ca8b3c07a7f4d48"
+      "bytes": 9538,
+      "sha256": "de54073b4dd6c6cbfc3f27567610e51338e7e15c4885b09844b0a3d0edbbad7a"
     },
     {
       "path": "tests/test_history_text_translation.py",
@@ -35818,8 +35798,8 @@
     },
     {
       "path": "tests/test_input_delivery_pacing.py",
-      "bytes": 14227,
-      "sha256": "28ae181fe2d4e80a179545c81a9688be22176176c98a654f203a399265c80341"
+      "bytes": 14659,
+      "sha256": "843fa4c2aa6544939ec73b699c658159898f48217edcf8bb95d005a10ea3bbd8"
     },
     {
       "path": "tests/test_input_driver_cleanup_ownership.py",
@@ -36938,8 +36918,8 @@
     },
     {
       "path": "tests/test_native_input_vhf_reports.py",
-      "bytes": 3892,
-      "sha256": "55e902ac67e229eee5398dcd44a0f44057d16313486626204730d9310aec04dc"
+      "bytes": 4320,
+      "sha256": "71607b497037abff659eda4dec6e65dc181d3c92f83987bc323d75cd2a5a8d03"
     },
     {
       "path": "tests/test_native_payload.py",
@@ -37293,8 +37273,8 @@
     },
     {
       "path": "tests/test_program_mode_save_profile.py",
-      "bytes": 18892,
-      "sha256": "ed42d33515f11f7ef339773f9cc856cd68054abd2fa65cac1a442d62cfb89f9c"
+      "bytes": 21022,
+      "sha256": "dda7b7e8cc55f59705b50fbb533e5838267a53ad4735764386ac755c7f88a2c2"
     },
     {
       "path": "tests/test_program_mode_settings_tab.py",
@@ -37808,8 +37788,8 @@
     },
     {
       "path": "tests/test_ros_result_open.py",
-      "bytes": 1703,
-      "sha256": "686ca3783ed1739ac7ef29e6d48f482875dc86515968967e535b494ef292ed02"
+      "bytes": 1756,
+      "sha256": "d7096593b2d1d6bcb9d58ba19abfa97670d0311cd84658af42539ede76a08e1e"
     },
     {
       "path": "tests/test_ros_save_strategy.py",
@@ -39668,8 +39648,8 @@
     },
     {
       "path": "tests/test_training_ray_executor_contract.py",
-      "bytes": 18439,
-      "sha256": "e99726f40530bb642c8e02a2abdd06475603c013d92bdcfe2b110fa30dd81595"
+      "bytes": 19306,
+      "sha256": "e28c5c58281adc91f10eaf5c676241f46fc885609b5b028b8b2ee5b24df90f96"
     },
     {
       "path": "tests/test_training_ray_preflight.py",
@@ -40753,8 +40733,8 @@
     },
     {
       "path": "training_experiments/ray_executor.py",
-      "bytes": 9249,
-      "sha256": "f9c005d9363e4aac1edae18214a51721e42dc4350eb0903f1705e3c0c12d8467"
+      "bytes": 9567,
+      "sha256": "394d203ab8521f694a9a44f0a374e3cc3914cd6714842f5675ec69bc007c8eaf"
     },
     {
       "path": "training_experiments/ray_preflight.py",
@@ -41713,8 +41693,8 @@
     },
     {
       "path": "vision/calibration/target_documents.py",
-      "bytes": 8941,
-      "sha256": "7278f1e2cd6c51bc99bfe9523812ed51bed981b7a9b9e927c0e06d3e1d4bcde9"
+      "bytes": 9136,
+      "sha256": "a42faec565359314653241218c4b72b86fb99901a9b0ebacb4e3c319e9ac87c1"
     },
     {
       "path": "vision/calibration/targets.py",

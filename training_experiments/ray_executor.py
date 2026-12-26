@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Mapping
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit, urlunsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 RAY_TERMINAL_STATUSES = frozenset({"SUCCEEDED", "STOPPED", "FAILED"})
 RAY_ACTIVE_STATUSES = frozenset({"PENDING", "RUNNING"})
@@ -33,6 +33,13 @@ class RayJobInfo:
     @property
     def is_terminal(self) -> bool:
         return self.status in RAY_TERMINAL_STATUSES
+
+
+class _NoDashboardRedirects(HTTPRedirectHandler):
+    """Only the configured dashboard may receive a token or job submission."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 class RayJobsClient:
@@ -63,6 +70,7 @@ class RayJobsClient:
         if not 0.1 <= self._timeout_seconds <= 120.0:
             raise ValueError("Ray request timeout must be in 0.1..120 seconds")
         self._authorization = _read_bearer_token(auth_token_path)
+        self._opener = build_opener(_NoDashboardRedirects())
 
     def version(self) -> dict[str, object]:
         payload = self._request_json("GET", "/api/version")
@@ -189,7 +197,7 @@ class RayJobsClient:
             method=method,
         )
         try:
-            with urlopen(request, timeout=self._timeout_seconds) as response:
+            with self._opener.open(request, timeout=self._timeout_seconds) as response:
                 payload = response.read(4 * 1024 * 1024 + 1)
         except HTTPError as error:
             detail = error.read(8192).decode("utf-8", errors="replace").strip()

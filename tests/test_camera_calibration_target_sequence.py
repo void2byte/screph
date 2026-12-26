@@ -20,6 +20,16 @@ from vision.calibration.targets import target_image
 from vision.calibration.target_documents import save_target_document, import_target_document
 
 
+def test_target_svg_disallows_dtd_and_reports_malformed_xml(tmp_path):
+    from vision.calibration.contracts import CalibrationError
+
+    path = tmp_path / "target.svg"
+    for text in ('<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg"/>', '<svg>'):
+        path.write_text(text, encoding="utf-8")
+        with pytest.raises(CalibrationError, match="SVG"):
+            import_target_document(path)
+
+
 @pytest.mark.parametrize("kind", ["checkerboard", "charuco", "circles_symmetric", "circles_asymmetric"])
 def test_printable_target_definition_and_detected_geometry(tmp_path, kind):
     target = TargetSpec(kind=kind, columns=7, rows=5, square_size=20, metric=True)

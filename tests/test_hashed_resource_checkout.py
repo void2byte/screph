@@ -97,7 +97,7 @@ def blobs():
         assert kind == "blob"
         data = stream.read(int(length))
         assert stream.read(1) == b"\n"
-        assert hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest() == sha
+        assert hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data, usedforsecurity=False).hexdigest() == sha
         if size is not None:
             assert len(data) == size, path
         if digest is not None:
@@ -118,7 +118,7 @@ def checkout_tmp_path(tmp_path_factory):
 def _verify(root, path, blobs, evidence, scenario):
     sha, committed = blobs[path]
     data = (root / path).read_bytes()
-    actual_sha = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
+    actual_sha = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data, usedforsecurity=False).hexdigest()
     evidence.append({"scenario": scenario, "path": path, "git_blob_sha": sha,
                      "working_blob_sha": actual_sha, "size_bytes": len(data),
                      "sha256": hashlib.sha256(data).hexdigest(), "matches": data == committed})

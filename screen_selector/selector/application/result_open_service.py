@@ -4,8 +4,6 @@ from ui_common import notifications
 
 import logging
 import os
-import subprocess
-import sys
 
 from PySide6.QtCore import QCoreApplication
 
@@ -78,27 +76,44 @@ def open_result(handler) -> None:
         )
         return
 
-    project_dir = os.path.dirname(current_path)
-    if open_kind == "ros_workspace":
-        from screen_selector.selector.persistence.project_location import resolve_project_location
-        from ros_integration.code_target import open_saved_ros_result_code
-        try:
-            location = resolve_project_location(current_path)
-            open_saved_ros_result_code(location.canonical_path, location.workspace_root,
-                settings_manager=handler.main_window_ref.settings_manager,
-                parent=handler.main_window_ref)
-        except Exception as exc:
-            logger.error("Failed to open the ROS sources: %s", exc, exc_info=True)
-            notifications.warning(handler.main_window_ref,
-                QCoreApplication.translate('ResultOpenService', "Открыть результат"),
-                QCoreApplication.translate('ResultOpenService', "Не удалось открыть исходники ROS:\n{error}").format(error=exc))
+    if open_kind == "folder":
+        external_tool_service.open_current_project_folder(handler)
         return
-    target_path = project_dir
-    if open_kind == "main_py":
-        candidate = os.path.join(project_dir, "main.py")
-        target_path = candidate if os.path.exists(candidate) else project_dir
 
-    _open_path_in_system(handler, target_path)
+    from screen_selector.selector.persistence.project_location import resolve_project_location
+
+    window = handler.main_window_ref
+    try:
+        location = resolve_project_location(current_path)
+        if open_kind == "ros_workspace":
+            from ros_integration.code_target import open_saved_ros_result_code
+
+            open_saved_ros_result_code(
+                location.canonical_path, location.workspace_root,
+                settings_manager=window.settings_manager, parent=window,
+            )
+        elif open_kind == "main_py":
+            # A system file association can run Python. Open only the editable source.
+            from ide_interaction.codegen.workspace_entry import open_codegen_workspace_file
+
+            open_codegen_workspace_file(
+                location.workspace_root, location.workspace_root / "main.py",
+                project_json=location.canonical_path, settings_manager=window.settings_manager,
+                parent=window,
+            )
+        else:
+            raise ValueError(f"Unknown result kind: {open_kind}")
+    except Exception as exc:
+        logger.error("Failed to open result %s: %s", open_kind, exc, exc_info=True)
+        message = (
+            QCoreApplication.translate('ResultOpenService', "Не удалось открыть исходники ROS:\n{error}")
+            if open_kind == "ros_workspace" else
+            QCoreApplication.translate('ResultOpenService', "Не удалось открыть результат:\n{error}")
+        )
+        notifications.warning(
+            window, QCoreApplication.translate('ResultOpenService', "Открыть результат"),
+            message.format(error=exc),
+        )
 
 
 def _open_cv_workspace(handler) -> None:
@@ -128,21 +143,4 @@ def _open_cv_workspace(handler) -> None:
             QCoreApplication.translate('ResultOpenService', "Не удалось открыть встроенную CV-среду Screph:\n{error}").format(
                 error=exc
             ),
-        )
-
-
-def _open_path_in_system(handler, path_value: str) -> None:
-    try:
-        if sys.platform.startswith("win"):
-            os.startfile(path_value)
-        elif sys.platform == "darwin":
-            subprocess.Popen(["open", path_value])
-        else:
-            subprocess.Popen(["xdg-open", path_value])
-    except Exception as exc:
-        logger.error("Error opening result %s: %s", path_value, exc, exc_info=True)
-        notifications.warning(
-            handler.main_window_ref,
-            QCoreApplication.translate('ResultOpenService', "Открыть результат"),
-            QCoreApplication.translate('ResultOpenService', "Не удалось открыть результат:\n{error}").format(error=exc),
         )

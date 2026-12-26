@@ -11,7 +11,8 @@ import json
 import os
 from pathlib import Path
 import tempfile
-from xml.etree import ElementTree
+from defusedxml import ElementTree
+from defusedxml.common import DefusedXmlException
 
 from PIL import Image, ImageDraw, PngImagePlugin
 
@@ -55,9 +56,12 @@ def import_target_document(path):
             manifest = json.loads(image.info.get("screph.calibration.target", "null"))
     elif source.suffix.lower() == ".svg":
         text = data.decode("utf-8-sig")
-        if "<!DOCTYPE" in text.upper() or "<!ENTITY" in text.upper():
-            raise CalibrationError("External XML entities are not accepted")
-        root = ElementTree.fromstring(text)
+        try:
+            root = ElementTree.fromstring(text, forbid_dtd=True)
+        except DefusedXmlException as exc:
+            raise CalibrationError("SVG document types and XML entities are not accepted") from exc
+        except ElementTree.ParseError as exc:
+            raise CalibrationError("Malformed target SVG") from exc
         if root.tag != "{http://www.w3.org/2000/svg}svg":
             raise CalibrationError("Target document is not an SVG")
         metadata = root.find("{http://www.w3.org/2000/svg}metadata")

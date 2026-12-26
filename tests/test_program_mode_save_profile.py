@@ -301,6 +301,47 @@ def test_agent_guide_uses_active_program_language_and_gui_target():
     assert Path(path).name == "AGENT_INSTRUCTIONS.pyautogui.zh_CN.md"
 
 
+@pytest.mark.parametrize("present", [True, False])
+def test_pyautogui_result_only_opens_the_workspace_source(tmp_path, monkeypatch, present):
+    from ide_interaction.codegen import workspace_entry
+    from screen_selector.selector.persistence.result_project_adapter import (
+        SOURCE_PROJECT_DIR_NAME, SOURCE_PROJECT_MARKER,
+    )
+
+    source = tmp_path / SOURCE_PROJECT_DIR_NAME
+    source.mkdir()
+    canonical = source / "project.json"
+    canonical.write_text("{}")
+    (source / SOURCE_PROJECT_MARKER).write_text(
+        '{"role":"canonical_source_project","project_file":"project.json"}'
+    )
+    (source / "main.py").write_text("raise RuntimeError('wrong source')")
+    script = tmp_path / "main.py"
+    if present:
+        script.write_text("raise RuntimeError('never execute this file')")
+    profile = save_profile_to_dict(get_default_save_profile())
+    profile["project_target_by_mode"][ProgramMode.GUI_AUTOMATION.value] = SAVE_TARGET_PYAUTOGUI
+    window = SimpleNamespace(
+        settings_manager=object(), canvas_controller=SimpleNamespace(current_project_file_path=canonical)
+    )
+    handler = SimpleNamespace(main_window_ref=window, get_save_profile=lambda: profile,
+                              _current_program_mode=lambda: ProgramMode.GUI_AUTOMATION)
+    opened, warnings = [], []
+
+    def editor(root, project_json, settings_manager):
+        assert (root, project_json, settings_manager) == (tmp_path, canonical, window.settings_manager)
+        return SimpleNamespace(codegen_widget=SimpleNamespace(_open_code_path=opened.append))
+
+    monkeypatch.setattr(workspace_entry, "_open_codegen_workspace", editor)
+    monkeypatch.setattr(workspace_entry, "_present", lambda window: None)
+    monkeypatch.setattr(result_open_service.external_tool_service, "open_current_project_folder",
+                        lambda *_: pytest.fail("no folder fallback"))
+    monkeypatch.setattr(result_open_service.notifications, "warning", lambda *a: warnings.append(a))
+    result_open_service.open_result(handler)
+    assert opened == ([script] if present else [])
+    assert len(warnings) == int(not present)
+
+
 def test_integrated_cv_target_opens_existing_cv_workspace():
     calls = []
     roi_page = object()

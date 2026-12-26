@@ -49845,16 +49845,6 @@ F6：当前 → 所选 → 全部。
         <translation>LLM 返回了空响应</translation>
     </message>
     <message>
-        <location filename="../ide_interaction/codegen/llm_ext/litellm_client.py" line="103" />
-        <source>API base профиля пуст</source>
-        <translation>配置中的 API base 为空</translation>
-    </message>
-    <message>
-        <location filename="../ide_interaction/codegen/llm_ext/litellm_client.py" line="120" />
-        <source>Нет ответа от LiteLLM</source>
-        <translation>LiteLLM 无响应</translation>
-    </message>
-    <message>
         <location filename="../ide_interaction/codegen/local_state_service.py" line="96" />
         <source>Не удалось загрузить локальное состояние codegen. Состояние интерфейса будет сброшено по умолчанию.</source>
         <translation>无法加载 codegen 的本地状态。界面状态将重置为默认值。</translation>

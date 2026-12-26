@@ -49789,16 +49789,6 @@ npm run build
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../ide_interaction/codegen/llm_ext/litellm_client.py" line="103"/>
-        <source>API base профиля пуст</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../ide_interaction/codegen/llm_ext/litellm_client.py" line="120"/>
-        <source>Нет ответа от LiteLLM</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../ide_interaction/codegen/target_files/resolver.py" line="106"/>
         <source>Общий проект</source>
         <translation type="unfinished">Общий проект</translation>

@@ -272,6 +272,16 @@ def test_track_set_is_parsed_once_and_then_read_from_the_cache(cache, tmp_path, 
         motion._load_tracks(path)
 
 
+def test_track_cache_rejects_non_numeric_data_even_with_matching_checksum(cache):
+    import hashlib
+
+    track_cache.write_entry("tracks", "test", ((1, 2),))
+    path = track_cache._entry("tracks", "test")
+    for data in (b'[{"value": 3}]', b'[NaN]', b'[1e1000]', b'["wrong"]'):
+        path.write_bytes(track_cache._FORMAT + hashlib.sha256(data).digest() + data)
+        assert track_cache.read_entry("tracks", "test") is None
+
+
 def test_prepared_clock_of_a_large_set_is_restored_exactly(cache, monkeypatch):
     source = tuple(_recording(size) for size in range(300, 340))      # Above the cache threshold.
     assert sum(len(track.points) for track in source) >= motion._PREPARED_CACHE_MIN_POINTS

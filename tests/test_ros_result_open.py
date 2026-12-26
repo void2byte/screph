@@ -25,7 +25,8 @@ def test_open_ros_result_uses_owner_code_view_without_handoff(tmp_path, monkeypa
             raise ValueError("unverified package")
     monkeypatch.setattr(code_target, "open_saved_ros_result_code", open_code)
     monkeypatch.setattr(service.notifications, "warning", lambda *args: warnings.append(args))
-    monkeypatch.setattr(service, "_open_path_in_system", lambda *_a: pytest.fail("folder fallback"))
+    monkeypatch.setattr(service.external_tool_service, "open_current_project_folder",
+                        lambda *_a: pytest.fail("folder fallback"))
     service.open_result(handler)
     assert calls == [((location.canonical_path, tmp_path),
                      dict(settings_manager=window.settings_manager, parent=window))]

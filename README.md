@@ -6,10 +6,28 @@
 
 [English](#user-content-lang-en) · [简体中文](#user-content-lang-zh)
 
-Screph — настольная программа для захвата, разметки и анализа изображений.
-Разметку, настроенную обработку и описание задачи можно передать кодовому
-агенту: он напишет прикладную программу, которая распознаёт изображение
-и управляет мышью и клавиатурой.
+В настольной программе Screph захватывают изображения и видео, размечают на них объекты,
+настраивают и проверяют компьютерное зрение, готовят датасеты и обучают модели.
+
+Разметку и настройку обработки можно поручить агенту, в реальном времени видеть результат
+его работы и редактировать его. А можно разметить и настроить всё самостоятельно.
+
+Разметку, настроенную обработку и описание задачи можно передать кодовому агенту,
+и он же может написать прикладную программу с компьютерным зрением.
+
+Специализации программы:
+
+- **Автоматизация графических интерфейсов.** Разметка окон и их элементов, запись
+  действий пользователя, эмуляция ввода. Самое проработанное направление.
+- **Промышленное компьютерное зрение.** Проверка и измерение деталей, привязка
+  траекторий станка с ЧПУ к заготовкам по камере, поиск сварных стыков.
+  Экспериментальное направление, основная часть уже реализована.
+- **Воздушные беспилотники.** Анализ кадров, поиск изменений и движения.
+  Экспериментальное направление.
+- **Наземные беспилотники.** Анализ сцен с камер наземных роботов.
+  Экспериментальное направление, в списке режимов пока недоступно.
+
+Для других задач есть общий режим.
 
 Сайт: [screph.com](https://screph.com/ru/)
 
@@ -22,7 +40,7 @@ Screph — настольная программа для захвата, раз
 https://github.com/user-attachments/assets/d0b1dce5-cb0f-4f48-9ec3-c4cb93c66ae4
 
 <details>
-<summary><strong>▶ Смотреть главы 2–11 на GitHub</strong></summary>
+<summary><strong>▶ Смотреть главы со 2 по 11 на GitHub</strong></summary>
 
 **2. От изображения до программы** · 0:44
 
@@ -78,35 +96,41 @@ https://github.com/user-attachments/assets/933df7ea-939b-48bb-a376-4bced1ba8967
 | --- | --- |
 | [![Создание расширения для сортировки с ИИ-агентом](https://i.ytimg.com/vi/unCr4i2GInw/mqdefault.jpg)](https://youtu.be/unCr4i2GInw) | [![Определение положения заготовки по изображению с камеры](https://i.ytimg.com/vi/8aX697MCnFw/mqdefault.jpg)](https://youtu.be/8aX697MCnFw) |
 
-## Что делает Screph
+## Возможности
 
-- Захватывает экран, окна, камеры, сетевые потоки и файлы, записывает их на таймлайн.
-- Позволяет размечать изображения на холсте: элементы, признаки, области и связи.
-- Обрабатывает изображения отдельными операциями, цепочками и графами: обнаружение,
-  сегментация, распознавание текста, последовательности кадров.
-- Готовит датасеты и обучает модели на размеченных изображениях.
-- Принимает голосовые описания через локальное и облачное распознавание речи.
-- Передаёт проект, настроенную обработку и задачу ИИ-агенту или встроенному
-  редактору Screph Code.
-- Даёт прикладным программам библиотеки захвата, распознавания и ввода мышью
-  и клавиатурой.
+- **Захват.** Источником может быть экран, окно, камера, сетевой поток, видеофайл или папка
+  с изображениями. Кадры попадают на таймлайн, и там выбирают нужные.
+- **Разметка.** На холсте выделяют элементы, признаки и области, задают связи между ними.
+  Описания набирают с клавиатуры или диктуют. Речь распознаётся на компьютере
+  или в облачном сервисе.
+- **Компьютерное зрение.** Программа ищет объекты по образцу, цвету и контурам, читает текст,
+  находит и сегментирует объекты нейросетями. Операции можно объединять в цепочки и графы
+  и смотреть результат каждого шага.
+- **Обучение моделей.** Из размеченных изображений собирают датасет и обучают на нём
+  свою модель.
+- **Агенты.** В программе есть встроенный агент. Claude Code, Codex и другие агенты
+  подключаются по MCP. Правки агента видны на холсте.
+- **Screph Code.** Встроенный редактор с кодовым агентом, терминалом и запуском программ.
+- **Библиотеки.** Написанная программа может использовать библиотеки Screph для захвата,
+  распознавания и эмуляции ввода.
 
 ## Что нужно для работы
 
-- Основная платформа — Windows 11. Linux поддержан частично. В Linux и macOS команда
-  `python3.12 scripts/portable_source.py setup` готовит ограниченное исходное окружение:
-  файлы, разметка и базовое компьютерное зрение. Mac с процессором Intel не поддержан.
-- Git и `winget`. Скрипт установки ставит один пакет Python из Git-репозитория,
-  а недостающие системные инструменты получает через `winget`.
-- Python `3.12`; скрипт установки сам поставит версию 3.12.10, если её нет.
+- Windows 11. Linux поддерживается частично. В Linux и macOS команда
+  `python3.12 scripts/portable_source.py setup` подготовит программу с ограниченным набором
+  функций: работа с файлами, разметка и базовое компьютерное зрение. Компьютеры Mac
+  с процессором Intel не поддерживаются.
+- Git и `winget`. Из Git устанавливается один из пакетов Python, а через `winget`
+  скрипт установки получает недостающие системные инструменты.
+- Python `3.12`. Если его нет, скрипт установит версию 3.12.10.
 - Несколько гигабайт на диске для Qt, OpenCV, PyTorch и других зависимостей.
-- По желанию: Node.js для редактора Screph Code, Tesseract, микрофон, ключи нужных ИИ-
-  и речевых сервисов. Модели могут скачиваться при первом использовании.
+- По желанию: Node.js для редактора Screph Code, Tesseract, микрофон, ключи сервисов ИИ
+  и распознавания речи. Некоторые модели скачиваются при первом использовании.
 
 ## Установка в Windows
 
-Клонируйте репозиторий в короткую папку: некоторые пути внутри него длиннее
-200 символов, а Windows по умолчанию ограничивает полный путь 260 символами.
+Клонируйте репозиторий в папку с коротким путём. Некоторые пути внутри репозитория длиннее
+200 символов, а Windows по умолчанию допускает не больше 260 символов на весь путь.
 
 ```powershell
 git clone -c core.longpaths=true https://github.com/void2byte/screph.git C:\screph
@@ -114,30 +138,34 @@ cd C:\screph
 .\setup.cmd
 ```
 
-Если вы получили ZIP-архив, распакуйте его в короткую папку, например `C:\screph`,
-программой с поддержкой длинных путей, например 7-Zip: Проводник может с ними
-не справиться. Затем выполните `.\setup.cmd` в папке, где лежит этот файл. Для установки
-и здесь нужен Git, а обновить такую копию через `git pull` нельзя.
+Если вы скачали ZIP-архив, распакуйте его в папку с коротким путём, например `C:\screph`.
+Возьмите 7-Zip или другой архиватор, который поддерживает длинные пути: Проводник может
+с ними не справиться. Затем выполните `.\setup.cmd` в папке, где лежит этот файл. Git нужен
+и в этом случае. Обновить распакованную копию через `git pull` нельзя.
 
-Скрипт можно запускать повторно. Через `winget` он ставит недостающие системные
-инструменты: Git, Python 3.12.10, PowerShell 7 и 7-Zip. Затем создаёт окружения `.python`
-и `.venv`, устанавливает пакеты Python и проверяет результат. Версии и контрольные суммы
-пакетов записаны в `requirements/locks`: пакет, которого нет в списке или у которого другая
-сумма, pip не установит. Один пакет берётся из Git, для него в списке указана точная ревизия.
-Если установлен Node.js, скрипт собирает редактор Screph Code, а если установлен VS Code, добавляет в него
-расширения PowerShell, Python и Pylance.
+Скрипт установки:
 
-Для включения длинных путей Windows скрипт может запросить права администратора. Если
-отказаться, установка выдаст предупреждение и продолжится; тогда держите Screph
-в короткой папке.
+- ставит через `winget` недостающие системные инструменты: Git, Python 3.12.10,
+  PowerShell 7 и 7-Zip;
+- создаёт окружения `.python` и `.venv`, устанавливает пакеты Python и проверяет результат;
+- собирает редактор Screph Code, если установлен Node.js;
+- добавляет в VS Code расширения PowerShell, Python и Pylance, если VS Code установлен.
 
-| Параметр | Действие |
+Скрипт можно запускать повторно. Версии и контрольные суммы пакетов записаны
+в `requirements/locks`. Если пакета нет в этом списке или его контрольная сумма не совпадает,
+pip его не установит. Для пакета из Git указан точный коммит.
+
+Скрипт может запросить права администратора, чтобы включить в Windows длинные пути. Если
+отказаться, он покажет предупреждение и продолжит установку. В этом случае держите Screph
+в папке с коротким путём.
+
+| Параметр | Что делает |
 | --- | --- |
-| `-RuntimeOnly` | Установить только пакеты, нужные самой программе: без инструментов тестирования, пакетов и редактора Screph Code |
-| `-Run` | Запустить Screph после успешной проверки |
-| `-InstallOCR` | Дополнительно установить Tesseract OCR |
-| `-SkipVSCodeExtensions` | Не добавлять расширения в VS Code |
-| `-DryRun` | Показать план команд, ничего не меняя |
+| `-RuntimeOnly` | Устанавливает только пакеты, нужные самой программе. Инструменты тестирования, пакеты и редактор Screph Code пропускает |
+| `-Run` | Запускает Screph после успешной проверки |
+| `-InstallOCR` | Дополнительно устанавливает Tesseract OCR |
+| `-SkipVSCodeExtensions` | Не добавляет расширения в VS Code |
+| `-DryRun` | Показывает команды, но ничего не меняет |
 
 ## Запуск
 
@@ -145,54 +173,53 @@ cd C:\screph
 .\.venv\Scripts\python.exe main.py
 ```
 
-Остальные параметры выводит `main.py --help`.
+Другие параметры показывает `main.py --help`.
 
-Чужой проект, шаблон или файл модели (`.pt`) может содержать код, который выполнится
-с вашими правами. Открывайте только те, которым доверяете.
+В чужом проекте, шаблоне или файле модели (`.pt`) может быть код, который выполнится
+с вашими правами. Открывайте только файлы, которым доверяете.
 
-Вход в аккаунт, чат с разработчиком и отчёты о сбоях работают через
-`https://screph.com`. Для чата и отчётов аккаунт не нужен. Отчёт о сбое отправляется
-только с вашего согласия.
+Вход в аккаунт, чат с разработчиком и отчёты о сбоях работают через `https://screph.com`.
+Для чата и отчётов аккаунт не нужен. Отчёт о сбое отправляется только с вашего согласия.
 
 ## Изменения от разработчика
 
-В чате с разработчиком внутри программы можно попросить изменение. Если разработчик его
-подготовит, вы увидите, что оно делает и какие файлы меняет, и сами решите, включать ли его.
-Оно начинает работать после перезапуска, действует только в этой копии и не правит ваши
-файлы. Программа принимает только изменение, подписанное ключом разработчика и сделанное
-по вашему запросу.
+В программе есть чат с разработчиком, где можно попросить что-нибудь изменить. Когда
+разработчик подготовит изменение, программа покажет, что оно делает и какие файлы меняет.
+Включать его или нет, решаете вы. Изменение начинает работать после перезапуска и только
+в этой копии программы, ваши файлы оно не правит. Программа принимает только изменения,
+подписанные ключом разработчика и сделанные по вашему запросу.
 
-Если что-то пошло не так, запустите исходную программу:
+Если что-то пошло не так, запустите программу без изменений:
 
 ```powershell
 .\.venv\Scripts\python.exe main.py --without-changes
 ```
 
-`python -m runtime.program_changes list` показывает полученные изменения, а
-`python -m runtime.program_changes off 214` выключает изменение по запросу № 214. Здесь
-тоже нужен Python из `.venv`.
+Команда `python -m runtime.program_changes list` показывает полученные изменения,
+а `python -m runtime.program_changes off 214` выключает изменение по запросу № 214.
+Для обеих команд нужен Python из `.venv`.
 
 ## Проверка своей копии
 
-Правки в клонированной копии показывают `git status` и `git diff`. Игнорируемых файлов и
-пакетов в `.venv` они не показывают.
+Команды `git status` и `git diff` показывают, что изменилось в клонированной копии.
+Игнорируемые файлы и пакеты в `.venv` они не показывают.
 
 ## Документация
 
-- Вкладка **«Документация»** в программе открывает полную справку с сайта Screph
-  на русском, английском и упрощённом китайском. Без сети она показывает сохранённую
-  справку: оглавление и пять основных руководств на тех же языках.
-- Дополнительные руководства из репозитория (на английском) перечислены
-  в [docs/README.md](docs/README.md).
+- Полная справка открывается в программе на вкладке **«Документация»**. Она загружается
+  с сайта Screph и доступна на русском, английском и упрощённом китайском. Без сети
+  вкладка показывает сохранённую справку на тех же языках: оглавление и пять основных
+  руководств.
+- Дополнительные руководства на английском перечислены в [docs/README.md](docs/README.md).
 
 ## Что нужно добавить самостоятельно
 
-Скриптов сборки и установщика в репозитории нет: он предназначен для запуска
-программы из исходного кода.
+Репозиторий предназначен для запуска программы из исходного кода. Скриптов сборки
+и установщика в нём нет.
 
-Редактор кода Screph Code не хранится здесь в собранном виде. Ему нужен Node.js: 20.19
-или новее в ветке 20.x либо 22.12 или новее. Установите Node.js и снова выполните
-`.\setup.cmd` или соберите редактор сами:
+**Редактор Screph Code.** Его нужно собрать. Для этого подойдёт Node.js 20.19 или новее
+из ветки 20.x, а также 22.12 или новее. Установите Node.js и снова выполните `.\setup.cmd`
+или соберите редактор вручную:
 
 ```powershell
 cd ide_interaction\codegen\editor_host\monaco_frontend
@@ -200,30 +227,29 @@ npm.cmd ci
 npm.cmd run build
 ```
 
-Без редактора не откроются Screph Code и редактор Python в узле компьютерного зрения;
-остальная программа работает.
+Без редактора не откроются Screph Code и редактор Python в узле компьютерного зрения.
+Остальная программа работает.
 
-Сторонние бинарные файлы в репозитории не хранятся. Они нужны только аппаратным
-режимам ввода и режимам с драйвером. `avrdude` и драйвер FakerInput возьмите у их
-издателей. Готовые прошивки Arduino и их исходники лежат в `screph_input/arduino`.
+**Файлы для эмуляции ввода.** Сторонних исполняемых файлов в репозитории нет. Они нужны
+только для ввода через устройство или драйвер. Скачайте `avrdude` и драйвер FakerInput
+у их издателей. Готовые прошивки Arduino и их исходники лежат в `screph_input/arduino`.
 
-Набор для разработки плагинов (CDK) — это архив, который собирается из этого же
-репозитория. Без него Screph не сможет создать новый плагин. После установки
-соберите его один раз:
+**Набор для разработки плагинов (CDK).** Без него Screph не сможет создать новый плагин.
+Архив с набором собирается из этого же репозитория. Сделайте это один раз после установки:
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\dev\export_screph_cdk.py --output application_plugins\resources\screph-cdk-v1.zip
 ```
 
-Чтобы пересобрать архив после правок в `docs/cdk`, сначала удалите старый.
+Если вы изменили `docs/cdk` и хотите собрать архив заново, сначала удалите старый.
 
 ## Лицензия
 
 Copyright (C) 2025-2026 void2byte
 
-Screph распространяется под GNU Affero General Public License только версии 3
-(`AGPL-3.0-only`), см. [LICENSE](LICENSE). Сторонние компоненты сохраняют свои лицензии
-и уведомления; они лежат рядом с компонентами и в
+Screph распространяется по лицензии GNU Affero General Public License только версии 3
+(`AGPL-3.0-only`). Её текст находится в файле [LICENSE](LICENSE). У сторонних компонентов
+свои лицензии и уведомления. Они лежат рядом с компонентами и в папке
 [third_party_notices/](third_party_notices).
 
 </details>
@@ -234,7 +260,20 @@ Screph распространяется под GNU Affero General Public License
 
 [English](#user-content-lang-en) · [Русский](#user-content-lang-ru)
 
-Screph 是一款用于捕获、标注和分析图像的桌面程序。您可以把标注、已配置的处理流程和任务说明交给代码智能体，由它编写能够识别图像并控制鼠标和键盘的应用程序。
+Screph 是一款桌面程序，可用于捕获图像和视频、标注其中的对象、配置并检查计算机视觉处理、准备数据集以及训练模型。
+
+您可以把标注和处理流程的配置交给智能体，实时查看它的工作结果并进行编辑，也可以自己完成标注和配置。
+
+您可以把标注、已配置的处理流程和任务说明交给代码智能体，它还可以编写带有计算机视觉功能的应用程序。
+
+程序的专业方向：
+
+- **GUI 自动化。** 标注窗口及其控件、录制用户操作、输入模拟。这是目前最完善的方向。
+- **工业视觉。** 检查和测量零件、通过摄像头将数控机床的刀具路径与工件对齐、查找焊接接头。实验性，主要部分已经实现。
+- **空中无人机。** 分析画面，查找变化和运动。实验性。
+- **地面无人车。** 分析地面机器人摄像头拍摄的场景。实验性，目前还不能在模式列表中选择。
+
+其他任务可以使用常规模式。
 
 网站：[screph.com](https://screph.com/zh-hans/)
 
@@ -244,27 +283,27 @@ Screph 是一款用于捕获、标注和分析图像的桌面程序。您可以�
 | --- | --- |
 | [![Screph 中文介绍：从图像到可运行程序](https://i.ytimg.com/vi/hyHWZfZxO-8/mqdefault.jpg)](https://youtu.be/hyHWZfZxO-8) | [![使用 AI 智能体创建按尺寸排序零件的扩展](https://i.ytimg.com/vi/1lJxqSJef3c/mqdefault.jpg)](https://youtu.be/1lJxqSJef3c) |
 
-## Screph 的功能
+## 功能
 
-- 捕获屏幕、窗口、摄像头、网络流和文件，并将其录制到时间轴。
-- 在画布上标注图像：元素、特征、区域和关系。
-- 提供计算机视觉处理：用于检测、分割、文本识别（OCR）和帧序列的单个操作、处理链和处理图。
-- 准备数据集，并使用已标注的图像训练模型。
-- 通过本地和云端语音识别接收语音描述。
-- 将项目、已配置的处理流程和任务交给 AI 智能体或内置编辑器 Screph Code。
-- 为应用程序提供捕获、识别以及鼠标和键盘输入的库。
+- **捕获。** 来源可以是屏幕、窗口、摄像头、网络流、视频文件或图像文件夹。捕获的帧会显示在时间轴上，您可以从中选择需要的帧。
+- **标注。** 在画布上标出元素、特征和区域，并设置它们之间的关系。说明可以键入，也可以口述。语音可以在本机识别，也可以由云服务识别。
+- **计算机视觉。** 程序可以按模板、颜色和轮廓查找对象，读取文本，并用神经网络检测和分割对象。各项操作可以组合成处理链和处理图，每一步的结果都可以查看。
+- **模型训练。** 用已标注的图像建立数据集，并训练自己的模型。
+- **智能体。** 程序带有内置智能体。Claude Code、Codex 和其他智能体可通过 MCP 连接。智能体所做的修改会显示在画布上。
+- **Screph Code。** 内置编辑器，带有代码智能体和终端，并且可以运行程序。
+- **库。** 编写的程序可以使用 Screph 的捕获、识别和输入模拟库。
 
 ## 系统要求
 
-- 主要平台是 Windows 11。Linux 仅部分支持。在 Linux 和 macOS 上，`python3.12 scripts/portable_source.py setup` 会准备功能有限的源码运行环境：文件、标注和基本的计算机视觉。不支持使用 Intel 处理器的 Mac。
-- Git 和 `winget`。安装脚本会从 Git 仓库安装一个 Python 包，并通过 `winget` 获取缺少的系统工具。
-- Python `3.12`。如果没有安装，安装脚本会安装 3.12.10 版本。
+- Windows 11。Linux 仅部分支持。在 Linux 和 macOS 上，`python3.12 scripts/portable_source.py setup` 会准备功能有限的程序：处理文件、标注和基本的计算机视觉。不支持使用 Intel 处理器的 Mac。
+- Git 和 `winget`。有一个 Python 包从 Git 安装，安装脚本通过 `winget` 获取缺少的系统工具。
+- Python `3.12`。如果没有安装，脚本会安装 3.12.10 版本。
 - 数 GB 磁盘空间，用于 Qt、OpenCV、PyTorch 和其他依赖项。
-- 可选：用于 Screph Code 编辑器的 Node.js、Tesseract、麦克风，以及您要使用的 AI 和语音服务的 API 密钥。部分模型可能会在首次使用时下载。
+- 可选：用于 Screph Code 编辑器的 Node.js、Tesseract、麦克风，以及 AI 服务和语音识别服务的 API 密钥。部分模型会在首次使用时下载。
 
 ## 在 Windows 上安装
 
-请将仓库克隆到路径较短的文件夹：仓库内部分路径超过 200 个字符，而 Windows 默认将完整路径限制为 260 个字符。
+请将仓库克隆到路径较短的文件夹。仓库内有些路径超过 200 个字符，而 Windows 默认只允许完整路径不超过 260 个字符。
 
 ```powershell
 git clone -c core.longpaths=true https://github.com/void2byte/screph.git C:\screph
@@ -272,19 +311,26 @@ cd C:\screph
 .\setup.cmd
 ```
 
-如果您拿到的是 ZIP 压缩包，请使用支持长路径的程序（例如 7-Zip）将其解压到路径较短的文件夹，例如 `C:\screph`；文件资源管理器可能无法处理这些路径。然后在本文件所在的文件夹中运行 `.\setup.cmd`。这种方式同样需要 Git，而且这样的副本无法用 `git pull` 更新。
+如果您下载的是 ZIP 压缩包，请将其解压到路径较短的文件夹，例如 `C:\screph`。请使用 7-Zip 或其他支持长路径的程序，因为文件资源管理器可能无法处理这些路径。然后在本文件所在的文件夹中运行 `.\setup.cmd`。这种情况下同样需要 Git。从压缩包解压的副本无法用 `git pull` 更新。
 
-脚本可以随时重复运行。它通过 `winget` 安装缺少的系统工具：Git、Python 3.12.10、PowerShell 7 和 7-Zip，然后创建 `.python` 和 `.venv` 环境，安装 Python 包并检查结果。各个包的版本和哈希值记录在 `requirements/locks` 中；如果某个包不在列表中或哈希值不符，pip 会拒绝安装。有一个包来自 Git，列表中写明了它的确切提交。如果已安装 Node.js，脚本还会构建 Screph Code 编辑器；如果已安装 VS Code，则会为其添加 PowerShell、Python 和 Pylance 扩展。
+安装脚本会执行以下操作：
 
-脚本可能会请求管理员权限，以便在 Windows 中启用长路径。如果您拒绝，安装程序会显示警告并继续；这种情况下，请将 Screph 放在路径较短的文件夹中。
+- 通过 `winget` 安装缺少的系统工具：Git、Python 3.12.10、PowerShell 7 和 7-Zip；
+- 创建 `.python` 和 `.venv` 环境，安装 Python 包并检查结果；
+- 如果已安装 Node.js，则构建 Screph Code 编辑器；
+- 如果已安装 VS Code，则为其添加 PowerShell、Python 和 Pylance 扩展。
+
+脚本可以重复运行。各个包的版本和哈希值记录在 `requirements/locks` 中。如果某个包不在列表中或哈希值不符，pip 不会安装它。来自 Git 的包固定在确切的提交上。
+
+脚本可能会请求管理员权限，以便在 Windows 中启用长路径。如果您拒绝，脚本会显示警告并继续安装。这种情况下，请将 Screph 放在路径较短的文件夹中。
 
 | 参数 | 作用 |
 | --- | --- |
-| `-RuntimeOnly` | 仅安装程序本身需要的包：不含测试工具，也不含 Screph Code 的包和编辑器 |
+| `-RuntimeOnly` | 只安装程序本身需要的包，不安装测试工具，也不安装 Screph Code 的包和编辑器 |
 | `-Run` | 检查成功后启动 Screph |
 | `-InstallOCR` | 同时安装 Tesseract OCR |
 | `-SkipVSCodeExtensions` | 不向 VS Code 添加扩展 |
-| `-DryRun` | 只显示计划执行的命令，不做任何更改 |
+| `-DryRun` | 只显示命令，不做任何更改 |
 
 ## 运行
 
@@ -292,38 +338,38 @@ cd C:\screph
 .\.venv\Scripts\python.exe main.py
 ```
 
-其他选项可通过 `main.py --help` 查看。
+其他参数可通过 `main.py --help` 查看。
 
-来自他人的项目、模板或模型文件（`.pt`）可能包含会以您的权限运行的代码。请只打开您信任的文件。
+他人提供的项目、模板或模型文件（`.pt`）中可能含有代码，这些代码会以您的权限运行。请只打开您信任的文件。
 
 账户登录、与开发者聊天以及崩溃报告都通过 `https://screph.com` 进行。聊天和崩溃报告无需账户。只有在您同意后，才会发送崩溃报告。
 
 ## 来自开发者的更改
 
-您可以在程序内与开发者聊天，提出更改请求。如果开发者准备了相应的更改，您会看到它的作用以及它会更改哪些文件，并自行决定是否启用。更改在重新启动后生效，仅作用于当前副本，不会修改您的文件。程序只接受使用开发者密钥签名、并且针对您的请求制作的更改。
+程序内可以与开发者聊天，并请求更改程序。开发者准备好更改后，程序会显示它的作用以及它涉及哪些文件，是否启用由您决定。更改在重新启动后生效，只作用于当前这份程序，不会修改您的文件。程序只接受用开发者密钥签名、并且针对您的请求制作的更改。
 
-如果出现问题，请启动原始程序：
+如果出现问题，请在不加载更改的情况下启动程序：
 
 ```powershell
 .\.venv\Scripts\python.exe main.py --without-changes
 ```
 
-`python -m runtime.program_changes list` 会列出收到的更改，`python -m runtime.program_changes off 214` 会关闭针对第 214 号请求的更改。这里同样需要使用 `.venv` 中的 Python。
+`python -m runtime.program_changes list` 会列出收到的更改，`python -m runtime.program_changes off 214` 会关闭针对第 214 号请求的更改。这两条命令都需要使用 `.venv` 中的 Python。
 
 ## 检查您的副本
 
-`git status` 和 `git diff` 会显示克隆副本中的修改，但不会显示被忽略的文件和 `.venv` 中的包。
+`git status` 和 `git diff` 会显示克隆副本中的改动，但不会显示被忽略的文件和 `.venv` 中的包。
 
 ## 文档
 
-- 程序中的**文档**选项卡会打开 Screph 网站上的完整帮助，提供英语、俄语和简体中文版本。没有网络时，它会显示已保存的帮助：目录和五篇主要指南，语言相同。
-- [docs/README.md](docs/README.md) 列出了本仓库中的其他指南（英语）。
+- 完整的帮助在程序的**文档**选项卡中打开。帮助从 Screph 网站加载，提供简体中文、英语和俄语版本。没有网络时，该选项卡会以同样的语言显示已保存的帮助：目录和五篇主要指南。
+- 其他英文指南列在 [docs/README.md](docs/README.md) 中。
 
 ## 需要自行添加的内容
 
-本仓库不包含构建脚本和安装程序：它用于从源代码运行程序。
+本仓库用于从源代码运行程序，不包含构建脚本和安装程序。
 
-仓库中不包含已构建的 Screph Code 代码编辑器。它需要 Node.js：20.x 系列的 20.19 或更高版本，或者 22.12 及更高版本。请安装 Node.js 并再次运行 `.\setup.cmd`，或者自行构建编辑器：
+**Screph Code 编辑器。** 编辑器需要构建。构建需要 Node.js：20.x 系列的 20.19 或更高版本，或者 22.12 及更高版本。请安装 Node.js 并再次运行 `.\setup.cmd`，或者自行构建编辑器：
 
 ```powershell
 cd ide_interaction\codegen\editor_host\monaco_frontend
@@ -331,23 +377,23 @@ npm.cmd ci
 npm.cmd run build
 ```
 
-如果没有编辑器，Screph Code 和计算机视觉节点中的 Python 编辑器将无法打开；程序的其余部分可以正常使用。
+如果没有编辑器，Screph Code 和计算机视觉节点中的 Python 编辑器将无法打开。程序的其余部分可以正常使用。
 
-本仓库不包含第三方二进制文件。只有硬件输入模式和驱动程序输入模式才需要它们。请从各自的发布者处获取 `avrdude` 和 FakerInput 驱动程序。已编译的 Arduino 固件及其源代码位于 `screph_input/arduino`。
+**用于输入模拟的文件。** 本仓库不包含第三方可执行文件。只有通过设备或驱动程序输入时才需要它们。请从各自的发布者处获取 `avrdude` 和 FakerInput 驱动程序。已编译的 Arduino 固件及其源代码位于 `screph_input/arduino`。
 
-插件开发套件（CDK）是由本仓库构建的压缩包。没有它，Screph 就无法创建新插件。请在安装后构建一次：
+**插件开发套件（CDK）。** 没有它，Screph 就无法创建新插件。套件的压缩包由本仓库构建。请在安装后构建一次：
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\dev\export_screph_cdk.py --output application_plugins\resources\screph-cdk-v1.zip
 ```
 
-如果更改了 `docs/cdk` 并需要重新构建，请先删除旧的压缩包。
+如果更改了 `docs/cdk` 并需要重新构建压缩包，请先删除旧的压缩包。
 
 ## 许可证
 
 Copyright (C) 2025-2026 void2byte
 
-Screph 仅依据 GNU Affero 通用公共许可证第 3 版（`AGPL-3.0-only`）授权，参见 [LICENSE](LICENSE)。第三方组件保留各自的许可证和声明，这些文件位于组件旁边以及 [third_party_notices/](third_party_notices) 中。
+Screph 仅依据 GNU Affero 通用公共许可证第 3 版（`AGPL-3.0-only`）授权，许可证文本见 [LICENSE](LICENSE)。第三方组件有各自的许可证和声明，这些文件位于组件旁边以及 [third_party_notices/](third_party_notices) 中。
 
 </details>
 
@@ -355,10 +401,26 @@ Screph 仅依据 GNU Affero 通用公共许可证第 3 版（`AGPL-3.0-only`）�
 <summary><strong>English</strong></summary>
 <a id="lang-en"></a><br>
 
-Screph is a desktop program for capturing, annotating and analyzing images.
-You can hand the annotation, the configured processing and the task description
-to a coding agent: it writes an application program that recognizes images and
-controls the mouse and keyboard.
+Screph is a desktop program for capturing images and video, annotating objects in them,
+setting up and checking computer vision, preparing datasets and training models.
+
+You can give the annotation and the processing setup to an agent, see the result of its work
+in real time and edit it. You can also annotate and set everything up yourself.
+
+You can pass the annotation, the configured processing and the task description to a coding
+agent, and the same agent can write an application program with computer vision.
+
+Specializations of the program:
+
+- **GUI automation.** Annotating windows and their controls, recording user actions,
+  input emulation. This is the most developed one.
+- **Industrial computer vision.** Checking and measuring parts, aligning CNC toolpaths
+  with workpieces by camera, finding weld joints. Experimental, the main part already works.
+- **Aerial drones.** Analyzing frames, finding changes and motion. Experimental.
+- **Unmanned ground vehicles.** Analyzing scenes from the cameras of ground robots.
+  Experimental, not yet available in the list of modes.
+
+There is a general mode for other tasks.
 
 Website: [screph.com](https://screph.com/en/)
 
@@ -371,7 +433,7 @@ Website: [screph.com](https://screph.com/en/)
 https://github.com/user-attachments/assets/e1a668bd-7f7f-4655-8524-9c18908f33fd
 
 <details>
-<summary><strong>▶ Watch chapters 2–11 on GitHub</strong></summary>
+<summary><strong>▶ Watch chapters 2 to 11 on GitHub</strong></summary>
 
 **2. From an image to a program** · 0:48
 
@@ -427,36 +489,40 @@ https://github.com/user-attachments/assets/572fe2e9-171b-44ee-a05a-edb35ec35f67
 | --- | --- |
 | [![Build a sorting extension with an AI agent](https://i.ytimg.com/vi/_uaJHmuJcmw/mqdefault.jpg)](https://youtu.be/_uaJHmuJcmw) | [![Use a camera to locate the workpiece](https://i.ytimg.com/vi/RX5qv1N1Fqw/mqdefault.jpg)](https://youtu.be/RX5qv1N1Fqw) |
 
-## What Screph Does
+## Features
 
-- Captures screens, windows, cameras, network streams and files; records them on a timeline.
-- Lets users annotate images on a canvas: elements, features, areas and relations.
-- Provides computer vision: single operations, chains and graphs for detection,
-  segmentation, OCR and sequences.
-- Prepares datasets and trains models on annotated images.
-- Accepts voice annotations through local and cloud speech recognition.
-- Passes the project, the configured processing and the task to an AI agent or to
-  the built-in Screph Code editor.
-- Supplies application programs with libraries for capture, recognition and
-  mouse/keyboard input.
+- **Capture.** The source can be a screen, a window, a camera, a network stream, a video file
+  or a folder with images. Frames go to a timeline, where you pick the ones you need.
+- **Annotation.** On the canvas you mark elements, features and areas and set relations
+  between them. Descriptions can be typed or dictated. Speech is recognized on your computer
+  or by a cloud service.
+- **Computer vision.** The program finds objects by template, color and contours, reads text,
+  and detects and segments objects with neural networks. Operations can be combined
+  into chains and graphs, and you can see the result of every step.
+- **Model training.** You build a dataset from annotated images and train your own model on it.
+- **Agents.** The program has a built-in agent. Claude Code, Codex and other agents connect
+  through MCP. The edits of an agent are visible on the canvas.
+- **Screph Code.** A built-in editor with a coding agent, a terminal and a way to run programs.
+- **Libraries.** The program you write can use Screph libraries for capture, recognition
+  and input emulation.
 
 ## Requirements
 
-- Windows 11 is the primary platform. Linux support is partial. On Linux and macOS,
-  `python3.12 scripts/portable_source.py setup` prepares a limited source environment:
-  files, annotation and basic computer vision. Macs with an Intel processor are not supported.
-- Git and `winget`. The setup script installs one Python package from a Git repository
-  and gets missing system tools through `winget`.
-- Python `3.12`. The setup script installs version 3.12.10 when it is missing.
-- Several gigabytes for Qt, OpenCV, PyTorch and other dependencies.
-- Optional: Node.js for the Screph Code editor, a Tesseract installation, a microphone,
-  API keys of the AI and speech services you want to use. Models may be downloaded
-  on first use.
+- Windows 11. Linux is partly supported. On Linux and macOS,
+  `python3.12 scripts/portable_source.py setup` prepares the program with a limited set
+  of functions: working with files, annotation and basic computer vision. Macs with an Intel
+  processor are not supported.
+- Git and `winget`. One of the Python packages is installed from Git, and the setup script
+  gets missing system tools through `winget`.
+- Python `3.12`. If you do not have it, the script installs version 3.12.10.
+- Several gigabytes of disk space for Qt, OpenCV, PyTorch and other dependencies.
+- Optional: Node.js for the Screph Code editor, Tesseract, a microphone, API keys for AI
+  and speech recognition services. Some models are downloaded on first use.
 
-## Installation On Windows
+## Installation on Windows
 
-Clone the repository into a short folder: some paths inside it are longer than 200
-characters, and Windows limits a full path to 260 by default.
+Clone the repository into a folder with a short path. Some paths inside the repository are
+longer than 200 characters, and by default Windows allows 260 characters for a full path.
 
 ```powershell
 git clone -c core.longpaths=true https://github.com/void2byte/screph.git C:\screph
@@ -464,30 +530,33 @@ cd C:\screph
 .\setup.cmd
 ```
 
-If you received a ZIP archive instead, unpack it into a short folder such as `C:\screph`
-with a program that supports long paths, for example 7-Zip: File Explorer may fail on
-them. Then run `.\setup.cmd` in the folder that contains this file. The setup needs Git
-here too, and such a copy cannot be updated with `git pull`.
+If you downloaded a ZIP archive, unpack it into a folder with a short path, for example
+`C:\screph`. Use 7-Zip or another program that supports long paths, because File Explorer
+may fail on them. Then run `.\setup.cmd` in the folder that contains this file. You need Git
+in this case too. A copy from an archive cannot be updated with `git pull`.
 
-The script can be run again at any time. Through `winget` it installs the missing
-system tools: Git, Python 3.12.10, PowerShell 7 and 7-Zip. Then it creates the `.python`
-and `.venv` environments, installs the Python packages and checks the result. The versions
-and hashes of the packages are listed in `requirements/locks`; pip refuses a package that
-is missing from the list or has another hash. One package comes from Git, and the list
-names its exact commit. The script also
-builds the Screph Code editor if Node.js is installed, and adds the PowerShell, Python
-and Pylance extensions if VS Code is installed.
+The setup script:
 
-It may ask for administrator rights to enable long paths in Windows. If you decline,
-the setup shows a warning and continues; keep Screph in a short folder in that case.
+- installs missing system tools through `winget`: Git, Python 3.12.10, PowerShell 7 and 7-Zip;
+- creates the `.python` and `.venv` environments, installs the Python packages and checks
+  the result;
+- builds the Screph Code editor if Node.js is installed;
+- adds the PowerShell, Python and Pylance extensions to VS Code if VS Code is installed.
 
-| Option | Effect |
+You can run the script again at any time. The versions and hashes of the packages are listed
+in `requirements/locks`. If a package is not in the list or its hash does not match, pip does
+not install it. The package from Git is fixed to an exact commit.
+
+The script may ask for administrator rights to enable long paths in Windows. If you decline,
+it shows a warning and continues. In that case keep Screph in a folder with a short path.
+
+| Option | What it does |
 | --- | --- |
-| `-RuntimeOnly` | Install only the packages that the program needs: no test tools, no Screph Code packages or editor |
-| `-Run` | Start Screph after a successful check |
-| `-InstallOCR` | Also install Tesseract OCR |
-| `-SkipVSCodeExtensions` | Do not add extensions to VS Code |
-| `-DryRun` | Show the planned commands without changing anything |
+| `-RuntimeOnly` | Installs only the packages that the program itself needs. Skips test tools and the packages and editor of Screph Code |
+| `-Run` | Starts Screph after a successful check |
+| `-InstallOCR` | Also installs Tesseract OCR |
+| `-SkipVSCodeExtensions` | Does not add extensions to VS Code |
+| `-DryRun` | Shows the commands without changing anything |
 
 ## Running
 
@@ -495,52 +564,53 @@ the setup shows a warning and continues; keep Screph in a short folder in that c
 .\.venv\Scripts\python.exe main.py
 ```
 
-`main.py --help` lists the other options.
+`main.py --help` shows the other options.
 
-A project, a template or a model file (`.pt`) from someone else can contain code that
-runs with your rights. Open only those you trust.
+A project, a template or a model file (`.pt`) from someone else may contain code that will run
+with your rights. Open only files that you trust.
 
-Account sign-in, the chat with the developer and crash reports use `https://screph.com`.
-The chat and crash reports work without an account. A crash report is sent only after
-you agree to it.
+Account sign-in, the chat with the developer and crash reports work through
+`https://screph.com`. The chat and crash reports do not need an account. A crash report
+is sent only with your consent.
 
-## Changes From The Developer
+## Changes from the developer
 
-You can ask for a change in the chat with the developer, inside the program. If the
-developer prepares one, you see what it does and which files it changes, and you decide
-whether to turn it on. It works after a restart, only in this copy, and does not edit your files.
-The program accepts only a change signed with the developer's key and made for your request.
+The program has a chat with the developer where you can ask for a change. When the developer
+prepares it, the program shows what the change does and which files it affects. You decide
+whether to turn it on. The change starts working after a restart and only in this copy of
+the program, and it does not edit your files. The program accepts only changes that are
+signed with the developer's key and made for your request.
 
-If something goes wrong, start the original program:
+If something goes wrong, start the program without the changes:
 
 ```powershell
 .\.venv\Scripts\python.exe main.py --without-changes
 ```
 
-`python -m runtime.program_changes list` shows the received changes, and
-`python -m runtime.program_changes off 214` turns off the change for request 214. Use the
-Python from `.venv` here too.
+`python -m runtime.program_changes list` shows the changes you have received, and
+`python -m runtime.program_changes off 214` turns off the change for request 214.
+Both commands need the Python from `.venv`.
 
-## Checking Your Copy
+## Checking your copy
 
-`git status` and `git diff` show the edits in a cloned copy. They do not show ignored files
-and packages in `.venv`.
+`git status` and `git diff` show what has changed in a cloned copy. They do not show ignored
+files or the packages in `.venv`.
 
 ## Documentation
 
-- The **Documentation** tab of the program opens the full help from the Screph
-  website in English, Russian and Simplified Chinese. Without a network it shows
-  the saved help: a table of contents and the five main guides in the same languages.
-- [docs/README.md](docs/README.md) lists the additional guides in this repository.
+- The full help opens in the program on the **Documentation** tab. It is loaded from
+  the Screph website and is available in English, Russian and Simplified Chinese. Without
+  a network the tab shows the saved help in the same languages: a table of contents and
+  the five main guides.
+- More guides are listed in [docs/README.md](docs/README.md).
 
-## What You Need To Add
+## What you need to add
 
-The build scripts and the installer are not part of this repository: it is meant for
-running the program from source.
+This repository is meant for running the program from source. It does not contain the build
+scripts or the installer.
 
-The code editor of Screph Code is not stored here in built form. It needs Node.js: 20.19
-or later in the 20.x line, or 22.12 or later. Install Node.js and run `.\setup.cmd` again,
-or build the editor yourself:
+**Screph Code editor.** It has to be built. This takes Node.js 20.19 or later in the 20.x line,
+or 22.12 or later. Install Node.js and run `.\setup.cmd` again, or build the editor yourself:
 
 ```powershell
 cd ide_interaction\codegen\editor_host\monaco_frontend
@@ -548,29 +618,29 @@ npm.cmd ci
 npm.cmd run build
 ```
 
-Without the editor, Screph Code and the Python editor of the computer vision node do not
-open; the rest of the program works.
+Without the editor, Screph Code and the Python editor in the computer vision node do not open.
+The rest of the program works.
 
-Third-party binaries are not stored in this repository. They matter only for the
-hardware and driver input modes. Get `avrdude` and the FakerInput driver from their
+**Files for input emulation.** The repository has no third-party executables. They are needed
+only for input through a device or a driver. Get `avrdude` and the FakerInput driver from their
 publishers. The compiled Arduino firmware and its sources are in `screph_input/arduino`.
 
-The plugin development kit (CDK) is an archive built from this repository. Screph
-cannot create a new plugin without it. Build it once after installation:
+**Plugin development kit (CDK).** Screph cannot create a new plugin without it. The archive
+with the kit is built from this repository. Do it once after installation:
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\dev\export_screph_cdk.py --output application_plugins\resources\screph-cdk-v1.zip
 ```
 
-To rebuild it after a change in `docs/cdk`, delete the old archive first.
+If you change `docs/cdk` and want to build the archive again, delete the old one first.
 
 ## License
 
 Copyright (C) 2025-2026 void2byte
 
 Screph is licensed under the GNU Affero General Public License, version 3 only
-(`AGPL-3.0-only`), see [LICENSE](LICENSE). Third-party components keep their own licenses
-and notices, which are stored next to them and in
+(`AGPL-3.0-only`). See [LICENSE](LICENSE) for the text. Third-party components have their own
+licenses and notices. They are stored next to the components and in
 [third_party_notices/](third_party_notices).
 
 </details>

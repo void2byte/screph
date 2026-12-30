@@ -58,7 +58,7 @@ from voice_control.ui.settings_tabs.recognizer_settings_view_models import (
 
 # Import of the secrets encryption system
 try:
-    from secrets_config import secrets, save_secrets
+    from utils.secrets_config import secrets, save_secrets
 
     _SECRETS_AVAILABLE = True
 except ImportError:

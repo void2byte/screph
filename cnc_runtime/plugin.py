@@ -62,7 +62,7 @@ def install(host):
 
     def open_runtime(role=None):
         from .authoring_exchange import ROLES
-        from translation_manager import get_translation_manager
+        from i18n.translation_manager import get_translation_manager
         if role is not None and role not in ROLES:
             raise ValueError("Unknown CNC processing role")
         language = get_translation_manager().get_current_language()

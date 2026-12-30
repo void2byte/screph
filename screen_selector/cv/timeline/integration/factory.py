@@ -8,7 +8,6 @@ from ..adapters.error_timeline_adapter import ErrorTimelineAdapter
 from ..bridges.settings_bridge import SettingsBridge
 from ..contracts import TimelineAdapter
 from .host_context import TimelineHostContext
-from .toggle_resolver import resolve_timeline_implementation
 from .validation import (
     TimelineRuntimeValidationReport,
     validate_advanced_timeline_runtime,
@@ -25,9 +24,7 @@ class TimelineImplementationFactory:
         context: TimelineHostContext,
     ) -> TimelineAdapter:
         settings = SettingsBridge(context.settings_provider).resolve_settings()
-        implementation = resolve_timeline_implementation(settings)
-
-        if implementation == "advanced":
+        if settings.normalized_implementation() == "advanced":
             report = validate_advanced_timeline_runtime(context, settings)
             if not report.is_valid:
                 logger.error(

@@ -350,7 +350,6 @@ def test_chat_history_popup_preserves_chat_width_and_filters_navigation(qtbot, d
         observed.append(popup.isVisible())
         assert widget.chat_view.width() == width
         assert history.search.mapTo(popup, QPoint()).y() < history.entries.mapTo(popup, QPoint()).y()
-        assert not history.toggle_button.isVisible()
         history.search.setText("Второй")
         assert history.entries.count() == 1
         item = history.entries.item(0)

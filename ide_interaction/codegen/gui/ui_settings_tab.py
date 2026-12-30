@@ -61,18 +61,9 @@ def current_codegen_role_selection(settings_manager=None) -> tuple[str, str]:
         except Exception:
             pass
     try:
-        service = _profile_service(settings_manager)
-        selection = service.get_role_selection("codegen")
+        return _profile_service(settings_manager).get_role_model_choice("codegen")
     except Exception:
         return ("", "")
-    profile_id = str(selection.profile_id or "")
-    model_id = str(selection.model_id or "")
-    if profile_id and not model_id:
-        try:
-            model_id = service.get_profile(profile_id).model
-        except Exception:
-            pass
-    return profile_id, model_id
 
 
 def list_codegen_available_models(settings_manager=None):
@@ -311,10 +302,12 @@ def _save_codegen_model_selection(widget, combo_name: str = "codegen_model_combo
         # cannot silently keep routing to the native engine.  The selected
         # codegen backend itself remains unchanged, preserving explicit
         # mismatch diagnostics.
-        settings_manager.set_setting("codex_agent.source", "chatgpt")
+        if profile_id:
+            _connection_service(settings_manager).ensure_profile_for_id(profile_id)
         _profile_service(settings_manager).set_role_selection(
             "codegen", profile_id, model_id
         )
+        settings_manager.set_setting("codex_agent.source", "chatgpt")
     refresh_codegen_llm_section(widget)
     refresh_status = getattr(widget, "_check_llm_status", None)
     if callable(refresh_status):

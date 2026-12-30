@@ -356,7 +356,7 @@ def test_bridge_geometry_survives_real_api_encoding_boundary(provider, tmp_path,
         assert call.preserve_image_resolution is bool(call.image_path)
         # Exercise the existing encoding owner, stopping at a local completion
         # double; no provider connection, governed request or model is invoked.
-        return asyncio.run(runtime._ainvoke_prepared(call, profile, "unit-model"))
+        return asyncio.run(runtime._ainvoke_prepared(call, profile, "unit-model", api_key="test-only-key"))
 
     provider[0].invoke = invoke
     result = llm_bridge.run_agent_llm_chat_request(_image_request(paths), settings_manager=None)

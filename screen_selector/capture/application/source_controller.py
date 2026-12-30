@@ -795,7 +795,7 @@ class SourceController(QObject):
         message = self.tr(
             "Нельзя добавить источник на таймлайн: текущие клипы есть в памяти, но настройки источников пусты"
         )
-        logger.error(message)
+        logger.error("Cannot add a timeline source: clips are in memory but source settings are empty")
         raise RuntimeError(message)
 
     def _current_timeline_frame_count(self) -> int:
@@ -816,7 +816,7 @@ class SourceController(QObject):
         normalized_clip_id = str(clip_id or "").strip()
         if not normalized_clip_id:
             message = self.tr("Нельзя удалить клип: не передан идентификатор клипа")
-            logger.error(message)
+            logger.error("Cannot remove timeline clip: missing clip ID")
             self.error_occurred.emit(message)
             return False
 
@@ -835,7 +835,7 @@ class SourceController(QObject):
             message = self.tr("Клип таймлайна не найден: {clip_id}").format(
                 clip_id=normalized_clip_id,
             )
-            logger.error(message)
+            logger.error("Timeline clip not found: clip_id=%s", normalized_clip_id)
             self.error_occurred.emit(message)
             return False
 
@@ -850,7 +850,8 @@ class SourceController(QObject):
             message = self.tr(
                 "Нельзя удалить клип: в настройках нет активных файлов/папок источника"
             )
-            logger.error("%s; clip_id=%s", message, normalized_clip_id)
+            logger.error("Cannot remove clip: no active source files or folders in settings, clip_id=%s",
+                         normalized_clip_id)
             self.error_occurred.emit(message)
             return False
 
@@ -860,8 +861,8 @@ class SourceController(QObject):
                 "Нельзя удалить клип: экземпляр таймлайна не совпадает с текущим списком источников"
             )
             logger.error(
-                "%s; clip_id=%s clip_source=%s clip_range=%s-%s sources=%s",
-                message,
+                "Cannot remove clip: timeline does not match the current sources, "
+                "clip_id=%s clip_source=%s clip_range=%s-%s sources=%s",
                 normalized_clip_id,
                 _path_label(clip.get("source_path")),
                 clip.get("start_frame"),
@@ -920,8 +921,7 @@ class SourceController(QObject):
         if not normalized_clip_id or normalized_target_index < 0:
             message = self.tr("Нельзя переместить клип: не передан клип или позиция")
             logger.error(
-                "%s; clip_id=%s target_index=%s",
-                message,
+                "Cannot move clip: invalid clip ID or position, clip_id=%s target_index=%s",
                 normalized_clip_id,
                 target_index,
             )
@@ -943,7 +943,7 @@ class SourceController(QObject):
             message = self.tr("Клип таймлайна не найден: {clip_id}").format(
                 clip_id=normalized_clip_id,
             )
-            logger.error(message)
+            logger.error("Timeline clip not found: clip_id=%s", normalized_clip_id)
             self.error_occurred.emit(message)
             return False
 
@@ -957,7 +957,7 @@ class SourceController(QObject):
         ]
         if len(enabled_positions) <= 1:
             message = self.tr("Нельзя изменить порядок: на таймлайне меньше двух клипов")
-            logger.error("%s; clip_id=%s", message, normalized_clip_id)
+            logger.error("Cannot reorder timeline with fewer than two clips: clip_id=%s", normalized_clip_id)
             self.error_occurred.emit(message)
             return False
 
@@ -967,8 +967,8 @@ class SourceController(QObject):
                 "Нельзя переместить клип: экземпляр таймлайна не совпадает с текущим списком источников"
             )
             logger.error(
-                "%s; clip_id=%s clip_source=%s clip_range=%s-%s sources=%s",
-                message,
+                "Cannot move clip: timeline does not match the current sources, "
+                "clip_id=%s clip_source=%s clip_range=%s-%s sources=%s",
                 normalized_clip_id,
                 _path_label(clip.get("source_path")),
                 clip.get("start_frame"),
@@ -986,7 +986,7 @@ class SourceController(QObject):
             message = self.tr("Клип таймлайна не активен: {clip_id}").format(
                 clip_id=normalized_clip_id,
             )
-            logger.error(message)
+            logger.error("Timeline clip is inactive: clip_id=%s", normalized_clip_id)
             self.error_occurred.emit(message)
             return False
 

@@ -57,7 +57,7 @@ def test_late_completion_fails_before_delayed_qt_timeout(qtbot, monkeypatch):
     assert reports[0]["passed"] == 0
     assert reports[0]["requires_restart"]
     assert execution.cancelled
-    assert "лимит времени" in reports[0]["results"][0]["summary"]
+    assert "Scenario timed out after" in reports[0]["results"][0]["summary"]
     assert reports[0]["results"][0]["duration_ms"] > 11_000
     execution.completed.emit({"even_later": True})
     assert len(reports) == 1

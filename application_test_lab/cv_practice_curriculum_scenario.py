@@ -160,7 +160,7 @@ class CVPracticeCurriculumExecution(CVEdgesPracticeExecution):
                 deepcopy(self.selector.settings_manager.get_all_settings()))
 
     def _demo_presentation(self, demo):
-        from translation_manager import get_translation_manager
+        from i18n.translation_manager import get_translation_manager
         manager = get_translation_manager()
         original_language = manager.get_current_language()
         main = self.context.application.main_window

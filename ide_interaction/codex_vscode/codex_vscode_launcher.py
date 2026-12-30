@@ -151,7 +151,7 @@ def _prompt_user_for_vscode_path() -> Optional[str]:
             webbrowser.open(VSCODE_DOWNLOAD_URL)
         except Exception:
             messagebox.showerror(
-                "Ошибка",
+                translate("CodeIntegrationMessages", "Ошибка"),
                 translate(
                     "CodeIntegrationMessages",
                     "Не удалось открыть страницу загрузки Visual Studio Code.",
@@ -161,7 +161,7 @@ def _prompt_user_for_vscode_path() -> Optional[str]:
     def on_ok() -> None:
         raw_path = path_var.get().strip()
         if not raw_path:
-            messagebox.showerror("Ошибка", translate(
+            messagebox.showerror(translate("CodeIntegrationMessages", "Ошибка"), translate(
                 "CodeIntegrationMessages",
                 "Укажите путь к Code.exe или code.cmd.",
             ))
@@ -171,7 +171,7 @@ def _prompt_user_for_vscode_path() -> Optional[str]:
             resolved = _find_executable_in_directory(candidate)
             if not resolved:
                 messagebox.showerror(
-                    "Ошибка",
+                    translate("CodeIntegrationMessages", "Ошибка"),
                     translate(
                         "CodeIntegrationMessages",
                         "В указанной папке не найден исполняемый файл Visual Studio Code.",
@@ -182,7 +182,7 @@ def _prompt_user_for_vscode_path() -> Optional[str]:
         elif candidate.exists():
             selected_executable["path"] = str(candidate)
         else:
-            messagebox.showerror("Ошибка", translate(
+            messagebox.showerror(translate("CodeIntegrationMessages", "Ошибка"), translate(
                 "CodeIntegrationMessages",
                 "Указанный путь не существует.",
             ))
@@ -564,10 +564,10 @@ class CodexVSCodeInteraction(CodeInteractionBase):
 
     def open(self, workspace: Optional[Path] = None) -> bool:
         try:
-            sm = getattr(self, "settings_manager", None)
             launcher_settings = load_codex_vscode_launcher_settings(
-                sm,
+                self.settings_manager,
                 context="CodexVSCodeInteraction.open",
+                raise_on_error=True,
             )
             target_workspace = workspace
             if target_workspace is None:
@@ -632,7 +632,7 @@ class CodexVSCodeInteraction(CodeInteractionBase):
                 return True
             bridge_ready = _ensure_codex_bridge_installed(
                 launcher_settings.executable_path,
-                sm,
+                self.settings_manager,
             )
             logger.info("Codex VS Code Bridge install result=%s", bridge_ready)
             if not bridge_ready:
@@ -1029,13 +1029,6 @@ class CodexVSCodeInteraction(CodeInteractionBase):
             request_path,
         )
 
-    def _codex_bridge_log_endpoint(self) -> Optional[str]:
-        from ide_interaction.codex_vscode.bridge_log_server import (
-            get_codex_bridge_log_endpoint,
-        )
-
-        return get_codex_bridge_log_endpoint()
-
     def _codex_bridge_options_payload(
         self,
         *,
@@ -1198,6 +1191,8 @@ class CodexVSCodeInteraction(CodeInteractionBase):
             lease_owner=f"codex_vscode:{request_id}",
         )
         try:
+            from ide_interaction.codex_vscode.bridge_log_server import start_codex_bridge_log_server
+
             request_path = write_codex_chat_request(
                 workspace=Path(target_workspace),
                 message=preparation.composer_message,
@@ -1207,7 +1202,7 @@ class CodexVSCodeInteraction(CodeInteractionBase):
                 project_label=_project_label_from_path(project_json_path),
                 composer_message=preparation.composer_message,
                 attachments=preparation.bundle.attachment_paths,
-                screph_log_endpoint=self._codex_bridge_log_endpoint(),
+                screph_log_endpoint=start_codex_bridge_log_server(),
                 bridge_options=self._codex_bridge_options_payload(
                     target_workspace=target_workspace
                 ),
@@ -1380,6 +1375,8 @@ class CodexVSCodeInteraction(CodeInteractionBase):
                 write_codex_chat_request,
             )
 
+            from ide_interaction.codex_vscode.bridge_log_server import start_codex_bridge_log_server
+
             request_path = write_codex_chat_request(
                 workspace=target_workspace,
                 message=normalized_message,
@@ -1389,7 +1386,7 @@ class CodexVSCodeInteraction(CodeInteractionBase):
                 project_label=project_label,
                 attachments=attachments,
                 composer_message=composer_message,
-                screph_log_endpoint=self._codex_bridge_log_endpoint(),
+                screph_log_endpoint=start_codex_bridge_log_server(),
                 bridge_options=self._codex_bridge_options_payload(
                     target_workspace=target_workspace
                 ),

@@ -142,7 +142,7 @@ def test_external_target_read_select_receipt_then_save_and_handoff(commands, qtb
     monkeypatch.setattr(flow, "_rebuild_result_after_save", lambda *_: None)
     monkeypatch.setattr(flow, "_update_project_diagnostics_after_save", lambda *_args, **_kwargs: None)
     receiver = FixtureCodeReceiver(tmp_path, monkeypatch)
-    monkeypatch.setattr(code_tool_service, "_resolve_backend", lambda _: receiver)
+    monkeypatch.setattr(code_tool_service, "_resolve_backend", lambda _, *, selection=None: receiver)
     root = tmp_path / "host-output"
     root.mkdir()
     external = _External(commands, replace(commands.context, metadata={"delegated_output_root": str(root)},

@@ -187,27 +187,39 @@ def pan(h):
     m = layer(h)
     yield from overview(h)
     yield from _laid_out(h)
-    before, rows = _places(h), []
+    before, rows, limits = _places(h), [], []
     yield from home_close(h)
     middle = QPointF(m.width() / 2, m.height() / 2)
-    for step, notches in (("вблизи", 0), ("на среднем масштабе", 5)):
+    for step, notches, shot in (("вблизи", 0, "near"), ("на среднем масштабе", 2, "middle"), ("издалека", 3, "far")):
         for _ in range(notches):
             wheel(m, middle, -120)
             yield h.ex.wait(lambda: not m._free_wheel.running, "Шаг колеса в обзоре закончился", 10)
         yield h.ex.settle(1.5)   # pictures of this zoom are read
         for number, (dx, dy) in enumerate(((-420, 0), (-420, 0), (0, -260), (420, 120), (420, 140))):
-            start = middle - QPointF(dx / 2, dy / 2)
             centre, renders = QPointF(m._centre), m.renders
-            drag_layer(h, start, start + QPointF(dx, dy), button=Qt.MouseButton.MiddleButton)
+            # At the widest zoom two drags can exceed the width of the project.
+            # Check the exact stop at the boundary and still test a real drag back.
+            bounds = m._scene_bounds()
+            for delta in (QPointF(dx, dy), QPointF(-dx, -dy)):
+                start = middle - delta / 2
+                drag_layer(h, start, start + delta, button=Qt.MouseButton.MiddleButton)
+                goal = centre - delta / m._scale
+                expected = QPointF(min(bounds.right(), max(bounds.left(), goal.x())),
+                                   min(bounds.bottom(), max(bounds.top(), goal.y())))
+                require(near(m._centre, expected, 1e-6),
+                        f"Сдвиг {step} из {centre} на {delta}: ожидался центр {expected}, получен {m._centre}")
+                if not near(m._centre, centre, 1e-6):
+                    break
+                limits.append((step, number, round(m._scale, 2), round(bounds.width() * m._scale)))
+            require(not near(m._centre, centre, 1e-6), f"Сдвиг {step} не двигает карту")
             at_once = _look(h)
             _same_map(h, before, f"Сдвиг {step}")
-            require(not near(m._centre, centre, 1e-6), f"Сдвиг {step} не двигает карту")
             yield h.ex.settle(0.8)
             _same_map(h, before, f"После сдвига {step}")
             rows.append((step, round(_difference(at_once, _look(h)), 4), m.renders - renders))
             if number == 1:
-                _shot(h, f"pan-{'middle' if notches else 'near'}")
-    note(h, "project_map.whole.pan", changed_after_the_drag=rows, render_ms=round(m.render_ms))
+                _shot(h, f"pan-{shot}")
+    note(h, "project_map.whole.pan", changed_after_the_drag=rows, edge_stops=limits, render_ms=round(m.render_ms))
     late = [row for row in rows if row[1] > 0.03]
     require(not late, f"После сдвига карта ещё менялась (доля точек): {late}")
 

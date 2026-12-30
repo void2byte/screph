@@ -36,5 +36,8 @@ def test_sdk_export_has_only_public_contract_and_no_internal_owner_imports(tmp_p
         assert json.loads(archive.read("api-contract.json"))["contract_revision"] == 3
         assert manifest["contract_revision"] == 3
         assert "class CVResultsPort" in archive.read("typing/mode_plugins/api.pyi").decode()
+        from mode_plugins.jobs import __all__ as public_jobs
+        jobs = ast.parse(archive.read("typing/mode_plugins/jobs.pyi"))
+        assert {node.name for node in jobs.body if isinstance(node, ast.ClassDef)} == set(public_jobs)
     with pytest.raises(FileExistsError):
         export_sdk(path)

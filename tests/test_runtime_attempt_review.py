@@ -124,7 +124,7 @@ def initial_line(tmp_path, monkeypatch):
                 raise HostExit()
 
         try:
-            with current.open(mode, progress.plan, markup_revision=REVISION):
+            with history, current.open(mode, progress.plan, markup_revision=REVISION):
                 program, commands = current.bind_program(revision=REVISION, operations=operations, recognize=recognize,
                                                          history=history, context={"cycle": "panel"})
                 for unit in plan.operations:

@@ -2,11 +2,21 @@ import logging
 from pathlib import Path
 from types import SimpleNamespace
 
-from PySide6.QtCore import QObject, Qt
+from PySide6.QtCore import QEvent, Qt, QTimer
+from PySide6.QtGui import QFocusEvent
 import pytest
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 
-from voice_control.core.recognition_controller import RecognitionController
+from voice_control.session import (
+    SessionTerminal,
+    VoiceEventMetadata,
+    VoiceFailure,
+    VoiceFailureCode,
+    VoiceSessionMode,
+    VoiceSessionState,
+    VoiceTerminalStatus,
+    VOSK_CAPABILITY_DESCRIPTORS,
+)
 from voice_control.utils.focus_handler import FocusHandler
 from voice_control.ui.yandex_credentials_notifier import check_and_notify
 from voice_control.voice_annotation_widget import VoiceAnnotationWidget
@@ -14,37 +24,34 @@ from voice_control.voice_annotation_widget import VoiceAnnotationWidget
 _APP = QApplication.instance() or QApplication([])
 
 
-class _FakeButton:
-    def __init__(self):
-        self.enabled = True
-        self.text = ""
+@pytest.fixture
+def voice_runtime():
+    return SimpleNamespace(
+        settings_adapter=SimpleNamespace(
+            get_setting=lambda key, default=None, expected_type=None: default,
+        ),
+        capability_descriptors=VOSK_CAPABILITY_DESCRIPTORS,
+        get_quick_selection_availability=lambda: {},
+    )
 
-    def setEnabled(self, value):
-        self.enabled = value
 
-    def setText(self, value):
-        self.text = value
+@pytest.fixture
+def voice_widget(qtbot, voice_runtime):
+    widget = VoiceAnnotationWidget(session_runtime=voice_runtime)
+    qtbot.addWidget(widget)
+    return widget
 
 
 @pytest.mark.parametrize("open_settings", (False, True))
 def test_voice_annotation_prompt_waits_for_explicit_settings_click(
-    qtbot, open_settings
+    voice_widget, open_settings
 ):
     calls = []
-    widget = QWidget()
-    qtbot.addWidget(widget)
-    widget._opening_settings_in_progress = False
-    widget._recognizer_warning_shown = False
+    widget = voice_widget
     widget.open_settings_dialog = lambda: calls.append("opened")
-
-    VoiceAnnotationWidget._show_recognizer_settings_prompt(
-        widget,
-        icon=QMessageBox.Icon.Warning,
-        title="warn",
-        text="body",
-    )
+    widget.recognition_error.emit("provider failure")
     (dialog,) = widget._non_blocking_dialogs
-    assert widget._recognizer_warning_shown is True
+    assert dialog.informativeText() == "provider failure"
     assert not dialog.isModal() and calls == []
     if open_settings:
         (button,) = [
@@ -59,7 +66,7 @@ def test_voice_annotation_prompt_waits_for_explicit_settings_click(
     assert not widget._non_blocking_dialogs
 
 
-def test_voice_annotation_measures_until_real_audio_start(monkeypatch):
+def test_voice_annotation_measures_session_readiness(monkeypatch):
     widget = SimpleNamespace(
         _voice_invoked_at=100.0,
     )
@@ -93,59 +100,185 @@ def test_voice_widget_prefers_the_runtime_owned_settings_adapter():
     assert resolved is runtime_backend
 
 
-def test_voice_annotation_settings_close_keeps_warning_if_recognizer_missing():
-    widget = SimpleNamespace(
-        tr=lambda text: text,
-        settings_window=object(),
-        recognizer=None,
-        _recognizer_warning_shown=True,
-        _opening_settings_in_progress=True,
-        _was_hidden_for_settings=False,
-        show=lambda: None,
-        activateWindow=lambda: None,
+def test_voice_settings_button_never_starts_idle_streaming_session(voice_widget):
+    calls = []
+    voice_widget.open_settings_dialog = lambda: calls.append("opened")
+    voice_widget._session_runtime.start_session = lambda **kwargs: calls.append("started")
+    voice_widget.view.settings_button_clicked.emit()
+    assert calls == ["opened"]
+
+
+def _start_annotation(widget, calls, *, status=VoiceTerminalStatus.COMPLETED_EMPTY,
+                      session_id="first", text=""):
+    handle = SimpleNamespace(
+        session_id=session_id,
+        request=SimpleNamespace(consumer_request_id="annotation"),
+        state=VoiceSessionState.LISTENING,
     )
 
-    def _load_recognizer():
-        widget.recognizer = None
+    def subscribe(callback):
+        handle.deliver = callback
+        return SimpleNamespace(cancel=lambda: calls.append("unbound"))
 
-    widget.load_recognizer = _load_recognizer
+    def stop(result):
+        calls.append(result.value)
+        handle.state = VoiceSessionState(result.value)
+        failure = (
+            VoiceFailure(VoiceFailureCode.RECOGNITION_FAILED, "quota exceeded")
+            if result is VoiceTerminalStatus.FAILED else None
+        )
+        handle.deliver(SessionTerminal(
+            metadata=VoiceEventMetadata(
+                session_id=handle.session_id, consumer_request_id="annotation",
+                sequence=1, occurred_at=1.0, provider_id="vosk", mode=VoiceSessionMode.BATCH,
+            ),
+            status=result,
+            failure=failure,
+            final_text=text if result is VoiceTerminalStatus.COMPLETED else "",
+        ))
+        return True
 
-    VoiceAnnotationWidget._on_settings_closed(widget)
+    handle.subscribe = subscribe
+    handle.cancel = lambda: stop(VoiceTerminalStatus.CANCELLED)
+    handle.finish_input = lambda: stop(status)
+    widget._session_runtime.start_session = lambda **kwargs: handle
+    assert widget.start_voice_session(consumer_request_id="annotation") is handle
+    widget.model.is_recording = True
+    assert widget.recording_timer.isActive()
+    return handle
 
-    assert widget.recognizer is None
-    assert widget.settings_window is None
-    assert widget._opening_settings_in_progress is False
-    assert widget._recognizer_warning_shown is True
+
+@pytest.mark.parametrize("action", ["settings", "close", "finish"])
+def test_voice_widget_only_stops_the_bound_session(voice_widget, qtbot, action):
+    widget = voice_widget
+    calls = []
+    terminals = []
+    _start_annotation(widget, calls)
+    widget.open_settings_dialog = lambda: calls.append("settings")
+    widget.annotation_ready.connect(lambda text: calls.append("sent"))
+    widget.voice_session_terminal.connect(terminals.append)
+
+    if action == "settings":
+        widget.view.settings_button_clicked.emit()
+        expected = ["cancelled", "settings"]
+    elif action == "close":
+        widget.view.close_button_clicked.emit()
+        widget.close()
+        expected = ["cancelled"]
+    else:
+        widget.stop_recording(finalize_after=True)
+        expected = ["completed_empty"]
+
+    # The handle has stopped. Qt has not delivered its terminal event yet.
+    assert widget.is_recording_active()
+    widget.stop_recording()
+    assert widget.is_recording_active()
+    assert not widget.recording_timer.isActive()
+    qtbot.waitUntil(lambda: len(terminals) == 1)
+    assert calls == [*expected, "unbound"]
+    assert not widget.is_recording_active()
+    assert not widget.has_recognition_error()
 
 
-def test_voice_settings_button_never_starts_idle_streaming_session():
-    callbacks = []
-    widget = SimpleNamespace(
-        _has_active_session_runtime=lambda: False,
-        model=SimpleNamespace(is_recording=False, is_recognizing=False),
-        open_settings_dialog=lambda: callbacks.append("opened"),
-        _toggle_recording=lambda: callbacks.append("toggled"),
+def _lose_focus(widget, reason=Qt.FocusReason.OtherFocusReason):
+    QApplication.sendEvent(widget, QFocusEvent(QEvent.Type.FocusOut, reason))
+
+
+@pytest.mark.parametrize("status", [VoiceTerminalStatus.COMPLETED, VoiceTerminalStatus.FAILED])
+def test_focus_loss_finishes_the_annotation_and_never_sends_stale_text(
+    voice_widget, qtbot, status,
+):
+    widget = voice_widget
+    widget.settings_manager.get_setting = lambda key, default=None, **kwargs: (
+        "any" if key == "ui_behavior.focus_loss_scope" else default
     )
+    widget.show()
+    calls, annotations, errors = [], [], []
+    widget.annotation_ready.connect(annotations.append)
+    widget.recognition_error.connect(errors.append)
+    _start_annotation(widget, calls, status=status, text="recognized")
+    widget.model.current_text = "stale"
+    with qtbot.waitSignal(widget.voice_session_terminal):
+        _lose_focus(widget, Qt.FocusReason.MouseFocusReason)
+    assert widget.isHidden()
+    assert calls == [status.value, "unbound"]
+    if status is VoiceTerminalStatus.COMPLETED:
+        assert annotations == ["recognized"]
+        assert errors == []
+    else:
+        assert annotations == []
+        assert errors == ["quota exceeded"]
+        assert widget.model.current_text == "stale"
+        assert widget.has_recognition_error()
+        assert widget.view.text_edit.placeholderText()
+        (dialog,) = widget._non_blocking_dialogs
+        dialog.close()
 
-    VoiceAnnotationWidget._on_settings_button_clicked(widget)
 
-    assert callbacks == ["opened"]
+@pytest.mark.parametrize("in_settings", [False, True])
+def test_selector_focus_loss_respects_the_settings_panel(qtbot, voice_runtime, in_settings):
+    host = QWidget()
+    host.setObjectName("screen_selector_settings" if in_settings else "screen_selector")
+    qtbot.addWidget(host)
+    widget = VoiceAnnotationWidget(host, session_runtime=voice_runtime)
+    host.show()
+    calls = []
+    _start_annotation(widget, calls)
+    if in_settings:
+        _lose_focus(widget)
+        assert calls == []
+        assert widget.isVisible()
+        widget.close()
+        assert calls == ["cancelled"]
+    else:
+        with qtbot.waitSignal(widget.voice_session_terminal):
+            _lose_focus(widget)
+        assert calls == ["completed_empty", "unbound"]
+        assert widget.isHidden()
 
 
-def test_voice_settings_button_cancels_batch_before_opening_dialog():
-    callbacks = []
-    widget = SimpleNamespace(
-        _has_active_session_runtime=lambda: False,
-        model=SimpleNamespace(is_recording=True, is_recognizing=False),
-        streaming_controller=SimpleNamespace(is_streaming_active=lambda: False),
-        discard_current_recording_result=lambda: callbacks.append("discard"),
-        stop_recording=lambda: callbacks.append("stop"),
-        open_settings_dialog=lambda: callbacks.append("opened"),
+@pytest.mark.parametrize("context", ["disabled", "outside_selector", "message"])
+def test_focus_loss_leaves_recording_in_protected_context(voice_widget, context):
+    widget = voice_widget
+    settings = {
+        "ui_behavior.auto_hide_on_focus_loss": context != "disabled",
+        "ui_behavior.focus_loss_scope": "screen_selector_only" if context == "outside_selector" else "any",
+    }
+    widget.settings_manager.get_setting = lambda key, default=None, **kwargs: settings.get(key, default)
+    widget.set_message_mode(context == "message")
+    widget.show()
+    calls = []
+    _start_annotation(widget, calls)
+    _lose_focus(widget)
+    assert widget.has_active_voice_session()
+    assert widget.view.message_mode == (context == "message")
+    assert widget.isVisible()
+    assert calls == []
+    widget.close()
+    assert calls == ["cancelled"]
+
+
+def test_delayed_focus_loss_cannot_finish_a_replacement_session(voice_widget, qtbot):
+    widget = voice_widget
+    widget.settings_manager.get_setting = lambda key, default=None, **kwargs: (
+        "any" if key == "ui_behavior.focus_loss_scope" else default
     )
-
-    VoiceAnnotationWidget._on_settings_button_clicked(widget)
-
-    assert callbacks == ["discard", "stop", "opened"]
+    widget.show()
+    calls = []
+    _start_annotation(widget, calls)
+    _lose_focus(widget, Qt.FocusReason.MouseFocusReason)
+    with qtbot.waitSignal(widget.voice_session_terminal):
+        widget.view.close_button_clicked.emit()
+    assert calls == ["cancelled", "unbound"]
+    widget.show()
+    _start_annotation(widget, calls, session_id="second")
+    # Deliver the original deferred click before checking the replacement.
+    marker = QTimer(widget)
+    marker.setSingleShot(True)
+    with qtbot.waitSignal(marker.timeout):
+        marker.start(180)
+    assert calls == ["cancelled", "unbound"]
+    assert widget.has_active_voice_session()
 
 
 def test_voice_annotation_widget_detects_google_streaming_mode():
@@ -165,64 +298,6 @@ def test_voice_annotation_widget_detects_google_streaming_mode():
     )
 
     assert VoiceAnnotationWidget._is_streaming_mode_selected(widget) is True
-
-
-def test_voice_annotation_widget_empty_audio_tuple_does_not_start_recognition():
-    recognition_calls = []
-    widget = SimpleNamespace(
-        audio_capture=SimpleNamespace(
-            get_recorded_data=lambda: (b"", 16000, 1, 2),
-        ),
-        model=SimpleNamespace(
-            is_recording=True,
-            auto_recognition_enabled=True,
-            current_text="",
-            error_message="",
-        ),
-        recognition_controller=SimpleNamespace(
-            recognize_audio_data=lambda audio_data: recognition_calls.append(audio_data)
-        ),
-        _discard_recording_on_stop=False,
-        _finalize_after_recognition=False,
-        _is_streaming_mode_selected=lambda: False,
-        tr=lambda text: text,
-    )
-
-    VoiceAnnotationWidget._on_recording_stopped(widget)
-
-    assert widget.model.is_recording is False
-    assert recognition_calls == []
-    assert widget.model.error_message == ""
-    assert widget._finalize_after_recognition is False
-
-
-def test_voice_annotation_widget_cancelled_recording_does_not_start_recognition():
-    recognition_calls = []
-    widget = SimpleNamespace(
-        audio_capture=SimpleNamespace(
-            get_recorded_data=lambda: (b"audio", 16000, 1, 2),
-        ),
-        model=SimpleNamespace(
-            is_recording=True,
-            auto_recognition_enabled=True,
-            current_text="",
-            error_message="",
-        ),
-        recognition_controller=SimpleNamespace(
-            recognize_audio_data=lambda audio_data: recognition_calls.append(audio_data)
-        ),
-        _discard_recording_on_stop=True,
-        _finalize_after_recognition=True,
-        _is_streaming_mode_selected=lambda: False,
-        tr=lambda text: text,
-    )
-
-    VoiceAnnotationWidget._on_recording_stopped(widget)
-
-    assert widget.model.is_recording is False
-    assert recognition_calls == []
-    assert widget._discard_recording_on_stop is False
-    assert widget._finalize_after_recognition is False
 
 
 def test_voice_annotation_widget_exposes_public_presenter_state_contract():
@@ -327,71 +402,3 @@ def test_focus_handler_load_settings_works_without_widget_qcoreapplication_attr(
 
     assert handler.auto_hide_on_focus_loss is False
     assert handler.focus_loss_scope == "any"
-
-
-def test_recognition_controller_error_path_works_without_qcoreapplication_attr():
-    emitted_errors = []
-    view_calls = []
-    owner = SimpleNamespace(
-        logger=logging.getLogger("test-recognition-controller"),
-        recognition_error=SimpleNamespace(
-            emit=lambda message: emitted_errors.append(message)
-        ),
-        _finalize_after_recognition=False,
-    )
-    view = SimpleNamespace(show_text_edit=lambda visible: view_calls.append(visible))
-    model = SimpleNamespace(is_recognizing=True, error_message=None)
-
-    controller = RecognitionController(owner, lambda: None, view, model)
-    controller._on_recognition_error("boom")
-
-    assert model.is_recognizing is False
-    assert model.error_message == "Ошибка распознавания: boom"
-    assert view_calls == [True]
-    assert emitted_errors == ["boom"]
-
-
-def test_recognition_controller_ignores_empty_audio_tuple_before_worker_start():
-    view_calls = []
-    owner = SimpleNamespace(logger=logging.getLogger("test-recognition-controller"))
-    view = SimpleNamespace(
-        show_text_edit=lambda visible: view_calls.append(("show", visible)),
-        setMinimumHeight=lambda height: view_calls.append(("height", height)),
-        resize=lambda width, height: view_calls.append(("resize", width, height)),
-        width=lambda: 100,
-        set_placeholder_text=lambda text: view_calls.append(("placeholder", text)),
-    )
-    model = SimpleNamespace(is_recognizing=True, error_message=None)
-
-    controller = RecognitionController(
-        owner,
-        lambda: SimpleNamespace(recognize_audio_data=lambda *_args: None),
-        view,
-        model,
-    )
-    controller.recognize_audio_data((b"", 16000, 1, 2))
-
-    assert model.is_recognizing is False
-    assert model.error_message is None
-    assert view_calls == []
-
-
-def test_recognition_controller_is_qobject_for_queued_worker_signals():
-    controller = RecognitionController(
-        SimpleNamespace(),
-        lambda: None,
-        SimpleNamespace(),
-        SimpleNamespace(),
-    )
-
-    assert isinstance(controller, QObject)
-
-
-def test_voice_controllers_do_not_use_missing_qcoreapplication_attr():
-    checked_files = [
-        Path("voice_control/core/recognition_controller.py"),
-        Path("voice_control/streaming/voice_streaming_controller.py"),
-    ]
-
-    for path in checked_files:
-        assert "self.QCoreApplication.translate" not in path.read_text(encoding="utf-8")

@@ -15,6 +15,7 @@ from screen_selector.cv.async_ops.original_target import OriginalTargetGuard, ed
 from screen_selector.cv.async_ops.work_request import submit_panel_work
 from screen_selector.cv.auto_tune.background_contracts import BackgroundCVTarget, canonical_json
 from screen_selector.cv.results.persistence_inputs import CVApplyPersistenceAdmission
+from screen_selector.selector.application.change_author import changing_as, current_author
 from screen_selector.selector.application.background_cv_target import (
     element_processing_identity, element_source_identity, project_identity,
 )
@@ -196,15 +197,18 @@ def save_series_async(panel, *, series_kind, primary_output_kind, preview=None,
         token.checkpoint()
         return {"metadata": metadata, "entry": entry, "region_rgba": region_rgba}
 
+    author = current_author()
+
     def finished(result):
         accepted = False
         try:
             if result.status is not JobStatus.SUCCEEDED:
                 return
             from screen_selector.selector.application.background_cv_publication import publish_prepared_cv_series
-            publish_prepared_cv_series(panel.mw, guard=guard, entry=result.value["entry"],
-                                       replace_image_path=replace_image_path,
-                                       region_rgba=result.value["region_rgba"], series_kind=series_kind)
+            with changing_as(author):
+                publish_prepared_cv_series(panel.mw, guard=guard, entry=result.value["entry"],
+                                           replace_image_path=replace_image_path,
+                                           region_rgba=result.value["region_rgba"], series_kind=series_kind)
             saver._emit_result_persisted(panel, result.value["metadata"])
             accepted = True
         except (ValueError, RuntimeError):

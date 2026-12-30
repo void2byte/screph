@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Protocol
 
 from .paths import validate_artifact_ref, validate_project_artifact_root
-from .storage import ArtifactStore
+from .storage import ArtifactReader
 
 
 class ProjectFileView(Protocol):
@@ -32,7 +32,7 @@ def require_view_project(path: str | Path, view: ProjectFileView | None) -> None
 
 
 class ProjectViewArtifactReader:
-    """The small ArtifactStore read interface used by saved CV references."""
+    """Read existing CV references without acquiring publication locks."""
 
     def __init__(self, view: ProjectFileView, artifact_root: str):
         self._view = view
@@ -41,4 +41,4 @@ class ProjectViewArtifactReader:
     def read_bytes(self, ref: str, *, max_bytes: int) -> bytes:
         relative = self._artifact_root + "/" + validate_artifact_ref(ref)
         path = Path(self._view.resolve_project_ref(relative))
-        return ArtifactStore(path.parent).read_bytes(path.name, max_bytes=max_bytes)
+        return ArtifactReader(path.parent).read_bytes(path.name, max_bytes=max_bytes)

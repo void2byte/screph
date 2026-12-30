@@ -9,6 +9,8 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from .protocol import DIRECT_MOVE_MAX_STEP, HID_REPORT_MAX_MOVE_STEP
+
 logger = logging.getLogger("ArduinoHidTransport")
 
 REPORT_SIZE = 32
@@ -22,6 +24,9 @@ COMMAND_RELEASE_ALL = 0xF2
 COMMAND_ENTER_BOOTLOADER = 0xF3
 
 STATUS_OK = 0
+STATUS_USB_WRITE_FAILED = 4
+CAP_MOVE_LIMIT = 0x0020
+CAP_EXECUTION_US = 0x0040
 DEFAULT_ACK_TIMEOUT_MS = 500
 HEARTBEAT_INTERVAL_SECONDS = 0.5
 COMMAND_MOVE = 0
@@ -31,6 +36,7 @@ FEATURE_MAILBOX_REUSE_SECONDS = 0.05
 # The firmware answers within about a millisecond of SET. A GET_REPORT blocks for
 # a USB frame fraction by itself, so the first re-reads need no extra sleep.
 FEATURE_IMMEDIATE_REPOLLS = 2
+FEATURE_FAST_POLL_WINDOW_S = 0.001
 
 
 class HidTransportError(RuntimeError):
@@ -211,8 +217,10 @@ class HidCommandTransport:
         self._last_contact = float("-inf")
         self._mailbox: bytes | None = None
         self._mailbox_at = 0.0
-        self.exchange_totals = self._new_exchange_totals()
+        self.move_totals = self._new_exchange_totals()
+        self.control_totals = self._new_exchange_totals()
         self.capabilities = 0
+        self.move_limit = HID_REPORT_MAX_MOVE_STEP
 
     @property
     def is_open(self) -> bool:
@@ -267,6 +275,10 @@ class HidCommandTransport:
         device.set_nonblocking(0)
         response = self._exchange(COMMAND_HELLO, timeout_ms=1000)
         self.capabilities = response[5] | (response[6] << 8)
+        if self.capabilities & CAP_MOVE_LIMIT:
+            if not HID_REPORT_MAX_MOVE_STEP <= response[7] <= 127:
+                raise HidTransportError(f"Invalid Arduino HID movement limit: {response[7]}")
+            self.move_limit = min(response[7], DIRECT_MOVE_MAX_STEP)
 
     def close(self, *, send_release: bool = True) -> None:
         with self._lifecycle_lock:
@@ -299,6 +311,7 @@ class HidCommandTransport:
                         else:
                             self._device = None
                             self.capabilities = 0
+                            self.move_limit = HID_REPORT_MAX_MOVE_STEP
                 elif self._release_required and not self._release_confirmed:
                     errors.append(HidTransportError("Arduino HID held-input release is unconfirmed"))
             try:
@@ -389,6 +402,9 @@ class HidCommandTransport:
                 with self._io_lock:
                     if stop.is_set() or not self.is_open:
                         return
+                    # A queued MOVE may have refreshed the watchdog while we waited.
+                    if time.monotonic() - self._last_contact < HEARTBEAT_INTERVAL_SECONDS:
+                        continue
                     self._exchange(COMMAND_HEARTBEAT, timeout_ms=250)
             except Exception:
                 logger.exception("Arduino HID heartbeat failed")
@@ -398,7 +414,10 @@ class HidCommandTransport:
     def _new_exchange_totals() -> dict:
         """Memory-only stage clock of this handle's exchanges; never logged per frame."""
         return dict(exchanges=0, snapshots_reused=0, snapshot_s=0.0, admission_s=0.0, set_s=0.0,
-                    ack_s=0.0, ack_polls=0, stale_acks=0)
+                    ack_s=0.0, ack_polls=0, stale_acks=0, invalid_acks=0,
+                    ack_first=0, ack_second=0, ack_third=0, ack_fourth_or_later=0,
+                    fast_repolls=0, stale_waits=0, stale_wait_s=0.0, firmware_samples=0,
+                    firmware_us=0, usb_write_failures=0)
 
     @staticmethod
     def _check_ack_deadline(deadline: float, command: int) -> None:
@@ -496,7 +515,7 @@ class HidCommandTransport:
             report_id = int(self.selector.control_report_id) & 0xFF
             feature_control = self.selector.control_method == "feature"
             cached = None
-            totals = self.exchange_totals
+            totals = self.move_totals if command == COMMAND_MOVE else self.control_totals
             totals['exchanges'] += 1
             stage_started = time.perf_counter()
             # Unknown again until this exchange is confirmed: a failure leaves
@@ -563,21 +582,22 @@ class HidCommandTransport:
             stage_started = stage_now
             read_size = REPORT_SIZE + (1 if report_id else 0)
             stale_polls = 0
+            polls = 0
             while True:
                 self._check_ack_deadline(deadline, command)
-                remaining_ms = max(1, int((deadline - time.monotonic()) * 1000))
                 totals['ack_polls'] += 1
+                polls += 1
                 if feature_control:
                     raw = bytes(device.get_feature_report(report_id, read_size))
                 else:
+                    remaining_ms = max(1, int((deadline - time.monotonic()) * 1000))
                     raw = bytes(device.read(read_size, remaining_ms))
                 self._check_ack_deadline(deadline, command)
-                if not raw:
-                    if feature_control:
-                        self._feature_poll_wait(deadline)
-                    continue
-                payload = _response_payload(raw, report_id)
-                if payload is None or not _valid_ack(payload):
+                payload = _response_payload(raw, report_id) if raw else None
+                # Only a byte-identical, previously CRC-checked snapshot can skip
+                # revalidation. Its sequence was excluded above, so it cannot win.
+                if payload is None or (payload != cached and not _valid_ack(payload)):
+                    totals['invalid_acks'] += 1
                     if feature_control:
                         self._feature_poll_wait(deadline)
                     continue
@@ -589,19 +609,41 @@ class HidCommandTransport:
                     totals['stale_acks'] += 1
                     stale_polls += 1
                     if feature_control and stale_polls > FEATURE_IMMEDIATE_REPOLLS:
+                        now = time.perf_counter()
+                        # One extra GET only for a still-unchanged MOVE mailbox
+                        # within the first millisecond. Never repeat SET.
+                        if (command == COMMAND_MOVE and raw == cached and
+                                polls == FEATURE_IMMEDIATE_REPOLLS + 1 and
+                                now - stage_started < FEATURE_FAST_POLL_WINDOW_S):
+                            totals['fast_repolls'] += 1
+                            continue
+                        totals['stale_waits'] += 1
                         self._feature_poll_wait(deadline)
+                        totals['stale_wait_s'] += time.perf_counter() - now
                     continue
                 if raw[4] != (command & 0xFF):
                     raise HidTransportError(
                         "Arduino HID ACK command mismatch: "
                         f"expected=0x{command:02X} received=0x{raw[4]:02X}"
                     )
+                stage_now = time.perf_counter()
+                totals['ack_s'] += stage_now - stage_started
+                bucket = ('ack_first', 'ack_second', 'ack_third', 'ack_fourth_or_later')[min(polls, 4) - 1]
+                totals[bucket] += 1
+                self.last_exchange_diagnostic.update(ack_polls=polls, status=raw[3])
+                if self.capabilities & CAP_EXECUTION_US:
+                    execution_us, = struct.unpack_from("<I", raw, 8)
+                    self.last_exchange_diagnostic['firmware_us'] = execution_us
+                    totals['firmware_samples'] += 1
+                    totals['firmware_us'] += execution_us
+                if raw[3] == STATUS_USB_WRITE_FAILED:
+                    totals['usb_write_failures'] += 1
+                    raise HidTransportError(
+                        f"Arduino HID USB write failed for command 0x{command:02X}; delivery uncertain")
                 if raw[3] != STATUS_OK:
                     raise HidTransportError(
                         f"Arduino HID command 0x{command:02X} failed with status {raw[3]}"
                     )
-                stage_now = time.perf_counter()
-                totals['ack_s'] += stage_now - stage_started
                 self._mailbox, self._mailbox_at = bytes(raw), stage_now
                 return raw
 

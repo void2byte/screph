@@ -57,16 +57,16 @@ def prepare(commands, manager):
     return revision, token
 
 
-def test_delayed_preview_rebases_once_and_retains_strict_old_revision(commands):
+def test_delayed_preview_rebases_once_and_names_the_frame_it_was(commands):
     manager = install_capture(commands)
     previous, token = prepare(commands, manager)
     assert commands.service.consume_source_frame_transition(token) is None
     publish(commands, manager)
-    with pytest.raises(ElementCommandError, match="project changed"):
-        commands.service.require_turn_revision(previous)
+    with pytest.raises(ElementCommandError, match="Another frame"):
+        commands.service.require_turn_frame(previous)
     current = commands.service.consume_source_frame_transition(token)
-    commands.service.require_turn_revision(current)
-    assert current.markup_digest == previous.markup_digest
+    commands.service.require_turn_frame(current)
+    assert current.matches(previous)
     assert current.source_revision == previous.source_revision + 1
     with pytest.raises(ElementCommandError, match="already consumed"):
         commands.service.consume_source_frame_transition(token)

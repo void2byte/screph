@@ -312,7 +312,7 @@ def _snippet_prompt_segmentation_merge() -> MethodFlowClipboardPackage:
         new_graph_edge(prompt_source.id, "point", sam.id, "point"),
         new_graph_edge(image_source.id, "image", threshold.id, "image"),
         new_graph_edge(sam.id, "mask", merge.id, "masks"),
-        new_graph_edge(threshold.id, "mask", merge.id, "masks"),
+        new_graph_edge(threshold.id, "mask", merge.id, "masks", input_order=1),
         new_graph_edge(merge.id, "mask", result.id, "mask"),
     ]
     frame = _make_frame(

@@ -27,7 +27,8 @@ def configure_from_environment():
             return path
         try:
             level = getattr(logging, os.environ.get("SCREPH_INPUT_LOG_LEVEL", "DEBUG").upper(), logging.DEBUG)
-            handler = logging.FileHandler(path, encoding="utf-8", delay=True)
+            # A deferred open can raise during a device report, outside this setup guard.
+            handler = logging.FileHandler(path, encoding="utf-8")
             handler.setFormatter(logging.Formatter(
                 "%(asctime)s.%(msecs)03d pid=%(process)d %(threadName)s %(name)s %(levelname)s %(message)s",
                 "%Y-%m-%dT%H:%M:%S"))

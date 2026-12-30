@@ -237,7 +237,10 @@ _DEFAULT_ACTION_SPECS: tuple[ActionSpec, ...] = (
         kind="cv.patch_graph_spec",
         competence="cv",
         title="Patch current CV graph spec",
-        summary="For a python_code node read cv.describe_operation(category='node', key='python_code'). Use publish_code with node_id, expected_source_revision (0 for a new node) and source. Connect the declared ports in the same batch, then request cv.review_pipeline_code separately.",
+        summary="Use insert_node with edge_id and input_port_key/output_port_key on the new node. "
+                "Set input_order on connect or move_edge to order a list. Edit nested bodies using patch_definition "
+                "with node_id, expected_revision and operations. Use update_node for arguments. "
+                "For a python_code node read cv.describe_operation(category='node', key='python_code'). Use publish_code with node_id, expected_source_revision (0 for a new node) and source. Connect the declared ports in the same batch, then request cv.review_pipeline_code separately.",
         risk_level=ActionRiskLevel.MEDIUM,
         permission_required=True,
         required_input_keys=("operations",),

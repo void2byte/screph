@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 
 from mode_plugins.api import ImageSnapshot
-from welding.model import Parameters, Review, Source
-from welding.platform_export import bundle_files, export_bundle, validate_bundle
+from mode_plugins.welding.model import Parameters, Review, Source
+from mode_plugins.welding.platform_export import bundle_files, export_bundle, validate_bundle
 
 
 def reviewed():
@@ -129,7 +129,7 @@ def test_windows_sharing_retry_never_overwrites_destination(tmp_path, monkeypatc
 
 def test_workspace_prepares_current_bundle_and_rejects_changed_evidence(qtbot, qt_application, tmp_path):
     from tests.welding.test_workspace import Host
-    from welding.widgets import WeldingWorkspace
+    from mode_plugins.welding.widgets import WeldingWorkspace
     host = Host()
     qtbot.addWidget(host.parent)
     workspace = WeldingWorkspace(host)

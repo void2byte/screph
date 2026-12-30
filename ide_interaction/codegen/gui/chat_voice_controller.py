@@ -5,7 +5,7 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import QApplication, QTextEdit, QWidget
 
@@ -51,13 +51,13 @@ class ChatVoiceController:
             self._dispose_widget(widget)
 
         self._set_status(
-            self._translate("Инициализация голосового ввода..."),
+            self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "Инициализация голосового ввода...")),
             color="gray",
         )
         QApplication.processEvents()
         if self._session_runtime is None:
             self._set_status(
-                self._translate("Голосовой runtime не был подключён"),
+                self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "Голосовой runtime не был подключён")),
                 color="red",
             )
             return
@@ -67,7 +67,7 @@ class ChatVoiceController:
         except Exception as exc:
             logger.warning("Failed to create voice dictation widget: %s", exc)
             self._set_status(
-                self._translate("Голосовой ввод недоступен"),
+                self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "Голосовой ввод недоступен")),
                 color="red",
             )
             return
@@ -81,13 +81,13 @@ class ChatVoiceController:
             widget.open_as_window(stay_on_top=True)
             widget.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
             self._schedule_recording_start(widget)
-            self._set_status(self._translate("Готов к диктовке"), color="green")
+            self._set_status(self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "Готов к диктовке")), color="green")
         except Exception as exc:
             logger.warning("Failed to open voice dictation widget: %s", exc)
             self.cancel()
             self._dispose_widget(widget)
             self._set_status(
-                self._translate("Не удалось открыть окно диктовки"),
+                self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "Не удалось открыть окно диктовки")),
                 color="red",
             )
 
@@ -140,7 +140,7 @@ class ChatVoiceController:
         )
         if handle is None:
             self._set_status(
-                self._translate("Не удалось запустить голосовую сессию"),
+                self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "Не удалось запустить голосовую сессию")),
                 color="red",
             )
             return
@@ -186,10 +186,13 @@ class ChatVoiceController:
             detail = (
                 event.failure.message
                 if event.failure is not None
-                else self._translate("Неизвестная ошибка голосовой сессии")
+                else self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "Неизвестная ошибка голосовой сессии"))
             )
             self._set_status(
-                self._translate("Ошибка диктовки: {detail}").format(detail=detail),
+                self._translate(QT_TRANSLATE_NOOP(
+                    "CodegenWidget",
+                    "Ошибка диктовки: {detail}",
+                )).format(detail=detail),
                 color="red",
             )
         widget = self._widget

@@ -122,11 +122,16 @@ def render(labels, size):
         return None
     import numpy as np
 
-    pixels = np.asarray(image.crop(box), dtype=np.uint16)
-    alpha = pixels[..., 3:4]
-    premultiplied = (pixels[..., :3] * alpha // 255).astype(np.uint8)
-    bgra = np.concatenate([premultiplied[..., ::-1], alpha.astype(np.uint8)], axis=2)
-    return (box[0], box[1], box[2] - box[0], box[3] - box[1]), np.ascontiguousarray(bgra)
+    rgba = np.asarray(image.crop(box))
+    pixels = rgba.reshape(-1, 4)
+    # Two distant labels can span the whole screen. Transparent pixels already have
+    # the correct premultiplied value in the cleared output, including their RGB.
+    bgra = np.zeros_like(pixels)
+    visible = np.flatnonzero(pixels[:, 3])
+    colors = pixels[visible].astype(np.uint16)
+    bgra[visible, :3] = colors[:, 2::-1] * colors[:, 3:4] // 255
+    bgra[visible, 3] = colors[:, 3]
+    return (box[0], box[1], box[2] - box[0], box[3] - box[1]), bgra.reshape(rgba.shape)
 
 
 class OverlayWindow:

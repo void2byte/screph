@@ -14,13 +14,11 @@ computer publishes and evaluates, on pixels a client sent:
 A revision is a private copy of the project document: the published file may
 be replaced while a client still runs on the revision it started with. Saved
 Python steps are never executed for a network client. Nothing a client sent is
-written to disk. A frame sent to ``/evaluate`` stays in memory for at most
-``FRAME_HOLD_S`` after its last use, keyed by its SHA-256 and the client's
-address, so further elements of the same observation name the frame instead of
-sending its pixels again (with 4.7 evaluations per frame the mean client call
-fell from 137 ms to 80 ms). Each client keeps its own
-``MAX_HELD_FRAMES_PER_CLIENT`` frames, so a busy client does not push out the
-frames of another one. Other pixels live in memory for one request.
+written to disk. A frame sent to ``/evaluate`` can be reused for
+``FRAME_HOLD_S`` after its last use, by shape and either a server-issued ID
+or a verified SHA-256 within one address and CV session. All sessions on one address share the same quota.
+Other pixels live in memory for one request. Text results and explicitly
+tracked template placements may retain digests and small results, never images.
 
 The project lock covers revision and frame bookkeeping only. A bounded pool shares
 independent CV jobs between callers. Each job keeps a local reference to its
@@ -43,12 +41,17 @@ import uuid
 
 import numpy as np
 
-from screph_client.contracts import (MAX_JOBS, MAX_PREPARE_TIMEOUT_S, MAX_PREPARED_SUBJECTS, MAX_TIMEOUT_S,
-                                     MIN_TIMEOUT_S, RECOGNITION_SCHEMA, RecognitionError, project_name)
+from screph_client import framing
+from screph_client.contracts import (DEFAULT_FRAME_MODE, FRAME_MODES, MAX_JOBS, MAX_PREPARE_TIMEOUT_S,
+                                     MAX_PREPARED_SUBJECTS, MAX_TIMEOUT_S, MIN_TIMEOUT_S, RECOGNITION_SCHEMA,
+                                     RecognitionError, observation_frame_id, project_name, valid_frame_id,
+                                     valid_frame_shape, valid_sha256)
 from screph_client.framing import decode_arrays, encode_arrays, encodings, unpack
 from vision.ocr_lan_server import RouteRefusal
 
 from .recognition_pool import DEFAULT_LANES, PoolStopped, RecognitionPool
+from .recognition_reuse import ResultCache, reuse_options
+from vision.cv_algorithms.template_tracking import TemplateTrack, pixel_digest
 
 # Stock methods a client may run with its own parameters. Other modes, pipelines,
 # graphs and Python steps are reachable only as bindings saved in a published project.
@@ -59,10 +62,19 @@ MAX_TIMELINE_SOURCES = 50_000
 MAX_SOURCE_IMAGE_BYTES = 32 * 1024 * 1024
 ARRAY_KEY = "$array"
 _READ_ATTEMPTS = 5
-# Frames a client may name by SHA-256 instead of sending them again: per client and in all.
+# Reusable frame limits per IP and across the server.
 FRAME_HOLD_S = 30.0
 MAX_HELD_FRAMES_PER_CLIENT = 8
 MAX_HELD_FRAMES = 16
+
+
+@dataclass(frozen=True, slots=True)
+class _FrameKey:
+    address: str
+    session: str
+    shape: tuple[int, ...]
+    mode: str
+    identity: str
 
 
 class _SourceView:
@@ -92,7 +104,7 @@ class _SourceView:
 class _Revision:
     name: str
     sha256: str
-    directory: Path
+    directory: Path | None
     path: Path
     view: _SourceView
     document: bytes
@@ -124,10 +136,6 @@ def _jsonable(value, depth=0):
     return None
 
 
-def _is_sha256(value) -> bool:
-    return type(value) is str and len(value) == 64 and all(ch in "0123456789abcdef" for ch in value)
-
-
 def _restore_arrays(value, arrays):
     if isinstance(value, dict):
         if set(value) == {ARRAY_KEY}:
@@ -156,9 +164,13 @@ def _remove_dead_snapshots(root: Path) -> None:
 
 
 class ProjectRecognition:
-    def __init__(self, projects, snapshot_root, *, text_recognizer=None, text_backends=(), clock=time.monotonic,
-                 lifecycle="standalone", cv_lanes=DEFAULT_LANES, on_wait=None):
+    def __init__(self, projects, snapshot_root, *, pinned_projects=None, text_recognizer=None, text_backends=(), clock=time.monotonic,
+                 lifecycle="standalone", cv_lanes=DEFAULT_LANES, cv_max_lanes=None, on_wait=None,
+                 reuse=None):
         """``projects``: published name -> project document path.
+
+        For a read-only release pass snapshot_root=None and pinned_projects mapping
+        every name to its expected SHA-256. The source is then the snapshot.
 
         ``text_recognizer`` is this computer's neural recognizer
         (``recognize(image, *, backend, command, timeout_sec, execution)``);
@@ -168,17 +180,30 @@ class ProjectRecognition:
             raise ValueError("Invalid recognition service lifecycle")
         self._lifecycle = lifecycle
         self._projects = {project_name(name): Path(path) for name, path in dict(projects).items()}
-        self._root = Path(snapshot_root)
+        self._root = None if snapshot_root is None else Path(snapshot_root)
+        self._pins = dict(pinned_projects or {})
+        if self._root is None:
+            if (not self._pins or self._pins.keys() != self._projects.keys()
+                    or not all(map(valid_sha256, self._pins.values()))):
+                raise ValueError("Read-only projects require an exact digest for each name")
+        elif pinned_projects is not None:
+            raise ValueError("Choose either a mutable publication or a read-only release")
         self._text_recognizer, self._text_backends = text_recognizer, tuple(text_backends)
         self._clock = clock
-        self._cv = RecognitionPool(cv_lanes, on_wait=on_wait)
+        policy = self._policy = reuse_options(reuse)
+        self._reuse = ResultCache(clock, policy["reuse_ttl_s"], capacity=policy["reuse_entries"],
+                                  max_bytes=policy["reuse_mib"] << 20)
+        self._cv = RecognitionPool(cv_lanes, max_lanes=cv_max_lanes, on_wait=on_wait)
         self._lock = threading.Lock()
         self._prepare_lock = threading.Lock()
         self._revisions: dict[str, dict[str, _Revision]] = {name: {} for name in self._projects}
-        # (client address, frame SHA-256) -> [frame, last use]; touched under the lock only.
-        self._frames: OrderedDict[tuple[str, str], list] = OrderedDict()
+        # Each entry holds [frame, last use], touched under the lock only.
+        self._frames: OrderedDict[_FrameKey, list] = OrderedDict()
+        self._frame_generation = uuid.uuid4().hex
+        self._frame_number = 0
         self._closed = False
-        _remove_dead_snapshots(self._root)
+        if self._root is not None:
+            _remove_dead_snapshots(self._root)
 
     # --- composition -------------------------------------------------------
     def routes(self):
@@ -196,7 +221,8 @@ class ProjectRecognition:
         return dict(schema=RECOGNITION_SCHEMA, projects=projects, cv_workers=self._cv.status(),
                     encodings=list(encodings()),
                     explicit_modes=sorted(EXPLICIT_MODES), text=self._text_recognizer is not None,
-                    frame_hold_s=FRAME_HOLD_S, lifecycle=self._lifecycle)
+                    frame_modes=list(FRAME_MODES), default_frame_mode=DEFAULT_FRAME_MODE,
+                    frame_hold_s=FRAME_HOLD_S, lifecycle=self._lifecycle, reuse=dict(self._policy))
 
     def worker_snapshot(self):
         """Local service operator only. The signed LAN status keeps aggregate counts."""
@@ -209,40 +235,36 @@ class ProjectRecognition:
         with self._lock:
             for held in self._revisions.values():
                 for revision in held.values():
-                    shutil.rmtree(revision.directory, ignore_errors=True)
+                    if revision.directory is not None:
+                        shutil.rmtree(revision.directory, ignore_errors=True)
                 held.clear()
             self._frames.clear()
+            self._reuse.close()
 
     # --- frames held between requests (called under the lock) ----------------
     def _expire_frames(self):
         now = self._clock()
-        for key in [key for key, (_, used) in self._frames.items() if now - used > FRAME_HOLD_S]:
+        for key in [key for key, (_, used) in self._frames.items() if now - used >= FRAME_HOLD_S]:
             del self._frames[key]
 
-    def _hold_frame(self, client, frame, claimed):
-        from .project_cv import frame_sha256
-
-        # The decoded frame owns read-only bytes: its digest is computed once and reused by evaluate.
-        digest = frame_sha256(frame)
-        if claimed is not None and claimed != digest:
-            raise RouteRefusal(400, "frame_sha256_mismatch")
+    def _hold_frame(self, key, frame):
         self._expire_frames()
-        self._frames[(client, digest)] = [frame, self._clock()]
-        self._frames.move_to_end((client, digest))
-        own = [key for key in self._frames if key[0] == client]  # least recently used first
-        for key in own[:-MAX_HELD_FRAMES_PER_CLIENT]:
-            del self._frames[key]
+        self._frames[key] = [frame, self._clock()]
+        self._frames.move_to_end(key)
+        own = [item for item in self._frames if item.address == key.address]  # least recently used first
+        for stale in own[:-MAX_HELD_FRAMES_PER_CLIENT]:
+            del self._frames[stale]
         while len(self._frames) > MAX_HELD_FRAMES:
             self._frames.popitem(last=False)
-        return digest
 
-    def _held_frame(self, client, digest):
+    def _held_frame(self, key):
         self._expire_frames()
-        entry = self._frames.get((client, digest))
-        if entry is None:
+        entry = self._frames.get(key)
+        if entry is None or not framing.frame_valid(entry[0]):
+            self._frames.pop(key, None)
             raise RouteRefusal(410, "frame_not_held")
         entry[1] = self._clock()
-        self._frames.move_to_end((client, digest))
+        self._frames.move_to_end(key)
         return entry[0]
 
     # --- request plumbing --------------------------------------------------
@@ -296,7 +318,7 @@ class ProjectRecognition:
             info = source.stat()
         except OSError:
             raise RouteRefusal(503, "project_file_unavailable") from None
-        stat = (info.st_size, info.st_mtime_ns)
+        stat = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
         for revision in held.values():
             if revision.source_stat == stat:
                 revision.used = self._clock()
@@ -314,19 +336,25 @@ class ProjectRecognition:
         if data is None:
             raise RouteRefusal(503, "project_file_unreadable")
         digest = hashlib.sha256(data).hexdigest()
+        if self._pins and digest != self._pins[name]:
+            raise RouteRefusal(409, "project_revision_not_held")
         revision = held.get(digest)
         if revision is not None:
             revision.source_stat, revision.used = stat, self._clock()
             return revision
-        directory = self._root / f"{os.getpid()}-{uuid.uuid4().hex[:12]}"
-        directory.mkdir(parents=True)
-        snapshot = directory / source.name
-        snapshot.write_bytes(data)
+        directory, snapshot = None, source
+        if self._root is not None:
+            directory = self._root / f"{os.getpid()}-{uuid.uuid4().hex[:12]}"
+            directory.mkdir(parents=True)
+            snapshot = directory / source.name
+            snapshot.write_bytes(data)
         revision = _Revision(name=name, sha256=digest, directory=directory, path=snapshot,
                              view=_SourceView(snapshot, source.parent), document=data,
                              timeline_sources=self._timeline_sources(source), source_stat=stat,
                              used=self._clock())
         held[digest] = revision
+        if self._pins:  # Only one digest can ever be admitted per name. No directory to evict.
+            return revision
         while len(held) > MAX_REVISIONS:
             oldest = min((rev for rev in held.values() if rev is not revision and not rev.readers),
                          key=lambda rev: rev.used, default=None)
@@ -356,8 +384,12 @@ class ProjectRecognition:
 
     def _held(self, name, digest) -> _Revision:
         self._source(name)
+        if self._pins:
+            if digest != self._pins[name]:
+                raise RouteRefusal(409, "project_revision_not_held")
+            return self._current(name)
         revision = self._revisions[name].get(digest) if isinstance(digest, str) else None
-        if revision is None and _is_sha256(digest):
+        if revision is None and valid_sha256(digest):
             # A restarted server holds nothing, yet the published file is usually still the
             # revision a running client pinned: read it again instead of stopping that client.
             try:
@@ -396,7 +428,10 @@ class ProjectRecognition:
         built, errors = {}, {}
 
         def batch_of(batch):
-            executor = prepare_project_cv(revision.path, batch, project_files=revision.view)
+            executor = prepare_project_cv(revision.path, batch, project_files=revision.view,
+                                          persist_validation=revision.directory is not None)
+            if executor.project_sha256 != revision.sha256:
+                raise RouteRefusal(409, "project_revision_not_held")
             built.update({subject: executor for subject in batch})
 
         try:
@@ -456,16 +491,16 @@ class ProjectRecognition:
 
     @staticmethod
     def _request_info(client, head):
-        # A scheduling label in the signed request separates clients behind one address.
-        # It never grants access to another caller's frames or projects.
+        # A session partitions scheduling and frame reuse within the admitted address.
+        # It is a label supplied by the client, never an authorization credential.
         session = head.get("cv_session")
-        if session is not None and (type(session) is not str or len(session) != 32 or
-                                    any(char not in "0123456789abcdef" for char in session)):
+        if (type(session) is not str or len(session) != 32
+                or any(char not in "0123456789abcdef" for char in session)):
             raise RouteRefusal(400, "cv_session_invalid")
         pid = head.get("cv_pid")
         if pid is not None and (type(pid) is not int or not 1 <= pid < 2**32):
             raise RouteRefusal(400, "cv_pid_invalid")
-        return dict(client=client, session=session or str(pid or client), client_pid=pid,
+        return dict(client=client, session=session, client_pid=pid,
                     request_id=uuid.uuid4().hex[:16])
 
     def _parallel(self, info, deadline, subjects, evaluate):
@@ -501,7 +536,7 @@ class ProjectRecognition:
 
         pinned = head.get("project_sha256")
         known = head.get("known_sha256")
-        if known is not None and not _is_sha256(known):
+        if known is not None and not valid_sha256(known):
             raise RouteRefusal(400, "known_sha256_invalid")
 
         name = head.get("project")
@@ -516,6 +551,8 @@ class ProjectRecognition:
 
         def operation(_deadline):
             value = dict(project=revision.name, project_sha256=revision.sha256, prepare_ms=prepare_ms,
+                         tracked_crop_percent=(self._policy["tracked_crop_percent"]
+                                               if self._policy["send_tracked_crop"] else 0),
                          prepared=sorted(revision.prepared), timeline_sources=revision.timeline_sources)
             if known == revision.sha256:
                 # The client holds this document already: megabytes of markup per prepare otherwise.
@@ -529,6 +566,47 @@ class ProjectRecognition:
         value["server_ms"] = max(0., 1000 * (time.perf_counter() - started) - value["queue_ms"])
         return value, payload
 
+    def _frame_input(self, head, arrays, body, client, session):
+        """Check identifiers before looking up a held allocation or reserving a CV lane."""
+        if "source_frame_ref" in head:
+            fields = {"frame", "frame_sha256", "frame_shape", "frame_id", "frame_mode"}
+            if type(head["source_frame_ref"]) is not dict or arrays or fields.intersection(head):
+                raise RouteRefusal(400, "source_frame_ref_excludes_pixels")
+            return None, None
+        mode = head.get("frame_mode")
+        if mode not in FRAME_MODES:
+            raise RouteRefusal(400, "frame_mode_invalid")
+        shape = head.get("frame_shape")
+        if not valid_frame_shape(shape):
+            raise RouteRefusal(400, "frame_shape_invalid")
+        upload = bool(arrays) or "frame" in head
+        if mode == "fast":
+            # Only the service can allocate an ID. A client cannot rebind it to new data.
+            if "frame_sha256" in head or (upload and "frame_id" in head):
+                raise RouteRefusal(400, "frame_identity_conflict")
+            identity = head.get("frame_id", "")
+            if not upload and not valid_frame_id(identity):
+                raise RouteRefusal(400, "frame_id_invalid")
+        else:
+            if "frame_id" in head:
+                raise RouteRefusal(400, "frame_identity_conflict")
+            identity = head.get("frame_sha256")
+            if not valid_sha256(identity):
+                raise RouteRefusal(400, "frame_sha256_invalid")
+        key = _FrameKey(client, session, tuple(shape), mode, identity)
+        if not upload:
+            return key, None
+        if len(arrays) != 1:
+            raise RouteRefusal(400, "frame_array_required")
+        frame = self._array(head, arrays, "frame")
+        if frame.shape != key.shape:
+            raise RouteRefusal(400, "frame_shape_mismatch")
+        if mode == "verified":
+            raw = body if isinstance(body, framing.Parts) and head["arrays"][0]["encoding"] == "raw" else None
+            if framing.frame_digest(frame, raw=raw) != identity:
+                raise RouteRefusal(400, "frame_sha256_mismatch")
+        return key, frame
+
     def _evaluate(self, body, client):
         started = time.perf_counter()
         from .project_cv import ProjectCVError
@@ -536,30 +614,37 @@ class ProjectRecognition:
         head, arrays, timeout = self._request(body)
         info = self._request_info(client, head)
         reference = head.get("source_frame_ref")
-        claimed = head.get("frame_sha256")
-        if claimed is not None and not _is_sha256(claimed):
-            raise RouteRefusal(400, "frame_sha256_invalid")
-        if reference is not None:
-            # The frame is an image of the published project; its pixels stay on this computer.
-            if type(reference) is not dict or head.get("frame") is not None or arrays or claimed is not None:
-                raise RouteRefusal(400, "source_frame_ref_excludes_pixels")
-            frame = None
-        elif claimed is not None and head.get("frame") is None and not arrays:
-            frame = None  # a frame this client sent before, resolved under the lock
-        else:
-            frame = self._array(head, arrays, "frame")
+        frame_key, frame = self._frame_input(head, arrays, body, client, info["session"])
         jobs = head.get("jobs")
         if type(jobs) is not list or not 1 <= len(jobs) <= MAX_JOBS or any(type(job) is not dict for job in jobs):
             raise RouteRefusal(400, "jobs_invalid")
+        # A patch can share a placement with full-frame queries. Its allocation,
+        # identity and observation coordinates always describe the actual upload.
+        window = head.get("track_window")
+        if window is not None:
+            if (frame is None or len(jobs) != 1 or jobs[0].get("track_id") is None
+                    or jobs[0].get("crop") is not None or type(window) is not list
+                    or len(window) != 4 or any(type(n) is not int for n in window)):
+                raise RouteRefusal(400, "track_window_invalid")
+            x, y, width, height = window
+            if (not valid_frame_shape((height, width))
+                    or not 0 <= x <= width - frame.shape[1] or not 0 <= y <= height - frame.shape[0]):
+                raise RouteRefusal(400, "track_window_invalid")
         plans = []
         for job in jobs:
             subject, crop, hint = job.get("subject_id"), job.get("crop"), job.get("search_hint")
             if type(subject) is not str or not subject.strip():
                 raise RouteRefusal(400, "subject_id_required")
-            if reference is not None and (crop is not None or hint is not None):
+            track_id = job.get("track_id")
+            if track_id is not None and (type(track_id) is not str or len(track_id) != 32
+                                         or any(c not in "0123456789abcdef" for c in track_id)):
+                raise RouteRefusal(400, "track_id_invalid")
+            if reference is not None and (crop is not None or hint is not None or track_id is not None):
                 raise RouteRefusal(400, "source_frame_takes_whole_image")
             if crop is not None:
-                if type(crop) is not list or len(crop) != 4 or any(type(n) is not int for n in crop):
+                height, width = frame_key.shape[:2]
+                if (type(crop) is not list or len(crop) != 4 or any(type(n) is not int for n in crop)
+                        or not (0 <= crop[0] < crop[2] <= width and 0 <= crop[1] < crop[3] <= height)):
                     raise RouteRefusal(400, "crop_outside_frame")
             if hint is not None:
                 if type(hint) is not dict or not hint or set(hint) - {"point", "region"}:
@@ -575,6 +660,7 @@ class ProjectRecognition:
             [subject for subject, _, _ in plans], request_deadline, isolate=True, waits=waits)
 
         def pin():
+            nonlocal frame_key
             if self._revisions[revision.name].get(revision.sha256) is not revision:
                 raise RouteRefusal(409, "project_revision_not_held")
             source_image = pixels_frame = None
@@ -583,22 +669,30 @@ class ProjectRecognition:
                 source_image = self._source_image(revision, reference)
             else:
                 if frame is None:
-                    pixels_frame = self._held_frame(client, claimed)
+                    pixels_frame = self._held_frame(frame_key)
                 else:
+                    if not framing.frame_valid(frame):
+                        raise RouteRefusal(422, "frame_expired")
                     pixels_frame = frame
-                    self._hold_frame(client, frame, claimed)
-                held = True
-                height, width = pixels_frame.shape[:2]
-                for _, crop, _ in plans:
-                    if crop is not None and not (0 <= crop[0] < crop[2] <= width and 0 <= crop[1] < crop[3] <= height):
-                        raise RouteRefusal(400, "crop_outside_frame")
+                    if frame_key.mode == "fast":
+                        self._frame_number += 1
+                        frame_key = _FrameKey(client, info["session"], frame.shape, "fast",
+                                              f"{self._frame_generation}.{self._frame_number}")
+                    if window is None:
+                        self._hold_frame(frame_key, frame)
+                held = window is None
             executors = {s: revision.prepared[s] for s, _, _ in plans if s not in unprepared}
             revision.readers += 1
             return source_image, pixels_frame, held, executors
 
         source_image, pixels_frame, held, executors = self._locked(request_deadline, pin, waits)
 
+        frame_id = frame_key.identity if frame_key is not None and frame_key.mode == "fast" else None
+        tracks = {}
+
         def evaluate(index):
+            if pixels_frame is not None and not framing.frame_valid(pixels_frame):
+                return {"error": "frame_expired"}
             subject, crop, hint = plans[index]
             if subject in unprepared:
                 return {"error": unprepared[subject]}
@@ -609,8 +703,28 @@ class ProjectRecognition:
                     pixels = (pixels_frame if crop is None
                               else pixels_frame[crop[1]:crop[3], crop[0]:crop[2]])
                 # Saved Python steps stay unauthorized: a network client cannot allow code execution.
-                observation = executors[subject].evaluate(subject, pixels, search_hint=hint)
+                options = {"search_hint": hint}
+                if frame_id is not None:
+                    options["frame_id"] = observation_frame_id(frame_id, crop)
+                track_id = (jobs[index].get("track_id") if self._policy["reuse_position"]
+                            or self._policy["reuse_misses"] else None)
+                if track_id is not None:
+                    shape = frame_key.shape
+                    origin = crop[:2] if crop else (0, 0)
+                    if window is not None:
+                        origin = window[:2]
+                        shape = (window[3], window[2], *shape[2:])
+                    key = ("template", client, info["session"], revision.name, revision.sha256,
+                           subject, shape, track_id)
+                    track = TemplateTrack(self._reuse.get(key), origin,
+                                          reuse_position=self._policy["reuse_position"],
+                                          reuse_misses=self._policy["reuse_misses"])
+                    options["template_track"] = track
+                observation = executors[subject].evaluate(subject, pixels, **options)
                 row = _jsonable(observation.to_dict())
+                if track_id is not None and not track.hit:
+                    valid = observation.status in ("ok", "ok_empty")
+                    tracks[index] = key, track.result if valid else None
                 # The client learns the published name, not a path of this computer.
                 row["project_path"] = revision.name
                 return row
@@ -625,13 +739,28 @@ class ProjectRecognition:
         try:
             results, waits["lanes"] = self._parallel(
                 info, request_deadline, [s for s, _, _ in plans], evaluate)
+            # A lost lease invalidates the entire batch, including results computed before the loss.
+            if pixels_frame is not None and not framing.frame_valid(pixels_frame):
+                with self._lock:
+                    entry = self._frames.get(frame_key)
+                    if entry is not None and entry[0] is pixels_frame:
+                        del self._frames[frame_key]
+                raise RouteRefusal(422, "frame_expired")
+            # Publish completed searches only after validating the whole batch's lease.
+            for index in sorted(tracks):
+                key, value = tracks[index]
+                if value is None:
+                    self._reuse.discard(key)
+                else:
+                    self._reuse.put(key, value)
         finally:
             with self._lock:
                 revision.readers -= 1
         elapsed = time.perf_counter() - started
         queued = sum(waits.values())
         return dict(schema=RECOGNITION_SCHEMA, project=revision.name, project_sha256=revision.sha256,
-                    results=results, frame_held=held, request_id=info["request_id"], queue_ms=queued * 1000,
+                    results=results, frame_held=held, **({"frame_id": frame_id} if frame_id else {}),
+                    request_id=info["request_id"], queue_ms=queued * 1000,
                     server_ms=max(0., elapsed - queued) * 1000,
                     state_wait_ms=waits["state"] * 1000, prepare_wait_ms=waits["prepare"] * 1000,
                     worker_wait_ms=waits["lanes"] * 1000), None
@@ -755,6 +884,9 @@ class ProjectRecognition:
 
     def _text(self, body, client):
         head, arrays, timeout = self._request(body)
+        # A stateless text request has no cache namespace. Never share results
+        # between callers based only on their network address.
+        info = self._request_info(client, head) if "cv_session" in head else None
         image = self._array(head, arrays, "image")
         if self._text_recognizer is None:
             raise RouteRefusal(400, "text_not_served")
@@ -764,15 +896,41 @@ class ProjectRecognition:
         scale, conf_min = head.get("scale"), head.get("conf_min")
         if type(scale) is not int or not 1 <= scale <= 4 or type(conf_min) is not int or not 0 <= conf_min <= 100:
             raise RouteRefusal(400, "text_recipe_invalid")
+        requested = head.get("use_cache", info is not None)
+        if type(requested) is not bool:
+            raise RouteRefusal(400, "text_recipe_invalid")
+        if requested and info is None:
+            raise RouteRefusal(400, "cv_session_invalid")
+        use_cache = requested and self._policy["reuse_text"]
         queued = time.perf_counter()
+        self._locked(queued + timeout, lambda: None)
+        started = time.perf_counter()
         from screen_selector.cv.methods.text_ocr.gui import TextOCRParams
         from screen_selector.cv.methods.text_ocr.runner import run_text_ocr
 
         params = TextOCRParams(backend=backend, language=str(head.get("language") or "eng"), scale=scale,
                                preprocess=str(head.get("preprocess") or "none"), conf_min=conf_min)
-        # The text model has its own queue (one recognition at a time inside the recognizer).
-        # The method prepares the image in place: it gets its own writable copy.
-        _, _, metrics, _ = run_text_ocr(np.array(image), params, timeout_sec=timeout,
-                                        neural_recognizer=self._text_recognizer)
-        return dict(schema=RECOGNITION_SCHEMA, metrics=_jsonable(metrics), queue_ms=0.0,
-                    server_ms=(time.perf_counter() - queued) * 1000), None
+        if not framing.frame_valid(image):
+            raise RouteRefusal(422, "frame_expired")
+        metrics = None
+        if use_cache:
+            recipe = hashlib.sha256(json.dumps(params.to_dict(), sort_keys=True).encode()).digest()
+            key = ("text", client, info["session"], recipe, image.shape, pixel_digest(image))
+            metrics = self._reuse.get(key)
+        hit = metrics is not None
+        if not hit:
+            # The model owns its queue. Preprocessing needs a writable copy only on a miss.
+            engine = (dict(service_recognizer=self._text_recognizer) if self._pins
+                      else dict(neural_recognizer=self._text_recognizer))
+            _, _, metrics, _ = run_text_ocr(np.array(image), params, timeout_sec=timeout, **engine)
+            metrics = _jsonable(metrics)
+        if not framing.frame_valid(image):
+            raise RouteRefusal(422, "frame_expired")
+        if (use_cache and not hit and "ocr_data" in metrics
+                and not {"error", "error_code", "ocr_failure", "ocr_remote_fallback"}.intersection(metrics)):
+            # The next call spends no time in the model. Never replay this invocation's timings.
+            self._reuse.put(key, {name: 0.0 if name in ("ocr_elapsed_ms", "ocr_inference_ms") else value
+                                  for name, value in metrics.items()})
+        return dict(schema=RECOGNITION_SCHEMA, metrics=metrics, cache_hit=hit,
+                    request_id=info["request_id"] if info else uuid.uuid4().hex[:16],
+                    queue_ms=(started - queued) * 1000, server_ms=(time.perf_counter() - started) * 1000), None

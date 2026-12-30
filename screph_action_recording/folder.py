@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
 import logging
@@ -21,6 +22,15 @@ IMAGE_FORMATS = ("png", "jpg")
 
 # Frames waiting for their encoder. Beyond it a frame is refused and its row says so.
 QUEUE_BYTES = 768 * 1024 * 1024
+MAX_FRAME_ERROR_LENGTH = 512
+
+
+@dataclass(slots=True)
+class _FrameSave:
+    """Shared by rows for one frame. A failed Future would keep the picture via its traceback."""
+
+    written: int | None = None
+    error: str | None = None
 
 
 def create_recording_folder(output: str | Path) -> Path:
@@ -69,8 +79,8 @@ class RecordingFolder:
         self._lock = threading.RLock()
         self._events = open(self.path / EVENTS_FILE, "x", encoding="utf-8", newline="\n")
         self._frames = open(self.path / FRAMES_FILE, "x", encoding="utf-8", newline="\n")
-        self._rows: deque[tuple[dict, Future | None]] = deque()
-        self._saved: dict[int, Future] = {}
+        self._rows: deque[tuple[dict, _FrameSave | None]] = deque()
+        self._saved: dict[int, _FrameSave] = {}
         self._waiting_bytes, self._queue_bytes = 0, int(queue_bytes)
         self.event_count = self.record_count = self.frame_count = self.failed_frames = 0
         self.written_bytes = 0
@@ -86,39 +96,42 @@ class RecordingFolder:
         with self._lock:
             if self.closed:
                 raise RuntimeError("The recording folder is closed")
-            self.frame_count += 1
             if self._waiting_bytes + size > self._queue_bytes:
-                self.failed_frames += 1
-                self._saved[index] = failed = Future()
-                failed.set_exception(OSError("frame queue is full"))
-                return {"path": name, "status": "failed", "error": "frame queue is full"}
-            self._waiting_bytes += size
+                reason = "frame queue is full"
+                self.lose_frame(index, reason)
+                return {"path": name, "status": "failed", "error": reason}
             future = self._pool.submit(self._encode, picture, self.path / name)
-            self._saved[index] = future
-        future.add_done_callback(lambda done: self._settled(size, done))
+            self.frame_count += 1
+            self._waiting_bytes += size
+            self._saved[index] = saved = _FrameSave()
+            future.add_done_callback(lambda done: self._settled(size, saved, done))
         return {"path": name, "status": "pending"}
 
     def lose_frame(self, index: int, reason: str) -> None:
         """A frame that was taken and never arrived. Its rows will name the reason."""
         with self._lock:
+            if self.closed:
+                raise RuntimeError("The recording folder is closed")
             self.frame_count += 1
             self.failed_frames += 1
-            self._saved[index] = lost = Future()
-            lost.set_exception(OSError(reason))
+            self._saved[index] = _FrameSave(error=(reason or "OSError")[:MAX_FRAME_ERROR_LENGTH])
 
     def _encode(self, picture, path: Path) -> int:
         save_picture(picture, path, image_format=self._format, quality=self._quality,
                      compression=self._compression)
         return path.stat().st_size
 
-    def _settled(self, size: int, done: Future) -> None:
+    def _settled(self, size: int, saved: _FrameSave, done: Future[int]) -> None:
         with self._lock:
             self._waiting_bytes -= size
-            if done.exception() is None:
-                self.written_bytes += done.result()
+            error = done.exception()
+            if error is None:
+                saved.written = done.result()
+                self.written_bytes += saved.written
             else:
                 self.failed_frames += 1
-                logger.error("Saving a recorded frame failed: %s", done.exception())
+                saved.error = (str(error) or type(error).__name__)[:MAX_FRAME_ERROR_LENGTH]
+                logger.error("Saving a recorded frame failed: %s", saved.error)
             self._write_ready_rows()
 
     def add_event(self, payload: dict) -> None:
@@ -135,15 +148,17 @@ class RecordingFolder:
             self._write_ready_rows()
 
     def _write_ready_rows(self) -> None:
-        while self._rows and (self._rows[0][1] is None or self._rows[0][1].done()):
-            record, future = self._rows.popleft()
-            if future is not None:
+        while self._rows:
+            record, saved = self._rows[0]
+            if saved is not None:
+                if saved.written is None and saved.error is None:
+                    return
                 record.setdefault("path", self.frame_name(record["frame_index"]))
-                error = future.exception()
-                record["disk_save_status"] = "failed" if error else "written"
+                record["disk_save_status"] = "failed" if saved.error else "written"
                 record.pop("disk_save_error", None)
-                if error:
-                    record["disk_save_error"] = str(error) or type(error).__name__
+                if saved.error:
+                    record["disk_save_error"] = saved.error
+            self._rows.popleft()
             self._write(self._frames, record)
 
     @staticmethod
@@ -185,6 +200,7 @@ class RecordingFolder:
                 return
             self.closed = True
             self._write_ready_rows()
+            self._saved.clear()
             self._events.close()
             self._frames.close()
 

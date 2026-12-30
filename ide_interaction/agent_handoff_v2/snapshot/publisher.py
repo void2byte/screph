@@ -19,7 +19,7 @@ from typing import Any, Callable, Iterable, Mapping
 from project_core.paths import project_artifact_dir
 from schemas.project_validation import validate_canonical_project_schema
 
-from screph_version import __version__ as SCREPH_VERSION
+from utils.screph_version import __version__ as SCREPH_VERSION
 
 from ..contracts import (
     INDEX_SCHEMA_URI,

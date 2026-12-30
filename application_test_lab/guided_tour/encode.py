@@ -215,15 +215,15 @@ def encode(root: Path, *, timeout: int = 300) -> dict:
     root = root.resolve(strict=True)
     manifest_path = owned_path(root, 'movie.json')
     if manifest_path.stat().st_size > 8_000_000:
-        raise ValueError('Слишком большой movie manifest')
+        raise ValueError('Movie manifest is too large')
     manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
     if manifest.get('format') != 'screph.tour-movie.v1' or manifest.get('writer_status') != 'passed':
-        raise ValueError('Неполная или неуспешная запись кадров')
+        raise ValueError('Frame recording is incomplete or failed')
     frames = manifest['frames']
     for item in frames:
         path = owned_path(root, item['file'])
         if not path.is_file() or path.stat().st_size == 0:
-            raise ValueError(f'Нет записанного кадра {item["file"]}')
+            raise ValueError(f'Missing recorded frame: {item["file"]}')
     # safe=0 is required for concat's per-file framerate option. Only our
     # generated text is consumed: concat_text restricts every name to the
     # finite frames/NNNNNN.png grammar, and owned_path rejects path escapes,
@@ -289,7 +289,7 @@ def encode(root: Path, *, timeout: int = 300) -> dict:
         if (len(videos) != 1 or videos[0].get('codec_name') != 'h264'
                 or duration <= 0 or abs(duration - expected) > max(0.5, expected * 0.01)
                 or [videos[0]['width'], videos[0]['height']] != manifest['viewport']):
-            raise RuntimeError('ffprobe: кодек, геометрия или время не соответствуют снятым кадрам')
+            raise RuntimeError('ffprobe: codec, frame dimensions or timing do not match the recorded frames')
         duration = float(evidence['format']['duration'])
         report.update(status='passed', ffprobe=evidence, expected_seconds=expected,
                       website_duration_ok=(60 <= duration <= 90) if workflow.get('preset') == 'website' else None)

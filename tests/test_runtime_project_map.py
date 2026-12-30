@@ -13,7 +13,7 @@ from shiboken6 import isValid
 from xxhash import xxh3_128_hexdigest
 
 from runtime.program.control import ProgramControl
-from runtime.program.history import HistoryView, RunHistory
+from runtime.program.history import ActivityReader, HistoryView, RunHistory
 from runtime.program.markup import describe_element
 from runtime.program.commands import Decision
 from runtime.program.session import Observation, ProgramSession
@@ -26,7 +26,8 @@ from tests.test_runtime_workbench_agent_binding import _close, _window
 LEFT = Qt.MouseButton.LeftButton
 
 
-def _history(tmp_path):
+@pytest.fixture
+def project_history(tmp_path):
     project = tmp_path / "source.json"
     first = {"uuid_val": "object", "name": "Indicator",
              "geometry": {"bbox": dict(x=1, y=2, w=8, h=9)},
@@ -37,7 +38,8 @@ def _history(tmp_path):
                                    "gui_elements": [first, {"name": "Other", "uuid_val": "extra"}]}))
     history = RunHistory(tmp_path / "run.db", run_id="run", versions={"markup": sha256(
         project.read_bytes()).hexdigest()}, fields=("count", "element_ids", "regions"))
-    return history, project, {"project_id": "project", "elements": [describe_element(first)]}
+    with history:
+        yield history, project, {"project_id": "project", "elements": [describe_element(first)]}
 
 
 def _session(history, context, *, control=None, clock=lambda: 105):
@@ -49,8 +51,8 @@ def _session(history, context, *, control=None, clock=lambda: 105):
     return camera, counter, session
 
 
-def test_workbench_opens_one_journal_window_without_a_session_or_an_agent(qtbot, tmp_path, monkeypatch):
-    history, project, context = _history(tmp_path)
+def test_workbench_opens_one_journal_window_without_a_session_or_an_agent(qtbot, project_history, monkeypatch):
+    history, project, context = project_history
     _, counter, program = _session(history, context)
     result = program.step(record, timeout=0)
     workbench, controller, _ = _window(qtbot, attached=False)
@@ -70,8 +72,8 @@ def test_workbench_opens_one_journal_window_without_a_session_or_an_agent(qtbot,
     qtbot.waitUntil(lambda: not isValid(win) or not win.isVisible())
 
 
-def test_catalog_is_exact_selection_follows_the_step_and_reveal_uses_project_uuid(qtbot, tmp_path):
-    history, project, context = _history(tmp_path)
+def test_catalog_is_exact_selection_follows_the_step_and_reveal_uses_project_uuid(qtbot, project_history):
+    history, project, context = project_history
     camera, _, program = _session(history, context)
     refs = []
 
@@ -90,6 +92,7 @@ def test_catalog_is_exact_selection_follows_the_step_and_reveal_uses_project_uui
     qtbot.waitUntil(lambda: not win.picture.image.isNull())
     assert win.activity.used == {"object"} and win.elements.topLevelItemCount() == 1
     assert b"secret" not in history.path.read_bytes()
+    assert b"secret" not in history.path.with_suffix(".db-wal").read_bytes()
     qtbot.mouseClick(win.zoom, LEFT)
     assert win.picture.grab().width() > 0
     qtbot.mouseClick(win.all_elements, LEFT)
@@ -114,8 +117,8 @@ def test_catalog_is_exact_selection_follows_the_step_and_reveal_uses_project_uui
 
 
 @pytest.mark.parametrize("outcome", ["completed", "operator_stopped", "slow_read", "target_changed"])
-def test_operator_pauses_before_capture_decision_and_submission(qtbot, tmp_path, outcome):
-    history, _, context = _history(tmp_path)
+def test_operator_pauses_before_capture_decision_and_submission(qtbot, tmp_path, outcome, project_history):
+    history, _, context = project_history
     control = ProgramControl("run", paused=True)
     time = [105]
     camera, counter, program = _session(history, context, control=control, clock=lambda: time[0])
@@ -167,19 +170,21 @@ def test_verified_image_strips_qt_padding_but_refuses_wrong_pixels(tmp_path):
         verified_image(lambda _: bytes(3), frame)
 
 
-def test_activity_pages_and_late_verification(tmp_path):
-    history, _, context = _history(tmp_path)
+def test_activity_pages_and_late_verification(project_history):
+    history, _, context = project_history
     view = HistoryView.open(history.path)
     for i in range(3):
         history.append(str(i), "s", "begin", context=context)
         history.append(str(i), "s", "decision", reason="ok", status="skipped")
-    latest = view.activity(limit=2)
-    assert [s["step_id"] for s in latest["steps"]] == ["2", "1"]
-    assert view.activity(unchanged_since=latest["seq"]) is None
-    assert view.activity(before=latest["older"])["events"][0]["step_id"] == "0"
-    for _ in range(103):
-        history.append("0", "s", "verification", status="unconfirmed", reason="waiting")
-    page = view.activity(unchanged_since=latest["seq"])
+    with ActivityReader(view) as reader:
+        latest = reader.read(limit=2)
+        assert [s["step_id"] for s in latest["steps"]] == ["2", "1"]
+        assert reader.read(limit=2) is None
+        assert reader.read(before=latest["older"])["events"][0]["step_id"] == "0"
+        assert reader.read()["seq"] == latest["seq"]
+        for _ in range(103):
+            history.append("0", "s", "verification", status="unconfirmed", reason="waiting")
+        page = reader.read()
     assert page["omitted"] == 5 and page["events"][0]["phase"] == "begin"
     assert page["events"][-1]["seq"] == page["seq"]
     assert page["steps"][0]["issue"] == "waiting"

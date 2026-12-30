@@ -32,6 +32,7 @@ class NavigatorController(QObject):
         )
         self._overlay_source_key: tuple[object, ...] | None = None
         self._enabled = True
+        self._covered_view = None
         self._viewport = None
         self._overlay.recenter_requested.connect(self.recenter)
         size_changed = getattr(self._overlay, "size_changed", None)
@@ -120,6 +121,11 @@ class NavigatorController(QObject):
     def is_enabled(self) -> bool:
         return bool(self._enabled)
 
+    def set_covered_view(self, view) -> None:
+        """The project overview has its own navigator. Keep the user's toggle unchanged."""
+        self._covered_view = view
+        self.update_state()
+
     def navigator_size(self) -> QSize:
         return QSize(self._overlay.size())
 
@@ -182,7 +188,7 @@ class NavigatorController(QObject):
         self._overlay.set_viewport_state(state)
         self._position_overlay()
         self._overlay.setVisible(
-            self._enabled and state.has_source and state.has_overflow
+            self._enabled and self._canvas_view is not self._covered_view and state.has_source and state.has_overflow
         )
         if self._overlay.isVisible():
             self._overlay.raise_()

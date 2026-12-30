@@ -99,20 +99,32 @@ Effects: `capture_from_supplied_source`, `own_resources`, `start_optional_cancel
 
 ### automation.controller_and_project_load
 
-Status: `public_python`. Scope: `owned_controller_or_process_default`. Thread/lifecycle: `program_worker`.
+Status: `public_python`. Scope: `owned_controller`. Thread/lifecycle: `program_worker`.
 
-The controller provides capture_frame/find/wait and the associated session; the project materializes GuiElement with source and current desktop geometry.
+Each load_project call returns a new controller and the project elements. Loading another project leaves existing controllers open even if loading fails.
 
-Access: from automation_runtime import GuiBotController, load_project, load_project_elements, close_default_controller
+Access: from automation_runtime import GuiBotController, load_project, load_project_elements, open_project_window_binding
 
-Contract: `GuiBotController(..., *, screen_capture=None, actuator=None); load_project(json_path, threshold=None, *, window_binding=None)`.
+Contract: `GuiBotController(..., *, screen_capture=None, actuator=None); load_project(json_path, threshold=None, *, window_binding=None, project_files=None) -> tuple[GuiBotController, list[GuiElement]]; load_project_elements(json_path, *, window_binding=None, project_files=None) -> list[GuiElement]`.
 
 Effects: `read_project_assets`, `resolve_live_target_on_load`, `own_capture_and_input_resources`.
 
-- screen_capture uses the public RGB protocol, CV pixel helpers use BGR/gray; the consumer does the conversion.
-- load_project uses the process-global default controller; independent concurrent tasks must own separate controllers/sessions.
-- GuiElement.area/center and bounding_box may require a fresh resolution of the window binding.
-- Close only the resources belonging to the operation; do not substitute a missing target with another window.
+The caller owns the controller. Close it before releasing the window binding.
+
+```python
+from automation_runtime import load_project, open_project_window_binding, wait_for_image_on_screen
+
+with open_project_window_binding(path) as binding:
+    bot, elements = load_project(path, window_binding=binding)
+    with bot:
+        match = wait_for_image_on_screen(bot, "3", timeout=5.0)
+```
+
+- Use an absolute project `path` and replace `"3"` with the ID of an element with a template.
+- Pass `bot` first to each `*_on_screen` helper for image or text search events in Automation Manager.
+- For geometry alone, call `load_project_elements(path, window_binding=binding)` inside the binding block. It creates no controller.
+- Read `element.area`, `element.center` and `element.bounding_box` while the window binding is active. If the target is missing, stop the operation.
+- `screen_capture` uses the public RGB protocol. Convert pixels to BGR or grayscale when the CV helper requires it.
 
 ### automation.selected_input
 

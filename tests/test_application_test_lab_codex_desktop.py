@@ -291,27 +291,19 @@ def test_launcher_reuses_only_closed_idle_cached_workspace(monkeypatch, visible,
 
 def test_cached_workspace_creates_new_conversation_and_checks_empty_history(monkeypatch):
     from application_test_lab import agent_codex_desktop as scenario
-    toggle = object()
     store = SimpleNamespace(session_id="old", load_messages=lambda **kwargs: [])
     mode = SimpleNamespace(findData=lambda value: 0, setCurrentIndex=lambda value: None)
     window = SimpleNamespace(store=store, is_chat_busy=lambda: False,
         _chat_execution=SimpleNamespace(external=None),
-        views=SimpleNamespace(history_panel=SimpleNamespace(
-            new_button=SimpleNamespace(isVisible=lambda: True, isEnabled=lambda: True), toggle_button=toggle),
-            task_mode_combo=mode))
-    new_button = window.views.history_panel.new_button
+        conversations=SimpleNamespace(new=lambda: setattr(store, "session_id", "fresh")),
+        views=SimpleNamespace(task_mode_combo=mode))
     selector = SimpleNamespace(ai_agent_workspace=window, agents_button=object())
-    clicks = []
-    def click(widget, _button):
-        clicks.append(widget)
-        if widget is new_button:
-            store.session_id = "fresh"
-    monkeypatch.setattr(scenario.QTest, "mouseClick", click)
+    monkeypatch.setattr(scenario.QTest, "mouseClick", lambda _widget, _button: None)
     ex = SimpleNamespace(selector=selector, remaining=lambda: 540,
                          wait=lambda predicate, *args: predicate, final_evidence={})
     for condition in scenario.open_fresh_agent(ex):
         assert condition()
-    assert store.session_id == "fresh" and clicks[-1] is new_button
+    assert store.session_id == "fresh"
     assert ex.final_evidence["fresh_conversation"]["empty_history"] is True
 
 

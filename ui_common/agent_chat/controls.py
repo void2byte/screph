@@ -1,7 +1,7 @@
 """Compact native controls for chat composers; selection stays with the owner."""
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QPointF, QSize, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QPointF, QSize, Qt
 from PySide6.QtGui import QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QComboBox, QMenu, QSizePolicy, QStyle, QStyleOptionComboBox,
@@ -128,6 +128,21 @@ class ChatIconButton(QToolButton):
 
     def minimumSizeHint(self):
         return self.sizeHint()
+
+
+class ChatSettingsButton(ChatIconButton):
+    """The settings of the agents, in the row of a chat; in another colour when they need the person."""
+
+    def __init__(self, parent=None):
+        super().__init__("settings", parent)
+        self.setObjectName("agentChatSettings")
+
+    def set_problem(self, text):
+        """``text``: why the agent cannot answer; "" when nothing is wrong."""
+        self.setIcon(themed_icon("settings", "warning" if text else ""))
+        label = QCoreApplication.translate("ChatSettingsButton", "Настройки агентов")
+        self.set_label(label, tooltip="\n".join((label, text or QCoreApplication.translate(
+            "ChatSettingsButton", "Агент Screph, подключение по MCP, модели и доступ"))))
 
 
 class ChatMenuButton(ChatIconButton):

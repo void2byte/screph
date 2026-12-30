@@ -1,5 +1,6 @@
 import json
 import os
+import stat
 import subprocess
 import time
 from types import SimpleNamespace
@@ -558,11 +559,54 @@ def test_temporary_folders_go_by_age_and_oldest_first_when_the_disk_is_low(tempo
         return {name for name, folder in folders.items() if folder.exists()}
 
     evict = lambda free: engine.evict(declared(temporary), policy, now=now, free_bytes=free)
-    assert evict(2**30) == dict(folders=1, bytes=1000, failed=0) and left() == {"old", "newer", "active"}
+    assert evict(2**30) == dict(folders=1, bytes=1000, failed=0, issues=[]) and left() == {"old", "newer", "active"}
     assert evict(2**30 - 500)["folders"] == 1 and left() == {"newer", "active"}
     receipt = engine.prune(declared(temporary), policy, now=now, data_dirs=(), free_bytes=0)
     assert receipt["temp_evicted"]["folders"] == 1 and left() == {"active"}
     assert kept.exists() and checkout.exists()
+
+
+def test_expired_pytest_output_includes_readonly_git_objects_and_simulated_times(temporary):
+    now = time.time() + 20 * DAY
+    expired = result_folder(temporary, "pt-expired", now - 8 * DAY)
+    blob = expired / "repo/.git/objects/pack/object.pack"
+    blob.parent.mkdir(parents=True)
+    blob.write_bytes(b"object")
+    blob.chmod(stat.S_IREAD)
+    # A fixture may set a simulated date, even for a file created weeks ago.
+    fixture = expired / "deep/film.bin"
+    os.utime(fixture, (now + DAY,) * 2)
+    active = result_folder(temporary, "pt-running", now - 8 * DAY)
+    recent = active / ".git/index"
+    recent.parent.mkdir()
+    recent.write_bytes(b"index")
+    os.utime(recent, (now - 60,) * 2)
+    ordinary = result_folder(temporary, "project", now + DAY)
+    result = engine.evict(declared(temporary), POLICY, now=now, free_bytes=0)
+    assert result == dict(folders=1, bytes=1006, failed=0, issues=[])
+    assert not expired.exists()
+    assert active.exists() and ordinary.exists()
+
+
+def test_temporary_failure_is_reported_and_does_not_stop_other_folders(temporary, monkeypatch):
+    from screph_storage import temporary as temp
+    now = time.time() + 20 * DAY
+    busy = result_folder(temporary, "pt-busy", now - 17 * DAY)
+    other = result_folder(temporary, "pt-other", now - 16 * DAY)
+    remove = temp.remove_path
+
+    def locked(path):
+        if path == busy:
+            raise PermissionError("in use")
+        remove(path)
+
+    monkeypatch.setattr(temp, "remove_path", locked)
+    receipt = engine.prune(declared(temporary), POLICY, now=now, data_dirs=(), free_bytes=0)
+    assert busy.exists() and not other.exists()
+    assert receipt["temp_evicted"] == dict(folders=1, bytes=1000, failed=1)
+    assert dict(path=str(busy), error="in use") in receipt["issues"]
+    history = json.loads((temporary / "state/history.jsonl").read_text(encoding="utf-8"))
+    assert history["temp_failed"] == 1
 
 
 @pytest.mark.skipif(os.name != "nt", reason="junctions are a Windows feature")

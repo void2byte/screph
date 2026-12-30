@@ -58,9 +58,10 @@ class ExternalClientRecord:
     connected: bool
     working: bool  # called a tool lately
     last_tool: str = ""
-    # Its chat, as Claude Code itself names it; empty when nobody knows.
+    # Its chat, as Claude Code itself names it, or the number alone in Codex; empty when nobody knows.
     chat_id: str = ""
     chat_name: str = ""
+    chat_folder: str = ""
     chat_state: str = ""  # busy, idle or waiting; empty also when the news are old
 
 
@@ -74,9 +75,11 @@ class _Client:
         self.last_tool = ""
         self.requests = 0
         self.gone = not client.session
+        self.codex_thread = ""  # its calls name the chat, its signs of life do not
 
     def seen(self, client: McpClient, now: float, wall: datetime) -> None:
         self.client, self.seen_at, self.last_seen = client, now, wall
+        self.codex_thread = client.codex_thread or self.codex_thread
         self.gone = not client.session
 
     def connected(self, now: float) -> bool:
@@ -92,7 +95,8 @@ class _Client:
         return ExternalClientRecord(self.client.name, self.client.session, self.first_seen, self.last_seen,
                                     self.last_call, self.requests, connected,
                                     now - self.called_at <= RECENT_CALL_SECONDS, self.last_tool,
-                                    chat.chat_id if chat else "", chat.name if chat else "",
+                                    chat.chat_id if chat else self.codex_thread, chat.name if chat else "",
+                                    chat.folder if chat else "",
                                     chat.state if fresh else "")
 
 

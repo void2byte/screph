@@ -54,7 +54,7 @@ def test_annotation_preview_apply_undo_redo_and_token_reuse(commands, annotation
     assert annotations.apply(approved, spec).status is ActionStatus.BLOCKED
 
 
-@pytest.mark.parametrize("change", ["text", "subject", "manual", "source", "lock"])
+@pytest.mark.parametrize("change", ["text", "subject", "manual", "lock"])
 def test_annotation_rejects_tampering_or_stale_scope(commands, annotations, change):
     spec = canvas_annotation_specs()[0]
     request = action(commands)
@@ -67,8 +67,6 @@ def test_annotation_rejects_tampering_or_stale_scope(commands, annotations, chan
         args["subject_id"] = "3"
     elif change == "manual":
         commands.canvas.elements_cache["2"].description_human = "manual"
-    elif change == "source":
-        commands.canvas._source_revision += 1
     else:
         commands.canvas.locked_canvas_objects.add((SelectionSubjectKind.ELEMENT, "2"))
     result = annotations.apply(replace(request, input_payload=args, confirmed=True,

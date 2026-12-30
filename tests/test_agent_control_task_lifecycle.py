@@ -326,8 +326,9 @@ def test_selector_badge_reviews_the_live_external_proposal_with_its_original_own
         assert tab.in_sight() and chat.history_read_only
         assert tab.task_window(chat.store.session_id) is owner
         assert chat.views.continue_edits_btn.isVisible()
-        qtbot.waitUntil(lambda: any(card.apply_btn.isVisible() for card in chat.views.actions_list._cards))
-        card, = [card for card in chat.views.actions_list._cards if card.apply_btn.isVisible()]
+        assert chat.views.tabs.currentIndex() == 0 and chat.views.tabs.tabBar().isHidden()  # inside the chat
+        card, = chat.views.decisions.cards._cards
+        assert card.apply_btn.isVisible() and card.explain_btn.isVisible()
         assert card.record()["id"] in owner._pending_preview_tokens
         assert not chat._pending_preview_tokens
         card.apply_btn.click()
@@ -335,6 +336,7 @@ def test_selector_badge_reviews_the_live_external_proposal_with_its_original_own
         assert owner._task_state.decisions[-1]["status"] == "applied"
         assert not owner._pending_preview_tokens
         assert not chat.views.continue_edits_btn.isVisible()
+        qtbot.waitUntil(lambda: not chat.views.decisions.isVisible())
         assert commands.history.stack.count() == 1
     finally:
         stop(broker, state)
@@ -466,7 +468,8 @@ def test_the_dialogue_of_a_connected_agent_goes_on_after_its_task(broker, comman
     session, views, chat = connected(qtbot, window), window.views, window.views.connected_chat
     views.tabs.setCurrentIndex(0)
     assert window.connected_dialogue == code and window.connected_task
-    assert views.title_label.text() == "Агент MCP" and window.windowTitle() == "Агенты"
+    qtbot.waitUntil(lambda: views.title_label.text() == "Codex", timeout=20000)
+    assert window.windowTitle() == "Агенты"
     assert chat.isVisible() and not views.composer_frame.isVisible() and views.history_panel.isVisible()
     assert window.submit_task_text("Do not start a model here") is False
 

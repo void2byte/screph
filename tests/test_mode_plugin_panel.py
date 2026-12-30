@@ -13,7 +13,7 @@ from screen_selector.cv.panel.workspace_refresh import refresh_cv_mode_workspace
 from screen_selector.program_submode import CONTEXTS_SETTING_KEY
 from screen_selector.selector.ui.cv_panel import CVPanel
 from tests.test_cv_program_mode_image_projection import _Settings
-from welding.widgets import WeldingWorkspace
+from mode_plugins.welding.widgets import WeldingWorkspace
 
 
 @pytest.mark.parametrize("trigger", ["initial", "language_change"])

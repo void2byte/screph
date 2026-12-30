@@ -10,6 +10,7 @@ from typing import Optional, Tuple, Dict, Any, List
 import numpy as np
 from PIL import Image
 
+from screph_input.session import close_gui_resource
 from vision.screen_capture import ScreenCapture
 
 
@@ -415,14 +416,7 @@ class RecordedScreenCapture:
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        try:
-            self.close()
-        except Exception as cleanup_error:
-            if exc_val is None:
-                raise
-            exc_val.add_note("Recorded capture cleanup remains incomplete; retry cleanup_owner.close().")
-            exc_val.cleanup_owner = self
-            exc_val.cleanup_error = cleanup_error
+        close_gui_resource(self, exc_val)
         return False
 
     @property

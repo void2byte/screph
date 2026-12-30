@@ -1,7 +1,5 @@
 """LLM routing and generation controls; secure credentials stay outside bindings."""
 
-from PySide6.QtCore import QCoreApplication
-
 from settings_modules.control_bindings import ControlBinding, control, validate_control
 
 
@@ -19,29 +17,17 @@ def bind_llm(page):
         page.mode_combo,
         lambda _: None,
     )
-    for role, w in page._role_profile_combos.items():
-        controls["llm.roles." + role + ".profile_id"] = control(w)
-    for role, w in page._task_model_combos.items():
-
-        def project_model(value, role=role, w=w):
-            profile = page.settings_manager.get_setting(
-                "llm.roles." + role + ".profile_id", ""
+    # Both settings project onto one choice. Read the committed pair only
+    # after both fields have been applied, never from a partially updated form.
+    for role, combo in page._task_model_combos.items():
+        for field in ("profile_id", "model_id"):
+            controls[f"llm.roles.{role}.{field}"] = (
+                lambda w=combo, name=field: str((w.currentData() or {}).get(name) or ""),
+                lambda _: None,
+                combo,
+                lambda _: None,
             )
-            index = page._find_task_model_index(w, profile, value)
-            if index < 0:
-                w.addItem(
-                    QCoreApplication.translate('LLMSettingsTab', '{model} · сохранённый выбор').format(model=value),
-                    {"profile_id": profile, "model_id": value},
-                )
-                index = w.count() - 1
-            w.setCurrentIndex(index)
 
-        controls["llm.roles." + role + ".model_id"] = (
-            lambda w=w: str((w.currentData() or {}).get("model_id") or ""),
-            project_model,
-            w,
-            lambda _: None,
-        )
     for key, check, spin in (
         (
             "temperature",
@@ -95,33 +81,18 @@ def bind_llm(page):
             for role in page._task_model_combos:
                 profile_key = "llm.roles." + role + ".profile_id"
                 model_key = "llm.roles." + role + ".model_id"
-                if profile_key in patch and model_key not in patch:
-                    current = self.values()[model_key]
-                    stored = page.settings_manager.get_setting(model_key, "")
-                    if current != self.baseline[model_key] and current != stored:
-                        raise AgentSettingError("ui_draft_conflict")
+                pair = {profile_key, model_key}
+                if pair.intersection(patch):
+                    for key in pair.difference(patch):
+                        current = self.controls[key][0]()
+                        stored = page.settings_manager.get_setting(key, "")
+                        if current != self.baseline[key] and current != stored:
+                            raise AgentSettingError("ui_draft_conflict")
 
     def project_roles(changed):
         roles = {k.split(".")[2] for k in changed if k.startswith("llm.roles.")}
-        if not roles:
-            return
-        drafts = {
-            r: w.currentData()
-            for r, w in page._task_model_combos.items()
-            if r not in roles
-        }
-        page._refresh_task_model_combos()
-        for role, payload in drafts.items():
-            widget = page._task_model_combos[role]
-            index = page._find_task_model_index(
-                widget,
-                str((payload or {}).get("profile_id") or ""),
-                str((payload or {}).get("model_id") or ""),
-            )
-            if index < 0:
-                widget.addItem(QCoreApplication.translate('LLMSettingsTab', 'Локальный выбор'), payload)
-                index = widget.count() - 1
-            widget.setCurrentIndex(index)
+        if roles:
+            page._refresh_task_model_combos(roles)
 
     return RoutingBinding(page, controls, after_sync=project_roles)
 
@@ -240,15 +211,5 @@ class ProfileBinding(ControlBinding):
         else:
             # A deleted profile becomes an explicit local draft; never reads or clears its secure key field.
             page.profile_combo.setCurrentIndex(-1)
-        for role, combo in page._role_profile_combos.items():
-            current = combo.currentData()
-            combo.clear()
-            combo.addItem(page.tr("Не назначен"), "")
-            for name, value in values.items():
-                if value.get("enabled", True):
-                    combo.addItem(str(value.get("label", name)), name)
-            index = combo.findData(current)
-            if index < 0 and current:
-                combo.addItem(str(current), current)
-                index = combo.count() - 1
-            combo.setCurrentIndex(max(0, index))
+        page._refresh_task_model_combos()
+        page._refresh_usage_profile_combo()

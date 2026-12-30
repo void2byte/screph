@@ -1,7 +1,7 @@
 from PySide6.QtWidgets import QApplication
 
 from gui import cv_settings_tab as cv_tab_module
-from translation_manager import get_translation_manager
+from i18n.translation_manager import get_translation_manager
 
 
 _APP = QApplication.instance() or QApplication([])

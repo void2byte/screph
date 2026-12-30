@@ -131,14 +131,14 @@ class DelegatedTaskExecution:
                 self._records.append(dict(record))
 
     def accept_user_changes(self):
-        """An explicit UI decision may advance markup, never project or pixels."""
+        """An explicit UI decision may advance markup, never the project."""
         window = self.workspace
         original = dict(window._task_state.origin_turn.get("context_payload") or {})
         if str(window.context.project_path or "") != str(original.get("project_path") or ""):
             raise ValueError("agent.task_project_changed")
         request = window._task_state.request
         for image in request.transient_images if request else ():
-            window.runtime.require_current_canvas_frame(image)
+            window.runtime.require_delivered_image(image)
         if self.grant and not self.grant.revoked_reason:
             if window.runtime.action_router.adapters.get(self._owner_key) is not self._owner:
                 raise ValueError("agent.delegation_owner_changed")
@@ -173,11 +173,10 @@ class DelegatedTaskExecution:
                 return
             else:
                 self._owner.require_turn_revision(self._revision)
-        # Guard the pixels independently of markup revisions. A source transition
-        # consumed above may have replaced the task's Canvas frame.
+        # A source transition consumed above may have replaced the task's Canvas frame.
         request = window._task_state.request
         for image in request.transient_images if request is not None else ():
-            window.runtime.require_current_canvas_frame(image)
+            window.runtime.require_delivered_image(image)
 
     def _awaiting_frame_job(self) -> bool:
         return self.waiter.active and self.waiter.observation.get("kind") in FRAME_JOB_STATUS

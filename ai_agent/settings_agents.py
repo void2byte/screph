@@ -21,9 +21,11 @@ from .backends.contracts import (
     NEXT_CALL, OPENCODEX, OWN_APPLICATION, SCREPH_BACKENDS, SCREPH_LOOP, BackendDescriptor)
 from .external.access import set_connected_agents_access
 from .external.activity import client_title, external_agent_activity
+from .external.agent_records_dialog import OFFER_KEY, open_agent_records
 from .model_access import model_access
 from .settings_access import AIAgentSettingsAccess
 
+ADD_KEY = "ai_agent.connected_agents.add_records"
 logger = logging.getLogger(__name__)
 
 
@@ -226,6 +228,13 @@ class ConnectedAgentsGroup(QGroupBox):
         self.connection_button.setObjectName("agentExternalConnectionButton")
         self.practice_button = QPushButton(self)
         self.practice_button.setObjectName("agentMcpPracticeButton")
+        self.records_label = secondary_label(self)
+        self.add_records_checkbox = QCheckBox(self)
+        self.add_records_checkbox.setObjectName("agentRecordsAutomatic")
+        self.offer_records_checkbox = QCheckBox(self)
+        self.offer_records_checkbox.setObjectName("agentRecordsOffer")
+        self.records_button = QPushButton(self)
+        self.records_button.setObjectName("agentRecordsButton")
         layout = QVBoxLayout(self)
         for widget in (self.place_label, self.access_checkbox, self.access_hint, self.error_label,
                        self.online_status_label, self.facts_label):
@@ -233,8 +242,14 @@ class ConnectedAgentsGroup(QGroupBox):
         # One under the other: side by side the two captions scrolled the page sideways in a 900 px window.
         for button in (self.connection_button, self.practice_button):
             layout.addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
+        for widget in (self.records_label, self.add_records_checkbox, self.offer_records_checkbox):
+            layout.addWidget(widget)
+        layout.addWidget(self.records_button, 0, Qt.AlignmentFlag.AlignLeft)
         # ``clicked`` calls a decorated method without its argument.
         self.access_checkbox.clicked.connect(lambda allowed: self._switch(allowed))
+        self.add_records_checkbox.clicked.connect(lambda chosen: self._save(ADD_KEY, chosen))
+        self.offer_records_checkbox.clicked.connect(lambda chosen: self._save(OFFER_KEY, chosen))
+        self.records_button.clicked.connect(self._open_records)
         self.connection_button.clicked.connect(self.connection_requested)
         self.practice_button.clicked.connect(self.practice_requested)
         activity = external_agent_activity()
@@ -243,7 +258,11 @@ class ConnectedAgentsGroup(QGroupBox):
         self.retranslate_ui()
 
     def refresh(self) -> None:
-        self.access_checkbox.setChecked(AIAgentSettingsAccess(self.settings_manager).connected_agents_enabled())
+        access = AIAgentSettingsAccess(self.settings_manager)
+        self.access_checkbox.setChecked(access.connected_agents_enabled())
+        self.add_records_checkbox.setChecked(access.adds_agent_records())
+        self.offer_records_checkbox.setChecked(access.offers_agent_records())
+        self.offer_records_checkbox.setEnabled(not access.adds_agent_records())  # then nothing is left to offer
         self.error_label.hide()
         self._show_sessions()
 
@@ -252,6 +271,15 @@ class ConnectedAgentsGroup(QGroupBox):
         if not set_connected_agents_access(self.settings_manager, allowed):
             self.refresh()
             self.error_label.show()
+
+    @user_settings_action
+    def _save(self, key: str, chosen: bool) -> None:
+        saved = self.settings_manager.set_setting(key, chosen) is not False
+        self.refresh()
+        self.error_label.setVisible(not saved)
+
+    def _open_records(self) -> None:
+        open_agent_records(self.window(), self.settings_manager)
 
     def _show_sessions(self) -> None:
         names = Counter(client_title(row.name) for row in external_agent_activity().sessions() if row.connected)
@@ -271,6 +299,13 @@ class ConnectedAgentsGroup(QGroupBox):
         self.facts_label.setText(agent_facts(CONNECTED_AGENT) + "\n" + agent_abilities(CONNECTED_AGENT))
         self.connection_button.setText(self.tr("Подключить агента…"))
         self.connection_button.setToolTip(self.tr("Подключить Claude Code, Codex или другого агента к этой Screph"))
+        self.records_label.setText(self.tr(
+            "Агенту хватает слов «подключись к Screph», если у него есть короткая запись о том, где она находится."))
+        self.add_records_checkbox.setText(self.tr("При запуске добавлять запись найденным агентам без вопроса"))
+        self.offer_records_checkbox.setText(self.tr("При запуске предлагать запись агентам, у которых её нет"))
+        self.records_button.setText(self.tr("Найти агентов на этом компьютере…"))
+        self.records_button.setToolTip(self.tr(
+            "Найти Claude Code, Codex, Kimi Code и других агентов и посмотреть, что и куда будет добавлено"))
         self.practice_button.setText(self.tr("Схема: MCP и несколько агентов…"))
         self.practice_button.setToolTip(self.tr(
             "Наглядная схема работы через MCP: подключение, задачи, показ действий, ветки проекта и слияние"))

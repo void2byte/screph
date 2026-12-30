@@ -8,9 +8,11 @@ import re
 
 from runtime.host_capture.channels import ZenohChannel
 from runtime.host_capture.protocol import MAX_BODY, CaptureError, number, token
+from runtime.transport.zenoh_link import FRAME_POOLS, frame_pool_bytes
 
 from .lanes import open_lanes
 from .window_access import KIT, WindowAccess
+from .window_resource import WindowEndpoint
 from .window_service import WindowConnectError, connect
 from .protocol import DESKTOP_RESOURCE, invoke, reply_limit, require
 
@@ -81,9 +83,13 @@ class LocalWindow(_Notice):
     def cwd(self):
         return str(self.root)
 
-    def channel(self, name, *, response_limit=MAX_BODY):
+    def channel(self, name, *, response_limit=MAX_BODY, image_pool_bytes=None):
+        command = self.lane(name)
+        if image_pool_bytes is not None:
+            require(name == "frames" and image_pool_bytes in FRAME_POOLS, "window.invalid_image_pool")
+            command.extend(["--image-pool-bytes", str(image_pool_bytes)])
         try:
-            return ZenohChannel(self.lane(name), cwd=self.cwd, response_limit=response_limit)
+            return ZenohChannel(command, cwd=self.cwd, response_limit=response_limit)
         except CaptureError as error:
             raise WindowConnectError(name, error.code.removeprefix("capture.")) from None
 
@@ -145,7 +151,13 @@ def review_attempt(route, run_id, plan, *, resolve, closure_only=False):
 
 def open_window(route: ResidentWindow | LocalWindow, run_id: str, plan, *, presentation_run=None):
     _validate(route, plan)
-    encoding = "raw" if isinstance(route, LocalWindow) else "zstd"
+    pool = None
+    encoding = "zstd"
+    if isinstance(route, LocalWindow):
+        # Only the local launcher sets this budget, before prepare or any exchange with the worker.
+        geometry = plan.assigned if isinstance(plan, WindowEndpoint) else plan
+        pool = frame_pool_bytes(geometry.width, geometry.height)
+        encoding = "raw"
 
     def validate(binding, grant):
         plan.check_binding(binding)
@@ -160,4 +172,4 @@ def open_window(route: ResidentWindow | LocalWindow, run_id: str, plan, *, prese
         optional["presentation_run"] = presentation_run
     return open_lanes(route, run_id, slot=plan.slot, release=plan.release,
                       approval=dict(release=plan.release, encoding=encoding, **options),
-                      encoding=encoding, validate=validate, optional=optional)
+                      encoding=encoding, validate=validate, optional=optional, image_pool_bytes=pool)

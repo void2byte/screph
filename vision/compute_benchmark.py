@@ -9,9 +9,8 @@ so that background load falls on all of them alike.
 A device is ``verified`` only when on every measurement it gave the processor's
 decisions: the same positions above the threshold (positions whose processor
 score lies within ``BORDERLINE`` of the threshold are counted apart) and an
-equally good best position. Among verified devices the benchmark names the one
-that saves the most time on the set, with the cost models the runtime uses to
-choose per request. Nothing here changes a setting: the result is data.
+equally good best position. The benchmark names a preferred device for ties.
+Every verified GPU with a measured gain can win an individual request.
 """
 from __future__ import annotations
 
@@ -27,7 +26,7 @@ import time
 import numpy as np
 
 from vision import compute_inventory, opencl_runtime, template_compute
-from vision.template_compute import PROCESSOR, CostModel, device_is_worth
+from vision.template_compute import PROCESSOR, CostModel, measured_times, ranked_devices
 
 SET_SCHEMA = 1
 SEARCH_AREAS = ((640, 360), (320, 180), (128, 96))  # besides the whole frame
@@ -181,13 +180,14 @@ def _load_percent():
 
 
 def run(cases, *, devices=None, repeats: int = DEFAULT_REPEATS, progress=None, set_description=None) -> dict:
-    """Measure every case on the processor and on ``devices`` (default: every OpenCL device)."""
+    """Measure every case on the processor and on ``devices`` (default: every OpenCL GPU)."""
     import cv2
 
     if not cases or not 1 <= int(repeats) <= 50:
         raise ValueError("A benchmark needs test cases and 1..50 repeats")
     facts = compute_inventory.inventory()
-    wanted = [each.key for each in opencl_runtime.devices()] if devices is None else list(devices)
+    wanted = ([row["key"] for row in facts["opencl_devices"] if row["kind"] == "gpu"]
+              if devices is None else list(dict.fromkeys(devices)))
     load_before = _load_percent()
     started = time.perf_counter()
     correlators, executors = {}, {PROCESSOR: {"verified": True}}
@@ -208,8 +208,8 @@ def run(cases, *, devices=None, repeats: int = DEFAULT_REPEATS, progress=None, s
             best_y, best_x = np.unravel_index(int(np.argmax(whole)), whole.shape)
             for area in _areas(case, int(best_x), int(best_y)):
                 reference = whole if area is case.frame else cv2.matchTemplate(area, template, cv2.TM_CCOEFF_NORMED)
-                usable = [key for key in order if key == PROCESSOR
-                          or correlators[key].accepts(area.shape, template.shape)]
+                usable = [key for key in order if key == PROCESSOR or
+                          (executors[key]["verified"] and correlators[key].accepts(area.shape, template.shape))]
                 times = {key: [] for key in usable}
                 checks = {}
                 for round_index in range(-1, int(repeats)):  # one warm-up round
@@ -219,11 +219,24 @@ def run(cases, *, devices=None, repeats: int = DEFAULT_REPEATS, progress=None, s
                         if key == PROCESSOR:
                             scores = cv2.matchTemplate(area, template, cv2.TM_CCOEFF_NORMED)
                         else:
-                            scores = correlators[key].correlate(area, template)
+                            if key not in times:
+                                continue
+                            try:
+                                scores = correlators[key].correlate(area, template)
+                            except (OSError, RuntimeError) as error:
+                                executors[key] = {"verified": False, "error": str(error)[:300]}
+                                del times[key]
+                                checks.pop(key, None)
+                                continue
                         elapsed = (time.perf_counter() - start) * 1000.0
                         if round_index >= 0:
                             times[key].append(elapsed)
                         if key != PROCESSOR:
+                            if scores.shape != reference.shape or not np.isfinite(scores).all():
+                                executors[key] = {"verified": False, "error": "invalid score map"}
+                                del times[key]
+                                checks.pop(key, None)
+                                continue
                             seen = _decisions(reference, scores, case.threshold)
                             kept = checks.setdefault(key, seen)
                             for name, value in seen.items():
@@ -254,7 +267,7 @@ def summarize(cells, executors, *, facts, repeats, set_description=None, load_pe
     for key, entry in executors.items():
         measured = [cell for cell in cells if key in cell["ms"]]
         if not measured:
-            entry.setdefault("verified", False)
+            entry["verified"] = False
             continue
         entry["model"] = fit_cost_model([(*_sizes(cell), cell["ms"][key]) for cell in measured]).to_dict()
         if key == PROCESSOR:
@@ -281,26 +294,31 @@ def summarize(cells, executors, *, facts, repeats, set_description=None, load_pe
         close = [(saved, key) for saved, key in candidates if key in shared and saved >= SHARED_MEMORY_SHARE * most]
         if selected not in shared and close:
             selected = max(close)[1]
-            reason = ("shares memory with the processor and saves at least "
-                      f"{round(SHARED_MEMORY_SHARE * 100)} % of the best saving; a discrete card is left to other work")
+            reason = ("preferred on ties because it shares memory with the processor and saves at least "
+                      f"{round(SHARED_MEMORY_SHARE * 100)} % of the best saving")
     result = {"created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
               "fingerprint": facts["fingerprint"], "machine": facts, "set": set_description or {},
               "repeats": repeats, "seconds": round(seconds, 1), "load_percent": load_percent or [],
               "executors": executors, "selected": selected, "selected_reason": reason, "cells": cells}
     if selected:
-        processor, device = (CostModel.from_dict(executors[key]["model"]) for key in (PROCESSOR, selected))
+        processor = CostModel.from_dict(executors[PROCESSOR]["model"])
+        models = {key: CostModel.from_dict(executors[key]["model"])
+                  for key in (selected, *(name for _, name in candidates))}
+        measured = measured_times(cells)
         agree, regret = 0, 0.0
+        counts = {}
         for cell in cells:
-            if selected not in cell["ms"]:
-                continue
             sizes = _sizes(cell)
-            choice = selected if device_is_worth(processor.predict(*sizes), device.predict(*sizes)) else PROCESSOR
-            best = min((PROCESSOR, selected), key=lambda key: cell["ms"][key])
+            predictions = [(key, model.predict(*sizes)) for key, model in models.items() if key in cell["ms"]]
+            ranked = ranked_devices(processor.predict(*sizes), predictions,
+                                    measured[(*cell["area"], *cell["template"])])
+            choice = ranked[0] if ranked else PROCESSOR
+            counts[choice] = counts.get(choice, 0) + 1
+            best = min([PROCESSOR, *(key for key, _ in predictions)], key=cell["ms"].get)
             agree += choice == best
             regret += cell["ms"][choice] - cell["ms"][best]
         # How well the per-request rule reproduces the measured winner on this set.
-        result["rule"] = {"cells": sum(selected in cell["ms"] for cell in cells), "agree": agree,
-                          "regret_ms": round(regret, 2)}
+        result["rule"] = {"cells": len(cells), "agree": agree, "counts": counts, "regret_ms": round(regret, 2)}
     return result
 
 

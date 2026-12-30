@@ -29,7 +29,7 @@ class _Request:
     running: int = 0
     idle_since: float = field(default_factory=time.perf_counter)
     waiting: float = 0.0
-    changed: threading.Event = field(default_factory=threading.Event)
+    changed: threading.Event | None = None
     reported: float | None = None
     error: BaseException | None = None
 
@@ -50,16 +50,23 @@ class PoolStopped(Exception):
 
 
 class RecognitionPool:
-    """Let one caller use every free lane. At each completion prefer the least served active client.
+    """Let each session use up to its base width, sharing a larger pool on demand.
+
+    At each completion prefer the least served active client.
 
     Only workers pull jobs; an incoming batch never fills an executor queue with its entire list.
     Break ties by the last dispatch. The caller retains its inputs until every started job finishes.
     """
 
-    def __init__(self, lanes=DEFAULT_LANES, *, on_wait=None):
+    def __init__(self, lanes=DEFAULT_LANES, *, max_lanes=None, on_wait=None):
         if type(lanes) is not int or lanes < 1:
             raise ValueError("Expected a positive CV worker count")
-        self._threads = ThreadPoolExecutor(max_workers=lanes, thread_name_prefix="recognition-cv")
+        if max_lanes is None:
+            max_lanes = lanes
+        if type(max_lanes) is not int or max_lanes < lanes:
+            raise ValueError("CV limit must cover one session")
+        self._limit = max_lanes
+        self._threads = ThreadPoolExecutor(max_workers=max_lanes, thread_name_prefix="recognition-cv")
         self._lanes = lanes
         self._guard = threading.Lock()
         self._pending = deque()
@@ -72,7 +79,8 @@ class RecognitionPool:
     def status(self):
         with self._guard:
             return dict(
-                limit=self._lanes, active=len(self._jobs), clients=len(self._active), pending=len(self._pending)
+                limit=self._limit, per_session=self._lanes, active=sum(self._active.values()),
+                clients=len(self._active), pending=len(self._pending)
             )
 
     def close(self):
@@ -86,14 +94,22 @@ class RecognitionPool:
         if count == 0:
             return [], 0.0
         request = _Request(info, function, subjects, deadline)
+        if self._on_wait is not None:
+            request.changed = threading.Event()
         with self._guard:
             if self._closed:
                 raise PoolStopped()
             self._pending.append(request)
-            for _ in range(min(count, self._lanes - self._workers)):
+            # Include queued work when several sessions arrive before the first thread starts.
+            demand = self._active.copy()
+            for batch in self._pending:
+                demand[batch.owner] += batch.count - batch.next_index
+            target = min(self._limit, sum(min(n, self._lanes) for n in demand.values()))
+            for _ in range(target - self._workers):
                 self._threads.submit(self._drain)
                 self._workers += 1
-        self._observe(request)
+        if request.changed is not None:
+            self._observe(request)
         if not request.completed.wait(max(0.0, deadline - time.perf_counter())):
             with self._guard:
                 if request in self._pending:
@@ -128,7 +144,7 @@ class RecognitionPool:
                     request.reported = request.idle_since
                     # A cold worker start can itself take 250 ms on a heavily loaded host.
                     # Only attribute a stall to CV contention when every lane is actually busy.
-                    if len(self._jobs) < self._lanes:
+                    if len(self._jobs) < self._limit and self._active[request.owner] < self._lanes:
                         continue
                     record = self._snapshot(request)
                 else:
@@ -157,7 +173,8 @@ class RecognitionPool:
         data = dict(
             server_pid=os.getpid(),
             logical_cpus=os.cpu_count(),
-            workers=self._lanes,
+            workers=self._limit,
+            per_session=self._lanes,
             busy=busy,
             pending_requests=len(self._pending),
             pending_jobs=sum(b.count - b.next_index for b in self._pending),
@@ -167,7 +184,7 @@ class RecognitionPool:
                 waiting=request.describe(request.next_index),
                 waiting_ms=round((now - request.idle_since) * 1000, 3),
                 occupied_by_one_other_client=(
-                    len(busy) == self._lanes and len(self._active) == 1 and request.owner not in self._active
+                    len(busy) == self._limit and len(self._active) == 1 and request.owner not in self._active
                 ),
             )
         else:
@@ -185,25 +202,29 @@ class RecognitionPool:
     def _drain(self):
         while True:
             with self._guard:
-                if not self._pending:
+                req = min(self._pending, key=lambda r: self._active[r.owner], default=None)
+                # Once the competing client finishes, surplus workers stop pulling jobs.
+                if req is None or self._active[req.owner] >= self._lanes:
                     self._workers -= 1
                     return
-                req = min(self._pending, key=lambda r: self._active[r.owner])
                 self._pending.remove(req)
                 now = time.perf_counter()
                 if not req.running:
                     req.waiting += now - req.idle_since
-                    req.changed.set()
+                    if req.changed is not None:
+                        req.changed.set()
                 if now >= req.deadline:
                     if not req.running:
                         req.completed.set()
-                        req.changed.set()
+                        if req.changed is not None:
+                            req.changed.set()
                     continue
                 index = req.next_index
                 req.next_index += 1
                 req.running += 1
                 self._active[req.owner] += 1
-                self._jobs[threading.get_native_id()] = (req, index, now)
+                if req.changed is not None:
+                    self._jobs[threading.get_native_id()] = (req, index, now)
                 if req.next_index < req.count:
                     self._pending.append(req)
             try:
@@ -216,13 +237,15 @@ class RecognitionPool:
                         self._pending.remove(req)
             finally:
                 with self._guard:
-                    del self._jobs[threading.get_native_id()]
+                    if req.changed is not None:
+                        del self._jobs[threading.get_native_id()]
                     self._active[req.owner] -= 1
                     if not self._active[req.owner]:
                         del self._active[req.owner]
                     req.running -= 1
                     if not req.running:
-                        req.changed.set()
+                        if req.changed is not None:
+                            req.changed.set()
                         if req not in self._pending:
                             req.completed.set()
                         else:

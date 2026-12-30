@@ -69,15 +69,13 @@ def test_task_goes_on_after_the_first_save_of_its_project(chat, deletion, qtbot,
     assert window.store.session_id in {row["session_id"] for row in window.conversations.rows()}
 
 
-@pytest.mark.parametrize("change", ["other_document", "changed_frame", "source", "removed_frame", "save_as"])
+@pytest.mark.parametrize("change", ["other_document", "changed_frame", "removed_frame", "save_as"])
 def test_first_save_cannot_redirect_a_preview(chat, deletion, tmp_path, change):
     previous, path = conversation_service().project, str(tmp_path / "menu.json")
     if change == "other_document":
         previous = ConversationProject(document="another")
     if change == "changed_frame":
         chat.canvas.elements_cache["2"].name = "Edited while waiting"
-    if change == "source":
-        chat.canvas._source_revision += 1
     _save(chat, previous, path)
     if change == "removed_frame":
         chat.canvas.elements_cache.pop("2")

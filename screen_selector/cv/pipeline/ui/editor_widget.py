@@ -1075,6 +1075,11 @@ class PipelineEditor(QWidget):
             if method is not None:
                 method.remember_authoring_params(self._panel, {name: value}, cv_mode=self._spec.cv_mode)
 
+    def edit_step_param(self, step_id: str, name: str, value: Any) -> None:
+        """Edit one parameter from another view of this chain (its card on Canvas)."""
+        self._on_step_param_changed(step_id, name, value)
+        self.refresh_selected_step_params()
+
     def _on_step_enabled_changed(self, step_id: str, enabled: bool) -> None:
         idx = self._find_step_index_by_id(str(step_id))
         if idx < 0:

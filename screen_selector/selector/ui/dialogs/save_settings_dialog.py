@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from screen_selector.selector.application.save_profile_service import (
     SAVE_TARGET_INTERNAL,
+    SAVE_TARGET_ROS2,
     SAVE_SCOPE_ASK,
     SAVE_SCOPE_CURRENT,
     SAVE_SCOPE_SUBPROJECT,
@@ -98,6 +99,8 @@ class SaveSettingsDialog(QDialog):
             label = (
                 self.tr("Общий проект")
                 if descriptor.id == SAVE_TARGET_INTERNAL
+                else self.tr("Узел ROS 2")
+                if descriptor.id == SAVE_TARGET_ROS2
                 else descriptor.label
             )
             self.target_combo.addItem(label, descriptor.id)

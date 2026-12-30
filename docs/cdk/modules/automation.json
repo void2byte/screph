@@ -87,19 +87,21 @@
     {
       "id": "automation.controller_and_project_load",
       "status": "public_python",
-      "scope": "owned_controller_or_process_default",
+      "scope": "owned_controller",
       "thread": "program_worker",
       "effects": [
         "read_project_assets",
         "resolve_live_target_on_load",
         "own_capture_and_input_resources"
       ],
-      "signature": "GuiBotController(..., *, screen_capture=None, actuator=None); load_project(json_path, threshold=None, *, window_binding=None)",
-      "access": "from automation_runtime import GuiBotController, load_project, load_project_elements, close_default_controller",
-      "description": "The controller provides capture_frame/find/wait and the associated session; the project materializes a GuiElement with the source and the current desktop geometry.",
+      "signature": "GuiBotController(..., *, screen_capture=None, actuator=None); load_project(json_path, threshold=None, *, window_binding=None, project_files=None) -> tuple[GuiBotController, list[GuiElement]]; load_project_elements(json_path, *, window_binding=None, project_files=None) -> list[GuiElement]",
+      "access": "from automation_runtime import GuiBotController, load_project, load_project_elements, open_project_window_binding",
+      "description": "Each load_project call returns a new controller and the project elements. Loading another project leaves existing controllers open even if loading fails.",
       "constraints": [
         "screen_capture uses the public RGB protocol, CV pixel helpers use BGR/gray; the consumer performs the conversion.",
-        "load_project uses a process-global default controller; independent concurrent tasks must own separate controller/session instances.",
+        "Inside with open_project_window_binding(path) as binding, unpack bot, elements = load_project(path, window_binding=binding) and immediately enter with bot. This closes the controller before releasing the binding.",
+        "Use load_project_elements for geometry alone. It creates no controller.",
+        "Pass bot as the first argument to each *_on_screen helper for image or text search events in Automation Manager.",
         "GuiElement.area/center and bounding_box may require a fresh window binding resolution.",
         "Close only the resources that belong to the operation; do not substitute another window for a missing target."
       ]

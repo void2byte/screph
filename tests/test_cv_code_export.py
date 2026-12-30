@@ -31,6 +31,40 @@ def _single(method="AdaptiveThreshold", params=None):
     return capture_subject("region:test", {"run_kind": "single_method", "method_key": method, "single_method_params": params or {}}, source_binding=_source())
 
 
+def test_portable_graph_omits_drafts_and_refuses_ordered_lists():
+    from screen_selector.cv.code_export.compiler import compile_subject
+    from screen_selector.cv.pipeline.method_graph_ui.edit_ops import connect_graph_nodes
+
+    graph = GraphSpec(
+        nodes=[build_graph_node(kind, node_id=name) for kind, name in [
+            ("source_image", "source"), ("canny", "edges"), ("result_output", "result"),
+            ("merge_mask", "list"), ("ai_request", "draft"),
+        ]],
+        output_binding=GraphOutputBinding("result"),
+    )
+
+    def connect(source, key, target, port):
+        assert connect_graph_nodes(graph, source_node_id=source, source_port_key=key,
+                                   target_node_id=target, target_port_key=port).ok
+
+    def compile_draft():
+        return compile_subject(capture_subject("graph:draft", {
+            "run_kind": "advanced_method_flow", "advanced_method_flow_spec": serialize_graph_spec(graph),
+        }, source_binding=_source(), draft=True))
+
+    connect("source", "image", "edges", "image")
+    connect("edges", "mask", "list", "masks")
+    connect("edges", "mask", "result", "mask")
+    payload = compile_draft().payload
+    assert payload["omitted_node_ids"] == ["draft", "list"]
+    assert [(e["target_port_key"], e["input_order"]) for e in payload["edges"]] == [("image", 0), ("mask", 0)]
+    graph.edges.pop()
+    connect("list", "mask", "result", "mask")
+    with pytest.raises(CVCodeError, match="list.masks") as error:
+        compile_draft()
+    assert error.value.issue.code == "unsupported_multi_input"
+
+
 def _verify(tmp_path, subject, inputs=None, candidate_directory=None):
     bundle = generate_bundle(subject)
     assert bundle.ready, [issue.to_dict() for issue in bundle.issues]

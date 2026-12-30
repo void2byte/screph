@@ -2,6 +2,8 @@
 from PySide6.QtCore import QCoreApplication, QT_TRANSLATE_NOOP
 
 _TITLES = {
+    "collect_detections": QT_TRANSLATE_NOOP("CVGraphControl", "Собрать объекты"),
+    "place_roi_masks": QT_TRANSLATE_NOOP("CVGraphControl", "Разместить маски ROI"),
     "nested_correction": QT_TRANSLATE_NOOP("CVGraphControl", "Коррекция вложенной схемой"),
     "bounded_repeat": QT_TRANSLATE_NOOP("CVGraphControl", "Три повтора обработки"),
     "roi_objects": QT_TRANSLATE_NOOP("CVGraphControl", "YOLO → обработка каждого объекта"),
@@ -56,6 +58,10 @@ _TEXTS = (
     QT_TRANSLATE_NOOP("CVGraphControl", "Canny → площадь маски → выбор: Canny или адаптивный порог. Вторая ветвь выполняется только при недостаточной площади; значение площади доступно в результате."),
     QT_TRANSLATE_NOOP("CVGraphControl", "Сравнивает результат CV. Отсутствующий или некорректный вход останавливает этот узел с ошибкой."),
     QT_TRANSLATE_NOOP("CVGraphControl", "Вычисляет выбранную ветвь. Отсутствующее условие или выбранный результат останавливает этот узел с ошибкой."),
+    QT_TRANSLATE_NOOP(
+        "CVGraphControl", "Сохраняет порядок входов и происхождение объектов, включая совпадающие рамки."),
+    QT_TRANSLATE_NOOP(
+        "CVGraphControl", "Возвращает маски объектов на родительское изображение по геометрии выбранного выхода."),
 )
 
 

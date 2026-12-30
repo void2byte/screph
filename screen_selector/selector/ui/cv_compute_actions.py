@@ -44,15 +44,44 @@ def add_open_cv_binding_action(menu, main_window, element_id: str):
     controller = getattr(main_window, "deferred_cv_binding", None)
     if controller is None or not controller.has_binding(element_id):
         return None
-    action = menu.addAction(
-        QCoreApplication.translate("DeferredCVBinding", "Открыть обработку в CV-панели")
-    )
-    action.setObjectName("openDeferredCVInPanel")
-    action.setToolTip(QCoreApplication.translate(
-        "DeferredCVBinding",
-        "Выбрать объект и показать его настроенный метод или схему на вкладке обработки",
-    ))
-    action.triggered.connect(
-        lambda _checked=False: open_deferred_binding_in_cv_panel(main_window, element_id)
-    )
+    on_canvas = getattr(main_window, "canvas_cv_settings", None)
+    if on_canvas is not None and on_canvas.shown:
+        action = menu.addAction(
+            QCoreApplication.translate("DeferredCVBinding", "Показать обработку на канвасе")
+        )
+        action.setObjectName("showDeferredCVOnCanvas")
+        action.setToolTip(QCoreApplication.translate(
+            "DeferredCVBinding", "Выбрать объект и показать настройки его обработки рядом с ним",
+        ))
+        action.triggered.connect(lambda _checked=False: on_canvas.open_for(element_id))
+    else:
+        action = menu.addAction(
+            QCoreApplication.translate("DeferredCVBinding", "Открыть обработку в CV-панели")
+        )
+        action.setObjectName("openDeferredCVInPanel")
+        action.setToolTip(QCoreApplication.translate(
+            "DeferredCVBinding",
+            "Выбрать объект и показать его настроенный метод или схему на вкладке обработки",
+        ))
+        action.triggered.connect(
+            lambda _checked=False: open_deferred_binding_in_cv_panel(main_window, element_id)
+        )
+    if on_canvas is not None:
+        toggle = menu.addAction(
+            QCoreApplication.translate("DeferredCVBinding", "Показывать на канвасе")
+        )
+        toggle.setObjectName("cvSettingsOnCanvas")
+        toggle.setCheckable(True)
+        toggle.setChecked(on_canvas.shown)
+        toggle.setToolTip(QCoreApplication.translate(
+            "DeferredCVBinding",
+            "Показывать настройки обработки выбранного объекта рядом с ним поверх изображения",
+        ))
+
+        def show_on_canvas(checked: bool) -> None:
+            on_canvas.set_shown(checked)
+            if checked:
+                on_canvas.open_for(element_id)
+
+        toggle.triggered.connect(show_on_canvas)
     return action

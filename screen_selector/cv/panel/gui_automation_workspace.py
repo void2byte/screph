@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from ui_common import notifications
 
+from copy import deepcopy
+import hashlib
+import json
 import logging
 from typing import Any, Mapping
 
@@ -258,6 +261,71 @@ def gui_automation_workspace_snapshot(panel: object) -> dict[str, Any]:
     }
 
 
+def _promotion_binding(panel: object) -> str:
+    canvas = _promotion_preview_canvas(panel)
+    window = getattr(panel, "mw", None) or getattr(panel, "main_window", None) or panel
+    registry = getattr(window, "undo_context_registry", None)
+    context = [
+        id(panel), id(canvas),
+        getattr(getattr(canvas, "data_manager", None), "current_project_id", None),
+        getattr(registry, "project_generation", getattr(canvas, "_project_generation", None)),
+        str(getattr(panel, "gui_automation_cv_store_root", "")),
+        getattr(panel, "gui_automation_cv_session_id", None),
+        getattr(panel, "gui_automation_cv_markup_refs_ref", None),
+        _to_mapping(getattr(panel, "gui_automation_cv_markup_refs", None)),
+        _to_mapping(getattr(panel, "gui_automation_cv_review_decision", None)),
+        _to_mapping(getattr(panel, "gui_automation_cv_review_draft", None)),
+    ]
+    return hashlib.sha256(json.dumps(context, sort_keys=True, allow_nan=False).encode()).hexdigest()
+
+
+def gui_automation_cv_promotion_draft_state(panel: object) -> dict[str, Any]:
+    return {
+        "binding": _promotion_binding(panel),
+        "revision": getattr(panel, "gui_automation_cv_promotion_revision", 0),
+        "patch": deepcopy(getattr(panel, "gui_automation_cv_markup_promotion_patch", None)),
+        "outcome": deepcopy(getattr(panel, "gui_automation_cv_markup_promotion_patch_outcome", None)),
+    }
+
+
+class PromotionDraftWriteError(RuntimeError):
+    """The workspace could not confirm the complete promotion draft."""
+
+
+def _write_promotion_state(panel: object, state: Mapping[str, Any]) -> None:
+    panel.gui_automation_cv_markup_promotion_patch = deepcopy(state["patch"])
+    panel.gui_automation_cv_markup_promotion_patch_outcome = deepcopy(state["outcome"])
+    panel.gui_automation_cv_promotion_revision = state["revision"]
+
+
+def set_gui_automation_cv_promotion_draft(
+    panel: object, *, patch: Mapping[str, Any] | None, outcome: Mapping[str, Any] | None,
+    expected_current: Mapping[str, Any], expected_context_revision: str | None = None,
+) -> None:
+    """Publish the draft and its provider receipt together, without editing Canvas."""
+    before = gui_automation_cv_promotion_draft_state(panel)
+    if json.dumps(before, sort_keys=True) != json.dumps(expected_current, sort_keys=True):
+        raise ValueError("GUI automation promotion context or draft changed.")
+    if expected_context_revision is not None:
+        payload = (outcome or {}).get("payload", {})
+        if not expected_context_revision or payload.get("context_revision") != expected_context_revision:
+            raise ValueError("GUI automation promotion revision changed.")
+    after = {**before, "patch": patch, "outcome": outcome, "revision": before["revision"] + 1}
+    try:
+        _write_promotion_state(panel, after)
+        refresh_gui_automation_cv_workspace(panel)
+        observed = gui_automation_cv_promotion_draft_state(panel)
+        if json.dumps(observed, sort_keys=True) != json.dumps(after, sort_keys=True):
+            raise PromotionDraftWriteError("GUI automation draft state mismatch.")
+    except Exception:
+        _write_promotion_state(panel, before)
+        try:
+            refresh_gui_automation_cv_workspace(panel)
+        except Exception:
+            logger.exception("GUI automation draft rollback refresh failed")
+        raise
+
+
 def prepare_gui_automation_cv_markup_promotion_patch(panel: object) -> dict[str, Any]:
     markup_refs = _current_gui_automation_markup_refs(panel)
     if not markup_refs:
@@ -272,6 +340,7 @@ def prepare_gui_automation_cv_markup_promotion_patch(panel: object) -> dict[str,
             "GUI automation promotion requires review markup_candidate_id."
         )
     target_ref = _promotion_target_ref(candidate_id)
+    before = gui_automation_cv_promotion_draft_state(panel)
     outcome = GuiAutomationCvAgentProvider().preview(
         CVModeAgentCommand(
             kind="cv.gui_automation.prepare_markup_promotion_patch",
@@ -295,14 +364,11 @@ def prepare_gui_automation_cv_markup_promotion_patch(panel: object) -> dict[str,
             )
         )
     _attach_persisted_markup_refs_to_patch(panel, patch)
-    setattr(panel, "gui_automation_cv_markup_promotion_patch", patch)
-    setattr(
-        panel,
-        "gui_automation_cv_markup_promotion_patch_outcome",
-        _agent_outcome_payload(outcome),
-    )
-    refresh_gui_automation_cv_workspace(panel)
-    return patch
+    receipt = _agent_outcome_payload(outcome)
+    receipt["payload"]["promotion_patch"] = patch
+    set_gui_automation_cv_promotion_draft(
+        panel, patch=patch, outcome=receipt, expected_current=before)
+    return deepcopy(panel.gui_automation_cv_markup_promotion_patch)
 
 
 def apply_gui_automation_cv_markup_promotion_patch(panel: object) -> dict[str, Any]:
@@ -342,6 +408,8 @@ def apply_gui_automation_cv_markup_promotion_patch(panel: object) -> dict[str, A
     }
     setattr(panel, "gui_automation_cv_markup_promotion_result", result)
     setattr(panel, "gui_automation_cv_markup_promotion_patch", None)
+    panel.gui_automation_cv_markup_promotion_patch_outcome = None
+    panel.gui_automation_cv_promotion_revision = getattr(panel, "gui_automation_cv_promotion_revision", 0) + 1
     refresh_gui_automation_cv_workspace(panel)
     return result
 

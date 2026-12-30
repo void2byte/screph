@@ -38,6 +38,20 @@ def server(monkeypatch):
     return backend(monkeypatch, "context_contract.py")["validate_submission"]
 
 
+def assert_server_delivery(monkeypatch, draft, wire):
+    validate_wire(wire, NEW)
+    contract = backend(monkeypatch, "context_contract.py")
+    validate = contract["validate_submission"]
+    announced = contract.get("ADDITIONAL_SCHEMAS", ())
+    if not {"feedback-runtime.v2", "ui-feedback.v3"}.issubset(announced):
+        # The checked-out server must reject the richer message. Negotiate
+        # from the original draft before freezing a message for that server.
+        with pytest.raises(ValueError):
+            validate(wire)
+        wire = freeze(draft, {**SUPPORT, "additional_schemas": list(announced)})
+    assert validate(wire).payload["context"] == wire["context"]
+
+
 def test_new_facts_reach_a_server_that_announced_them(monkeypatch):
     draft = FeedbackDraft("Look", observations=(captioned(),), runtime=RUNTIME)
     assert FeedbackDraft.from_dict(draft.to_dict()).context == draft.context
@@ -45,7 +59,7 @@ def test_new_facts_reach_a_server_that_announced_them(monkeypatch):
     assert wire["context"]["runtime"]["screens"][0] == {"width": 2560, "height": 1440, "scale": 1.25, "primary": True}
     assert json.loads(wire["context"]["observations"][0]["properties_json"]) == {
         "schema": "ui-feedback.v3", "kind": "button", "caption": "Сохранить"}
-    assert server(monkeypatch)(wire).payload["context"] == wire["context"]
+    assert_server_delivery(monkeypatch, draft, wire)
 
 
 def test_an_older_server_gets_the_first_formats_from_the_start(monkeypatch):
@@ -120,9 +134,10 @@ def test_unbounded_computer_facts_are_refused_on_both_sides(monkeypatch, change)
 def test_unknown_facts_are_null_and_a_packaged_copy_has_no_revision(monkeypatch):
     empty = replace(RUNTIME, os_name=None, os_version=None, architecture=None, screens=None, gpu_name=None,
                     ui_language=None, theme=None, revision=None)
-    wire = freeze(FeedbackDraft(observations=(captioned(),), runtime=empty))
+    draft = FeedbackDraft(observations=(captioned(),), runtime=empty)
+    wire = freeze(draft)
     assert wire["context"]["runtime"]["screens"] is None
-    server(monkeypatch)(wire)
+    assert_server_delivery(monkeypatch, draft, wire)
     with pytest.raises(ValueError):
         replace(RUNTIME, distribution_profile="full", execution="packaged")
 
@@ -142,7 +157,7 @@ def test_collected_facts_describe_what_the_person_sees(qapp, monkeypatch):
 
     monkeypatch.setattr(collector, "is_packaged_runtime", lambda **_: False)
     monkeypatch.setattr(utils.app_version, "get_app_version", lambda: "0.3.51")
-    monkeypatch.setitem(sys.modules, "translation_manager", SimpleNamespace(
+    monkeypatch.setitem(sys.modules, "i18n.translation_manager", SimpleNamespace(
         get_translation_manager=lambda: SimpleNamespace(current_language="zh_CN")))
     previous = qapp.palette()
     dark = QPalette(previous)

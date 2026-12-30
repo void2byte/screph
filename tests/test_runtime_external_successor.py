@@ -299,7 +299,7 @@ def confirm_dialog(rig, plan, *, close=True, stop=False):
 
     run = WindowRun(rig.root, placement(rig.slot, active=True), scenario="sample", scope="dialog")
     history = RunHistory(run.directory / "history.sqlite3", run_id=run.run_id, versions={"v": 1})
-    with run.open(None, plan, markup_revision=NOW_REV, exit_interruption=rig.incident):
+    with history, run.open(None, plan, markup_revision=NOW_REV, exit_interruption=rig.incident):
         program, commands = run.bind_program(revision=NOW_REV, operations=plan.capabilities,
                                             recognize=lambda packet: Observation(packet.frame_ref, {}),
                                             history=history, context={})
@@ -352,7 +352,7 @@ def refuse_after_reservation(rig, plan, monkeypatch):
     history = RunHistory(run.directory / "history.sqlite3", run_id=run.run_id, versions={"v": 1})
     with monkeypatch.context() as patch:
         patch.setattr(exit_node.ExitAdmission, "reserve_action", during_admission)
-        with run.open(None, plan, markup_revision=NOW_REV, exit_interruption=rig.incident):
+        with history, run.open(None, plan, markup_revision=NOW_REV, exit_interruption=rig.incident):
             program, commands = run.bind_program(revision=NOW_REV, operations=plan.capabilities,
                                                 recognize=lambda packet: Observation(packet.frame_ref, {}),
                                                 history=history, context={})
@@ -466,7 +466,7 @@ def use(rig, plan, *, skip_focus=False, delayed=False, decline=False):
         return Observation(packet.frame_ref, dict(changed=changed))
 
     field = "successor_interruption" if isinstance(plan, PreparationWindow) else "launcher_interruption"
-    with run.open(None, plan, markup_revision=NOW_REV, **{field: rig.incident}):
+    with history, run.open(None, plan, markup_revision=NOW_REV, **{field: rig.incident}):
         program, commands = run.bind_program(revision=NOW_REV, operations=plan.capabilities,
                                               recognize=read, history=history, context={})
         action = (commands.focus(reason="focus") if plan.conditions else
@@ -570,7 +570,9 @@ def test_confirmed_exit_launcher_and_external_child_restore_once_with_ancestral_
         result = program.sample(1, timeout=1)
         run.record("ready", result)
         run.qualify(views[-1])
+    assert not run._history.closed
     run.complete(plan=approved, result={}, receipt={}, commit=lambda check: check() or "e" * 64)
+    assert run._history.closed
     spec = dict(width=2, height=2)
     result = restored_binding(rig.root, run.run_id, placement(rig.slot), spec)
     assert result.spec["pid"] == NEW.pid and result.spec["created_at"] == NEW.created_at
@@ -656,7 +658,7 @@ def rejected_trigger(rig, plan, monkeypatch, code="window.covered"):
     history = RunHistory(run.directory / "history.sqlite3", run_id=run.run_id, versions={"v": 1})
     with monkeypatch.context() as patch:
         patch.setattr(FixtureDevice, "validate", covered)
-        with run.open(None, plan, markup_revision=NOW_REV, launcher_interruption=rig.incident):
+        with history, run.open(None, plan, markup_revision=NOW_REV, launcher_interruption=rig.incident):
             program, commands = run.bind_program(revision=NOW_REV, operations=plan.capabilities,
                                                 recognize=lambda packet: Observation(packet.frame_ref, {}),
                                                 history=history, context={})

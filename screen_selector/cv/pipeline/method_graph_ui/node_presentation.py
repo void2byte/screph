@@ -47,6 +47,18 @@ def _node_port_display_text(port: object, *, is_output: bool) -> str:
     return labels.get(key, str(getattr(port, "label", "") or key or kind))
 
 
+_AUTHORED_PORT_NODES = {"graph_subgraph", "graph_repeat", "graph_input", "python_code", "ai_request"}
+
+
+def port_display_text(node: GraphNodeSpec, port: object, *, is_output: bool) -> str:
+    """The name of a port as people see it; a name given by the person stays as it is."""
+    # A new nested workflow names its picture itself, with the same words as in the catalog.
+    named_by_program = (port.key, port.label) == ("image", "Изображение")
+    if node.node_type in _AUTHORED_PORT_NODES and not named_by_program:
+        return port.label or port.key
+    return _node_port_display_text(port, is_output=is_output)
+
+
 def _node_param_bool(node: GraphNodeSpec, key: str) -> bool:
     try:
         return bool((getattr(node, "params", {}) or {}).get(str(key or ""), False))
@@ -167,6 +179,10 @@ def _node_subtitle_text(
     if node_type == "graph_input":
         return f"{params.get('name', 'value')} · {params.get('kind', 'values')}"
     symbols = {"eq": "=", "ne": "≠", "ge": "≥", "gt": ">", "le": "≤", "lt": "<"}
+    if node_type == "place_roi_masks":
+        return f"ROI · {params.get('mask_key', 'mask')} → max"
+    if node_type == "collect_detections":
+        return "N × detections → detections"
     if node_type == "mask_combine":
         return {"union": "A ∪ B", "intersection": "A ∩ B", "subtract": "A − B", "xor": "A XOR B"}.get(str(params.get("operation")), "?")
     if node_type == "image_blend":
@@ -222,8 +238,7 @@ def _build_display_port_entries(node: GraphNodeSpec, *, is_output: bool) -> list
     entries = []
     for port in (node.outputs if is_output else node.inputs):
         entry = _raw_port_info(port, is_output=is_output)
-        if node.node_type in {"graph_subgraph", "graph_repeat", "graph_input", "python_code", "ai_request"}:
-            entry["display_text"] = port.label or port.key
+        entry["display_text"] = port_display_text(node, port, is_output=is_output)
         if port.multi_input:
             entry["display_text"] += " ×N"
         entries.append(entry)

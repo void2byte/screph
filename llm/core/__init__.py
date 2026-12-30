@@ -21,7 +21,6 @@ from .errors import LLMError, LLMProviderError
 from .lite_runtime import LiteLLMRuntime
 from .router import LLMRuntimeRouter
 from .profiles import LLMProfileService, profile_secret_key
-from .runtime import generate_text
 from .service import invoke_llm
 from .usage import (
     LLMUsagePlanExpiredError,
@@ -60,7 +59,6 @@ __all__ = [
     "LLMUsageSummary",
     "LiteLLMRuntime",
     "LLMRuntimeRouter",
-    "generate_text",
     "invoke_llm",
     "profile_secret_key",
 ]

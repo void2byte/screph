@@ -36,10 +36,7 @@ include-package-data = true
 py-modules = [
   "main",
   "logging_config",
-  "secrets_config",
-  "translation_manager",
   "pro_agent_main",
-  "screph_version",
 ]
 
 [tool.setuptools.packages.find]
@@ -172,7 +169,7 @@ norecursedirs = [
 ]
 
 [tool.setuptools.dynamic]
-version = { attr = "screph_version.__version__" }
+version = { attr = "utils.screph_version.__version__" }
 dependencies = { file = [
   "requirements/base.txt",
   "requirements/windows.txt",
@@ -189,3 +186,12 @@ dev = { file = ["requirements/dev.txt"] }
 # only warns about the missing file, and the extra stays empty.
 build = { file = ["requirements/build.txt"] }
 private-codegen = { file = ["requirements/private_codegen.txt"] }
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+follow_imports = "silent"
+show_error_codes = true
+warn_unused_ignores = true
+disable_error_code = ["import-untyped"]
+exclude = '(^\.venv/|^WebSite/\.venv/|^build/|^dist/|^main\.dist/|^installer/|^ScrephData/automation_runtime/project/|^tests/|^WebSite/DEPLOYMENT_AUTOMATION/|^WebSite/tools/|^WebSite/src/manage\.py$|^codegen/gui/code gen_widget\.py$|^resources/InputEmulationLibrary/|^assets/icons_rc\.py$)'

@@ -25,7 +25,7 @@ class ScenarioExecution(QObject):
         raise NotImplementedError
 
     def cancel(self) -> None:
-        self.failed.emit("Сценарий отменён", "")
+        self.failed.emit("Scenario cancelled", "")
 
     def suspend_for_model_review(self) -> None:
         """Cooperative scenarios override this to freeze their local waits."""
@@ -55,7 +55,7 @@ class ImmediateExecution(ScenarioExecution):
             self.failed.emit(str(error), traceback.format_exc())
         else:
             if self._cancelled:
-                self.failed.emit("Сценарий отменён", "")
+                self.failed.emit("Scenario cancelled", "")
             else:
                 self.completed.emit(result)
         finally:

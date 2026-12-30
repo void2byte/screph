@@ -129,7 +129,7 @@ def main():
         app.setApplicationName("Window Commander")
 
         settings_manager = SettingsManager.instance()
-        from translation_manager import get_translation_manager
+        from i18n.translation_manager import get_translation_manager
 
         get_translation_manager(settings_manager).enable_settings_auto_reload()
         app.aboutToQuit.connect(settings_manager.flush_pending_save)

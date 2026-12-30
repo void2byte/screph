@@ -10,6 +10,7 @@ logger = logging.getLogger(__name__)  # or 'canvas_mvc.view.element_renderer'
 from screen_selector.selector.ui.styling.selection_style_settings import (
     SelectionStyleSettings,
 )
+from screen_selector.selector.application.agent_region_review import awaits_review
 from screen_selector.selector.domain.selection_area import is_selection_area
 from screen_selector.selector.ui.canvas.rendering.dataset_presentation import (
     dataset_presentation,
@@ -18,6 +19,7 @@ from screen_selector.selector.ui.canvas.rendering.dataset_label_layout import (
     LabelCandidate,
     place_labels,
 )
+from ui_common.agent_glow import draw_unreviewed_dot
 from ui_common.dataset_colors import dataset_color
 from screen_selector.selector.ui.canvas.geometry_qt_adapter import (
     geometry_to_painter_path,
@@ -26,6 +28,11 @@ from screen_selector.selector.ui.canvas.rendering.frame_fill import fill_frame_p
 from screen_selector.selector.ui.canvas.rendering.screen_space import screen_space
 from screen_selector.selector.ui.canvas.dataset_nodes import dataset_nodes_for_scale
 from screen_selector.selector.ui.canvas.rendering import raster_layer
+from screen_selector.selector.ui.canvas.widgets.outlined_text import draw_outlined_line
+
+
+# Screen pixels for the caption under a frame with CV processing.
+CV_LABEL_WIDTH = 320.0
 
 
 class ElementRendererView:
@@ -265,7 +272,7 @@ class ElementRendererView:
                 element_id, id(element), self._shape_signature(element, gtype),
                 getattr(element, "display_id", None), getattr(element, "name", None),
                 getattr(element, "label", None), getattr(element, "id", None),
-                is_selection_area(element),
+                is_selection_area(element), awaits_review(element),
                 repr(authoring[element_id]) if element_id in authoring else None,
             ))
         return tuple(rows)
@@ -591,7 +598,7 @@ class ElementRendererView:
                 right = max(
                     rect.right() + frame_margin,
                     rect.left() + (label_size.width() + 8.0) / scale,
-                    rect.left() + (164.0 / scale if cv_label else 0.0),
+                    rect.left() + (CV_LABEL_WIDTH / scale if cv_label else 0.0),
                 )
                 bottom = max(
                     rect.bottom() + frame_margin + (22.0 / scale if cv_label else 0.0),
@@ -679,13 +686,24 @@ class ElementRendererView:
                     origin = transform.map(rect.bottomLeft())
                     font = QFont(self.font)
                     font.setPixelSize(10)
-                    painter.setFont(font)
-                    painter.setPen(self.highlight_color)
-                    painter.drawText(
-                        QRectF(origin.x(), origin.y() + 2, 160, 16),
-                        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                        "CV · " + cv_label,
-                    )
+                    place = QRectF(origin.x(), origin.y() + 2, CV_LABEL_WIDTH, 16)
+                    if authoring.get("cv_named"):
+                        # Which processing belongs to which region has to be readable.
+                        font.setPixelSize(12)
+                        font.setWeight(QFont.Weight.DemiBold)
+                        draw_outlined_line(painter, place, cv_label, font)
+                    else:
+                        painter.setFont(font)
+                        painter.setPen(self.highlight_color)
+                        painter.drawText(
+                            place,
+                            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                            "CV · " + cv_label,
+                        )
+
+            if awaits_review(element):
+                with screen_space(painter) as transform:
+                    draw_unreviewed_dot(painter, transform.map(rect.topRight()))
 
             if element_id in cv_context_annotations and not is_selection_area(element):
                 self._draw_cv_badge(

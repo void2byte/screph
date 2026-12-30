@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTranslator
 from PySide6.QtWidgets import QLabel
 
 from learning_workspace.training_panel import ImageTrainingPanel
-from learning_workspace.training_model_selector import TrainingModelSelector
+from learning_workspace.training_model_selector import TrainingModelCatalogDialog, TrainingModelSelector
 from training_experiments.model_catalog import (
     CLASSIFICATION_TASK_REF,
     DETECTION_TASK_REF,
+    training_model_definition,
+    training_model_group,
 )
 
 
@@ -158,3 +160,42 @@ def test_extended_catalog_searches_and_adds_a_qualified_model(qtbot) -> None:
 
     with pytest.raises(ValueError, match="Unsupported training model"):
         selector.select_architecture("arbitrary.pt")
+
+
+def test_catalog_translates_help_details_and_search_without_changing_selection(qapp, qtbot):
+    model = training_model_definition(CLASSIFICATION_TASK_REF, "resnet50")
+    group = training_model_group(model.group_id)
+    labels = {
+        model.best_for: "Industry baseline",
+        model.limitation: "Higher resource use",
+        group.display_name: "General purpose",
+        group.summary: "Common use cases",
+        group.tradeoff: "More memory",
+    }
+
+    class CatalogTranslator(QTranslator):
+        def isEmpty(self):
+            return False
+
+        def translate(self, context, source, disambiguation=None, n=-1):
+            return labels.get(source, source) if context == "TrainingModelSelector" else source
+
+    dialog = TrainingModelCatalogDialog(task_ref=CLASSIFICATION_TASK_REF, favorites=set())
+    qtbot.addWidget(dialog)
+    item = _tree_model_item(dialog.tree, model.architecture)
+    dialog.tree.setCurrentItem(item)
+    translator = CatalogTranslator()
+    qapp.installTranslator(translator)
+    try:
+        dialog._retranslate_catalog()
+        dialog.search_edit.setText("industry baseline")
+        assert not item.isHidden() and dialog.tree.currentItem() is item
+        assert labels[model.best_for] in dialog.details_label.text()
+        assert labels[model.limitation] in dialog.details_label.text()
+        button = dialog.tree.itemWidget(item.parent(), 1)
+        assert labels[group.display_name] in button.toolTip()
+        button.open_help()
+        assert labels[group.summary] in [label.text() for label in button._dialog.findChildren(QLabel)]
+        assert labels[group.tradeoff] in button._dialog.findChild(QLabel, "learningQuickHelpSteps").text()
+    finally:
+        qapp.removeTranslator(translator)

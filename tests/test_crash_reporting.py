@@ -604,3 +604,18 @@ def test_crash_hooks_do_not_replace_hooks_installed_by_another_owner(monkeypatch
             assert sys.excepthook is replacement
     finally:
         sys.excepthook = controller._previous_sys_hook
+
+
+_HARMLESS_ENTRY = "Windows fatal exception: code 0x8001010d\n\nStack (most recent call first):\n"
+
+
+@pytest.mark.parametrize(
+    ("log_text", "native_crash"),
+    [(_HARMLESS_ENTRY, False), (_HARMLESS_ENTRY + "Windows fatal exception: access violation\n", True), ("", False)],
+)
+def test_saved_report_ignores_harmless_faulthandler_entries(tmp_path, log_text, native_crash):
+    (tmp_path / "faulthandler.log").write_text(log_text, encoding="utf-8")
+
+    report = crash_reporting._build_saved_crash_report(tmp_path, current_dir=None)
+
+    assert report.has_faulthandler_log is native_crash

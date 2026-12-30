@@ -15,6 +15,7 @@ class HistoryNavigatorModel(QAbstractListModel):
     EntryIndexRole = int(Qt.ItemDataRole.UserRole) + 2
     StateKindRole = int(Qt.ItemDataRole.UserRole) + 3
     StaleReasonRole = int(Qt.ItemDataRole.UserRole) + 4
+    AuthorsRole = int(Qt.ItemDataRole.UserRole) + 5
 
     def __init__(
         self,
@@ -68,6 +69,8 @@ class HistoryNavigatorModel(QAbstractListModel):
             return entry.state_kind
         if role == self.StaleReasonRole:
             return entry.stale_reason
+        if role == self.AuthorsRole:
+            return entry.authors
         return None
 
     def roleNames(self):
@@ -76,7 +79,12 @@ class HistoryNavigatorModel(QAbstractListModel):
         roles[self.EntryIndexRole] = b"entryIndex"
         roles[self.StateKindRole] = b"stateKind"
         roles[self.StaleReasonRole] = b"staleReason"
+        roles[self.AuthorsRole] = b"authors"
         return roles
+
+    def authors(self) -> tuple:
+        """Everybody whose changes are in the history, in the order of their first one."""
+        return tuple(dict.fromkeys(author for entry in self._entries for author in entry.authors))
 
     def move_to_row(self, row: int):
         if not 0 <= int(row) < len(self._entries):

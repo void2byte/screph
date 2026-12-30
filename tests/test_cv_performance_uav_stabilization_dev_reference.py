@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from benchmarks.cv_quality import (
+from tools.benchmarks.cv_quality import (
     SYNTHETIC_UAV_STABILIZATION_DEV_REFERENCE_BACKGROUND_LOAD_PROFILE,
     SYNTHETIC_UAV_STABILIZATION_DEV_REFERENCE_CAPABILITY_KEY,
     SYNTHETIC_UAV_STABILIZATION_DEV_REFERENCE_WORKLOAD_ID,

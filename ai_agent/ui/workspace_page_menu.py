@@ -16,13 +16,23 @@ class WorkspaceTabs(QTabWidget):
         super().__init__(parent)
         self.currentChanged.connect(self.updateGeometry)
 
+    def tabInserted(self, index):
+        super().tabInserted(index)
+        self.sync_bar()
+
+    def sync_bar(self):
+        """One page needs no bar: the chat stands alone until another page is opened."""
+        self.tabBar().setVisible(sum(self.isTabVisible(index) for index in range(self.count())) > 1)
+        self.updateGeometry()
+
     def _page_size(self, *, minimum):
         page = self.currentWidget()
         if page is None:
             return super().minimumSizeHint() if minimum else super().sizeHint()
         size = page.minimumSizeHint() if minimum else page.sizeHint()
         size = size.expandedTo(page.minimumSize())
-        bar = self.tabBar().minimumSizeHint() if minimum else self.tabBar().sizeHint()
+        bar = self.tabBar()
+        bar = QSize(0, 0) if bar.isHidden() else bar.minimumSizeHint() if minimum else bar.sizeHint()
         contents = QSize(max(size.width(), bar.width()), size.height() + bar.height())
         option = QStyleOptionTabWidgetFrame()
         self.initStyleOption(option)
@@ -36,13 +46,22 @@ class WorkspaceTabs(QTabWidget):
 
 
 class WorkspacePageMenu(ChatMenuButton):
-    def __init__(self, tabs, pages, information, parent=None):
+    def __init__(self, tabs, pages, information, parent=None, *, journal=()):
+        """``journal``: pages about the work done; one item opens them together, each with its tab."""
         super().__init__(parent, glyph="more")
         self.setObjectName("agentWorkspaceDetails")
         self.tabs = tabs
         self._pages = []
+        self._journal = tuple(journal)
+        self._read_last = self._journal[0] if self._journal else None
         group = QActionGroup(self)
         group.setExclusive(True)
+        self.journal_action = None
+        if self._journal:
+            self.journal_action = self.menu().addAction(themed_icon("timer"), "")
+            self.journal_action.setCheckable(True)
+            self.journal_action.triggered.connect(lambda: tabs.setCurrentWidget(self._read_last))
+            group.addAction(self.journal_action)
         for page, glyph in pages:
             action = self.menu().addAction(themed_icon(glyph), "")
             action.setCheckable(True)
@@ -89,12 +108,23 @@ class WorkspacePageMenu(ChatMenuButton):
     def _sync_pages(self, *_):
         self._sync_captions()
         current = self.tabs.currentWidget()
+        # First of all: while the tab of the current page is hidden, Qt goes over to any other one shown.
+        self.tabs.setTabVisible(self.tabs.currentIndex(), True)
         for page, action in self._pages:
             index = self.tabs.indexOf(page)
             self.tabs.setTabVisible(index, current is page)
             action.setChecked(current is page)
+        reads = current in self._journal
+        for page in self._journal:
+            self.tabs.setTabVisible(self.tabs.indexOf(page), reads)
+        if self.journal_action is not None:
+            self.journal_action.setChecked(reads)
+            self._read_last = current if reads else self._read_last
+        self.tabs.sync_bar()
 
     def retranslate_ui(self):
         self.set_label(self.tr("Другие разделы и сведения о диалоге"))
+        if self.journal_action is not None:
+            self.journal_action.setText(self.tr("Журнал"))
         for page, action in self._pages:
             action.setText(self.tabs.tabText(self.tabs.indexOf(page)))

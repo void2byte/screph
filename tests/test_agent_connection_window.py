@@ -26,6 +26,7 @@ from runtime.agent_hosts.mcp_server import McpClient, McpToolSpec
 from settings_modules.change_history import get_settings_history
 from settings_modules.settings_manager import SettingsManager
 from ui_common.agent_dialogs import AgentDialogRegistry
+from ui_common.widget_events import unwatch_widget_events
 from tests.test_agent_external_client import LoopbackApplication, PATIENCE
 
 INSTANCE = "a" * 32
@@ -334,16 +335,22 @@ def test_without_python_the_recorded_section_can_only_be_removed(window, data, m
     dialog.close()
     dialog.show()
     window.settle()
-    assert "Зависимости" in dialog.status_label.text() and not dialog.action_button.isEnabled()
+    assert "Компоненты и среды" in dialog.status_label.text() and not dialog.action_button.isEnabled()
     assert dialog.details.toPlainText() == f"Файл:\n{data.settings}"
     status = window.press(dialog.remove_button)
-    assert "Раздел убран" in status and "Зависимости" in status and written(data) == {}
+    assert "Раздел убран" in status and "Компоненты и среды" in status and written(data) == {}
     data.settings.write_text('{"mcpServers": {"screph": {"command": "npx"}}}', encoding="utf-8")
     window.press(dialog.remove_button)
     assert '"npx"' in dialog.details.toPlainText() and not dialog.action_button.isEnabled()
     dialog.keep_button.click()
     monkeypatch.setattr(command_module, "resolve_external_python", resolve)
-    assert "Зависимости" not in window.press(dialog.check_button) and dialog.keep_button.isVisible()
+    assert "Компоненты и среды" not in window.press(dialog.check_button) and dialog.keep_button.isVisible()
+
+
+def test_unstartable_command_points_to_the_python_settings(window, monkeypatch):
+    monkeypatch.setattr(module, "check_agent_command", lambda *_: "not_started")
+    status = window.press(window.dialog.check_button)
+    assert "Команда не запускается" in status and "Компоненты и среды" in status
 
 
 def test_a_missing_program_file_is_not_blamed_on_python(window, monkeypatch, tmp_path):
@@ -447,4 +454,5 @@ def test_neither_enter_nor_another_agent_can_press_the_buttons(window):
         row = next(row for row in registry.list_dialogs()["dialogs"] if row["title"] == "Подключить агента")
         assert row["human_only"] and all(action["human_only"] for action in row["actions"])
     finally:
-        window.app.removeEventFilter(registry)
+        unwatch_widget_events(window.app, registry)
+        registry.deleteLater()

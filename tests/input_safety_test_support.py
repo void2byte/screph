@@ -1,6 +1,25 @@
 """No native observer, UI or hardware in deterministic input unit tests."""
 import pytest
 from screph_input.input_devices import emergency
+from screph_input.input_devices.protocol import FLAG_MOVE
+
+
+def assert_move_dispatch(safety, device, write_count):
+    """One native check per MOVE, including the one refused before the write."""
+    probes = []
+
+    def probe():
+        probes.append(write_count())
+        if write_count() == 2:
+            raise RuntimeError("synthetic loss of native ownership")
+
+    safety._platform.assert_dispatch_ready = probe
+    device._send_command(FLAG_MOVE, x=2, y=-1)
+    device._send_command(FLAG_MOVE, x=1)
+    with pytest.raises(emergency.InputEmergencyStopped):
+        device._send_command(FLAG_MOVE, y=3)
+    assert probes == [0, 1, 2]
+    assert write_count() == 2
 
 
 class SafetyClock:

@@ -39,7 +39,7 @@ def speech_locale_for_ui(language):
 
 def current_narration_locale():
     """Read the active interface once at the GUI-side launch boundary."""
-    from translation_manager import get_translation_manager
+    from i18n.translation_manager import get_translation_manager
     try:
         manager = get_translation_manager()
     except ValueError:

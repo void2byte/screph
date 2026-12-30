@@ -36,6 +36,7 @@ def _trial(path, *, version="a", confirmed=True, skip=False, context="count", va
                 camera.packet.frame_ref, frame_id=f"image-{i}", sequence=i, captured_at_ns=clock[0]))
             if program.verify(timeout=0).status == "confirmed":
                 break
+    history.close()
     return HistoryView.open(path), sent.step_id
 
 

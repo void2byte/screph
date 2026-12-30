@@ -1598,9 +1598,14 @@ def test_accepted_temporal_markup_renders_without_active_cv_run(qtbot):
     )
     ref = SourceFrameRef("asset", "revision", source_frame_ordinal=0)
     overlays = []
-    mapping = SimpleNamespace(
-        resolve_placement=lambda frame: TimelinePlacement("timeline", 1, "clip", frame, ref)
-    )
+    placements = {}
+    lookups = []
+
+    def resolve(frame):
+        lookups.append(frame)
+        return placements[frame]
+
+    mapping = SimpleNamespace(resolve_placement=resolve)
     panel = _panel(
         _capture_model=SimpleNamespace(
             get_current_frame_number=lambda: 0,
@@ -1612,7 +1617,7 @@ def test_accepted_temporal_markup_renders_without_active_cv_run(qtbot):
             screen_capture_widget=_Capture(),
             canvas_view=SimpleNamespace(
                 set_temporal_cv_overlay=lambda payload: overlays.append(payload),
-                clear_temporal_cv_overlay=lambda: None,
+                clear_temporal_cv_overlay=lambda: overlays.append({}),
             ),
         ),
     )
@@ -1630,8 +1635,16 @@ def test_accepted_temporal_markup_renders_without_active_cv_run(qtbot):
         )
     )
 
+    # During project open the accepted track can arrive before its timeline.
+    lookups.clear()
     workspace.refresh_overlay(0)
+    assert lookups == [0]
+    assert overlays[-1] == {}
 
+    placements[0] = TimelinePlacement("timeline", 1, "clip", 0, ref)
+    lookups.clear()
+    workspace.refresh_overlay(0)
+    assert lookups == [0]
     assert overlays[-1]["regions"][0]["kind"] == "accepted_markup"
     assert overlays[-1]["regions"][0]["track_id"] == "accepted"
 

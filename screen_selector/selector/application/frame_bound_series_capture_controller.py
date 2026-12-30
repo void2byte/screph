@@ -732,7 +732,7 @@ class FrameBoundSeriesCaptureController(QObject):
             "SelectorMessages",
             "Неизвестная ошибка захвата серии из рамки.",
         ))
-        logger.error("frame_bound_series_capture.error: %s", text)
+        logger.error("frame_bound_series_capture.error: %s", message or "Unknown error capturing a frame series")
         self.error_occurred.emit(text)
         self.status_message.emit(text)
 

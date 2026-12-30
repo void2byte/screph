@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from benchmarks.cv_quality import (
+from tools.benchmarks.cv_quality import (
     SYNTHETIC_NATIVE_SCENE_BOUNDARY_CASE_REFS,
     SYNTHETIC_NATIVE_SCENE_BOUNDARY_DATASET_SLICE_REF,
     SYNTHETIC_NATIVE_SCENE_BOUNDARY_EVALUATOR_REF,

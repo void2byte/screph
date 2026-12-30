@@ -8,6 +8,11 @@ from time import monotonic
 from ..contracts import ActionRequest
 
 
+def works_on_shown_frame(kind: str) -> bool:
+    """Other actions name their frame or objects: what the person looks at does not concern them."""
+    return kind.startswith(("cv.", "image_edit."))
+
+
 def require_preview_gui_thread():
     from utils.qt_threading import is_qt_gui_thread
     if not is_qt_gui_thread():
@@ -45,8 +50,11 @@ class PendingToolPreview:
                 if adapters.get(key) is not owner:
                     raise ValueError("agent.preview_owner_changed")
                 owner.require_turn_revision(revision)
-        for image in self.images:
-            runtime.require_current_canvas_frame(image)
+                if key == "selector_commands" and works_on_shown_frame(self.request.kind):
+                    owner.require_turn_frame(revision)
+        if works_on_shown_frame(self.request.kind):
+            for image in self.images:
+                runtime.require_current_canvas_frame(image)
 
 
 class PendingToolPreviews:

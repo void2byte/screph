@@ -96,6 +96,68 @@ def _run(graph):
                                            python_executable=sys.executable)
 
 
+@pytest.mark.parametrize("manual", [False, True])
+@pytest.mark.parametrize("with_point", [False, True])
+@pytest.mark.parametrize("preview", [False, True])
+def test_point_is_demanded_only_by_selected_branch_or_explicit_preview(manual, with_point, preview):
+    nodes = [build_graph_node(kind, node_id=name) for name, kind in (
+        ("source", "source_image"), ("point", "source_point_prompt"), ("auto", "canny"),
+        ("choice", "if_mask"), ("result", "result_output"),
+    )]
+    # On a uniform image the connected component covers the entire frame.
+    # Permit that selection so it is distinct from the empty Canny mask.
+    nodes.append(build_graph_node("point_region_grow", node_id="manual", params={"max_area_ratio": 1.0}))
+    nodes.append(build_graph_node("const_bool", node_id="condition", params={"value": manual}))
+    edges = [new_graph_edge(*ports) for ports in (
+        ("source", "image", "auto", "image"), ("source", "image", "manual", "image"),
+        ("point", "point", "manual", "point"), ("condition", "value", "choice", "condition"),
+        ("auto", "mask", "choice", "false_mask"), ("manual", "mask", "choice", "true_mask"),
+        ("choice", "mask", "result", "mask"),
+    )]
+    if preview:
+        nodes.append(build_graph_node("preview_output", node_id="preview"))
+        edges.append(new_graph_edge("manual", "mask", "preview", "mask"))
+    spec = GraphSpec(nodes=nodes, edges=edges, output_binding=GraphOutputBinding(
+        result_node_id="result", preview_node_id="preview" if preview else ""))
+    source = CVFrame.from_roi_image(np.full((16, 16, 3), 15, np.uint8))
+    if with_point:
+        source.set_point_prompt(8, 8)
+    frame, trace = run_method_flow_on_frame_traced(source, deserialize_graph_spec(serialize_graph_spec(spec)))
+    assert [step["id"] for step in trace].count("manual") == int(manual or preview)
+    assert [step["id"] for step in trace].count("point") == int(manual or preview)
+    outcome = frame.metrics["compiled_result_outcome"]
+    assert outcome["state"] == ("error" if manual and not with_point else "present" if manual else "empty"), frame.issue_data()
+    assert outcome["preview_state"] == ("absent" if not preview else "present" if with_point else "error")
+    assert (frame.normalized_status() == CVResultStatus.OK) == (not manual or with_point)
+    if not with_point and (manual or preview):
+        for item in outcome["payloads"]:
+            if item["state"] == "error":
+                assert item["issues"][0]["code"] == "method_flow_point_prompt_required"
+                assert item["issues"][0]["details"]["node_id"] == "point"
+    if not manual:
+        assert frame.mask is not None and not np.any(frame.mask)
+        assert not frame.issue_data()
+    elif with_point:
+        np.testing.assert_array_equal(frame.mask, np.full((16, 16), 255, np.uint8))
+    if preview and with_point:
+        np.testing.assert_array_equal(frame.artifacts["compiled_result_values"]["preview:mask"],
+                                      np.full((16, 16), 255, np.uint8))
+
+
+def test_conditional_source_image_is_an_explicit_result():
+    graph = _branch_graph()
+    graph.nodes[2] = build_graph_node("const_bool", node_id="condition", params={"value": False})
+    graph.edges = [edge for edge in graph.edges if edge.target_node_id != "condition"
+                   and edge.target_port_key not in {"condition", "false_image"}]
+    graph.edges.extend([new_graph_edge("condition", "value", "choice", "condition"),
+                        new_graph_edge("source", "image", "choice", "false_image")])
+    frame, trace = _run(graph)
+    assert frame.normalized_status() == CVResultStatus.OK
+    assert frame.metrics["method_flow_returned_source"] is True
+    assert frame.metrics["compiled_result_outcome"]["state"] == "present"
+    assert all(step["id"] not in {"probe", "yes", "no"} for step in trace)
+
+
 @pytest.mark.parametrize("decision", [False, True])
 @pytest.mark.parametrize("kind,payload", [("text", ""), ("contours", []), ("detections", []),
                                         ("elements", []), ("values", CVValuePayload(None))])

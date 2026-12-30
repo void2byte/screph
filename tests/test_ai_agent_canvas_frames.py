@@ -85,6 +85,22 @@ def test_freeze_owns_pixels_and_distinguishes_source_frame_from_context(commands
         commands.runtime.require_current_canvas_frame(frame)
 
 
+def test_a_frame_is_the_same_when_it_is_shown_again(commands, frame_owner):
+    frame = commands.runtime.capture_canvas_frame()
+
+    def show(source):
+        frame_owner.source = source
+        frame_owner.source_revision += 1
+        commands.canvas.set_image_source(source)
+
+    show(_source(red=20, frame_ref="timeline-frame-2"))
+    with pytest.raises(AgentImageError, match="canvas.frame_changed"):
+        commands.runtime.require_current_canvas_frame(frame)
+    commands.runtime.require_delivered_image(frame)
+    show(_source())
+    commands.runtime.require_current_canvas_frame(frame)
+
+
 def test_save_reference_remap_preserves_delivered_bytes_and_frame_id(commands, frame_owner):
     frame = commands.runtime.capture_canvas_frame()
     frame_owner.source = replace(frame_owner.source, source_ref="project/artifacts/source.png")
@@ -184,25 +200,32 @@ def test_saved_project_continuation_rebinds_only_unchanged_frame(
         window.close()
 
 
-@pytest.mark.parametrize("change", ["frame", "revision", "owner", "missing", "policy"])
-def test_changed_origin_or_policy_blocks_before_provider(commands, frame_owner, provider, change):
+@pytest.mark.parametrize("change", ["frame", "missing", "policy"])
+def test_only_the_policy_keeps_a_given_frame_from_the_provider(commands, frame_owner, provider, change):
     frame = commands.runtime.capture_canvas_frame()
     request = _request(commands, frame)
     session = commands.runtime.create_tool_session(request, commands.context)
     if change == "frame":
         frame_owner.source = _source(frame_ref="timeline-frame-2")
-    elif change == "revision":
         frame_owner.source_revision += 1
-    elif change == "owner":
-        from ai_agent.adapters.canvas_frames import CanvasFrameAttachmentPort
-        commands.runtime.canvas_frame_attachment = CanvasFrameAttachmentPort(commands.canvas)
     elif change == "missing":
         frame_owner.source = None
     else:
         commands.settings.values["ai_agent.context.allow_images"] = False
+    seen = []
+
+    def invoke(call):
+        with Image.open(call.image_path) as image:
+            seen.append(image.getpixel((0, 0)))
+        return LLMInvokeResponse(json.dumps({"type": "answer", "tool": "", "arguments": "{}", "answer": "Seen."}),
+                                 call.profile_id, call.model_id, usage=LLMUsage(20, 10, 30))
+
+    provider[0].invoke = invoke
     result = llm_bridge.run_agent_llm_chat_request(request, settings_manager=None, tool_dispatcher=session)
-    assert result.status == "blocked", result
-    assert provider[1] == []
+    if change == "policy":
+        assert result.status == "blocked" and not seen, result
+    else:
+        assert seen == [(120, 30, 40, 255)], result  # the pixels it was given, not those shown now
 
 
 @pytest.mark.parametrize("consented", [True, False])
@@ -245,7 +268,7 @@ def test_canvas_attachment_consent_pixels_and_history_through_worker(
     window.close()
 
 
-def test_frame_change_during_model_response_blocks_next_tool_and_cleans_file(
+def test_the_work_goes_on_when_the_person_looks_at_another_frame(
     commands, frame_owner, provider, tmp_path, qtbot, monkeypatch,
 ):
     window = window_for(commands, tmp_path, qtbot)
@@ -256,18 +279,22 @@ def test_frame_change_during_model_response_blocks_next_tool_and_cleans_file(
 
     def invoke(call):
         paths.append(Path(call.image_path))
+        with Image.open(call.image_path) as image:
+            assert image.getpixel((0, 0)) == (120, 30, 40, 255)
         entered.set()
         assert release.wait(60)
-        return LLMInvokeResponse(_choice("canvas.query_elements", {}), "p", "m")
+        return LLMInvokeResponse(_choice("canvas.query_elements", {}) if len(paths) == 1 else json.dumps(
+            {"type": "answer", "tool": "", "arguments": "{}", "answer": "Found."}), "p", "m")
 
     provider[0].invoke = invoke
     window.submit_task_text("Найди рамки")
     qtbot.waitUntil(entered.is_set, timeout=60000)
     frame_owner.source = _source(80, "timeline-frame-2")
+    frame_owner.source_revision += 1
     release.set()
     qtbot.waitUntil(lambda: not window.is_chat_busy() and not window._pending_chat_turns, timeout=60000)
-    assert window._task_state.phase == "blocked"
-    assert len(paths) == 1 and not paths[0].exists()
+    assert window._task_state.phase == "completed"
+    assert len(paths) == 2 and not any(path.exists() for path in paths)
     assert commands.history.stack.count() == 0
     assert not window._task_state.request.transient_images
     window.close()

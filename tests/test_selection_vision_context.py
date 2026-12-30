@@ -1,7 +1,7 @@
 from selection_semantics.visual_context_inputs import (
     normalize_semantic_visual_context_input,
 )
-from selection_vision_context import (
+from selection_semantics.vision_context import (
     SelectionVisionContext,
     build_selection_vision_context,
     build_selection_vision_context_from_selector_context,

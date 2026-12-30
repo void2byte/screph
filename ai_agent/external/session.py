@@ -80,6 +80,7 @@ class ExternalAgentSession(QObject):
     idle = Signal(str)
     opened = Signal(str)
     tool_observed = Signal(str, object)
+    frame_read = Signal(str, object)
     _completed = Signal(int, object)
     _status_requested = Signal(object)
     _open_failed = Signal()
@@ -136,6 +137,7 @@ class ExternalAgentSession(QObject):
             finish_within=change_queue.FINISH_SECONDS) if session is not None else None
         if dispatcher is not None:
             dispatcher.setParent(self)
+            dispatcher.frame_read.connect(self.frame_read)
         service = AgentApplicationToolService(dispatcher, policy=handoff_policy_for_request(request),
                                               should_stop=self.closed.is_set)
         from ai_agent.backends.skill_scope import skill_project_path
@@ -336,14 +338,14 @@ class ExternalAgentSession(QObject):
             result_data = receipt.get("output") or {}
             if tool == "capture.snip_status" and result_data.get("state") == "completed":
                 placed = result_data.get("receipt") or {}
-            elif tool == "capture.frame_layout":
+            elif tool in {"capture.frame_layout", "capture.read_frame"}:
                 placed = result_data
         self.tool_observed.emit(request.request_id, {
             "tool": tool if admitted else "screph_call",
             "status": receipt.get("status", ""), "error_code": receipt.get("error_code", ""),
             "elapsed_ms": round((perf_counter() - started) * 1000),
             **({"image_id": image_id} if isinstance(image_id, str) and image_id in images else {}),
-            **({"placed_frame": {key: placed[key] for key in ("frame_ref", "clip_id", "frame_index")
+            **({"placed_frame": {key: placed[key] for key in ("frame_ref", "clip_id", "frame_index", "timeline_id")
                                  if key in placed}} if placed.get("frame_ref") else {}),
         })
         if service.proposals:

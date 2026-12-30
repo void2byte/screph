@@ -16,8 +16,8 @@ from utils import process_priority
 
 NOW = datetime(2026, 12, 17, 6, 0, 0, tzinfo=timezone.utc)
 DEAD_PID = 4_000_000
-READY = {"event": "ready", "bind": "192.168.1.40", "also": ["172.18.64.1"], "port": 47631,
-         "clients": ["192.168.1.43"], "threads": 6, "device": "cuda", "projects": ["my-bot"],
+READY = {"event": "ready", "bind": "192.168.1.10", "also": ["172.20.64.1"], "port": 47631,
+         "clients": ["192.168.1.20"], "threads": 6, "device": "cuda", "projects": ["my-bot"],
          "template_device": "opencl:Intel(R) UHD Graphics 630", "template_note": "selected by the hardware benchmark",
          "priority": "above_normal"}
 
@@ -26,7 +26,7 @@ def _stamp(seconds_ago):
     return (NOW - timedelta(seconds=seconds_ago)).isoformat(timespec="milliseconds")
 
 
-def _request(seconds_ago, path, ms, served, client="192.168.1.43"):
+def _request(seconds_ago, path, ms, served, client="192.168.1.20"):
     return {"event": "request", "at": _stamp(seconds_ago), "served": served, "server_ms": ms,
             "client": client, "path": path}
 
@@ -67,7 +67,7 @@ def test_facts_of_a_running_service_come_from_its_files(tmp_path):
     assert facts.started_at == _stamp(4000)
     assert [(row.route, row.requests, row.median_ms, row.max_ms) for row in facts.load] == [
         ("/evaluate", 3, 20.0, 40.0), ("/text", 1, 210.0, 210.0)]
-    assert facts.clients == (("192.168.1.43", 3), ("127.0.0.1", 1)) and facts.window_s == 200
+    assert facts.clients == (("192.168.1.20", 3), ("127.0.0.1", 1)) and facts.window_s == 200
     assert [event["event"] for event in facts.events] == ["starting", "ready"]
 
 
@@ -135,15 +135,15 @@ def _text(panel, name):
 
 def test_panel_shows_the_running_service(panel):
     assert _text(panel, "state") == "Работает."
-    assert _text(panel, "address") == "192.168.1.40, 172.18.64.1, порт 47631"
-    assert _text(panel, "clients") == "192.168.1.43" and _text(panel, "projects") == "my-bot"
+    assert _text(panel, "address") == "192.168.1.10, 172.20.64.1, порт 47631"
+    assert _text(panel, "clients") == "192.168.1.20" and _text(panel, "projects") == "my-bot"
     assert _text(panel, "text") == "cuda, потоков: 6"
     assert _text(panel, "template") == "opencl:Intel(R) UHD Graphics 630 — selected by the hardware benchmark"
     assert _text(panel, "release") == "0123456789ab · origin/main" and _text(panel, "served") == "5"
     assert _text(panel, "priority") == panel._priority_title(process_priority.process_priority())
     assert panel.load_table.rowCount() == 2
     assert [panel.load_table.item(0, column).text() for column in range(5)] == ["/evaluate", "3", "20", "40", "40"]
-    assert "200" in panel.load_group.title() and "192.168.1.43 — 3" in panel.load_clients_label.text()
+    assert "200" in panel.load_group.title() and "192.168.1.20 — 3" in panel.load_clients_label.text()
     assert not panel.start_button.isEnabled() and panel.stop_button.isEnabled() and panel.restart_button.isEnabled()
 
 
@@ -359,3 +359,11 @@ def test_the_tray_offers_the_panel_as_a_quick_action(opened):
     assert any(entry.command == "quick.recognition" and entry.enabled for entry in entries)
     routes.open_quick_route(SimpleNamespace(route_status=routes.route_availability()), "recognition")
     assert opened == ["panel"]
+
+
+def test_quiet_service_hides_missing_statistics(panel):
+    panel._facts.ready["diagnostics"] = False
+    panel._render()
+    assert not panel.snapshot_button.isEnabled() and not panel.auto_refresh.isEnabled()
+    assert panel.load_group.isHidden() and _text(panel, "served") == "—"
+    assert "-Diagnostics" in panel.utilization.text()

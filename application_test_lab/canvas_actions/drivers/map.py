@@ -120,7 +120,7 @@ def toggle(h):
     require(not m.button.isVisible() and not m.settings_button.isVisible(), "Меню и шестерёнка карты остались")
     require(m._local_state.load_project_map_enabled() is False, "Выключение карты не запомнено")
     click(m.toggle)
-    yield h.ex.wait(lambda: m.enabled and m.isVisible() and bool(m._cards), "Карта вернулась вокруг изображения", 30)
+    yield h.ex.wait(lambda: m.enabled and m.isVisible() and bool(m.drawing.cards), "Карта вернулась вокруг изображения", 30)
     require(m.button.isVisible() and m.settings_button.isVisible(), "Меню и шестерёнка карты не вернулись")
     require(m._local_state.load_project_map_enabled() is True, "Включение карты не запомнено")
 
@@ -135,7 +135,7 @@ def menu_rebuild(h):
     yield h.ex.wait(lambda: o.index_state == "ready", "Индекс карты перестроен", 90)
     yield from _refreshed(h, "Карта показала новую сцену", lambda: bool(m._rows))
     require(o.revision != revision, "Ревизия карты не сменилась")
-    yield h.ex.wait(lambda: m.isVisible() and bool(m._cards), "Перестроенная карта снова видна", 15)
+    yield h.ex.wait(lambda: m.isVisible() and bool(m.drawing.cards), "Перестроенная карта снова видна", 15)
 
 
 @map_driver("project_map.menu.show_mode")
@@ -345,12 +345,12 @@ def _straight_links(h, _seen):
     m = layer(h)
     require(not m.settings.curvature.isEnabled(), "Изгиб дуг остался доступен у прямых связей")
     yield from settled(h)
-    require(any(path.elementCount() == 2 for path, _pair in m._groups),
-            f"Ни одна связь не нарисована прямой ({len(m._groups)} связей)")
+    require(any(path.elementCount() == 2 for path, _, _ in m.drawing.groups),
+            f"Ни одна связь не нарисована прямой ({len(m.drawing.groups)} связей)")
 
 
 def _link_shapes(h):
-    return {pair: path.controlPointRect() for path, pair in layer(h)._groups}
+    return {pair: path.controlPointRect() for path, pair, _ in layer(h).drawing.groups}
 
 
 def _curvature(h, before):
@@ -394,7 +394,7 @@ def _depth(h, before):
 
 
 def _title_count(h):
-    return len(layer(h)._title_hits)
+    return len(layer(h).drawing.title_hits)
 
 
 def _whole_map(h, _seen):
@@ -406,11 +406,20 @@ def _whole_map(h, _seen):
     require(frames <= set(m._target), "На всей карте нет части кадров")
 
 
+def _frame_decks(h, _seen):
+    m = layer(h)
+    yield h.ex.wait(lambda: m._whole and m._decks.active and bool(m._decks.members)
+                    and all(place is not None for place in m._target_list), "Стопки кадров разложены", 30)
+    yield from settled(h)
+    require(not m.settings.strategy.isEnabled(), "Раскладка графа осталась доступна в режиме стопок")
+    require(any(m._refs[frame] in m.drawing.cards for frame in m._decks.deck_of), "В стопках не видно карточек кадров")
+
+
 def _titles(h, before):
     m = layer(h)
     yield from settled(h)
     prominent = {m._hover, m._selected, m._focus, m._cur}
-    extra = [ref for ref in m._title_hits if ref not in prominent]
+    extra = [ref for ref in m.drawing.title_hits if ref not in prominent]
     require(not extra, f"Подписи без наведения остались у {len(extra)} узлов (было {before})")
 
 
@@ -421,6 +430,7 @@ def _opacity(h, _seen):
 
 
 map_driver("project_map.settings.extent")(_choice_driver("extent", "extent", "whole", check=_whole_map))
+map_driver("project_map.settings.clips", extent="whole")(_choice_driver("clips", "clips", "decks", check=_frame_decks))
 map_driver("project_map.settings.link_shape")(_choice_driver("link_shape", "shape", "straight", check=_straight_links))
 map_driver("project_map.settings.curvature")(_slider_driver("curvature", "curvature", _link_shapes, _curvature))
 map_driver("project_map.settings.link_width")(_slider_driver("link_width", "thickness"))
@@ -462,7 +472,7 @@ def _signals(h, value):
     require(m.signals_enabled == value, f"Сигналы слоя: {m.signals_enabled}")
     if not value:
         require(not m._signal_timer.isActive(), "Сигналы продолжают двигаться")
-    elif m._signals:
+    elif m.drawing.signals:
         require(m._signal_timer.isActive(), "Сигналы не возобновились")
 
 
@@ -882,9 +892,9 @@ def keys(h):
         if m._selected == target:
             break
         here = m._selected
-        origin = (m._markers.get(here) or (m._cards[here].center() if here in m._cards else None)
+        origin = (m.drawing.markers.get(here) or (m.drawing.cards[here].center() if here in m.drawing.cards else None)
                   or QPointF(m.width() / 2, m.height() / 2))
-        goal = m._cards[target].center() if target in m._cards else screen_rect(h, target).center()
+        goal = m.drawing.cards[target].center() if target in m.drawing.cards else screen_rect(h, target).center()
         delta = goal - origin
         order = [0, 1] if abs(delta.x()) >= abs(delta.y()) else [1, 0]
         if steps and steps[-1][1] == here:

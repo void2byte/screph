@@ -5,6 +5,7 @@ The desktop is synthetic: no pixel of the real screen is read.
 
 from __future__ import annotations
 
+import json
 import sys
 from types import SimpleNamespace
 
@@ -79,14 +80,19 @@ def test_search_without_a_region_finds_the_target_on_any_monitor(desktop, bot, x
     assert bot.find_image("target", threshold=0.95, frame=packet) == (x, y, x + 16, y + 12)
 
 
-def test_the_manager_receives_the_screen_point_of_the_frame(desktop, bot, monkeypatch, tmp_path):
-    events = []
-    monkeypatch.setattr(core, "_am_active", lambda: True)
+def test_the_manager_receives_the_screen_point_of_the_frame(
+    desktop, bot, monkeypatch, tmp_path, capsys
+):
+    monkeypatch.setenv("AM_GUI_SESSION_ID", "gui-session-monitors")
+    monkeypatch.setenv("AM_GUI_RUN_ID", "gui-run-monitors")
     monkeypatch.setattr(core, "_save_debug_image", lambda *_args: tmp_path / "screen.png")
-    monkeypatch.setattr(core, "_emit_evt", events.append)
     core._emit_screen_snapshot(bot, "all monitors")
     core._emit_screen_snapshot(bot, "one area", region=(10, 40, 60, 80))
-    assert [event["origin"] for event in events] == [[-120, -30], [10, 40]]
+    events = [
+        json.loads(line.removeprefix("EVT "))
+        for line in capsys.readouterr().out.splitlines()
+    ]
+    assert [event["payload"]["origin"] for event in events] == [[-120, -30], [10, 40]]
 
 
 def test_region_on_another_monitor_is_captured_and_not_black(desktop, bot):

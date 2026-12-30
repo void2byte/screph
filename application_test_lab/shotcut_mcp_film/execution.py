@@ -133,7 +133,7 @@ def verify_result(ex, broker, baseline, input_path, input_checksum):
 
 def journey(ex):
     from ai_agent.external.bootstrap import ApplicationControl
-    from translation_manager import get_translation_manager
+    from i18n.translation_manager import get_translation_manager
 
     document, story_checksum = story()
     path = Path(ex.parameters["project_path"]).resolve(strict=True)

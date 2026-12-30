@@ -139,6 +139,29 @@ def _source_count_issue(spec: TemporalGraphSpec) -> TemporalGraphValidationIssue
     return None
 
 
+PROVIDER_NODE_TYPES = {
+    "temporal_motion_detector": TemporalPortKind.OBSERVATION_SERIES,
+    "temporal_stabilizer": TemporalPortKind.OBSERVATION_SERIES,
+    "temporal_tracker": TemporalPortKind.TRACK_SERIES,
+}
+
+
+def _provider_role_issue(node, descriptor):
+    role = node.authoring_node_type
+    if role not in PROVIDER_NODE_TYPES:
+        return None  # Raw temporal processors do not promise an editor role.
+    outputs = dict(descriptor.capability.graph_outputs)
+    if role in outputs and node.output_kind is PROVIDER_NODE_TYPES[role]:
+        return None
+    return TemporalGraphValidationIssue(
+        "provider_role_mismatch",
+        f"Provider {node.provider_id!r} cannot supply {role!r} ({node.output_kind.value}). "
+        f"Choose another provider or a supported role: {sorted(outputs)}. "
+        f"Actual outputs: {descriptor.output_kinds}.",
+        node.node_id,
+    )
+
+
 def validate_temporal_graph(
     spec: TemporalGraphSpec,
     provider_registry,
@@ -160,6 +183,8 @@ def validate_temporal_graph(
         descriptor = descriptors.get(node.provider_id)
         if descriptor is None:
             issues.append(TemporalGraphValidationIssue("provider_missing", f"Temporal provider is not registered: {node.provider_id}", node.node_id))
+        elif issue := _provider_role_issue(node, descriptor):
+            issues.append(issue)
         elif not descriptor.available:
             issues.append(TemporalGraphValidationIssue("provider_unavailable", descriptor.unavailable_reason or "Temporal provider is unavailable.", node.node_id))
         if scope == "live" and (
@@ -230,6 +255,8 @@ def resolve_temporal_graph_output_contract(
                 f"{node.provider_id}: "
                 f"{descriptor.unavailable_reason or 'no reason reported'}"
             )
+        if issue := _provider_role_issue(node, descriptor):
+            raise ValueError(issue.message)
         for output_kind in descriptor.output_kinds:
             if output_kind not in output_kinds:
                 output_kinds.append(output_kind)
@@ -261,9 +288,10 @@ def temporal_graph_from_method_flow(spec) -> TemporalGraphSpec:
     family = str(getattr(spec, "execution_family", "frame") or "frame")
     if family != "temporal":
         raise ValueError("Method-flow graph execution_family must be 'temporal'.")
-    provider_node_types = {
-        "temporal_motion_detector", "temporal_stabilizer", "temporal_tracker"
-    }
+    from ..providers.composition import build_temporal_provider_registry
+
+    providers = build_temporal_provider_registry(spec.cv_mode)
+    descriptors = {entry.provider_id: entry for entry in providers.descriptors()}
     nodes = []
     nodes_by_id = {}
     disabled_node_ids = set()
@@ -278,23 +306,27 @@ def temporal_graph_from_method_flow(spec) -> TemporalGraphSpec:
                 output_kind=TemporalPortKind.FRAME_STREAM,
                 authoring_node_type=node_type,
             )
-        elif node_type in provider_node_types:
-            provider_id = str(dict(getattr(node, "params", {}) or {}).get("provider_id") or "")
+        elif node_type in PROVIDER_NODE_TYPES:
+            params = dict(node.params)
+            provider_id = str(params.pop("provider_id", "") or "").strip()
+            history = params.pop("history_frames", 0)
+            future = params.pop("future_frames", 0)
+            if type(history) is not int or type(future) is not int:
+                raise ValueError(f"Temporal node {node.id!r} requires integer frame counts.")
             if not provider_id:
                 raise ValueError(f"Temporal node {node.id!r} has no explicit provider_id.")
             compiled = TemporalGraphNode(
-                str(node.id), "temporal_processor", provider_id,
-                dict(getattr(node, "params", {}) or {}),
+                str(node.id), "temporal_processor", provider_id, params,
                 input_kind=TemporalPortKind.FRAME_STREAM,
-                output_kind=(
-                    TemporalPortKind.TRACK_SERIES
-                    if node_type == "temporal_tracker"
-                    else TemporalPortKind.OBSERVATION_SERIES
-                ),
-                history_frames=max(0, int(dict(getattr(node, "params", {}) or {}).get("history_frames", 0))),
-                future_frames=max(0, int(dict(getattr(node, "params", {}) or {}).get("future_frames", 0))),
+                output_kind=PROVIDER_NODE_TYPES[node_type],
+                history_frames=history, future_frames=future,
                 authoring_node_type=node_type,
             )
+            descriptor = descriptors.get(provider_id)
+            if descriptor is None:
+                raise ValueError(f"Temporal provider is not registered in this mode: {provider_id}")
+            if issue := _provider_role_issue(compiled, descriptor):
+                raise ValueError(f"{issue.code}: {issue.message}")
         else:
             raise ValueError(
                 f"Temporal method-flow node is not executable yet: {node_type!r} ({node.id})."

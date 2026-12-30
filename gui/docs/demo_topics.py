@@ -47,6 +47,7 @@ DOCUMENTATION_DEMONSTRATIONS = {
         "History of changes": ("demo.canvas-multiselect", "demo.documentation-surfaces"),
         "Saving and Loading": ("demo.canvas-project", "demo.applied-coins"),
         "Computer vision": ("demo.processing-panel", "demo.cv-pipeline", "demo.applied-color"),
+        "External agents over MCP": ("demo.mcp-practice",),
         "Screph Code": ("demo.applied-code", "demo.project-code", "demo.agent-skills"),
     },
     "cv_gui_manual": {

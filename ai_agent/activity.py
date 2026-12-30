@@ -30,6 +30,11 @@ def agent_acting():
         _last_end = monotonic()
 
 
+def agent_action_running() -> bool:
+    """Exactly now, without the afterglow: for edits applied inside the action itself."""
+    return _depth > 0
+
+
 def is_agent_acting(now: float | None = None) -> bool:
     if _depth > 0:
         return True

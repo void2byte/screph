@@ -9,7 +9,7 @@ Pixels never pass through this widget.
 import json
 import secrets
 
-from PySide6.QtCore import QTimer, Qt, Signal
+from PySide6.QtCore import QSignalBlocker, QTimer, Qt, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtNetwork import QAbstractSocket, QNetworkInterface
 from PySide6.QtWidgets import (
@@ -30,6 +30,7 @@ from gui.recognition_server_process import helper_process, shared_recognition_se
 from screph_client.contracts import (DEFAULT_PORT, MAX_PORT, MIN_PORT, RecognitionConfigurationError,
                                      allowed_clients, key_bytes, lan_address, server_host)
 from vision.ocr_lan_contracts import FALLBACKS, SECRET_NAME, parse_projects, secrets_store
+from vision.recognition_options import REUSE_DEFAULTS, REUSE_RANGES
 
 CLIENT_MODULE = "vision.ocr_lan_client"
 CLIENT_ENTRY = "--internal-ocr-lan-client-probe"
@@ -84,7 +85,7 @@ class OCRServerSettings(QWidget):
         address_row = QHBoxLayout()
         self.remote_host_edit = QLineEdit(self.remote_group)
         self.remote_host_edit.setObjectName("ocrRemoteHost")
-        self.remote_host_edit.setPlaceholderText("192.168.1.40")
+        self.remote_host_edit.setPlaceholderText("192.168.1.10")
         self.remote_port_spin = QSpinBox(self.remote_group)
         self.remote_port_spin.setObjectName("ocrRemotePort")
         self.remote_port_spin.setRange(MIN_PORT, MAX_PORT)
@@ -132,7 +133,7 @@ class OCRServerSettings(QWidget):
         self.server_clients_label = QLabel(self.server_group)
         self.server_clients_edit = QLineEdit(self.server_group)
         self.server_clients_edit.setObjectName("ocrServerClients")
-        self.server_clients_edit.setPlaceholderText("192.168.1.43")
+        self.server_clients_edit.setPlaceholderText("192.168.1.20")
         server_form.addRow(self.server_clients_label, self.server_clients_edit)
         self.server_projects_label = QLabel(self.server_group)
         self.server_projects_edit = QLineEdit(self.server_group)
@@ -165,6 +166,36 @@ class OCRServerSettings(QWidget):
         self.firewall_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         server_form.addRow(self.firewall_label)
         root.addWidget(self.server_group)
+
+        self.reuse_group = QGroupBox(self)
+        reuse_form = QFormLayout(self.reuse_group)
+        reuse_form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
+        reuse_form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        self.reuse_controls = {}
+        self.reuse_labels = {}
+        for name, default in REUSE_DEFAULTS.items():
+            if name in REUSE_RANGES:
+                editor = QSpinBox(self.reuse_group)
+                editor.setRange(*REUSE_RANGES[name])
+                editor.setValue(default)
+                editor.setKeyboardTracking(False)
+                editor.editingFinished.connect(self._on_edited)
+                label = QLabel(self.reuse_group)
+                label.setBuddy(editor)
+                self.reuse_labels[name] = label
+                reuse_form.addRow(label, editor)
+            else:
+                editor = QCheckBox(self.reuse_group)
+                editor.setChecked(default)
+                editor.toggled.connect(self._on_edited)
+                reuse_form.addRow(editor)
+                reuse_form.setAlignment(editor, Qt.AlignmentFlag.AlignLeft)
+            editor.setObjectName("ocrServer" + "".join(part.title() for part in name.split("_")))
+            self.reuse_controls[name] = editor
+        self.reuse_hint = QLabel(self.reuse_group)
+        self.reuse_hint.setWordWrap(True)
+        reuse_form.addRow(self.reuse_hint)
+        root.addWidget(self.reuse_group)
 
         self.key_group = QGroupBox(self)
         key_layout = QVBoxLayout(self.key_group)
@@ -224,6 +255,10 @@ class OCRServerSettings(QWidget):
             "server_allowed_clients": ", ".join(self._clients() or ()),
             "server_projects": self.server_projects_edit.text().strip(),
             "server_autostart": self.server_autostart_chk.isChecked(),
+            **{
+                f"server_{name}": editor.value() if name in REUSE_RANGES else editor.isChecked()
+                for name, editor in self.reuse_controls.items()
+            },
         }
         for name in self.invalid_fields():
             current[name] = self._stored.get(name, "")
@@ -231,12 +266,18 @@ class OCRServerSettings(QWidget):
 
     def set_values(self, *, remote_enabled, remote_host, remote_port, remote_fallback,
                    server_bind_address, server_port, server_allowed_clients,
-                   server_projects="", server_autostart=False) -> None:
+                   server_projects, server_autostart, **reuse) -> None:
         for checkbox, value in ((self.remote_enabled_chk, remote_enabled),
                                 (self.server_autostart_chk, server_autostart)):
-            previous = checkbox.blockSignals(True)  # Loading is not a user edit.
-            checkbox.setChecked(bool(value))
-            checkbox.blockSignals(previous)
+            with QSignalBlocker(checkbox):
+                checkbox.setChecked(bool(value))
+        for name, editor in self.reuse_controls.items():
+            value = reuse[f"server_{name}"]
+            with QSignalBlocker(editor):
+                if name in REUSE_RANGES:
+                    editor.setValue(value)
+                else:
+                    editor.setChecked(value)
         self.remote_host_edit.setText(str(remote_host or ""))
         self.remote_port_spin.setValue(int(remote_port))
         self.remote_fallback_combo.setCurrentIndex(max(0, self.remote_fallback_combo.findData(remote_fallback)))
@@ -416,11 +457,12 @@ class OCRServerSettings(QWidget):
         }[policy]
 
     def _render(self):
+        self.update_crop_availability()
         state, details = self._check_state
         self.remote_status_label.setText({
             "idle": "",
             "running": self.tr("Проверяю связь с сервером…"),
-            "invalid": self.tr("Укажите адрес сервера в виде IPv4, например 192.168.1.40."),
+            "invalid": self.tr("Укажите адрес сервера в виде IPv4, например 192.168.1.10."),
             "ok": self.tr("Сервер отвечает за {ms} мс: потоков {threads}, устройство {device}.").format(
                 ms=details.get("round_trip_ms", "?"), threads=details.get("threads", "?"),
                 device=details.get("device") or "?"),
@@ -467,6 +509,11 @@ class OCRServerSettings(QWidget):
             else self.tr("Ключ обмена не задан.")) + note)
         self.key_copy_button.setEnabled(has_key)
 
+    def update_crop_availability(self):
+        enabled = self.reuse_controls["send_tracked_crop"].isChecked()
+        self.reuse_labels["tracked_crop_percent"].setEnabled(enabled)
+        self.reuse_controls["tracked_crop_percent"].setEnabled(enabled)
+
     def retranslate_ui(self):
         self.remote_group.setTitle(self.tr("Использовать сервер распознавания"))
         self.remote_enabled_chk.setText(self.tr("Отправлять распознавание RapidOCR на другой компьютер сети"))
@@ -504,6 +551,28 @@ class OCRServerSettings(QWidget):
         self.server_panel_button.setToolTip(self.tr(
             "Состояние службы распознавания на этом компьютере, нагрузка, запуск и остановка, "
             "замер железа и выбор устройства поиска по шаблону."))
+        self.reuse_group.setTitle(self.tr("Повторное использование результатов"))
+        controls = self.reuse_controls
+        controls["reuse_position"].setText(self.tr("Проверять шаблон на прежнем месте"))
+        controls["reuse_position"].setToolTip(self.tr(
+            "Если изображение на месте совпадения не изменилось, сервер пропускает поиск. "
+            "Прозрачные части шаблона не учитываются."))
+        controls["reuse_misses"].setText(self.tr("Запоминать, что шаблон не найден"))
+        controls["reuse_misses"].setToolTip(self.tr(
+            "Сервер пропускает повторный поиск, только если вся область поиска осталась прежней."))
+        controls["reuse_text"].setText(self.tr("Использовать прежний текст неизменной области"))
+        controls["send_tracked_crop"].setText(self.tr("По возможности передавать только область поиска"))
+        self.reuse_labels["tracked_crop_percent"].setText(self.tr("Максимальная доля площади кадра, %"))
+        crop_hint = self.tr(
+            "Если область больше указанной доли, клиент отправит весь кадр. "
+            "Для кадра, который уже есть на сервере, клиент передаст ссылку.")
+        controls["send_tracked_crop"].setToolTip(crop_hint)
+        controls["tracked_crop_percent"].setToolTip(crop_hint)
+        self.reuse_labels["reuse_ttl_s"].setText(self.tr("Срок хранения результата, с"))
+        self.reuse_labels["reuse_entries"].setText(self.tr("Максимум записей в кэше"))
+        self.reuse_labels["reuse_mib"].setText(self.tr("Размер кэша, МиБ"))
+        self.reuse_hint.setText(self.tr(
+            "Чтобы применить изменения, перезапустите службу распознавания и подключите клиент заново."))
         self.key_group.setTitle(self.tr("Ключ обмена"))
         self.key_generate_button.setText(self.tr("Создать новый"))
         self.key_generate_button.setToolTip(self.tr(

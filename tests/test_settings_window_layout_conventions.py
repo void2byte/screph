@@ -175,7 +175,7 @@ def test_capture_scope_row_has_one_caption_and_the_strategy_helper_stays_hidden(
     from screen_selector.capture.settings.capture_strategy_settings import CaptureScopeSettingsWidget
     from screen_selector.cv.timeline import settings as timeline
     from settings_modules.settings_manager import SettingsManager
-    from translation_manager import get_translation_manager
+    from i18n.translation_manager import get_translation_manager
 
     scope = CaptureScopeSettingsWidget()
     qtbot.addWidget(scope)

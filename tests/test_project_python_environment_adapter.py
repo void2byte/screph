@@ -21,6 +21,7 @@ from screen_selector.selector.persistence import (
     project_python_environment_adapter as environment_adapter,
 )
 from screen_selector.selector.application.save_profile_service import (
+    iter_project_runtime_dependency_version_options,
     normalize_project_python_environment_profile,
 )
 
@@ -77,6 +78,14 @@ def test_project_baselines_match_runtime_dependency_seed_pins():
     assert _requirement_versions(
         environment_adapter._ML_REQUIREMENTS
     ) == _requirement_versions(_seed_requirements(source / "ml.runtime.in"))
+
+
+def test_save_profile_exposes_every_versioned_project_dependency():
+    options = iter_project_runtime_dependency_version_options()
+    assert all(label for _, label, _ in options)
+    assert {name: version for name, _, version in options} == (
+        environment_adapter.PROJECT_RUNTIME_DEPENDENCY_DEFAULT_VERSIONS
+    )
 
 
 def test_project_runtime_does_not_install_host_gui_dependency():

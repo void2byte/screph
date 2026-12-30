@@ -31,7 +31,7 @@ def test_speed_doubles_already_paced_dense_motion_without_a_report_burst():
     faster=motion._commands_from_points(points,times,time_factor=.25)
     assert sum(c[2] for c in faster)==pytest.approx(sum(c[2] for c in normal)/2)
     assert sum(c[0] for c in faster)==100
-    assert all(max(abs(x),abs(y))<=5 and delay>=3 for x,y,delay in faster)
+    assert all(max(abs(x),abs(y))<=5 and delay>=2 for x,y,delay in faster)
 
 
 def test_accelerated_motion_retains_sharp_corner_and_endpoint():
@@ -40,7 +40,7 @@ def test_accelerated_motion_retains_sharp_corner_and_endpoint():
     x=y=0;visited=[]
     for dx,dy,delay in commands:
         x+=dx;y+=dy;visited.append((x,y))
-        assert delay>=3
+        assert delay>=2
     assert visited==points[1:]
 
 
@@ -62,14 +62,17 @@ def test_recorded_pause_is_kept_and_backwards_time_is_rejected():
 def test_repaired_bundled_tracks_have_no_time_or_pixel_discontinuities():
     tracks = motion._load_tracks()
     assert tracks
+    intervals = set()
     for track in tracks:
-        assert all(6 <= b - a <= 8 for a, b in zip(track.times, track.times[1:]))
+        intervals.update(b - a for a, b in zip(track.times, track.times[1:]))
         assert all(max(abs(b[0] - a[0]), abs(b[1] - a[1])) <= 3
                    for a, b in zip(track.points, track.points[1:]))
         # Repairing or replaying an already paced track must not slow it again.
         samples = paced_samples(track.points, track.times)
         assert tuple(point for point, _ in samples) == track.points
         assert tuple(stamp for _, stamp in samples) == track.times
+    # A range check alone would miss a second repair that stretches every short interval.
+    assert min(intervals) == 3 and max(intervals) <= 8
 
 
 def test_extreme_track_cannot_expand_into_unbounded_command_allocation():
@@ -91,7 +94,8 @@ def test_recorder_keeps_one_position_per_tick_without_losing_initial_anchor():
     assert track.times == (0, 10, 20)
 
 
-def test_dispatch_waits_before_each_step_and_never_catches_up_with_a_burst(monkeypatch):
+@pytest.mark.parametrize("delay_ms,floor", [(20, .003), (2, .002)])
+def test_dispatch_waits_before_each_step_and_never_catches_up_with_a_burst(monkeypatch, delay_ms, floor):
     clock, sent, position = Clock(), [], [0, 0]
     emulator = RelativeInputEmulator()
     monkeypatch.setattr(relative_input.time, 'perf_counter', lambda: clock.now)
@@ -106,9 +110,10 @@ def test_dispatch_waits_before_each_step_and_never_catches_up_with_a_burst(monke
             clock.now += .1  # A delayed ACK must not compress later steps.
 
     monkeypatch.setattr(emulator, '_send_command', send)
-    emulator._send_movement_commands([(3, 0, 20), (3, 0, 20), (3, 0, 20), (3, 0, 20)], (0, 0))
-    assert sent[:2] == pytest.approx([.020, .040])
-    assert all(b-a >= .003-1e-9 for a, b in zip(sent, sent[1:]))
+    emulator._send_movement_commands([(3, 0, delay_ms)] * 4, (0, 0))
+    assert sent[:2] == pytest.approx([delay_ms / 1000, delay_ms / 500])
+    assert len(sent) == 4 and sent[-1] - sent[-2] == pytest.approx(floor)
+    assert all(b-a >= floor-1e-9 for a, b in zip(sent, sent[1:]))
 
 
 def test_safety_wait_uses_precise_deadline_without_tick_or_event_quantization(monkeypatch):

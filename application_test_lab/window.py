@@ -287,10 +287,13 @@ class ApplicationTestLabWindow(QMainWindow):
         elif name == "demo_editor_gesture" and self.demonstrations is not None:
             try:
                 self.demonstrations.editor.record_gesture(event)
-                self.run_log.appendPlainText(self.tr("Жест сохранён: {scene}").format(scene=event["scene"]))
+                self.run_log.appendPlainText(f"Gesture saved: {event['scene']}")
             except Exception as exc:
                 self.demonstrations.editor.show_error(exc)
-                self._error(self.tr("Записанный жест не сохранён: {error}").format(error=exc))
+                self._error(
+                    self.tr("Записанный жест не сохранён: {error}").format(error=exc),
+                    diagnostic=f"Could not save the recorded gesture: {exc}",
+                )
         if name == "model_usage":
             usage = event["usage"]
             self.models.update_usage(usage)
@@ -324,7 +327,10 @@ class ApplicationTestLabWindow(QMainWindow):
                 try:
                     self.demonstrations.editor.record_gesture({"scenario_id": result["scenario_id"], **gesture})
                 except Exception as exc:
-                    self._error(self.tr("Записанный жест не сохранён: {error}").format(error=exc))
+                    self._error(
+                        self.tr("Записанный жест не сохранён: {error}").format(error=exc),
+                        diagnostic=f"Could not save the recorded gesture: {exc}",
+                    )
             self.results.add_result(result)
             self.scenario_panel.set_result(result["scenario_id"], result["status"])
             self.run_log.appendPlainText(f'{result["status"]}: {result["scenario_id"]} · {result["summary"]}')
@@ -349,7 +355,10 @@ class ApplicationTestLabWindow(QMainWindow):
         try:
             self.controller.acknowledge_demo_document(request_id, identity, **response)
         except Exception as error:
-            self._error(self.tr("Подтверждение сохранения не доставлено: {error}").format(error=error))
+            self._error(
+                self.tr("Подтверждение сохранения не доставлено: {error}").format(error=error),
+                diagnostic=f"Could not deliver the save confirmation: {error}",
+            )
 
     def _report_saved(self, report, path):
         self.models.update_usage(report.get("model_usage") or {})
@@ -364,8 +373,8 @@ class ApplicationTestLabWindow(QMainWindow):
         for line in text.splitlines():
             self.process_log.appendPlainText(f"[{channel}] {line}")
 
-    def _error(self, message):
-        self.run_log.appendPlainText(self.tr("Ошибка: {message}").format(message=message))
+    def _error(self, message, *, diagnostic=None):
+        self.run_log.appendPlainText(f"Error: {diagnostic if diagnostic is not None else message}")
         self.state_label.setToolTip(message)
         self.tabs.setCurrentWidget(self.run_log)
         self._sync_controls()

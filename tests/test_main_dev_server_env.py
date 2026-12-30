@@ -8,11 +8,12 @@ import types
 
 import main
 import pytest
-from main import _format_process_output, setup_environment_mode
+from runtime.startup import diagnostics, modes, session
 import utils.runtime_mode as runtime_mode_module
 from utils.dev_server_launcher import (
     _build_server_env,
     DevServerSupervisor,
+    format_process_output,
     get_dev_server_pid_file,
     get_dev_server_restart_script,
     get_dev_server_start_script,
@@ -23,7 +24,7 @@ from utils.dev_server_launcher import (
     start_dev_server_if_needed,
     start_dev_server_async,
 )
-from utils.runtime_mode import get_default_mode_for_runtime
+from utils.runtime_mode import get_default_mode_for_runtime, setup_environment_mode
 
 
 def test_setup_environment_mode_dev_overrides_django_debug(monkeypatch):
@@ -55,7 +56,7 @@ def test_format_process_output_keeps_last_lines():
     stdout = "\n".join(f"out-{i}" for i in range(6))
     stderr = "\n".join(f"err-{i}" for i in range(6))
 
-    result = _format_process_output(stdout, stderr)
+    result = format_process_output(stdout, stderr)
 
     assert "out-0" not in result
     assert "err-5" in result
@@ -63,6 +64,8 @@ def test_format_process_output_keeps_last_lines():
 
 def test_parse_arguments_defaults_to_dev_from_source(monkeypatch):
     monkeypatch.delattr(main.sys, "frozen", raising=False)
+    # The open source copy has no WebSite folder and starts in prod.
+    monkeypatch.setattr("utils.runtime_mode.has_backend_checkout", lambda *_args, **_kwargs: True)
     monkeypatch.setattr(main.sys, "argv", ["main.py"])
 
     args, extra_args = main.parse_arguments()
@@ -184,7 +187,7 @@ def test_main_rejects_unknown_arguments_before_starting_gui(monkeypatch, capsys)
     )
     started = []
     monkeypatch.setattr(
-        main,
+        session,
         "setup_environment_mode",
         lambda *_args, **_kwargs: started.append(True),
     )
@@ -199,22 +202,16 @@ def test_main_rejects_unknown_arguments_before_starting_gui(monkeypatch, capsys)
 def test_missing_dependency_hint_reports_venv_drift(monkeypatch, host):
     monkeypatch.setattr(main.sys, "platform", host)
     logged: list[str] = []
-    original_get_logger = main.logging.getLogger
 
     class FakeLogger:
         def error(self, message, *args):
             logged.append(message % args)
 
-    def fake_get_logger(name=None):
-        if name == main.__name__:
-            return FakeLogger()
-        return original_get_logger(name)
-
-    monkeypatch.setattr(main.logging, "getLogger", fake_get_logger)
+    monkeypatch.setattr(diagnostics, "logger", FakeLogger())
 
     exc = ModuleNotFoundError("No module named 'defusedxml'")
     exc.name = "defusedxml"
-    main._log_missing_dependency_hint(exc)
+    diagnostics.log_missing_dependency_hint(exc)
 
     assert logged
     assert "defusedxml" in logged[0]
@@ -231,22 +228,16 @@ def test_missing_dependency_hint_reports_venv_drift(monkeypatch, host):
 
 def test_missing_stdlib_hint_reports_incomplete_packaged_runtime(monkeypatch):
     logged: list[str] = []
-    original_get_logger = main.logging.getLogger
 
     class FakeLogger:
         def error(self, message, *args):
             logged.append(message % args)
 
-    def fake_get_logger(name=None):
-        if name == main.__name__:
-            return FakeLogger()
-        return original_get_logger(name)
-
-    monkeypatch.setattr(main.logging, "getLogger", fake_get_logger)
+    monkeypatch.setattr(diagnostics, "logger", FakeLogger())
 
     exc = ModuleNotFoundError("No module named 'pydoc'")
     exc.name = "pydoc"
-    main._log_missing_dependency_hint(exc)
+    diagnostics.log_missing_dependency_hint(exc)
 
     assert logged == [
         "Missing Python standard-library module 'pydoc'. "
@@ -338,9 +329,9 @@ def test_main_server_only_returns_after_dev_server_start(monkeypatch):
         ),
     )
     monkeypatch.setattr(
-        main, "setup_environment_mode", lambda mode, start_server=True: None
+        modes, "setup_environment_mode", lambda mode, start_server=True: None
     )
-    monkeypatch.setattr(main, "start_dev_server_if_needed", lambda: True)
+    monkeypatch.setattr(modes, "start_dev_server_if_needed", lambda: True)
 
     assert main.main() == 0
 
@@ -370,13 +361,14 @@ def test_main_dispatches_to_pro_agent_server(monkeypatch):
         called["count"] += 1
         return 0
 
-    monkeypatch.setattr(main, "run_pro_agent_server", fake_run_pro_agent_server)
+    monkeypatch.setattr(modes, "run_pro_agent_server", fake_run_pro_agent_server)
 
     assert main.main() == 0
     assert called["count"] == 1
 
 
-def test_main_dispatches_to_codegen_gui(monkeypatch):
+@pytest.mark.parametrize("profile_startup", [False, True])
+def test_main_dispatches_to_codegen_gui(monkeypatch, capsys, profile_startup):
     monkeypatch.setattr(
         main,
         "parse_arguments",
@@ -389,21 +381,21 @@ def test_main_dispatches_to_codegen_gui(monkeypatch):
                 verbose=False,
                 log_file=None,
                 oauth_callback=None,
-                profile_startup=False,
+                profile_startup=profile_startup,
                 pro_agent=False,
                 codegen_gui=True,
             ),
             [],
         ),
     )
-    monkeypatch.setattr(main, "setup_environment_mode", lambda mode: None)
-    monkeypatch.setattr(main, "_configure_startup_logging", lambda args: (None, None))
-    monkeypatch.setattr(main, "register_exception_logger", lambda *args, **kwargs: None)
+    monkeypatch.setattr(session, "setup_environment_mode", lambda mode: None)
+    monkeypatch.setattr(session, "configure_startup_logging", lambda args: (None, None))
+    monkeypatch.setattr(session, "register_exception_logger", lambda *args, **kwargs: None)
     monkeypatch.setattr(
-        main, "initialize_crash_reporting", lambda *args, **kwargs: None
+        session, "initialize_crash_reporting", lambda *args, **kwargs: None
     )
-    monkeypatch.setattr(main, "shutdown_crash_reporting", lambda *args, **kwargs: None)
-    monkeypatch.setattr(main, "get_app_version", lambda: "1.0.0")
+    monkeypatch.setattr(session, "shutdown_crash_reporting", lambda *args, **kwargs: None)
+    monkeypatch.setattr(session, "get_app_version", lambda: "1.0.0")
 
     called = {"count": 0}
 
@@ -411,10 +403,45 @@ def test_main_dispatches_to_codegen_gui(monkeypatch):
         called["count"] += 1
         return 0
 
-    monkeypatch.setattr(main, "run_codegen_gui", fake_run_codegen_gui)
+    monkeypatch.setattr(session, "run_codegen_gui", fake_run_codegen_gui)
+    monkeypatch.setattr(
+        session._Window, "_create",
+        lambda *args, **kwargs: pytest.fail("Screph Code must not create the desktop window"),
+    )
 
     assert main.main() == 0
     assert called["count"] == 1
+    assert ("function calls" in capsys.readouterr().out) is profile_startup
+
+
+def test_profiled_lab_session_keeps_window_guard_and_connection(monkeypatch, tmp_path):
+    workspace = str(tmp_path)
+    args = SimpleNamespace(
+        mode="prod", config_dir=None, agent_control_dir=None,
+        profile_startup=True, oauth_callback=None,
+    )
+    events = []
+
+    def create_window(self, **options):
+        events.append(options.get("test_dialog_guard_root"))
+        self._app = SimpleNamespace(run=lambda: events.append("run") or 7)
+
+    def connect_lab(self):
+        events.append("connect")
+        self._lab_server = SimpleNamespace(close=lambda: events.append("close"))
+
+    monkeypatch.setattr(session._Window, "_create", create_window)
+    monkeypatch.setattr(session._Window, "_connect_lab", connect_lab)
+    monkeypatch.setattr(session._Window, "record", lambda *args, **kwargs: None)
+    monkeypatch.setattr(session, "setup_environment_mode", lambda mode: None)
+    monkeypatch.setattr(session, "configure_startup_logging", lambda args: (None, None))
+    monkeypatch.setattr(session, "_start_crash_reporting", lambda *args: None)
+    monkeypatch.setattr(session, "shutdown_crash_reporting", lambda **kwargs: None)
+    from PySide6.QtCore import QTimer
+
+    monkeypatch.setattr(QTimer, "singleShot", lambda *args: None)
+    assert session.run(args, session.LabSession("test", workspace)) == 7
+    assert events == [workspace, "connect", "run", "close"]
 
 
 def test_run_codegen_gui_uses_private_gui_entry(monkeypatch):
@@ -422,7 +449,7 @@ def test_run_codegen_gui_uses_private_gui_entry(monkeypatch):
     stub_module.main = lambda: 123
     monkeypatch.setitem(sys.modules, "ide_interaction.codegen.gui_entry", stub_module)
 
-    assert main.run_codegen_gui() == 123
+    assert modes.run_codegen_gui() == 123
 
 
 def test_build_server_env_prefers_website_dot_venv():

@@ -1,5 +1,6 @@
 from pathlib import Path
 import ast
+import inspect
 import re
 
 import pytest
@@ -50,9 +51,17 @@ def test_selected_instructions_are_complete_bounded_and_packaged(profile, locale
         assert examples
         for example in examples:
             tree = ast.parse(example)
+            imports = {}
             for node in ast.walk(tree):
                 if isinstance(node, ast.ImportFrom) and node.module == "automation_runtime":
                     assert {name.name for name in node.names} <= set(automation_runtime.__all__)
+                    for name in node.names:
+                        imports[name.asname or name.name] = getattr(automation_runtime, name.name)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in imports:
+                    inspect.signature(imports[node.func.id]).bind(
+                        *node.args, **{kw.arg: kw.value for kw in node.keywords}
+                    )
         assert "load_project_elements" in text and "GuiElement.area" in text
     if profile == "screph_automate":
         assert "threshold=threshold" in text and "get_am_parameters()" in text

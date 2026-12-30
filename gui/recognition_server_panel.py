@@ -402,8 +402,11 @@ class RecognitionServerPanel(QWidget):
 
     def _render_monitor(self):
         facts = self._facts
-        self.snapshot_button.setEnabled(facts.state != "not_installed")
-        self.auto_refresh.setEnabled(facts.state != "not_installed")
+        enabled = facts.state != "not_installed" and facts.ready.get("diagnostics") is not False
+        if not enabled:
+            self.auto_refresh.setChecked(False)
+        self.snapshot_button.setEnabled(enabled)
+        self.auto_refresh.setEnabled(enabled)
         state = facts.snapshot
         lines = []
         if state:
@@ -415,7 +418,9 @@ class RecognitionServerPanel(QWidget):
             lines.append(self.tr("{device}  ·  Расчёты с запуска  ·  OpenCL {gpu}  /  CPU {cpu}").format(
                 device=compute["device"], gpu=compute["device_maps"], cpu=compute["processor_maps"]))
         elif facts.state == "ready":
-            if facts.ready.get("cv_workers"):
+            if not enabled:
+                lines.append(self.tr("Диагностика отключена. Для включения перезапустите службу с ключом -Diagnostics."))
+            elif facts.ready.get("cv_workers"):
                 lines.append(self.tr("Нажмите «Обновить сейчас», чтобы увидеть занятые потоки."))
             else:
                 lines.append(self.tr("Запущенная версия службы поддерживает только сводку из журнала."))
@@ -488,11 +493,12 @@ class RecognitionServerPanel(QWidget):
                 facts.release, "" if facts.release and facts.revision.startswith(facts.release) else facts.revision)
                 if part) or "—",
             "started": started or "—",
-            "served": str(facts.served) if facts.pid else "—",
+            "served": str(facts.served) if facts.pid and ready.get("diagnostics") is not False else "—",
         }
         for name, (_caption, value) in self._rows.items():
             value.setText(values[name])
 
+        self.load_group.setVisible(ready.get("diagnostics") is not False)
         self.load_group.setTitle(self.tr("Нагрузка за последние {seconds} с").format(seconds=facts.window_s)
                                  if facts.load else self.tr("Нагрузка: за последние минуты запросов не было"))
         self.load_table.setRowCount(len(facts.load))

@@ -6,7 +6,7 @@ import requests
 import time
 import threading
 from types import SimpleNamespace
-from PySide6.QtCore import QCoreApplication, QEventLoop, QTimer
+from PySide6.QtCore import QEventLoop, QTimer
 
 import auth_core.auth_manager as auth_manager_module
 from auth_core.auth_manager import ModernAuthManager, _request_account_profile
@@ -43,8 +43,7 @@ class _PendingContextStore:
         self.discarded += 1
 
 
-def test_desktop_login_requests_profile_support_and_diagnostics(monkeypatch):
-    app = QCoreApplication.instance() or QCoreApplication([])
+def test_desktop_login_requests_profile_support_and_diagnostics(monkeypatch, qt_application):
     manager = ModernAuthManager(settings_manager=_Settings())
     manager.refresh_timer.stop()
     manager._get_base_url_and_token = lambda: ("https://example.invalid", "")
@@ -58,7 +57,7 @@ def test_desktop_login_requests_profile_support_and_diagnostics(monkeypatch):
         assert requested == [{"scope": "profile support diagnostics"}]
     finally:
         manager.stop()
-        app.processEvents()
+        qt_application.processEvents()
 
 
 def test_profile_request_does_not_retry_network_failure(monkeypatch):
@@ -113,8 +112,7 @@ def test_profile_request_does_not_retry_server_failure(monkeypatch):
     assert len(calls) == 1
 
 
-def test_account_refresh_keeps_qt_event_loop_responsive(monkeypatch):
-    app = QCoreApplication.instance() or QCoreApplication([])
+def test_account_refresh_keeps_qt_event_loop_responsive(monkeypatch, qt_application):
     manager = ModernAuthManager(settings_manager=_Settings())
     manager.refresh_timer.stop()
     manager._get_base_url_and_token = lambda: ("https://example.invalid", "token")
@@ -147,7 +145,7 @@ def test_account_refresh_keeps_qt_event_loop_responsive(monkeypatch):
 
     heartbeat.stop()
     manager.stop()
-    app.processEvents()
+    qt_application.processEvents()
     assert len(ticks) >= 5
     assert results and results[-1]["username"] == "alice"
 
@@ -356,8 +354,7 @@ def test_login_persists_pkce_before_opening_browser():
 
 
 @pytest.mark.parametrize("operation", ["profile", "refresh", "device", "failure"])
-def test_logout_ignores_inflight_auth_results(monkeypatch, operation):
-    app = QCoreApplication.instance() or QCoreApplication([])
+def test_logout_ignores_inflight_auth_results(monkeypatch, operation, qt_application):
     manager = ModernAuthManager(settings_manager=_Settings())
     manager.refresh_timer.stop()
     manager._get_base_url_and_token = lambda: ("https://example.invalid", "test-token")
@@ -399,7 +396,7 @@ def test_logout_ignores_inflight_auth_results(monkeypatch, operation):
         manager.logout()
         release.set()
         assert worker.wait(2000)
-        app.processEvents()
+        qt_application.processEvents()
         assert writes == []
         assert [update["status"] for update in updates] == ["logged_out"]
         assert errors == []
@@ -408,11 +405,10 @@ def test_logout_ignores_inflight_auth_results(monkeypatch, operation):
     finally:
         release.set()
         manager.stop()
-        app.processEvents()
+        qt_application.processEvents()
 
 
-def test_old_worker_completion_cannot_clear_its_replacement():
-    app = QCoreApplication.instance() or QCoreApplication([])
+def test_old_worker_completion_cannot_clear_its_replacement(qt_application):
     manager = ModernAuthManager(settings_manager=_Settings())
     manager.refresh_timer.stop()
     first_release, second_release = threading.Event(), threading.Event()
@@ -431,17 +427,17 @@ def test_old_worker_completion_cannot_clear_its_replacement():
     try:
         first_release.set()
         assert first.wait(2000)
-        app.processEvents()
+        qt_application.processEvents()
         assert manager._profile_worker is second
         assert second.isRunning()
         assert not results
         second_release.set()
         assert second.wait(2000)
-        app.processEvents()
+        qt_application.processEvents()
         assert results == ["new"]
         assert manager._profile_worker is None
     finally:
         first_release.set()
         second_release.set()
         manager.stop()
-        app.processEvents()
+        qt_application.processEvents()

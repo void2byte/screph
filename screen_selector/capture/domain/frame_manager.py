@@ -1579,19 +1579,24 @@ class FrameManager(QObject):
 
     def _record_uncached_video_access(self, frame_index: int, caller: str) -> None:
         request = self.video_frame_request_for_index(int(frame_index)) or {}
+        frame_number = int(frame_index) + 1
+        source = _path_label(request.get("source_path")) or "unknown"
         message = (
             QCoreApplication.translate(
                 "CaptureMessages",
                 "Видео-кадр ещё не декодирован: frame={value}, source={path_label}, "
                 "caller={caller}. Используйте асинхронный декодер видео.",
             ).format(
-                value=int(frame_index) + 1,
-                path_label=_path_label(request.get('source_path')) or 'unknown',
+                value=frame_number,
+                path_label=source,
                 caller=caller,
             )
         )
         self._last_external_source_error = message
-        logger.error(message)
+        logger.error(
+            "Video frame has not been decoded yet: frame=%s source=%s caller=%s. Use the asynchronous video decoder.",
+            frame_number, source, caller,
+        )
 
     def _get_frame_from_source(self, frame_index: int) -> Optional[QPixmap]:
         if frame_index < 0:

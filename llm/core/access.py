@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
 import httpx
@@ -114,18 +114,14 @@ class LLMAccessService:
             profile_id=profile.id,
             model=profile.model,
             details=details,
-            # A configured fallback keeps a manual model selectable, but a
-            # successful catalog request does not verify that model's access.
-            allowed_models=tuple(
-                item.id for item in models if item.source not in {"manual", "profile_manual"}
-            ),
+            allowed_models=tuple(dict.fromkeys(item.id for item in models)),
             budget=budget,
             rate_limits=rate_limits,
         )
 
     def check_role(self, role: str) -> LLMAccessStatus:
         try:
-            profile = self.profile_service.resolve_profile(feature=role)
+            profile, model = self.profile_service.resolve_profile_and_model(feature=role)
         except Exception as exc:
             return LLMAccessStatus(
                 configured=False,
@@ -133,7 +129,7 @@ class LLMAccessService:
                 details=str(exc),
                 error_code="not_configured",
             )
-        return self.check_profile(profile)
+        return self.check_profile(replace(profile, model=model))
 
     def _fetch_proxy_key_info(
         self,
@@ -163,11 +159,11 @@ class LLMAccessService:
         return {}
 
 
-def direct_profile_requires_key(profile: LLMProfile) -> bool:
+def direct_profile_requires_key(profile: LLMProfile, model_id: str = "") -> bool:
     if profile.id in {"custom_openai_compat", "ollama_local", "lmstudio_local"}:
         return False
-    model = profile.model.lower()
-    if model.startswith(("ollama/", "lm_studio/", "local/")):
+    model = (model_id or profile.model).lower()
+    if model.startswith(("ollama/", "ollama_chat/", "lm_studio/", "lmstudio/", "local/")):
         return False
     if profile.api_base and not model.startswith(("openai/", "anthropic/", "gemini/")):
         return False

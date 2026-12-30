@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from PySide6.QtWidgets import QWidget
-from PySide6.QtCore import QCoreApplication, QObject, Slot
+from PySide6.QtCore import QT_TRANSLATE_NOOP, QCoreApplication, QObject, Slot
 from ide_interaction.project_handoff_choice import ProjectHandoffCancelled, choose_project_file_policy
 from runtime.agent_hosts.general_stop import general_stop
 
@@ -249,7 +249,10 @@ class CodegenAgentChatController(QObject):
         if general_stop().active():
             self._ports.set_status(
                 self._translate(
-                    "Все агенты остановлены. Текст остался в поле: отправьте его, когда разрешите продолжить."
+                    QT_TRANSLATE_NOOP(
+                        "CodegenWidget",
+                        "Все агенты остановлены. Текст остался в поле: отправьте его, когда разрешите продолжить.",
+                    )
                 ),
                 color="orange",
             )
@@ -258,7 +261,10 @@ class CodegenAgentChatController(QObject):
         if tool_policy == "full" and not self._terminal_approval_checkbox.isChecked():
             self._ports.set_status(
                 self._translate(
-                    "Для полного агента явно разрешите терминал для этого запроса."
+                    QT_TRANSLATE_NOOP(
+                        "CodegenWidget",
+                        "Для полного агента явно разрешите терминал для этого запроса.",
+                    )
                 ),
                 color="orange",
             )
@@ -280,13 +286,16 @@ class CodegenAgentChatController(QObject):
             self.append_chat(
                 "System",
                 self._translate(
-                    "Не удалось подготовить проверенный контекст задачи. "
-                    "Сообщение не отправлено; исправьте проект или вложения "
-                    "и повторите попытку."
+                    QT_TRANSLATE_NOOP(
+                        "CodegenWidget",
+                        "Не удалось подготовить проверенный контекст задачи. "
+                        "Сообщение не отправлено; исправьте проект или вложения "
+                        "и повторите попытку.",
+                    )
                 ),
             )
             self._ports.set_status(
-                self._translate("Контекст задачи не подготовлен: ") + str(exc),
+                self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "Контекст задачи не подготовлен: ")) + str(exc),
                 color="red",
             )
             return
@@ -298,10 +307,13 @@ class CodegenAgentChatController(QObject):
         if stale_attachments:
             names = [path.name for path in stale_attachments[:8]]
             self.append_chat(
-                "Attachments", self._translate("Нужно перепроверить: ") + ", ".join(names)
+                "Attachments", self._translate(QT_TRANSLATE_NOOP(
+                    "CodegenWidget",
+                    "Нужно перепроверить: ",
+                )) + ", ".join(names)
             )
             self._ports.set_status(
-                self._translate("⚠️ Нужно перепроверить вложения: ")
+                self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "⚠️ Нужно перепроверить вложения: "))
                 + ", ".join(names),
                 color="orange",
             )
@@ -342,7 +354,10 @@ class CodegenAgentChatController(QObject):
             else:
                 self._task_manager.clear_worker("chat")
                 self._task_ui.set_busy(False)
-            self.append_chat("Error", self._translate("Сообщение не отправлено: ") + str(exc))
+            self.append_chat("Error", self._translate(QT_TRANSLATE_NOOP(
+                "CodegenWidget",
+                "Сообщение не отправлено: ",
+            )) + str(exc))
             return
         self._chat_input.clear()
         self._chat.add(role="user", content=text)
@@ -360,7 +375,10 @@ class CodegenAgentChatController(QObject):
         from ..agent_core.command_confirmation import COMMAND_CONFIRMATION_PROGRESS
         if text.startswith(COMMAND_CONFIRMATION_PROGRESS):
             self.refresh_action_requests()
-            text = self._translate("Screph Code ждёт подтверждения команды в панели запросов.")
+            text = self._translate(QT_TRANSLATE_NOOP(
+                "CodegenWidget",
+                "Screph Code ждёт подтверждения команды в панели запросов.",
+            ))
         self._ports.set_status(text, color="gray")
         now = time.monotonic()
         if (
@@ -392,7 +410,7 @@ class CodegenAgentChatController(QObject):
         if not isinstance(request, dict) or not isinstance(resolution, dict):
             return
         self.append_chat(
-            self._translate("Ответ на запрос"),
+            self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "Ответ на запрос")),
             self._translate("{title}: {status}\n{message}").format(
                 title=str(request.get("title") or request.get("request_id") or ""),
                 status=str(resolution.get("status") or ""),
@@ -405,9 +423,15 @@ class CodegenAgentChatController(QObject):
             },
         )
         from ..agent_core.command_confirmation import COMMAND_CONFIRMATION_KIND
-        message = (self._translate("Решение сохранено для текущего запуска команды.")
+        message = (self._translate(QT_TRANSLATE_NOOP(
+            "CodegenWidget",
+            "Решение сохранено для текущего запуска команды.",
+        ))
             if request.get("action_kind") == COMMAND_CONFIRMATION_KIND else
-            self._translate("Ответ сохранён; агент получит его в следующем ходе."))
+            self._translate(QT_TRANSLATE_NOOP(
+                "CodegenWidget",
+                "Ответ сохранён; агент получит его в следующем ходе.",
+            )))
         self._ports.set_status(
             message,
             color="gray",
@@ -441,31 +465,52 @@ class CodegenAgentChatController(QObject):
         model = str(metrics.get("model") or "").strip()
         canonical_model = str(metrics.get("model_canonical_name") or "").strip()
         if profile_label:
-            chips.append(self._translate("источник={value}").format(value=profile_label))
+            chips.append(self._translate(QT_TRANSLATE_NOOP(
+                "CodegenWidget",
+                "источник={value}",
+            )).format(value=profile_label))
         elif profile_id:
-            chips.append(self._translate("профиль={value}").format(value=profile_id))
+            chips.append(self._translate(QT_TRANSLATE_NOOP(
+                "CodegenWidget",
+                "профиль={value}",
+            )).format(value=profile_id))
         if model:
-            chips.append(self._translate("модель={value}").format(value=model))
+            chips.append(self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "модель={value}")).format(value=model))
         if canonical_model and canonical_model != model:
             chips.append(
-                self._translate("базовая модель={value}").format(value=canonical_model)
+                self._translate(QT_TRANSLATE_NOOP(
+                    "CodegenWidget",
+                    "базовая модель={value}",
+                )).format(value=canonical_model)
             )
         prompt_tokens = int(usage.get("prompt_tokens") or 0)
         completion_tokens = int(usage.get("completion_tokens") or 0)
         total_tokens = int(usage.get("total_tokens") or 0)
         if prompt_tokens:
-            chips.append(self._translate("вход={value}").format(value=prompt_tokens))
+            chips.append(self._translate(QT_TRANSLATE_NOOP(
+                "CodegenWidget",
+                "вход={value}",
+            )).format(value=prompt_tokens))
         if completion_tokens:
-            chips.append(self._translate("выход={value}").format(value=completion_tokens))
+            chips.append(self._translate(QT_TRANSLATE_NOOP(
+                "CodegenWidget",
+                "выход={value}",
+            )).format(value=completion_tokens))
         if total_tokens:
-            chips.append(self._translate("всего={value}").format(value=total_tokens))
+            chips.append(self._translate(QT_TRANSLATE_NOOP(
+                "CodegenWidget",
+                "всего={value}",
+            )).format(value=total_tokens))
         usd = cost.get("usd")
         if isinstance(usd, (int, float)):
             chips.append(
-                self._translate("стоимость≈${value:.6f}").format(value=float(usd))
+                self._translate(QT_TRANSLATE_NOOP(
+                    "CodegenWidget",
+                    "стоимость≈${value:.6f}",
+                )).format(value=float(usd))
             )
         if cost.get("usd_estimated"):
-            chips.append(self._translate("стоимость оценочная"))
+            chips.append(self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "стоимость оценочная")))
         if chips:
             self.append_chat("LLM", " | ".join(chips))
         logger.info(
@@ -486,7 +531,10 @@ class CodegenAgentChatController(QObject):
 
     def store_response_material(self, message: str, mode: str) -> str:
         material_id = self._materials.add(
-            title=self._translate("Ответ Screph Code") + f" ({str(mode or 'agent')})",
+            title=self._translate(QT_TRANSLATE_NOOP(
+                "CodegenWidget",
+                "Ответ Screph Code",
+            )) + f" ({str(mode or 'agent')})",
             kind="chat",
             text=str(message or ""),
             op="chat",
@@ -521,7 +569,10 @@ class CodegenAgentChatController(QObject):
                 type(result).__name__,
             )
             result = CodegenWorkerResult.failed(
-                self._translate("Screph Code вернул некорректный внутренний результат.")
+                self._translate(QT_TRANSLATE_NOOP(
+                    "CodegenWidget",
+                    "Screph Code вернул некорректный внутренний результат.",
+                ))
             )
         success = bool(result.success)
         payload = dict(result.payload or {})
@@ -555,9 +606,9 @@ class CodegenAgentChatController(QObject):
                 truncated = [chip for chip in context_chips if "(trunc" in str(chip)]
                 if dropped or truncated:
                     self._ports.set_status(
-                        self._translate("⚠️ Контекст усечён: ")
+                        self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "⚠️ Контекст усечён: "))
                         + self._translate(
-                            "пропущено={dropped}, укорочено={truncated}"
+                            QT_TRANSLATE_NOOP("CodegenWidget", "пропущено={dropped}, укорочено={truncated}")
                         ).format(
                             dropped=len(dropped), truncated=len(truncated)
                         ),
@@ -573,9 +624,9 @@ class CodegenAgentChatController(QObject):
                 ]
                 if dropped_history or compacted_history:
                     self._ports.set_status(
-                        self._translate("⚠️ История диалога сокращена: ")
+                        self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "⚠️ История диалога сокращена: "))
                         + self._translate(
-                            "пропущено={dropped}, сжато={compacted}"
+                            QT_TRANSLATE_NOOP("CodegenWidget", "пропущено={dropped}, сжато={compacted}")
                         ).format(
                             dropped=len(dropped_history),
                             compacted=len(compacted_history),
@@ -585,14 +636,10 @@ class CodegenAgentChatController(QObject):
             self._result_presenter.present(payload)
             return
         error = details.strip() or self._translate(
-            "Не удалось получить ответ от Screph Code."
-        )
-        logger.error(
-            "llm.response failed error=%s text_preview=%s",
-            error[:320],
-            text[:240].replace("\n", "\\n"),
+            QT_TRANSLATE_NOOP("CodegenWidget", "Не удалось получить ответ от Screph Code.")
         )
         if "Отменено пользователем" in error:
+            logger.info("llm.response canceled by user")
             if text or partial_text:
                 partial = text or partial_text
                 self.record_assistant_message(partial)
@@ -600,8 +647,16 @@ class CodegenAgentChatController(QObject):
             # The worker reports a cancellation with this source text; translate it only here.
             shown = QCoreApplication.translate("CodeIntegrationMessages", error)
             self.append_chat("Builder", shown, kind="final_answer")
-            self._ports.set_status(self._translate("Запрос отменён"), color="gray")
+            self._ports.set_status(self._translate(QT_TRANSLATE_NOOP(
+                "CodegenWidget",
+                "Запрос отменён",
+            )), color="gray")
         else:
+            logger.error(
+                "llm.response failed details_chars=%s text_chars=%s",
+                len(details),
+                len(text),
+            )
             if text:
                 self.record_assistant_message(text)
                 self.append_chat("Builder", text, kind="final_answer")

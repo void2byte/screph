@@ -5,10 +5,12 @@ from html import escape
 from PySide6.QtCore import QCoreApplication
 
 from ai_agent.chat.history_frame_link import frame_label, frame_url, image_frame
+from .changed_objects import KEY as CHANGED_OBJECTS, changed_link
 from .workspace_records import _compact_json_event
 
 
 def render_history_timeline(events, action_rows):
+    """The text and what its links open: frames, and what an action has changed as an object of a message."""
     lines = []
     links = {}
     for event in events:
@@ -36,6 +38,9 @@ def render_history_timeline(events, action_rows):
                 if image_id:
                     label += f" ({image_id})"
                 line += f' · <a href="{escape(url, quote=True)}">{escape(label)}</a>'
+        if changed := changed_link(metadata.get(CHANGED_OBJECTS, ())):
+            links[url := f"object:{len(links)}"] = changed
+            line += f' · <a href="{url}">{escape(changed["label"])}</a>'
         lines.append(line)
     if action_rows:
         lines.append(

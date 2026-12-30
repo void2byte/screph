@@ -3,7 +3,7 @@
 from dataclasses import replace
 
 import pytest
-from PySide6.QtCore import QPoint, QPointF, QSizeF, Qt
+from PySide6.QtCore import QPoint, QPointF, QRectF, QSizeF, Qt
 from PySide6.QtGui import QColor, QImage, QPixmap
 
 from screen_selector.selector.application.canvas.project_map.model import Link, Node, Ref, Scene, VisibleNode
@@ -57,12 +57,12 @@ def test_zoom_opens_a_picture_pile_without_clicking_and_stops_at_half_the_pane(m
     layer = display([current, hub, *images], tuple(Link("in_clip", ref, hub) for ref in [current, *images]))
     i = layer._ix[hub]
     _render_at(layer, hub, 40)
-    assert layer._pile_spread[i] == 0
+    assert layer.drawing.pile_spread[i] == 0
     top = layer._refs[layer._piles[i][0]]
-    assert layer._node_at(layer._cards[top].center()) == top
+    assert layer._node_at(layer.drawing.cards[top].center()) == top
     _render_at(layer, hub, 165)
-    assert layer._pile_spread[i] == 1
-    assert len({(layer._cards[ref].x(), layer._cards[ref].y()) for ref in images if ref in layer._cards}) >= 3
+    assert layer.drawing.pile_spread[i] == 1
+    assert len({(layer.drawing.cards[ref].x(), layer.drawing.cards[ref].y()) for ref in images if ref in layer.drawing.cards}) >= 3
     assert layer.owner.current == current
     anchor = QPointF(layer.rect().center())
     floor = layer._min_free_scale()
@@ -82,21 +82,21 @@ def test_picture_cloud_hit_targets_follow_zoom_and_only_directed_edges_pulse(map
         Link("in_clip", current, clip), Link("next_clip", clip, other), Link("in_clip", image, other),
     ))
     _render_at(layer, clip, 70)
-    spread, cells = layer._chip_cells[layer._ix[clip]]
+    spread, cells = layer.drawing.chip_cells[layer._ix[clip]]
     assert spread == 0 and {cell[1] for cell in cells} == {current}
     assert layer._chip_images[layer._ix[other]] == [image]
     assert layer._node_at(cells[0][0].center()) == clip
     # Structural membership stays quiet, only the directed next_clip moves.
-    assert len(layer._signals) == 1 and layer._signal_timer.isActive()
-    path = layer._signals[0][0]
-    start = layer._cards[clip].center()
+    assert len(layer.drawing.signals) == 1 and layer._signal_timer.isActive()
+    path = layer.drawing.signals[0][0]
+    start = layer.drawing.cards[clip].center()
     assert (path.pointAtPercent(0) - start).manhattanLength() < (path.pointAtPercent(1) - start).manhattanLength()
     layer._set_signals(False)
     assert not layer._signal_timer.isActive()
     layer._set_signals(True)
     assert layer._signal_timer.isActive()
     _render_at(layer, clip, 350)
-    spread, cells = layer._chip_cells[layer._ix[clip]]
+    spread, cells = layer.drawing.chip_cells[layer._ix[clip]]
     assert spread >= 0.5
     assert layer._node_at(cells[0][0].center()) == current
 
@@ -108,8 +108,8 @@ def test_cached_pan_keeps_card_and_line_hit_regions_under_the_pointer(map_layer)
     layer = display([current, other], (link,))
     _render_at(layer, current, 100)
     assert layer._cache is not None
-    card, line = layer._cards[other].center(), layer._lines[0][3]
-    path = layer._groups[0][0]
+    path = layer.drawing.groups[0][0]
+    card, line = layer.drawing.cards[other].center(), path.pointAtPercent(0.5)
     assert path.elementAt(1).isCurveTo()
     assert (line - (path.pointAtPercent(0) + path.pointAtPercent(1)) / 2).manhattanLength() > 1
     assert layer._node_at(card) == other and layer._links_at(line) == (link,)
@@ -120,6 +120,103 @@ def test_cached_pan_keeps_card_and_line_hit_regions_under_the_pointer(map_layer)
     assert layer.renders == renders
     assert layer._node_at(card + offset) == other and layer._node_at(card) is None
     assert layer._links_at(line + offset) == (link,) and layer._links_at(line) == ()
+
+
+def test_partial_map_prefetches_then_reveals_a_card_past_the_old_sheet(map_layer, qtbot):
+    current, display = map_layer
+    near, far = (Ref("frame", name, "material") for name in ("near", "far"))
+    layer = display([current, near, far], (Link("next_frame", current, near), Link("next_frame", near, far)))
+    # The extra 60 px for line ends and labels also count as cached.
+    for ref, x in ((current, 0), (near, 0.8), (far, 2.6)):
+        i = layer._ix[ref]
+        layer._p[i] = layer._target_list[i] = layer._target[ref] = (x, 0)
+    layer._geometry_epoch += 1
+    _render_at(layer, current, layer.width() * 0.7)
+    assert not layer._whole and near in layer.drawing.cards and far not in layer.drawing.cards
+    old, front = layer._cache, layer.drawing
+    assert old[4].width() > layer.width()
+    layer._centre = QPointF(0.4, 0)
+    layer.repaint()
+    assert layer._sheet_job is not None
+    assert layer._sheet_target(old, *layer._camera()).contains(QRectF(layer.rect()))
+    layer._centre = QPointF(2.6, 0)
+    layer.repaint()
+    assert layer._cache is old and layer.drawing is front
+    # The far frame is not in the old raster. An unpainted strip would be all mid-grey.
+    shot = layer.grab().toImage()
+    assert shot.pixelColor(shot.rect().center()) != layer.palette().mid().color()
+    qtbot.waitUntil(lambda: layer._cache is not old and far in layer.drawing.cards, timeout=5000)
+    qtbot.waitUntil(lambda: not layer._moving(), timeout=5000)
+    assert layer._node_at(QPointF(layer.rect().center())) == far
+    assert layer._previous_sheet is None and not layer._paint_errors
+
+    # Go back far enough that a nearly complete job still overlaps, then
+    # reverse before it can replace the full view of the same generation.
+    original = layer._cache
+    layer._centre = QPointF(2.6 - layer.width() * 0.8 / layer._scale, 0)
+    layer.repaint()
+    pending = layer._sheet_job
+    assert pending is not None
+    layer._centre = QPointF(2.6, 0)
+    while layer._sheet_job is pending:
+        layer._advance_sheet()
+    assert layer._cache is original and not pending.painter.isActive()
+    assert layer._node_at(QPointF(layer.rect().center())) == far
+
+
+def test_a_new_zoom_replaces_the_draft_and_preserves_the_pointer(map_layer, qtbot):
+    current, display = map_layer
+    other = Ref("frame", "neighbour", "material")
+    layer = display([current, other], (Link("next_frame", current, other),))
+    _render_at(layer, current, 180)
+    anchor = QPointF(layer.rect().center()) + QPointF(35, 0)
+    scale, origin = layer._camera()
+    under = (anchor - origin) / scale
+    layer._scale_free(245, anchor)
+    layer._zoom_rest.stop()
+    layer.repaint()
+    first = layer._sheet_job
+    assert first is not None and first.painter.isActive()
+    layer._scale_free(210, anchor)
+    qtbot.waitUntil(lambda: not layer._moving() and layer._cache[1] == 210, timeout=5000)
+    assert not first.painter.isActive()
+    scale, origin = layer._camera()
+    assert ((anchor - origin) / scale - under).manhattanLength() < 1e-6
+    assert not layer._paint_errors
+
+
+def test_wheel_prepares_the_next_scale_and_hover_keeps_the_front_buffer(map_layer, qtbot):
+    from tests.canvas_project_map_stand import _wheel
+
+    current, display = map_layer
+    other = Ref("frame", "other", "material")
+    layer = display([current, other], (Link("next_frame", current, other),))
+    _render_at(layer, current, 42)
+    qtbot.waitUntil(lambda: not layer._moving())
+    anchor = QPointF(layer.rect().center()) + QPointF(40, 80)
+    front = layer._cache
+    wheel = layer._free_wheel
+    _wheel(layer, anchor, 120)
+    wheel._animation.setCurrentTime(wheel._animation.duration() - 80)
+    layer.repaint()
+    draft = layer._sheet_job
+    assert draft is not None and draft.scale == wheel.target and wheel.running
+    # A small scene can finish before the animation. The visible frame still owns input.
+    while not draft.ready:
+        layer._advance_sheet()
+        assert layer._sheet_job is draft
+    assert layer._cache is front and layer.drawing is not draft.drawing
+    _wheel(layer, anchor, -120)
+    assert not draft.painter.isActive()
+    qtbot.waitUntil(lambda: not layer._moving() and layer._cache[1] == wheel.target)
+    front = layer._cache
+    layer._hover = current
+    layer.repaint()
+    assert layer._cache is front and layer._sheet_job is not None
+    layer._hover = other
+    layer.repaint()
+    qtbot.waitUntil(lambda: not layer._moving() and layer.drawing.hover[0] == other)
+    assert not layer._paint_errors
 
 
 def test_zoom_fades_pictures_in_place_and_reverses_without_resetting_the_title(map_layer, monkeypatch):
@@ -142,33 +239,33 @@ def test_zoom_fades_pictures_in_place_and_reverses_without_resetting_the_title(m
     assert start and end and name.startswith(start) and name.endswith(end)
     assert 180 <= size.width() <= 268
     assert name in layer._describe(clip)
-    assert layer._picture_alpha[clip] == 1
+    assert layer.drawing.picture_alpha[clip] == 1
     # Do not invalidate the cache here. A scaled copy would skip the first animation step.
     before = layer.renders
     layer._scale = 30
     layer.repaint()
     assert layer.renders > before and layer._detail_timer.isActive()
-    assert layer._picture_alpha[clip] == 1
-    now += layer._details.DURATION / 2
+    assert layer.drawing.picture_alpha[clip] == 1
+    now += layer.drawing.details.DURATION / 2
     layer.repaint()
-    middle = layer._picture_alpha[clip]
+    middle = layer.drawing.picture_alpha[clip]
     assert middle == pytest.approx(0.5)
     layer._scale = 100
     layer.repaint()
-    assert layer._picture_alpha[clip] == pytest.approx(middle)
-    now += layer._details.DURATION / 2
+    assert layer.drawing.picture_alpha[clip] == pytest.approx(middle)
+    now += layer.drawing.details.DURATION / 2
     layer.repaint()
-    assert middle < layer._picture_alpha[clip] < 1
+    assert middle < layer.drawing.picture_alpha[clip] < 1
     layer._scale = 30
     layer.repaint()
     now += 1
     layer.repaint()
-    assert layer._picture_alpha[clip] == layer._picture_alpha[current] == 0
+    assert layer.drawing.picture_alpha[clip] == layer.drawing.picture_alpha[current] == 0
     assert not layer._detail_timer.isActive()
-    title = layer._title_hits[clip]
+    title = layer.drawing.title_hits[clip]
     assert title.size() == size
     assert layer._node_at(title.center() + QPointF(size.width() / 2 - 5, 0)) == clip
-    assert layer._node_at(layer._chip_cells[index][1][0][0].center()) != clip
+    assert layer._node_at(layer.drawing.chip_cells[index][1][0][0].center()) != clip
 
 
 def test_pan_and_zoom_follow_extremes_after_dragging_one_branch(map_layer, qtbot):
@@ -177,7 +274,7 @@ def test_pan_and_zoom_follow_extremes_after_dragging_one_branch(map_layer, qtbot
     layer = display([current, other], (Link("next_frame", current, other),))
     _render_at(layer, current, 90)
     initial = layer._scene_bounds()
-    start = layer._cards[other].center().toPoint()
+    start = layer.drawing.cards[other].center().toPoint()
     finish = layer.rect().bottomRight() - QPointF(90, 90).toPoint()
     qtbot.mousePress(layer, Qt.MouseButton.LeftButton, pos=start)
     qtbot.mouseMove(layer, pos=finish)
@@ -217,11 +314,11 @@ def test_portrait_card_cannot_stay_above_the_cloud_after_zooming_back_out(map_la
     for scale, expected in ((95, 0), (270, 1), (95, 0)):
         _render_at(layer, clip, scale)
         qtbot.waitUntil(lambda: not layer._moving(), timeout=3000)
-        assert layer._picture_alpha[photo] == expected
-        assert layer._picture_alpha[clip] == 1 - expected
-        assert (feature in layer._markers) == bool(expected)
-    top = layer._chip_cells[layer._ix[clip]][1][0][0].center()
-    assert layer._cards[photo].contains(top)
+        assert layer.drawing.picture_alpha[photo] == expected
+        assert layer.drawing.picture_alpha[clip] == 1 - expected
+        assert (feature in layer.drawing.markers) == bool(expected)
+    top = layer.drawing.chip_cells[layer._ix[clip]][1][0][0].center()
+    assert layer.drawing.cards[photo].contains(top)
     assert layer._node_at(top) == clip
     layer._conceal()
     assert layer._cache is None and not layer._detail_timer.isActive()
@@ -251,7 +348,7 @@ def test_marker_drag_and_hit_regions_cannot_leak_into_a_new_revision(map_layer, 
     feature = Ref("feature", "feature")
     layer = display([current, feature], (Link("on_frame", feature, current),))
     _render_at(layer, current, 200)
-    marker = layer._markers[feature]
+    marker = layer.drawing.markers[feature]
     assert layer._node_at(marker) == feature
     before = dict(layer._target)
     qtbot.mousePress(layer, Qt.MouseButton.LeftButton, pos=marker.toPoint())
@@ -266,7 +363,7 @@ def test_marker_drag_and_hit_regions_cannot_leak_into_a_new_revision(map_layer, 
     layer.refresh()
     # Deliberately between refresh and repaint. No input may use the previous host table.
     assert layer._node_at(marker) is None
-    assert not layer._lines and not layer._markers and not layer._cards
+    assert not layer.drawing.groups and not layer.drawing.markers and not layer.drawing.cards
     assert layer._drag is None and layer._press is None
     qtbot.mouseRelease(layer, Qt.MouseButton.LeftButton, pos=marker.toPoint())
 
@@ -277,7 +374,7 @@ def test_a_drag_ends_when_its_node_leaves_the_map(map_layer, qtbot):
     other, model = Ref("frame", "other", "material"), Ref("trained_model", "model")
     layer = display([current, other, model], (Link("next_frame", current, other), Link("association", current, model)))
     _render_at(layer, other, 150)
-    grip = layer._cards[other].center().toPoint()
+    grip = layer.drawing.cards[other].center().toPoint()
     qtbot.mousePress(layer, Qt.MouseButton.LeftButton, pos=grip)
     qtbot.mouseMove(layer, pos=grip + QPoint(40, 0))
     assert layer._drag[0] == "move"

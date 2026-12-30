@@ -13,7 +13,7 @@ class TimelineSettingsService(AgentSettingsService):
         self.history = history
         registry = SettingsRegistry()
         choices = {
-            "implementation": ("advanced", "legacy"),
+            "implementation": owner.TIMELINE_IMPLEMENTATIONS,
             "presentation_mode": owner.PRESENTATION_MODES,
             "interaction_tool": owner.INTERACTION_TOOLS,
         }

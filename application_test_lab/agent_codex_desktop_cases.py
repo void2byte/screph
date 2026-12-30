@@ -28,10 +28,6 @@ CASE_READS = {
 SETTING_KEY = "ai_agent.workspace.show_action_timeline"
 
 
-def _tr(text):
-    return QCoreApplication.translate("ApplicationTestLabCatalog", text)
-
-
 def case_arguments(case):
     if case not in CASE_READS:
         raise ValueError("Unknown Desktop inspection case")
@@ -153,7 +149,7 @@ def inspection_journey(ex):
             raise AssertionError("Read-only Desktop task changed owner state")
         return completed
 
-    yield ex.wait(finished, _tr("Desktop завершил настоящее чтение через Screph MCP."), ex.deadlines.total_remaining())
+    yield ex.wait(finished, QCoreApplication.translate("ApplicationTestLabCatalog", "Desktop завершил настоящее чтение через Screph MCP."), ex.deadlines.total_remaining())
     if ex.observer.overflow:
         raise AssertionError("Desktop call evidence limit exceeded")
     after = owner_observations(ex.window, arguments)
@@ -164,4 +160,4 @@ def inspection_journey(ex):
     ex.final_evidence.update(actual_owner_observations=after, owner_state_after_sha256=owner_invariants(ex),
         operator_assistance_required=["Desktop Send"],
         coverage="Real Desktop task → context/catalog/status → owner reads → exact finish; owner state unchanged")
-    ex.checkpoint(_tr("Подтверждены чтения Desktop и неизменность учебных данных владельцев."))
+    ex.checkpoint(QCoreApplication.translate("ApplicationTestLabCatalog", "Подтверждены чтения Desktop и неизменность учебных данных владельцев."))

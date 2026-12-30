@@ -59,6 +59,87 @@ def _settle(qtbot, layer):
     qtbot.wait(30)
 
 
+def test_timeline_click_returns_to_editing_even_on_the_current_frame(frames_on_map, qtbot):
+    window, layer, frames = frames_on_map
+    timeline = window.screen_capture_widget.get_timeline_presentation_host()
+    strip = timeline.timeline_canvas
+    layer.set_appearance(replace(layer.appearance, extent="whole", clips="decks"))
+    for index in (2, 0):
+        _wheel_out_to_map(qtbot, window, layer)
+        qtbot.waitUntil(lambda: layer._whole and layer._decks.active and not layer._moving(), timeout=10000)
+        assert layer.testAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
+        point = strip.frame_marker_rect(index).center().toPoint()
+        assert strip.frame_at_position(QPointF(point)) == index
+        qtbot.mouseClick(strip, Qt.MouseButton.LeftButton, pos=point)
+        qtbot.waitUntil(lambda: layer.owner.current == frames[index] and not layer.covers_image, timeout=10000)
+        qtbot.waitUntil(lambda: not layer.isVisible(), timeout=5000)
+        assert layer.view.isVisible() and not layer.testAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
+
+
+def test_wheel_from_the_editor_opens_a_different_card_of_the_same_deck(frames_on_map, qtbot):
+    window, layer, frames = frames_on_map
+    layer.set_appearance(replace(layer.appearance, extent="whole", clips="decks"))
+    qtbot.waitUntil(lambda: layer._decks.active and frames[0] in layer._target, timeout=10000)
+    _wheel_out_to_map(qtbot, window, layer)
+    qtbot.waitUntil(lambda: not layer._moving(), timeout=10000)
+    target = frames[0]
+    i = layer._ix[target]
+    assert layer.owner.current != target and i in layer._decks.deck_of
+    anchor = layer._geometry()[0][i].center()
+    assert layer.rect().contains(anchor.toPoint())
+    _wheel(layer, anchor, 720)
+    qtbot.waitUntil(lambda: layer.owner.current == target and not layer.covers_image, timeout=15000)
+    assert layer.view.isVisible() and layer._share() > 0.8
+
+
+def test_zoom_on_cover_enters_the_exact_repeated_placement(qtbot, monkeypatch, tmp_path):
+    from screen_selector.capture.application.temporal_source_service import CaptureTemporalSourceService
+    from screen_selector.capture.domain.external_sources import media_source_spec_from_path
+    from screen_selector.capture.domain.temporal_identity import new_timeline_clip_id
+    from screen_selector.selector.application.canvas.project_map.model import Scene, VisibleNode
+
+    window = _window(qtbot, monkeypatch, tmp_path)
+    try:
+        window.resize(1500, 960)
+        window.show()
+        qtbot.waitExposed(window)
+        layer = window.canvas_map_layer
+        owner = layer.owner
+        path = tmp_path / "repeated.png"
+        image = QImage(640, 360, QImage.Format.Format_RGB32)
+        image.fill(QColor("navy"))
+        assert image.save(str(path))
+        first = media_source_spec_from_path(str(path))
+        second = replace(first, clip_id=new_timeline_clip_id())
+        source = CaptureTemporalSourceService(owner.frames).revision_snapshot()
+        assert owner.capture.controller.source_controller.replace_timeline_media_sources(
+            [first, second], success_message="", expected_timeline_id=source["timeline_id"],
+            expected_timeline_revision=source["timeline_revision"], on_committed=lambda: None, focus_frame_index=0)
+        qtbot.waitUntil(lambda: owner.at_placement(0) and bool(owner.scene().nodes), timeout=30000)
+        frame = owner.current
+        assert owner.timeline_frame(1) == frame
+        clip = Ref("clip", second.clip_id)
+        # The visible neighbourhood ends at this clip. Its picture has no frame node.
+        scene = Scene(clip, (VisibleNode(owner._index().nodes[clip], 0, 0),), (), False, ())
+        monkeypatch.setattr(owner, "scene", lambda: scene)
+        owner.present(replace(owner.view, display="show"), owner.revision)
+        qtbot.waitUntil(lambda: layer._free and layer._clip_covers.get(clip) == frame
+                        and set(layer._target) == {clip} and not layer._moving(), timeout=30000)
+        assert frame not in layer._ix
+        _render_at(layer, clip, layer.width() * 0.88)
+        card = layer._on_screen(layer.drawing.chip_cells[layer._ix[clip]][1][0][0])
+        seen = _record_hand_back(monkeypatch, layer)
+        _wheel(layer, card.center(), 120)
+        qtbot.waitUntil(lambda: owner.at_placement(1) and not layer.covers_image, timeout=30000)
+        assert owner.current == frame and layer.view.isVisible() and len(seen) == 1
+        top_left, width = _image_rect(window, layer)
+        assert (top_left - seen[0].topLeft()).manhattanLength() < 3
+        assert width == pytest.approx(seen[0].width(), rel=0.01)
+    finally:
+        window._closing_for_update = True
+        window.close()
+
+
 def _wheel_out_to_map(qtbot, window, layer):
     view = window.canvas_controller.primary_view
     for _ in range(12):
@@ -125,7 +206,7 @@ def test_wheel_opens_a_neighbour_frame_and_keeps_the_zoom(frames_on_map, qtbot, 
     owner, view = layer.owner, window.canvas_controller.primary_view
     target = frames[1]
     _wheel_out_to_map(qtbot, window, layer)
-    qtbot.waitUntil(lambda: target in layer._cards, timeout=5000)
+    qtbot.waitUntil(lambda: target in layer.drawing.cards, timeout=5000)
     seen = _record_hand_back(monkeypatch, layer)
     drawn = _record_opening(monkeypatch, layer)
 
@@ -251,7 +332,7 @@ def test_frame_that_drifted_off_screen_is_nudged_back_without_zooming_out(frames
     owner, view = layer.owner, window.canvas_controller.primary_view
     target = frames[0]
     _wheel_out_to_map(qtbot, window, layer)
-    qtbot.waitUntil(lambda: target in layer._cards, timeout=5000)
+    qtbot.waitUntil(lambda: target in layer.drawing.cards, timeout=5000)
     seen = _record_hand_back(monkeypatch, layer)
     # Aim near the card's edge: zooming in pushes most of the card out of the pane.
     _wheel_in_on(qtbot, layer, target, lambda card: QPointF(card.right() - card.width() * 0.08, card.center().y()))
@@ -276,7 +357,7 @@ def test_slow_frame_preparation_keeps_the_map_until_the_frame_arrives(frames_on_
     target = frames[1]
     assert layer.ENTER_TIMEOUT >= 15, "a live frame took 4.5 s to prepare; the map must wait for it"
     _wheel_out_to_map(qtbot, window, layer)
-    qtbot.waitUntil(lambda: target in layer._cards, timeout=5000)
+    qtbot.waitUntil(lambda: target in layer.drawing.cards, timeout=5000)
     digest = capture_preview.image_identity
 
     def slow(image):
@@ -315,19 +396,22 @@ def test_wheel_on_a_cloud_picture_opens_that_frame_where_the_picture_is(map_laye
     ))
     hub = layer._ix[other]
     _render_at(layer, other, layer.width() * 1.3)
-    card = layer._chip_cells[hub][1][0][0]
+    card = layer.drawing.chip_cells[hub][1][0][0]
     layer._centre += (card.center() - QPointF(layer.rect().center())) / layer._scale
     layer.repaint()
-    spread, cells = layer._chip_cells[hub]
+    spread, cells = layer.drawing.chip_cells[hub]
     card, picture = cells[0][0], cells[0][1]
+    # The pan may have moved the sheet without recomputing its hit regions.
+    card = layer._on_screen(card)
+    assert (card.center() - QPointF(layer.rect().center())).manhattanLength() < 1
     assert picture == image and spread >= 0.5 and card.width() >= 0.42 * layer.width()
     opened = []
     monkeypatch.setattr(layer, "_open", lambda ref, *args, **kwargs: opened.append((ref, kwargs)))
     layer._open_zoomed_frame(card.center())
     assert [ref for ref, _ in opened] == [image]
-    assert opened[0][1]["chip"] == (other, 0) and opened[0][1]["drawn"] == card
+    assert opened[0][1]["chip"] == (other, image) and opened[0][1]["drawn"] == card
     # On arrival the image replaces the picture the user zoomed on, not the frame's own card.
-    entry = layer._begin_entering(image, card, (other, 0))
+    entry = layer._begin_entering(image, card, (other, image))
     assert layer._arrival_rect(entry) == card
     assert layer._geometry()[0][layer._ix[image]] != card
 
@@ -382,6 +466,18 @@ def test_at_the_closest_zoom_the_wheel_opens_a_smaller_picture(map_layer, monkey
     assert opened == [other]
 
 
+def test_tall_picture_opens_when_it_fills_the_height_of_the_pane(map_layer, monkeypatch):  # noqa: F811
+    current, display = map_layer
+    other = Ref("frame", "tall", "material")
+    layer = display([current, other], (Link("next_frame", current, other),))
+    picture = QRectF(0, 0, 0.18 * layer.width(), 0.9 * layer.height())
+    monkeypatch.setattr(layer, "_frame_under", lambda point: (other, picture, None))
+    opened = []
+    monkeypatch.setattr(layer, "_open", lambda ref, *args, **kwargs: opened.append(ref))
+    layer._open_zoomed_frame(picture.center())
+    assert opened == [other]
+
+
 def test_stacks_put_the_frame_viewed_last_on_top(frames_on_map, qtbot):
     """Order comes from the Canvas image history (arrows above Canvas), the agent's views too."""
     window, layer, frames = frames_on_map
@@ -414,7 +510,7 @@ def test_piles_and_clouds_put_the_frame_viewed_last_on_top(map_layer, monkeypatc
     # Folded, the pile lies where its top picture will be when it spreads: zooming on the
     # pile keeps that picture under the pointer until it opens.
     _render_at(layer, hub, 40)
-    assert layer._pile_spread[i] == 0
+    assert layer.drawing.pile_spread[i] == 0
     top = layer._ix[images[4]]
     folded = layer._geometry()[0][top]
     assert (folded.center() - layer._screen_rect(images[4]).center()).manhattanLength() < 3
@@ -511,13 +607,13 @@ def test_double_click_beside_the_image_opens_the_frame_for_markup(qtbot, frames_
     window, layer, frames = frames_on_map
     view, target = window.canvas_controller.primary_view, frames[1]
     for _ in range(8):
-        if target in layer._cards and layer.isVisible():
+        if target in layer.drawing.cards and layer.isVisible():
             break
         _wheel(view, QPointF(view.rect().center()), -120)
         _settle(qtbot, layer)
         layer.repaint()
     assert not layer._free and layer.owner.current != target
-    point = layer._cards[target].center().toPoint()
+    point = layer.drawing.cards[target].center().toPoint()
     QTest.mouseClick(layer, Qt.MouseButton.LeftButton, pos=point)
     QTest.mouseDClick(layer, Qt.MouseButton.LeftButton, pos=point)
     qtbot.waitUntil(lambda: layer.owner.current == target and layer._share() > 0.62, timeout=20000)

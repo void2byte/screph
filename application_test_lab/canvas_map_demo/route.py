@@ -235,7 +235,7 @@ class MapRoute:
 
         def area():
             box = QRectF()
-            for ref in m._cards:
+            for ref in m.drawing.cards:
                 box = box.united(aim.screen_rect(self.h, ref) or QRectF())
             return box
 

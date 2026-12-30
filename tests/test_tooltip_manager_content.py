@@ -1,6 +1,9 @@
 from types import SimpleNamespace
 
-from PySide6.QtGui import QFont
+from PySide6.QtCore import QEvent, QPoint, QPointF, QTimer, Qt
+from PySide6.QtGui import QFont, QHelpEvent, QMouseEvent
+from PySide6.QtWidgets import QWidget
+from shiboken6 import delete
 
 from screen_selector.selector.ui.shell.tooltip_manager import (
     TOOLTIP_DISPLAY_DURATION_MS,
@@ -66,3 +69,48 @@ def test_tooltip_manager_shows_tooltip_for_two_minutes(monkeypatch):
     assert calls
     assert calls[0][-1] == 120_000
     assert calls[0][-1] == TOOLTIP_DISPLAY_DURATION_MS
+
+
+def test_tooltip_reuses_timer_and_never_targets_deleted_widgets(qapp, qtbot, monkeypatch):
+    owner = QWidget()
+    qtbot.addWidget(owner)
+    manager = TooltipManager(None, owner)
+    manager.install()
+    manager.delay_ms = 1000
+    shown = []
+    monkeypatch.setattr(manager, "_show_tooltip", lambda *args: shown.append(args))
+    widget = QWidget(owner)
+    widget.setToolTip("test")
+    owner.show()
+    qtbot.waitExposed(owner)
+    for _ in range(3):
+        qapp.sendEvent(widget, QHelpEvent(QEvent.Type.ToolTip, QPoint(), QPoint()))
+    assert len(manager.findChildren(QTimer)) == 1
+    assert manager._timer.isActive()
+    qapp.sendEvent(widget, QEvent(QEvent.Type.Leave))
+    assert not manager._timer.isActive()
+    qapp.sendEvent(widget, QHelpEvent(QEvent.Type.ToolTip, QPoint(), QPoint()))
+    qapp.sendEvent(owner.windowHandle(), QMouseEvent(
+        QEvent.Type.MouseButtonPress, QPointF(), QPointF(), Qt.MouseButton.LeftButton,
+        Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+    ))
+    qapp.sendEvent(owner.windowHandle(), QMouseEvent(
+        QEvent.Type.MouseButtonRelease, QPointF(), QPointF(), Qt.MouseButton.LeftButton,
+        Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
+    ))
+    assert not manager._timer.isActive()
+    qapp.sendEvent(widget, QHelpEvent(QEvent.Type.ToolTip, QPoint(), QPoint()))
+    manager._show_pending()
+    assert len(shown) == 1
+    shown.clear()
+    qapp.sendEvent(widget, QHelpEvent(QEvent.Type.ToolTip, QPoint(), QPoint()))
+    widget.hide()
+    manager._show_pending()
+    assert not shown
+    widget.show()
+    qapp.sendEvent(widget, QHelpEvent(QEvent.Type.ToolTip, QPoint(), QPoint()))
+    assert manager._timer.isActive()
+    delete(widget)
+    manager._show_pending()
+    assert not shown
+    assert manager._target is None

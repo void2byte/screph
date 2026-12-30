@@ -1,4 +1,3 @@
-import json
 import logging
 import os
 import threading
@@ -16,9 +15,8 @@ from screph_input.actuation import (
     GuiActuator,
     RecordingGuiActuator,
     create_gui_actuator,
-    common_input_actuation_config,
 )
-from .events import GuiRuntimeEventEnvelope, GuiRuntimeEventError
+from .events import GUI_EVENT_VERSION, GuiRuntimeEventEnvelope, GuiRuntimeEventError
 from screph_input.control_state import GuiControlStateReader
 from .recorded_capture import (
     RecordedCaptureError,
@@ -30,6 +28,7 @@ from screph_input.session import (
     GuiAutomationSession,
     GuiAutomationCleanupError,
     GuiFramePacket,
+    close_gui_resource,
 )
 from vision.recognition import TemplateMatch, TemplateRecognizer
 from vision.text_recognition import OCRError, TextRecognizer
@@ -73,10 +72,13 @@ class GuiBotController:
         )
         try:
             self._control_reader = GuiControlStateReader.from_environment()
-            self._actuator = actuator or create_gui_actuator(self._template_config)
+            self._actuator = (
+                create_gui_actuator(self._template_config) if actuator is None else actuator
+            )
+            # A manager run can host several projects. Packet identity belongs
+            # to this capture source, while control and EVT keep their run IDs.
             self._session = GuiAutomationSession(
                 self._screen_capture,
-                session_id=os.getenv("AM_GUI_SESSION_ID") or None,
                 owns_source=True,
                 cancellation_probe=(
                     None
@@ -94,17 +96,9 @@ class GuiBotController:
             # Automation Manager passes the language chosen in its window.
             self._ocr_lang = ocr_lang or os.getenv("AM_OCR_LANG", "").strip() or "eng"
             self._session.start_cancellation_monitor()
-        except Exception as exc:
-            self._close_after_failure(exc)
+        except BaseException as exc:
+            close_gui_resource(self, exc)
             raise
-
-    def _close_after_failure(self, primary_error):
-        try:
-            self.close()
-        except Exception as cleanup_error:
-            primary_error.add_note("GUI automation cleanup remains incomplete; retry cleanup_owner.close().")
-            primary_error.cleanup_owner = self
-            primary_error.cleanup_error = cleanup_error
 
     def close(self) -> None:
         """Idempotently release the recognizer and the single capture source."""
@@ -136,15 +130,16 @@ class GuiBotController:
                 self._cleanup_in_progress = False
 
     def __enter__(self):
-        if self._closed:
-            raise RuntimeError("GuiBotController is already closed")
+        try:
+            self._ensure_open()
+        except BaseException as exc:
+            # STOP can run before the with statement has registered __exit__.
+            close_gui_resource(self, exc)
+            raise
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        if exc_val is None:
-            self.close()
-        else:
-            self._close_after_failure(exc_val)
+        close_gui_resource(self, exc_val)
         return False
 
     def _ensure_open(self) -> None:
@@ -212,7 +207,7 @@ class GuiBotController:
         self._source_terminal_event_emitted = True
         payload = status.as_dict()
         payload["detail"] = str(payload.get("detail") or "")[:2000]
-        _emit_evt({"type": "source_status", **payload})
+        _emit_evt("gui.source_status", payload)
 
     def add_template(self, name: str, image: Any) -> bool:
         """Register a GUI template through the public controller boundary."""
@@ -357,8 +352,8 @@ class GuiBotController:
         button: str = "left",
         clicks: int = 1,
         interval: float = 0.0,
-        pause_before: float = 0.1,
-        pause_after: float = 0.1,
+        pause_before: Optional[float] = None,
+        pause_after: Optional[float] = None,
         region: Optional[BBox] = None,
         threshold: Optional[float] = None,
         *,
@@ -389,8 +384,8 @@ class GuiBotController:
         button: str = "left",
         clicks: int = 1,
         interval: float = 0.0,
-        pause_before: float = 0.1,
-        pause_after: float = 0.1,
+        pause_before: Optional[float] = None,
+        pause_after: Optional[float] = None,
     ) -> Tuple[int, int]:
         """Perform the action on an already confirmed match without re-capture."""
         self._ensure_open()
@@ -601,8 +596,8 @@ class GuiBotController:
         button: str = "left",
         clicks: int = 1,
         interval: float = 0.0,
-        pause_before: float = 0.1,
-        pause_after: float = 0.1,
+        pause_before: Optional[float] = None,
+        pause_after: Optional[float] = None,
         region: Optional[BBox] = None,
         lang: Optional[str] = None,
         case_sensitive: bool = False,
@@ -719,20 +714,14 @@ class GuiBotController:
         self._actuator.set_typing_speed_factor(factor)
 
 
-def _am_active() -> bool:
-    return any(
-        key in os.environ
-        for key in (
-            "AM_THRESHOLD",
-            "AM_TIMEOUT",
-            "AM_INTERVAL",
-            "AM_GUI_RUN_ID",
-        )
-    )
+def _gui_event_identity() -> tuple[str, str] | None:
+    session_id = os.getenv("AM_GUI_SESSION_ID", "").strip()
+    run_id = os.getenv("AM_GUI_RUN_ID", "").strip()
+    return (session_id, run_id) if session_id and run_id else None
 
 
 def _am_log_error(message: str) -> None:
-    if not _am_active():
+    if _gui_event_identity() is None:
         try:
             logger.error(message)
         except Exception:
@@ -744,51 +733,49 @@ def _am_log_error(message: str) -> None:
         pass
 
 
-def _emit_evt(data: Dict[str, Any]) -> None:
-    if not _am_active():
+def _emit_evt(
+    event_type: str, payload: Mapping[str, Any],
+    *following: tuple[str, Mapping[str, Any]],
+) -> None:
+    """Keep a screen and its matches adjacent across all controllers in the run."""
+    global _GUI_EVENT_IDENTITY, _GUI_EVENT_SEQUENCE
+    identity = _gui_event_identity()
+    if identity is None:
         return
-    try:
-        session_id = os.getenv("AM_GUI_SESSION_ID", "").strip()
-        run_id = os.getenv("AM_GUI_RUN_ID", "").strip()
-        event_data: Dict[str, Any]
-        if session_id and run_id:
-            global _GUI_EVENT_IDENTITY, _GUI_EVENT_SEQUENCE
-            identity = (session_id, run_id)
-            with _GUI_EVENT_LOCK:
-                if _GUI_EVENT_IDENTITY != identity:
-                    _GUI_EVENT_IDENTITY = identity
-                    _GUI_EVENT_SEQUENCE = 0
-                _GUI_EVENT_SEQUENCE += 1
-                sequence = _GUI_EVENT_SEQUENCE
-            envelope = GuiRuntimeEventEnvelope.from_legacy(
-                data,
-                session_id=session_id,
-                run_id=run_id,
-                seq=sequence,
-            )
-            event_data = envelope.to_dict()
-        else:
-            event_data = data
-        text = "EVT " + json.dumps(
-            event_data,
-            ensure_ascii=False,
-            allow_nan=False,
-        )
-        print(text, flush=True)
-    except (GuiRuntimeEventError, TypeError, ValueError):
-        pass
+    session_id, run_id = identity
+    with _GUI_EVENT_LOCK:
+        for kind, data in ((event_type, payload), *following):
+            sequence = _GUI_EVENT_SEQUENCE + 1 if _GUI_EVENT_IDENTITY == identity else 1
+            try:
+                envelope = GuiRuntimeEventEnvelope(
+                    version=GUI_EVENT_VERSION,
+                    session_id=session_id,
+                    run_id=run_id,
+                    seq=sequence,
+                    event_type=kind,
+                    payload=data,
+                )
+            except GuiRuntimeEventError as exc:
+                logger.warning("Rejected GUI event: %s", exc)
+                return
+            print("EVT " + envelope.json_text, flush=True)
+            _GUI_EVENT_IDENTITY = identity
+            _GUI_EVENT_SEQUENCE = sequence
 
 
 def emit_screen(
     path: str,
-    desc: str = "Экран",
+    desc: str = "Screen",
     *,
     frame_ref: Optional[Mapping[str, Any]] = None,
     origin: Optional[Tuple[int, int]] = None,
 ) -> None:
     """Shows a frame in the manager; ``origin`` is the screen point of its first pixel."""
+    _emit_evt("gui.screen", _screen_payload(path, desc, frame_ref, origin))
+
+
+def _screen_payload(path, desc, frame_ref, origin) -> Dict[str, Any]:
     payload: Dict[str, Any] = {
-        "type": "screen",
         "path": path,
         "description": desc,
     }
@@ -796,16 +783,16 @@ def emit_screen(
         payload["frame_ref"] = dict(frame_ref)
     if origin is not None:
         payload["origin"] = [int(origin[0]), int(origin[1])]
-    _emit_evt(payload)
+    return payload
 
 
-def emit_template(path: str, desc: str = "Шаблон") -> None:
-    _emit_evt({"type": "template", "path": path, "description": desc})
+def emit_template(path: str, desc: str = "Template") -> None:
+    _emit_evt("gui.template", {"path": path, "description": desc})
 
 
-def emit_text_search(text: str, desc: str = "Поиск текста") -> None:
+def emit_text_search(text: str, desc: str = "Text search") -> None:
     """Sends the searched text for display in the manager."""
-    _emit_evt({"type": "text_search", "text": text, "description": desc})
+    _emit_evt("gui.text_search", {"text": text, "description": desc})
 
 
 def emit_match(
@@ -815,8 +802,11 @@ def emit_match(
     w: int,
     h: int,
 ) -> None:
+    _emit_evt("gui.match", _match_payload(confidence, x, y, w, h))
+
+
+def _match_payload(confidence, x, y, w, h) -> Dict[str, Any]:
     payload: Dict[str, Any] = {
-        "type": "match",
         "x": int(x),
         "y": int(y),
         "w": int(w),
@@ -824,13 +814,13 @@ def emit_match(
     }
     if confidence is not None:
         payload["confidence"] = float(confidence)
-    _emit_evt(payload)
+    return payload
 
 
 def emit_progress(current: int, total: int, label: str = "") -> None:
     _emit_evt(
+        "gui.progress",
         {
-            "type": "progress",
             "current": int(current),
             "total": int(total),
             "label": str(label),
@@ -839,7 +829,7 @@ def emit_progress(current: int, total: int, label: str = "") -> None:
 
 
 def emit_step(message: str) -> None:
-    _emit_evt({"type": "step", "message": str(message)})
+    _emit_evt("gui.step", {"message": str(message)})
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -873,21 +863,18 @@ def _save_debug_image(
     out_dir: Optional[Path] = None,
 ) -> Optional[Path]:
     if image is None or getattr(image, "size", 0) == 0:
-        _am_log_error(translate(
-            "AutomationMessages",
-            "Пустое изображение для сохранения ({prefix})",
-        ).format(prefix=prefix))
+        _am_log_error(f"Cannot save an empty image ({prefix})")
         return None
     if out_dir is None:
         configured_output = os.getenv("AM_GUI_OUTPUT_DIR", "").strip()
         out_dir = Path(configured_output) if configured_output else Path("am_outputs")
-    out_dir.mkdir(parents=True, exist_ok=True)
     fmt = _env_str("AM_IMAGE_FORMAT", "PNG").upper()
     timestamp = time.monotonic_ns()
     extension = "jpg" if fmt == "JPEG" else fmt.lower()
     filename = f"{prefix}_{timestamp}.{extension}"
     full_path = out_dir / filename
     try:
+        out_dir.mkdir(parents=True, exist_ok=True)
         strip_alpha = _env_bool("AM_IMAGE_STRIP_ALPHA", True)
         if image.ndim == 3 and image.shape[2] == 4:
             if strip_alpha or fmt == "JPEG":
@@ -915,29 +902,20 @@ def _save_debug_image(
         pil_img.save(full_path, format=fmt, **save_kwargs)
         return full_path
     except (ValueError, OSError):
-        _am_log_error(translate(
-            "AutomationMessages",
-            "Не удалось сохранить изображение ({prefix}) в {full_path}",
-        ).format(prefix=prefix, full_path=full_path))
+        _am_log_error(f"Could not save image ({prefix}) to {full_path}")
         return None
 
 
 def _emit_template_for(bot: GuiBotController, template_name: str) -> None:
-    if not _am_active():
+    if _gui_event_identity() is None:
         return
     template = bot.get_template_metadata(template_name)
     if not template:
-        _am_log_error(translate(
-            "AutomationMessages",
-            "Шаблон не найден: {template_name}",
-        ).format(template_name=template_name))
+        _am_log_error(f"Template not found: {template_name}")
         return
     path = template.get("path")
     if not path:
-        _am_log_error(translate(
-            "AutomationMessages",
-            "Шаблон без пути к файлу: {template_name}",
-        ).format(template_name=template_name))
+        _am_log_error(f"Template has no file path: {template_name}")
         return
     emit_template(str(path), desc=translate(
         "AutomationMessages",
@@ -971,26 +949,21 @@ def _emit_screen_snapshot(
     *,
     frame: Optional[GuiFramePacket] = None,
     region: Optional[BBox] = None,
+    matches: tuple[tuple[BBox, Optional[float]], ...] = (),
 ) -> Optional[GuiFramePacket]:
-    if not _am_active():
+    if _gui_event_identity() is None:
         return frame
     packet = frame or bot.capture_frame(region)
     if packet is None:
-        _am_log_error(translate(
-            "AutomationMessages",
-            "Не удалось захватить скриншот для EVT screen: {desc}",
-        ).format(desc=desc))
+        _am_log_error(f"Could not capture a screenshot for the screen event: {desc}")
         return None
     screenshot = packet.image
     if getattr(screenshot, "size", 0) == 0:
-        _am_log_error(translate(
-            "AutomationMessages",
-            "Пустой скриншот для EVT screen: {desc}",
-        ).format(desc=desc))
+        _am_log_error(f"Empty screenshot for the screen event: {desc}")
         return packet
     saved = _save_debug_image(screenshot, "screen")
     if saved:
-        emit_screen(
+        payload = _screen_payload(
             str(saved),
             desc=desc,
             frame_ref={
@@ -999,11 +972,13 @@ def _emit_screen_snapshot(
             },
             origin=packet.region[:2] if packet.region else None,
         )
+        overlays = [
+            ("gui.match", _match_payload(confidence, x1, y1, x2 - x1, y2 - y1))
+            for (x1, y1, x2, y2), confidence in matches
+        ]
+        _emit_evt("gui.screen", payload, *overlays)
     else:
-        _am_log_error(translate(
-            "AutomationMessages",
-            "Не удалось подготовить файл скриншота для EVT screen: {desc}",
-        ).format(desc=desc))
+        _am_log_error(f"Could not prepare the screenshot file for the screen event: {desc}")
     return packet
 
 
@@ -1061,9 +1036,8 @@ def wait_and_click_image(
             "{step_label} (не найден)",
         ).format(step_label=step_label))
         return False
-    x1, y1, x2, y2 = last_bbox
-    _emit_screen_snapshot(bot, desc=step_label, frame=matched_frame)
-    emit_match(match_confidence, x1, y1, x2 - x1, y2 - y1)
+    _emit_screen_snapshot(bot, desc=step_label, frame=matched_frame,
+                          matches=((last_bbox, match_confidence),))
     if clicks > 0:
         click_interval = DEFAULT_MULTI_CLICK_INTERVAL if clicks > 1 else 0.0
         bot.click_bbox(
@@ -1291,9 +1265,8 @@ def wait_and_click_text(
         ).format(step_label=step_label))
         return False
 
-    x1, y1, x2, y2 = last_bbox
-    _emit_screen_snapshot(bot, desc=step_label, frame=matched_frame)
-    emit_match(None, x1, y1, x2 - x1, y2 - y1)
+    _emit_screen_snapshot(bot, desc=step_label, frame=matched_frame,
+                          matches=((last_bbox, None),))
 
     if clicks > 0:
         bot.click_bbox(
@@ -1393,7 +1366,6 @@ def wait_for_any_image(
                 frame=packet,
             )
             if bbox:
-                x1, y1, x2, y2 = bbox
                 _emit_template_for(bot, template_name)
                 _emit_screen_snapshot(
                     bot,
@@ -1402,8 +1374,8 @@ def wait_for_any_image(
                         "Найден: {template_name}",
                     ).format(template_name=template_name),
                     frame=packet,
+                    matches=((bbox, confidence),),
                 )
-                emit_match(confidence, x1, y1, x2 - x1, y2 - y1)
                 emit_progress(1, 1, translate(
                     "AutomationMessages",
                     "{step_label}: найден '{template_name}'",
@@ -1450,6 +1422,7 @@ def wait_until_each_seen(
         if packet is None:
             bot.wait(interval)
             continue
+        new_matches = []
         for template_name in template_names:
             if template_name in found_templates:
                 continue
@@ -1462,8 +1435,7 @@ def wait_until_each_seen(
             )
             if bbox:
                 found_templates.add(template_name)
-                x1, y1, x2, y2 = bbox
-                emit_match(confidence, x1, y1, x2 - x1, y2 - y1)
+                new_matches.append((bbox, confidence))
                 emit_progress(
                     len(found_templates),
                     len(template_names),
@@ -1473,6 +1445,8 @@ def wait_until_each_seen(
                     ).format(step_label=step_label, template_name=template_name),
                 )
 
+        if new_matches:
+            _emit_screen_snapshot(bot, desc=step_label, frame=packet, matches=tuple(new_matches))
         if len(found_templates) == len(template_names):
             emit_progress(
                 len(template_names),
@@ -1542,10 +1516,8 @@ def wait_for_all_current(
         last_current_count = len(current_matches)
 
         if len(current_matches) == len(template_names):
-            _emit_screen_snapshot(bot, desc=step_label, frame=packet)
-            for bbox, confidence in current_matches.values():
-                x1, y1, x2, y2 = bbox
-                emit_match(confidence, x1, y1, x2 - x1, y2 - y1)
+            _emit_screen_snapshot(bot, desc=step_label, frame=packet,
+                                  matches=tuple(current_matches.values()))
             emit_progress(
                 len(template_names),
                 len(template_names),
@@ -1675,130 +1647,27 @@ def right_click_image(
     )
 
 
-_default_controller: Optional[GuiBotController] = None
-_default_project_path: Optional[str] = None
-
-
-def _default_project_identity(project_path: str | Path) -> str:
-    return str(Path(project_path).expanduser().resolve(strict=False))
-
-
-def _close_controller(controller: Optional[GuiBotController]) -> None:
-    if controller is None:
-        return
-    close = getattr(controller, "close", None)
-    if not callable(close):
-        return
-    close()
-
-
-def get_default_controller(
-    project_path: Optional[str] = None,
-    reset: bool = False,
-) -> GuiBotController:
-    """
-    Returns the global GuiBotController.
-
-    Args:
-        project_path: Path to the project for initialization. If given,
-                     the controller will be loaded from the project.
-        reset: If True, recreates the controller even if it already exists.
-
-    Returns:
-        Global GuiBotController instance
-    """
-    global _default_controller, _default_project_path
-    requested_project = (
-        None if not project_path else _default_project_identity(project_path)
-    )
-
-    # If a reset is requested or the project has changed
-    if reset or (
-        requested_project is not None and requested_project != _default_project_path
-    ):
-        previous_controller = _default_controller
-        _close_controller(previous_controller)
-        _default_controller = None
-        _default_project_path = requested_project
-
-    if _default_controller is None:
-        if project_path:
-            from .projects import load_project
-
-            _default_controller, _ = load_project(project_path)
-        else:
-            _default_controller = GuiBotController(
-                common_input_actuation_config()
-            )
-
-    return _default_controller
-
-
-def set_default_controller(controller: GuiBotController) -> None:
-    """
-    Sets the global GuiBotController.
-
-    Used by load_project to set a controller with already registered
-    templates as the default.
-
-    Args:
-        controller: Controller to set as the default
-    """
-    global _default_controller, _default_project_path
-    previous_controller = _default_controller
-    if previous_controller is not controller:
-        _close_controller(previous_controller)
-    _default_controller = controller
-    _default_project_path = None
-
-
-def load_project(
-    json_path: str | Path,
-    threshold: Optional[float] = None,
-    *, window_binding=None, project_files=None,
-) -> tuple[GuiBotController, list[Any]]:
-    """Load a project through the process-global legacy compatibility façade."""
-    global _default_project_path
-    from .projects import load_project as materialize_project
-
-    close_default_controller()
-    controller, elements = materialize_project(json_path, threshold=threshold,
-                                               window_binding=window_binding, project_files=project_files)
-    set_default_controller(controller)
-    _default_project_path = _default_project_identity(json_path)
-    return controller, elements
-
-
-def close_default_controller() -> None:
-    """Close and delete the compatibility default controller."""
-    global _default_controller, _default_project_path
-    previous_controller = _default_controller
-    _close_controller(previous_controller)
-    _default_controller = None
-    _default_project_path = None
-
-
 def find_image_on_screen(
+    bot: GuiBotController,
     template_name: str,
     region: Optional[BBox] = None,
     threshold: Optional[float] = None,
 ) -> Optional[BBox]:
-    controller = get_default_controller()
-    _emit_template_for(controller, template_name)
-    return controller.find_image(template_name, region=region, threshold=threshold)
+    _emit_template_for(bot, template_name)
+    return bot.find_image(template_name, region=region, threshold=threshold)
 
 
 def wait_for_image_on_screen(
+    bot: GuiBotController,
     template_name: str,
     timeout: float = 10.0,
     interval: float = 0.5,
     region: Optional[BBox] = None,
     threshold: Optional[float] = None,
 ) -> Optional[BBox]:
-    controller = get_default_controller()
     # Send the template for display in the manager
-    _emit_template_for(controller, template_name)
-    return controller.wait_for_image(
+    _emit_template_for(bot, template_name)
+    return bot.wait_for_image(
         template_name,
         timeout=timeout,
         interval=interval,
@@ -1808,18 +1677,18 @@ def wait_for_image_on_screen(
 
 
 def click_image_on_screen(
+    bot: GuiBotController,
     template_name: str,
     button: str = "left",
     clicks: int = 1,
     interval: float = 0.0,
-    pause_before: float = 0.1,
-    pause_after: float = 0.1,
+    pause_before: Optional[float] = None,
+    pause_after: Optional[float] = None,
     region: Optional[BBox] = None,
     threshold: Optional[float] = None,
 ) -> Optional[Tuple[int, int]]:
-    controller = get_default_controller()
-    _emit_template_for(controller, template_name)
-    return controller.click_image(
+    _emit_template_for(bot, template_name)
+    return bot.click_image(
         template_name=template_name,
         button=button,
         clicks=clicks,
@@ -1832,14 +1701,14 @@ def click_image_on_screen(
 
 
 def move_to_image_on_screen(
+    bot: GuiBotController,
     template_name: str,
     region: Optional[BBox] = None,
     threshold: Optional[float] = None,
     pause_after: float = 0.0,
 ) -> Optional[Tuple[int, int]]:
-    controller = get_default_controller()
-    _emit_template_for(controller, template_name)
-    return controller.move_to_image(
+    _emit_template_for(bot, template_name)
+    return bot.move_to_image(
         template_name=template_name,
         region=region,
         threshold=threshold,
@@ -1848,15 +1717,15 @@ def move_to_image_on_screen(
 
 
 def find_text_on_screen(
+    bot: GuiBotController,
     text: str,
     region: Optional[BBox] = None,
     lang: Optional[str] = None,
     case_sensitive: bool = False,
     exact_match: bool = False,
 ) -> Optional[BBox]:
-    controller = get_default_controller()
     emit_text_search(text, translate("AutomationMessages", "Поиск: {text}").format(text=text))
-    return controller.find_text(
+    return bot.find_text(
         text=text,
         region=region,
         lang=lang,
@@ -1866,6 +1735,7 @@ def find_text_on_screen(
 
 
 def wait_for_text_on_screen(
+    bot: GuiBotController,
     text: str,
     timeout: float = 10.0,
     interval: float = 0.5,
@@ -1874,9 +1744,8 @@ def wait_for_text_on_screen(
     case_sensitive: bool = False,
     exact_match: bool = False,
 ) -> Optional[BBox]:
-    controller = get_default_controller()
     emit_text_search(text, translate("AutomationMessages", "Ожидание: {text}").format(text=text))
-    return controller.wait_for_text(
+    return bot.wait_for_text(
         text=text,
         timeout=timeout,
         interval=interval,
@@ -1888,23 +1757,23 @@ def wait_for_text_on_screen(
 
 
 def click_text_on_screen(
+    bot: GuiBotController,
     text: str,
     button: str = "left",
     clicks: int = 1,
     interval: float = 0.0,
-    pause_before: float = 0.1,
-    pause_after: float = 0.1,
+    pause_before: Optional[float] = None,
+    pause_after: Optional[float] = None,
     region: Optional[BBox] = None,
     lang: Optional[str] = None,
     case_sensitive: bool = False,
     exact_match: bool = False,
 ) -> Optional[Tuple[int, int]]:
-    controller = get_default_controller()
     emit_text_search(text, translate(
         "AutomationMessages",
         "Клик по тексту: {text}",
     ).format(text=text))
-    return controller.click_text(
+    return bot.click_text(
         text=text,
         button=button,
         clicks=clicks,
@@ -1919,6 +1788,7 @@ def click_text_on_screen(
 
 
 def move_to_text_on_screen(
+    bot: GuiBotController,
     text: str,
     region: Optional[BBox] = None,
     lang: Optional[str] = None,
@@ -1926,12 +1796,11 @@ def move_to_text_on_screen(
     exact_match: bool = False,
     pause_after: float = 0.0,
 ) -> Optional[Tuple[int, int]]:
-    controller = get_default_controller()
     emit_text_search(text, translate(
         "AutomationMessages",
         "Перемещение к тексту: {text}",
     ).format(text=text))
-    return controller.move_to_text(
+    return bot.move_to_text(
         text=text,
         region=region,
         lang=lang,
@@ -1939,51 +1808,3 @@ def move_to_text_on_screen(
         exact_match=exact_match,
         pause_after=pause_after,
     )
-
-
-def type_text_humanlike(
-    text: str,
-    typing_speed: str = "medium",
-    error_correction: bool | None = None,
-    random_pauses: bool | None = None,
-) -> None:
-    controller = get_default_controller()
-    controller.type_text(
-        text=text,
-        typing_speed=typing_speed,
-        error_correction=error_correction,
-        random_pauses=random_pauses,
-        profile="humanlike",
-    )
-
-
-def type_text(text: str, **kwargs) -> None:
-    """Type through the implementation and behaviour selected in settings."""
-    get_default_controller().type_text(text, **kwargs)
-
-
-def scroll(amount: int, **kwargs) -> None:
-    get_default_controller().scroll(amount, **kwargs)
-
-
-def drag_from_to(from_area, to_area, **kwargs):
-    return get_default_controller().drag_from_to(from_area, to_area, **kwargs)
-
-
-def move_relative(dx: int, dy: int) -> None:
-    get_default_controller().move_relative(dx, dy)
-
-
-def set_global_typing_speed_factor(factor: float) -> None:
-    controller = get_default_controller()
-    controller.set_typing_speed_factor(factor)
-
-
-def press_hotkey(modifier, key: str) -> bool:
-    controller = get_default_controller()
-    return controller.press_hotkey(modifier, key)
-
-
-def press_key(key: str, delay: int = 100) -> None:
-    controller = get_default_controller()
-    controller.press_key(key, delay)

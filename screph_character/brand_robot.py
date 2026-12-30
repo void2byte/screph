@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QLinearGradient, QPainterPath, QPen
+from PySide6.QtGui import QColor, QLinearGradient, QPainterPath, QPen, QTransform
 from PySide6.QtWidgets import QGraphicsObject
 
 from .logo_motion import LogoMotion
@@ -20,6 +20,8 @@ WHITE = QColor("#eceeef")
 BRIGHT = QColor("#ffffff")
 INK = QColor("#242a2f")
 SCREEN = QColor("#171d22")
+TEAL = QColor("#00c8b0")  # the colour of a frame on the canvas, used only for small living points
+SMALL_SCALE = .16  # device pixels per rig unit: a finger is thinner than half a pixel below it
 
 
 def point(angle, length):
@@ -29,6 +31,7 @@ def point(angle, length):
 
 class BrandRobot(QGraphicsObject):
     """One retained scene item, a geometric rig, five articulated digits per hand."""
+    EYES = (QPointF(-22, -87), QPointF(22, -87))
     EMOTIONS = EMOTIONS
 
     def __init__(self):
@@ -46,6 +49,9 @@ class BrandRobot(QGraphicsObject):
         self.face_tilt = 0.0
         self.body_yaw = 0.0
         self.head_yaw = 0.0
+        self.from_behind = False  # the yaw then turns the back towards the viewer
+        self.shown = None  # a skit may hide a part of the figure: behind an edge, in a hole
+        self.flat_limbs = False  # limbs keep their screen direction whatever the yaw is
         self.head_pitch = 0.0
         self.look = QPointF()
         self.shell = SILVER
@@ -82,6 +88,11 @@ class BrandRobot(QGraphicsObject):
             self.prepareGeometryChange()
         self.action_props = props
         self.update()
+
+    def set_shown(self, outline):
+        if outline is not None or self.shown is not None:
+            self.shown = outline
+            self.update()
 
     def set_arm_reach(self, value):
         """Extend the articulated arms for overhead carrying; default rig is 1."""
@@ -127,9 +138,12 @@ class BrandRobot(QGraphicsObject):
         upper = self.angles.get(side+"a", 110 if side=="l" else 70)
         lower = self.angles.get(side+"f", -20 if side=="l" else 20)
         neutral = 110 if side == "l" else 70
-        elbow = shoulder + projection.limb_vector(point(upper, 32*self.arm_reach), point(neutral, 32*self.arm_reach))
-        wrist = elbow + projection.limb_vector(point(upper+lower, 28*self.arm_reach), point(90, 28*self.arm_reach))
+        elbow = shoulder + self._limb(projection, point(upper, 32*self.arm_reach), point(neutral, 32*self.arm_reach))
+        wrist = elbow + self._limb(projection, point(upper+lower, 28*self.arm_reach), point(90, 28*self.arm_reach))
         return shoulder, elbow, wrist
+
+    def _limb(self, projection, vector, neutral):
+        return vector if self.flat_limbs else projection.limb_vector(vector, neutral)
 
     def finger_tip(self, side):
         angle = self.angles.get(side+"a", 0)+self.angles.get(side+"f", 0)
@@ -139,15 +153,40 @@ class BrandRobot(QGraphicsObject):
             angle = math.degrees(math.atan2(delta.y(), delta.x()))
         return self.mapToScene(self.wrist(side)+point(angle, 25))
 
-    def _capsule(self, painter, start, end, width, color):
+    def _capsule(self, painter, start, end, width, color, small=False):
         painter.setPen(QPen(INK, width+2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         painter.drawLine(start, end)
         painter.setPen(QPen(color, width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         painter.drawLine(start, end)
+        if small:
+            return
         painter.setPen(QPen(QColor("#ffffff"), 1, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         painter.drawLine(start+QPointF(-2,-2), end+QPointF(-2,-2))
 
-    def _hand(self, painter, side, angle, wrist):
+    def _joint(self, painter, center, radius, far=False):
+        """A joint is a node of the graph and the limbs are its links."""
+        painter.setPen(QPen(INK, 1.3))
+        painter.setBrush(WHITE.darker(118) if far else WHITE)
+        painter.drawEllipse(center, radius, radius)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(TEAL.darker(140) if far else TEAL)
+        painter.drawEllipse(center, radius*.44, radius*.44)
+
+    def _small_hand(self, painter, gesture):
+        """A palm and one stroke for the gesture instead of ten finger segments."""
+        strokes = [(QPointF(1, 0), QPointF(8, 0), 7)]
+        if gesture in {"open", "wave"}:
+            strokes.append((QPointF(8, 0), QPointF(23, 0), 7))
+        elif gesture in {"point", "peace"}:
+            strokes.append((QPointF(8, -1.5), QPointF(25, 0), 3 if gesture == "point" else 6))
+        elif gesture == "thumbs_up":
+            strokes.append((QPointF(2, -5), QPointF(3, -24), 4))
+        for ink, extra in ((INK, 4), (WHITE, 0)):  # as much outline as the separate fingers have
+            for start, end, width in strokes:
+                painter.setPen(QPen(ink, width+extra, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                painter.drawLine(start, end)
+
+    def _hand(self, painter, side, angle, wrist, small=False):
         angle = self.hand_angles.get(side, angle)
         painter.save()
         painter.translate(wrist)
@@ -155,6 +194,10 @@ class BrandRobot(QGraphicsObject):
         if side == "l":
             painter.scale(1, -1)
         gesture = self.hands.get(side, "relaxed")
+        if small:
+            self._small_hand(painter, gesture)
+            painter.restore()
+            return
         painter.setPen(QPen(INK, 1.0))
         painter.setBrush(WHITE)
         palm = QPainterPath()
@@ -185,51 +228,59 @@ class BrandRobot(QGraphicsObject):
             painter.setPen(QPen(WHITE,3.1,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap)); painter.drawLine(a,b)
         painter.restore()
 
-    def _limbs(self, painter, sides):
+    def _legs(self, painter, sides, small=False):
         projection = YawProjection(self.body_yaw, 84)
         for side in sides:
             x = -15 if side == "l" else 15
             hip=projection.point(x,39)
             angle=self.angles.get(side+"l",100 if side=="l" else 80)
             neutral=100 if side=="l" else 80
-            knee=hip+projection.limb_vector(point(angle,23),point(neutral,23))
-            ankle=knee+projection.limb_vector(point(angle+self.angles.get(side+"k",0),24),point(90,24))
+            knee=hip+self._limb(projection,point(angle,23),point(neutral,23))
+            ankle=knee+self._limb(projection,point(angle+self.angles.get(side+"k",0),24),point(90,24))
             far = abs(self.body_yaw) > .05 and side != self.near_side
             shell = self.shell.darker(125) if far else self.shell
             white = WHITE.darker(118) if far else WHITE
-            self._capsule(painter,hip,knee,11,shell)
-            self._capsule(painter,knee,ankle,9,shell)
+            self._capsule(painter,hip,knee,11,shell,small)
+            self._capsule(painter,knee,ankle,9,shell,small)
             painter.setBrush(white); painter.setPen(QPen(INK,1.2))
             # Shoes point along the direction of travel in profile. In front,
             # retain the original broad sole and exact ankle height.
             shoe_width = 25 + 3*abs(projection.sine)
-            shoe_center = 2.5*projection.cosine + 6*projection.sine
+            shoe_center = 2.5*projection.cosine + 6*projection.sine*(-1 if self.from_behind else 1)
             painter.drawRoundedRect(QRectF(ankle.x()+shoe_center-shoe_width/2,ankle.y()-3,shoe_width,12),5,5)
+            if small:
+                continue
             painter.setPen(QPen(QColor("#66727c"),1))
             painter.drawLine(QPointF(ankle.x()+shoe_center-shoe_width/2+4,ankle.y()+6),
                              QPointF(ankle.x()+shoe_center+shoe_width/2-4,ankle.y()+6))
+            self._joint(painter,knee,4.2,far)
+
+    def _arms(self, painter, sides, small=False):
         for side in sides:
             shoulder,elbow,wrist=self._arm_points(side)
             upper=self.angles.get(side+"a",110 if side=="l" else 70)
             total=upper+self.angles.get(side+"f",-20 if side=="l" else 20)
             far = abs(self.body_yaw) > .05 and side != self.near_side
-            self._capsule(painter,shoulder,elbow,10,self.shell.darker(125) if far else self.shell)
-            self._capsule(painter,elbow,wrist,8,WHITE.darker(118) if far else WHITE)
-            painter.setBrush(INK); painter.setPen(QPen(SILVER,1.2)); painter.drawEllipse(elbow,4,4)
-            painter.setBrush(self.shell); painter.drawEllipse(shoulder,4.5,4.5)
+            self._capsule(painter,shoulder,elbow,10,self.shell.darker(125) if far else self.shell,small)
+            self._capsule(painter,elbow,wrist,8,WHITE.darker(118) if far else WHITE,small)
+            if not small:
+                self._joint(painter,elbow,4.6,far)
+                self._joint(painter,shoulder,6.4,far)
             if self.body_yaw:
                 delta=wrist-elbow
                 total=math.degrees(math.atan2(delta.y(),delta.x()))
             if not self.holding:
-                self._hand(painter,side,total,wrist)
+                self._hand(painter,side,total,wrist,small)
 
     def paint_hands(self, painter):
+        if self.shown is not None:
+            painter.setClipPath(self.shown, Qt.ClipOperation.IntersectClip)
         for side in ("l", "r"):
             _, elbow, wrist = self._arm_points(side)
             delta = wrist-elbow
             self._hand(painter, side, math.degrees(math.atan2(delta.y(), delta.x())), wrist)
 
-    def _torso(self, painter):
+    def _torso(self, painter, small=False):
         projection=YawProjection(self.body_yaw,84)
         painter.setPen(QPen(INK,1.3))
         # Physical thickness stays visible as the front turns away. The exposed
@@ -241,7 +292,7 @@ class BrandRobot(QGraphicsObject):
             painter.drawPath(projection.side(25,-24,38,13))
         edge=-25 if self.body_yaw>=0 else 25
         painter.setPen(QPen(QColor("#68747e"),1.4))
-        if abs(self.body_yaw)>.001:
+        if abs(self.body_yaw)>.001 and not small:
             for y in (2,9,16):
                 painter.drawLine(projection.point(edge,y,-8),projection.point(edge,y,7))
         painter.save()
@@ -256,20 +307,87 @@ class BrandRobot(QGraphicsObject):
         body.quadTo(24,43,25,32); body.lineTo(32,-12)
         body.quadTo(33,-25,22,-25); body.closeSubpath()
         painter.drawPath(body)
-        painter.setBrush(INK); painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawRoundedRect(QRectF(-20,-12,40,26),8,8)
-        painter.setPen(QPen(WHITE,1.2)); painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawRoundedRect(QRectF(-10,-5,8,8),1.5,1.5)
-        painter.drawEllipse(QRectF(3,-5,8,8))
-        painter.drawLine(QPointF(-1,-1),QPointF(3,-1))
-        painter.setPen(QPen(QColor("#727b83"),1.3))
-        painter.drawLine(QPointF(-9,27),QPointF(9,27))
-        painter.drawLine(QPointF(-6,32),QPointF(6,32))
+        if not self.from_behind:
+            painter.setBrush(INK); painter.setPen(Qt.PenStyle.NoPen)
+            painter.drawRoundedRect(QRectF(-21,-15,42,32),8,8)
+            if small:
+                # The badge as one soft spot: its outlines are a tenth of a pixel wide.
+                painter.setBrush(QColor(236,238,239,70)); painter.drawRect(QRectF(-10,-5,21,8))
+            else:
+                self._chest_graph(painter)
+                painter.setPen(QPen(QColor("#727b83"),1.3))
+                painter.drawLine(QPointF(-9,27),QPointF(9,27))
+                painter.drawLine(QPointF(-6,32),QPointF(6,32))
         painter.restore()
         painter.setBrush(SILVER); painter.setPen(QPen(INK,1))
         painter.drawRoundedRect(QRectF(-8,-38,16,14),4,4)
+        if small:
+            return
         painter.setPen(QPen(QColor("#737e86"),1))
         painter.drawLine(QPointF(-5,-31),QPointF(5,-31))
+
+    def _chest_graph(self, painter):
+        """The graph he carries: one input, two methods, one result, and the data on its way."""
+        source, square, diamond, result = QPointF(-14,1), QPointF(0,-7), QPointF(0,9), QPointF(14,1)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor("#7d8890"),1.2))
+        links = []
+        for start, end in ((source,square),(source,diamond),(square,result),(diamond,result)):
+            link = QPainterPath(start)
+            bend = (end.x()-start.x())*.55
+            link.cubicTo(start+QPointF(bend,0), end-QPointF(bend,0), end)
+            painter.drawPath(link)
+            links.append(link)
+        phase = self.time*.45 % 1.
+        painter.setPen(Qt.PenStyle.NoPen); painter.setBrush(TEAL)
+        for link in links[:2] if phase < .5 else links[2:]:
+            painter.drawEllipse(link.pointAtPercent(phase*2 % 1.),1.7,1.7)
+        painter.setPen(QPen(WHITE,1.3)); painter.setBrush(INK)
+        painter.drawEllipse(source,2.6,2.6)
+        painter.drawRoundedRect(QRectF(square.x()-3.4,square.y()-3.4,6.8,6.8),1.3,1.3)
+        painter.save()
+        painter.translate(diamond); painter.rotate(45)
+        painter.drawRoundedRect(QRectF(-3,-3,6,6),1.,1.)
+        painter.restore()
+        painter.setBrush(TEAL)
+        painter.drawEllipse(result,3.,3.)
+
+    def _antenna(self, painter):
+        """A link that leaves the head and ends in a node, still free to be connected."""
+        projection = self.head_projection()
+        root = projection.point(30,-118)
+        sway = 1.6*math.sin(self.time*2.1)
+        tip = root+QPointF(9+sway-5*self.face_tilt/20,-15)
+        link = QPainterPath(root)
+        link.cubicTo(root+QPointF(0,-9), tip+QPointF(-7,3), tip)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        for color, width in ((INK,4.2),(SILVER,2.)):
+            painter.setPen(QPen(color,width,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap))
+            painter.drawPath(link)
+        self._joint(painter, tip, 4.8)
+
+    def _ports(self, painter, projection, yaw):
+        """The head is a node of the graph too: an input on one side, an output on the other."""
+        for x, near in ((-55, yaw >= -.001), (55, yaw <= .001)):
+            center = projection.point(x, -78)
+            painter.setPen(QPen(INK,1.3))
+            painter.setBrush(SILVER if near else SILVER.darker(130))
+            painter.drawEllipse(center, 5.5, 8.5)
+
+    def _head_back(self, painter):
+        """The other side of the monitor."""
+        painter.setPen(QPen(QColor("#5d6972"),1.2)); painter.setBrush(QColor("#98a2a9"))
+        painter.drawRoundedRect(QRectF(-42,-108,84,60),7,7)
+        painter.setPen(QPen(QColor("#4d5860"),2.4,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap))
+        for x in (-26,-16,-6,4,14,24):
+            painter.drawLine(QPointF(x,-101),QPointF(x,-92))
+        # The mark of the face again, as a plate: four nodes and their links.
+        nodes = (QPointF(-14,-76), QPointF(14,-78), QPointF(20,-60), QPointF(-6,-56))
+        painter.setPen(QPen(QColor("#e7ebed"),1.6)); painter.setBrush(QColor("#5d6972"))
+        for start, end in zip(nodes, nodes[1:]+nodes[:1]):
+            painter.drawLine(start,end)
+        for node in nodes:
+            painter.drawRoundedRect(QRectF(node.x()-4,node.y()-4,8,8),1.5,1.5)
 
     def _eye(self, painter, index, center, diamond=False):
         motion=self.motion.node(index,self.time)
@@ -290,14 +408,33 @@ class BrandRobot(QGraphicsObject):
         painter.drawEllipse(self.look,2.2,2.5)
         painter.restore()
 
+    def _small_eye(self, painter, center):
+        """One light spot as bright as the outline and the pupil together."""
+        face = self.expression
+        opening = max(.035, min(1., face.eye_open*(1-face.blink)))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(WHITE)
+        painter.drawEllipse(center+self.look, 6.6*face.eye_scale, 6.6*face.eye_scale*opening)
+
     def _head_transform(self, painter):
         painter.translate(0, self.expression.head_bob)
         painter.translate(0,-35)
         painter.rotate(self.face_tilt+self.expression.head_tilt)
         painter.translate(0,35)
 
+    def head_transform(self):
+        """From the front plane of the head to the rig."""
+        head = QTransform()
+        self._head_transform(head)
+        return self.head_projection().plane(13) * head
+
     def head_projection(self):
         return HeadProjection(self.head_yaw+self.expression.head_yaw, pitch=self.head_pitch)
+
+    def eye_positions(self):
+        """Pupil centres in scene coordinates, using the exact transforms of _face."""
+        head = self.head_transform()
+        return tuple(self.mapToScene(head.map(center + self.look)) for center in self.EYES)
 
     def mouth_geometry(self):
         """Speech owns opening directly, including pause, seek and playback rate."""
@@ -305,10 +442,12 @@ class BrandRobot(QGraphicsObject):
             return (20+3*self.expression.smile)*self.mouth.width, 1.8+13*self.mouth.opening
         return self.expression.mouth_width, self.expression.mouth_height
 
-    def _face(self,painter):
+    def _face(self,painter,small=False):
         painter.save(); self._head_transform(painter)
         base_opacity = painter.opacity()
         painter.setOpacity(base_opacity*self.power_frame.shell_opacity)
+        if not small:
+            self._antenna(painter)
         yaw = max(-1., min(1., self.head_yaw+self.expression.head_yaw))
         projection=self.head_projection()
         # A monitor is a shallow box: the back and front remain distinct in
@@ -322,23 +461,40 @@ class BrandRobot(QGraphicsObject):
             painter.drawPath(projection.side(55,-118,-37,13))
         edge=-55 if yaw>=0 else 55
         painter.setPen(QPen(QColor("#515d66"),2,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap))
-        if abs(yaw)>.001:
+        if abs(yaw)>.001 and not small:
             for y in (-90,-83,-76):
                 painter.drawLine(projection.point(edge,y,-7),projection.point(edge,y,5))
-        painter.setPen(QPen(QColor("#dfe4e7"),1))
-        if abs(yaw)>.001:
+            painter.setPen(QPen(QColor("#dfe4e7"),1))
             painter.drawLine(projection.point(edge,-114,-9),projection.point(edge,-114,9))
+        if not small:
+            self._ports(painter,projection,yaw)
         painter.setTransform(projection.plane(13),True)
         gradient=QLinearGradient(-55,-118,55,-30)
         gradient.setColorAt(0,WHITE); gradient.setColorAt(.6,SILVER); gradient.setColorAt(1,QColor("#7c868e"))
         painter.setBrush(gradient); painter.setPen(QPen(INK,1.4))
         painter.drawRoundedRect(QRectF(-55,-120,110,85),12,12)
+        if self.from_behind:
+            self._head_back(painter)
+            painter.restore()
+            return
         painter.setBrush(SCREEN); painter.setPen(QPen(QColor("#737e86"),1))
         painter.drawRoundedRect(QRectF(-50,-113,100,70),8,8)
-        painter.setPen(QPen(QColor("#3b454c"),.8))
-        painter.drawLine(QPointF(-40,-107),QPointF(35,-107))
+        if small:
+            painter.setOpacity(base_opacity*self.power_frame.face_opacity)
+            for center in self.EYES:
+                self._small_eye(painter, center)
+            width, height = self.mouth_geometry()
+            painter.setPen(QPen(WHITE,1.6)); painter.setBrush(QColor("#080c0f"))
+            painter.drawEllipse(QRectF(-width/2,-56-height/2,width,height))
+            painter.restore()
+            return
+        # The corners of a frame: the screen is not a display, it is what he looks at.
+        painter.setPen(QPen(QColor("#66727b"),1.5,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap,Qt.PenJoinStyle.RoundJoin))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        for x, y, right, down in ((-43,-106,1,1),(43,-106,-1,1),(43,-50,-1,-1),(-43,-50,1,-1)):
+            painter.drawPolyline([QPointF(x,y+8*down),QPointF(x,y),QPointF(x+8*right,y)])
         painter.setOpacity(base_opacity*self.power_frame.face_opacity)
-        centers=[QPointF(-22,-87),QPointF(22,-87),QPointF(0,-72),QPointF(0,-56)]
+        centers=[*self.EYES,QPointF(0,-72),QPointF(0,-56)]
         for i,(a,b) in enumerate(((0,1),(1,2),(2,3),(3,0))):
             painter.setPen(QPen(QColor(174,179,183,42),.6*self.motion.link(i,self.time)))
             painter.drawLine(centers[a],centers[b])
@@ -378,26 +534,37 @@ class BrandRobot(QGraphicsObject):
 
     def paint(self,painter,option,widget=None):
         frame = self.power_frame
+        if self.shown is not None:
+            painter.setClipPath(self.shown, Qt.ClipOperation.IntersectClip)
+        # The device transform includes the zoom and the pixel ratio of the screen.
+        small = math.sqrt(abs(painter.deviceTransform().determinant())) < SMALL_SCALE
         if frame.shell_opacity > 0:
             painter.save()
             painter.setOpacity(painter.opacity()*frame.shell_opacity)
-            paint_jetpack(painter, yaw=self.body_yaw, shell=self.shell,
-                          thrust=self.thrust, direction=self.jet_vector, time=self.time,
-                          boost=self.boost_level)
-            if abs(self.body_yaw)<.05:
-                self._limbs(painter,("l","r"))
-                self._torso(painter)
+            jetpack = dict(yaw=self.body_yaw, shell=self.shell, thrust=self.thrust,
+                           direction=self.jet_vector, time=self.time, boost=self.boost_level, small=small)
+            turned = abs(self.body_yaw) >= .05
+            far = ("r" if self.near_side == "l" else "l",) if turned else ()
+            near = (self.near_side,) if turned else ("l","r")
+            if self.from_behind:
+                # The arms work in front of him, so his own back covers them.
+                self._arms(painter,far+near,small)
+                self._legs(painter,far+near,small)
+                self._torso(painter,small)
+                paint_jetpack(painter, behind=True, **jetpack)
             else:
-                far_side="r" if self.near_side=="l" else "l"
-                self._limbs(painter,(far_side,))
-                self._torso(painter)
-                self._limbs(painter,(self.near_side,))
+                paint_jetpack(painter, **jetpack)
+                self._arms(painter,far,small)
+                self._legs(painter,far+near if turned else near,small)
+                self._torso(painter,small)
             painter.restore()
         if frame.shell_opacity > 0 or frame.face_opacity > 0:
-            self._face(painter)
+            self._face(painter,small)
         if frame.shell_opacity > 0:
             painter.save()
             painter.setOpacity(painter.opacity()*frame.shell_opacity)
+            if not self.from_behind:
+                self._arms(painter,near,small)
             paint_props(painter, self)
             painter.restore()
         self._crt_flare(painter)

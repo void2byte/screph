@@ -1448,6 +1448,8 @@ def _temporal_track_observation(
             issue_code="temporal_tracking_observation_state_invalid",
         )
     raw_bbox = payload.get("bbox")
+    if state in {"lost", "outside"} and raw_bbox == []:
+        raw_bbox = None
     bbox: tuple[float, float, float, float] | None = None
     if raw_bbox is not None:
         if (
@@ -1472,7 +1474,7 @@ def _temporal_track_observation(
             issue_code="temporal_tracking_bbox_missing",
         )
     confidence = payload.get("confidence")
-    if (
+    if confidence is not None and (
         isinstance(confidence, bool)
         or not isinstance(confidence, (int, float))
         or not math.isfinite(float(confidence))
@@ -1493,7 +1495,7 @@ def _temporal_track_observation(
             source_frame_ref=source_ref,
             bbox=bbox,
             state=state,
-            confidence=float(confidence),
+            confidence=confidence,
             keyframe=keyframe,
             source="cv_candidate",
             protected=False,

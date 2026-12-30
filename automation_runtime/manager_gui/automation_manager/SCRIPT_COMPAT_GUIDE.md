@@ -68,126 +68,38 @@ control file is always `false`.
 
 ## 3. `EVT` events for exchange with the GUI
 
-- Any line without the `EVT ` prefix is treated as an ordinary log.
-- Special events must have the format:
-  - `EVT {json}`
-- The JSON document must be a valid object on one line.
-- The manager rejects an event with invalid JSON, an unknown type or a size over 32,768 bytes
-  and writes the reason to the log. It accepts at most 5,000 events per run.
+Each line starts with `EVT ` followed by a single version 1 JSON object.
+For example, if the manager assigned session `s1` and run `r1`:
 
-Supported event types:
+```text
+EVT {"version":1,"session_id":"s1","run_id":"r1","seq":1,"type":"gui.step","payload":{"message":"Searching"}}
+```
 
-### 3.1. Updating the screenshot
+Read `session_id` and `run_id` from `AM_GUI_SESSION_ID` and `AM_GUI_RUN_ID`.
+Start `seq` at 1 and increment it across all events in the run. The manager rejects
+duplicate or lower numbers and mismatched IDs. A gap produces a warning.
+The limit is 5,000 events per run and 32,768 UTF-8 bytes per JSON object.
 
-- Format:
+| `type` | Fields in `payload` and result |
+|---|---|
+| `gui.screen` | `path` to a screenshot inside the run folder, optional `description` and `origin` (screen coordinates of the first pixel, default `[0, 0]`). Save screenshots in `AM_GUI_OUTPUT_DIR`. |
+| `gui.template` | Template `path` and optional `description`. The script folder is also allowed. The manager resolves relative paths from the script folder. |
+| `gui.match` | Screen coordinates `x` and `y`, positive `w` and `h`, optional `confidence` from 0 to 1. The manager subtracts `origin` when drawing. A rejected screenshot prevents matches from appearing on the previous image. |
+| `gui.progress` | Integers `0 <= current <= total` and optional `label`. |
+| `gui.step` | `message` for the action list. |
+| `gui.text_search` | Search `text` and optional `description` for the template panel. |
+| `gui.source_status` | The library reports the end of a recording or a read error. |
 
-  ```text
-  EVT {"type": "screen", "path": "screen.png", "description": "Screen after the click"}
-  ```
-
-- Fields:
-  - `type`: `"screen"`
-  - `path`: path to the image file (relative to the script directory or absolute)
-  - `description`: short description (optional)
-  - `origin`: `[left, top]`, the screen point of the first pixel of the image (optional,
-    `[0, 0]` by default). Boxes come in screen coordinates and are drawn from this point
-- The manager:
-  - loads the image
-  - shows it in the "Screen" panel
-  - remembers it as the "last screen" for drawing boxes.
-
-### 3.2. Updating the template
-
-- Format:
-
-  ```text
-  EVT {"type": "template", "path": "template.png", "description": "Button template"}
-  ```
-
-- Fields:
-  - `type`: `"template"`
-  - `path`: path to the image file (same as for `screen`)
-  - `description`: description (optional)
-- The manager displays the image in the "Template" panel.
-
-### 3.3. Match detection (match)
-
-- Format:
-
-  ```text
-  EVT {"type": "match", "confidence": 0.87, "x": 100, "y": 200, "w": 80, "h": 40}
-  ```
-
-- Fields:
-  - `type`: `"match"`
-  - `confidence`: match confidence (0.0–1.0); omit it if it was not measured, as in a text search
-  - `x`, `y`: coordinates of the top left corner of the rectangle, in pixels of the last screenshot
-  - `w`, `h`: width and height of the rectangle, greater than zero
-- Requirement:
-  - send at least one `screen` before a `match` in the same run, so that the manager knows which
-    image to draw the box on. Without it the manager only adds an entry to the log.
-- The manager:
-  - draws a green rectangle on the last screenshot
-  - labels it with the confidence percentage if `confidence` is set
-  - shows the result in the "Screen" panel
-  - adds an entry to the log.
-
-### 3.4. Execution progress
-
-- Format:
-
-  ```text
-  EVT {"type": "progress", "current": 5, "total": 10, "label": "Step 5/10"}
-  ```
-
-- Fields:
-  - `type`: `"progress"`
-  - `current`: current progress value (int), from 0 to `total`
-  - `total`: maximum value (int)
-  - `label`: text description of the current step (optional)
-- The manager:
-  - sets the progress bar to `current / total * 100`; if `total` is 0, the bar does not change
-  - if `label` is present, displays the text in the status line.
-
-### 3.5. Logical action (step)
-
-- Format:
-
-  ```text
-  EVT {"type": "step", "message": "Looking for the start button"}
-  ```
-
-- Fields:
-  - `type`: `"step"`
-  - `message`: short description of the action
-- The manager adds a line with `message` to the "Script actions" list. The list keeps the last
-  500 lines. Screenshots and progress do not change.
-
-### 3.6. Text search (text_search)
-
-- Format:
-
-  ```text
-  EVT {"type": "text_search", "text": "Text to find", "description": "Text search"}
-  ```
-
-- Fields:
-  - `type`: `"text_search"`
-  - `text`: the text to find
-  - `description`: description of the operation (optional), shown as a tooltip
-- The manager:
-  - switches the "Template" panel to text display mode
-  - shows the text being searched for in a text field
-  - changes the panel title to "Text search".
-- The next `template` event switches the panel back to the image.
-
-> **Note:** Functions from `automation_runtime` send events automatically:
+> Inside `with bot:`, pass the project controller as the first argument, as in
+> `wait_for_image_on_screen(bot, "3", timeout=5.0)`.
+> Automation Manager receives the events automatically.
 >
-> - the image functions (`find_image_on_screen`, `wait_for_image_on_screen`, `click_image_on_screen`,
->   `move_to_image_on_screen`) send `template`;
-> - the text functions with the same names (`find_text_on_screen` and others) send `text_search`;
-> - `wait_and_click_image` and `wait_and_click_text` also send `step`, `progress`, `screen` and `match`;
-> - when a recording ends or cannot be read, the library sends `source_status`, and the manager
+> - `find_image_on_screen`, `wait_for_image_on_screen`, `click_image_on_screen`
+>   and `move_to_image_on_screen` send `gui.template` when the template has a file path.
+> - `find_text_on_screen`, `wait_for_text_on_screen`, `click_text_on_screen`
+>   and `move_to_text_on_screen` send `gui.text_search`.
+> - `wait_and_click_image` and `wait_and_click_text` also send `gui.step`, `gui.progress`, `gui.screen` and `gui.match`;
+> - when a recording ends or cannot be read, the library sends `gui.source_status`, and the manager
 >   writes it to the log. A script does not need to send this event.
 >
 > For the other steps, see section 8.4 of the
@@ -213,36 +125,35 @@ from automation_runtime import (
   the folder of the run. For `emit_template`, the script folder is also allowed.
 - The default captions are in Russian. Pass your own text in `desc`.
 
-If the script does not use `automation_runtime`, add these functions to it:
+A script launched by the manager without `automation_runtime` can use one sender.
+This example assumes the script saved a screenshot of the left monitor as
+`screen.png`. If the file is absent, only the step and progress are sent.
 
 ```python
 import json
+import os
+from itertools import count
+from pathlib import Path
 
-def emit_screen(path, desc="Screen"):
-    print("EVT " + json.dumps({
-        "type": "screen",
-        "path": str(path),
-        "description": desc,
-    }), flush=True)
+sequence = count(1)
 
-def emit_template(path, desc="Template"):
-    print("EVT " + json.dumps({
-        "type": "template",
-        "path": str(path),
-        "description": desc,
-    }), flush=True)
-
-def emit_match(confidence, x, y, w, h):
+def emit(kind, **payload):
     event = {
-        "type": "match",
-        "x": int(x),
-        "y": int(y),
-        "w": int(w),
-        "h": int(h),
+        "version": 1,
+        "session_id": os.environ["AM_GUI_SESSION_ID"],
+        "run_id": os.environ["AM_GUI_RUN_ID"],
+        "seq": next(sequence),
+        "type": kind,
+        "payload": payload,
     }
-    if confidence is not None:
-        event["confidence"] = float(confidence)
-    print("EVT " + json.dumps(event), flush=True)
+    print("EVT " + json.dumps(event, allow_nan=False), flush=True)
+
+emit("gui.step", message="Checking the screen")
+screen = Path(os.environ["AM_GUI_OUTPUT_DIR"]) / "screen.png"
+if screen.is_file():
+    emit("gui.screen", path=str(screen), origin=[-1920, 0])
+    emit("gui.match", x=-1820, y=200, w=80, h=40, confidence=0.87)
+emit("gui.progress", current=1, total=1)
 ```
 
 ## 5. Finishing and errors

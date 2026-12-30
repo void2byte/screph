@@ -16,6 +16,7 @@ from screph_input.settings import ALL_MONITORS_ID, DEFAULT_MOUSE_MOVE_DURATION, 
 from .capabilities import MODIFIER_SETTLE_S, InputCapabilities, nonnegative_seconds, positive_factor
 from .errors import InputCancelled, InputEmulationError
 from .pause import InputMotionInterrupted
+from .track_preparation import check_track_file, track_file_signature
 from screph_input.input_devices import desktop
 from .protocol import (
     FLAG_MOVE,
@@ -32,6 +33,7 @@ from .protocol import (
     MOVE_PRECISION_PX,
     HID_REPORT_MAX_MOVE_STEP,
     MOTION_MIN_INTERVAL_SECONDS,
+    FREE_MOVE_MIN_INTERVAL_SECONDS,
     CURSOR_STABLE_SECONDS,
     MOVE_SETTLE_TIMEOUT_SECONDS,
     MOVE_OBSERVATION_POLL_SECONDS,
@@ -41,11 +43,13 @@ from .motion import (
     ScreenMotionPlan,
     _PreparedTrack,
     _PreparedTrackDatabase,
+    _confined_plan,
     _constrain_commands,
     _contains,
     _group_fits,
     _load_tracks,
     _motion_profile,
+    _narrow_remaining_reports,
     _shared_monitor,
     _prepare_track_database,
     _project_prepared_track,
@@ -56,7 +60,7 @@ from .motion import (
 from screph_input.track_paths import bundled_tracks_path
 
 if TYPE_CHECKING:
-    from .windows_mouse_settings import TrajectoryTuningData, WindowsMouseSettingsSnapshot
+    from .windows_mouse_settings import TrajectoryTuningData
 
 logger = logging.getLogger("InputEmulation")
 
@@ -73,6 +77,7 @@ class RelativeInputEmulator:
     """Common actions; a concrete transport implements connection and reports."""
 
     capabilities = InputCapabilities()
+    free_move_max_step = HID_REPORT_MAX_MOVE_STEP
 
     def __init__(self) -> None:
         self._settings_snapshot: dict | None = None
@@ -90,7 +95,6 @@ class RelativeInputEmulator:
         self.movement_diagnostic_sequence = 0
         self._movement_diagnostics = deque(maxlen=16)
         self._runtime_settings_signature: tuple[str, float, float] | None = None
-        self._windows_mouse_snapshot: WindowsMouseSettingsSnapshot | None = None
         self._windows_mouse_tuning: TrajectoryTuningData | None = None
         self._last_windows_mouse_warning_signature: tuple | None = None
         self._pressed_keys: set[int] = set()
@@ -108,6 +112,15 @@ class RelativeInputEmulator:
             raise InputCancelled("Input operation was cancelled")
         from .emergency import check_input_dispatch
         check_input_dispatch()
+
+    def _check_transport_command(self, flag: int) -> None:
+        """For transports that check dispatch immediately before the native write."""
+        if flag == FLAG_MOVE:
+            # Stateless motion needs cancellation here and one full check at the write.
+            self._checkpoint()
+        elif flag not in (FLAG_KEYRELEASE, FLAG_MOUSERELEASE):
+            # Keep the early guard before changes to held state. Releases must remain possible.
+            self._check_cancelled()
 
     def _checkpoint(self) -> None:
         """Cooperative stop point between effects; no native presentation probe.
@@ -176,9 +189,12 @@ class RelativeInputEmulator:
     def get_cursor_position(self) -> tuple[int, int]:
         return desktop.cursor_position()
 
-    def move_to(self, x: int, y: int) -> bool:
+    def move_to(self, x: int, y: int, *, avoid=None) -> bool:
         from .emergency import input_safety_coordinator
         from .thread_priority import input_pacing_priority
+        if avoid is not None:
+            from .mouse_operations import parse_avoid_areas
+            avoid = parse_avoid_areas(avoid)
         with input_safety_coordinator().pause.cursor_motion(), input_pacing_priority():
             self.initialize()
             target = (int(x), int(y))
@@ -193,7 +209,9 @@ class RelativeInputEmulator:
             start = self.get_cursor_position()
             self._check_cancelled()
             delta = (target[0] - start[0], target[1] - start[1])
-            return self._run_pointer_path(self._commands_for_delta(delta, start), start, target)
+            commands = (self._commands_for_delta(delta, start, avoid=avoid) if avoid
+                        else self._commands_for_delta(delta, start))
+            return self._run_pointer_path(commands, start, target)
 
     def _run_pointer_path(self, commands, start, target) -> bool:
         """Settle once after the entire path, including any endpoint corrections."""
@@ -228,10 +246,13 @@ class RelativeInputEmulator:
             remaining = (target[0] - current[0], target[1] - current[1])
             # A two-count tail oscillates around the target at gain2. One
             # count converges within the existing one-pixel arrival tolerance.
-            step = tuple(max(-1, min(1, value)) for value in remaining)
-            self._send_command(FLAG_MOVE, x=step[0], y=step[1])
-            # Includes USB/OS delivery time before reading the next position.
+            step = tuple(max(-1, min(1, value)) if abs(value) > MOVE_PRECISION_PX else 0
+                         for value in remaining)
+            sent_at = time.perf_counter()
+            self._send_replay_report(x=step[0], y=step[1])
+            # The ACK can precede desktop delivery, including for the final correction.
             self._wait(0.01)
+            self._observe_movement(current, sent_at, deadline, step, target)
 
         current = self.get_cursor_position()
         tuning = self.get_windows_mouse_tuning() if sys.platform == "win32" else None
@@ -247,33 +268,44 @@ class RelativeInputEmulator:
         self._check_cancelled()
         duration = nonnegative_seconds(duration, "drag duration")
         target = (int(x), int(y))
-        self._validate_global_target(target)
+        monitors = self.list_monitors()
+        destination = self._validate_global_target(target, monitors=monitors)
         self._prepare_windows_movement()
         start = self.get_cursor_position()
-        self._validate_global_target(start)
+        self._validate_global_target(start, monitors=monitors)
         commands = self._commands_for_delta((target[0] - start[0], target[1] - start[1]),
                                             start, duration_seconds=duration)
-        rects = tuple(item['rect'] for item in self.list_monitors())
-        # A drag has the same local geometry as a move. With no common monitor,
-        # validate the original held path without detouring it through portals.
-        plan = None
-        if _shared_monitor(start, target, rects) is not None:
-            plan = _constrain_commands(commands, start, rects=rects)
-            commands = plan.commands
+        rects = tuple(item['rect'] for item in monitors)
+        confined = destination
+        if len(rects) > 1 and self._active_monitor_id == ALL_MONITORS_ID:
+            confined = _shared_monitor(start, target, rects)
+        if confined is not None:
+            plan = _confined_plan(commands, start, confined, rects)
+        else:
+            # A held path must cross directly, without a detour through monitor portals.
+            plan = ScreenMotionPlan(tuple(commands), (), rects)
         point = list(start)
-        for dx, dy, _delay in commands:
+        for dx, dy, _delay in plan.commands:
             self._checkpoint()  # Planning only; the press and every report are admitted in full.
-            # Reports can span several pixels. Reject even a narrow desktop
-            # gap between their endpoints, before the button can be held.
-            steps = max(abs(dx), abs(dy))
-            for index in range(1, steps + 1):
-                self._validate_global_target((point[0] + round(dx * index / steps),
-                                              point[1] + round(dy * index / steps)))
+            if confined is None:
+                # Only a crossing can span a gap. Use one layout for the entire path.
+                steps = max(abs(dx), abs(dy))
+                for index in range(1, steps + 1):
+                    self._validate_global_target((point[0] + round(dx * index / steps),
+                                                  point[1] + round(dy * index / steps)), monitors=monitors)
             point[0] += dx
             point[1] += dy
         if tuple(point) != target:
             raise InputEmulationError("Recorded drag path does not reach its requested endpoint")
-        return RecordedDragPath(start, target, tuple(commands), plan)
+        return RecordedDragPath(start, target, plan)
+
+    def validate_drag_layout(self, path: RecordedDragPath) -> None:
+        """Recheck after the caller's late guard, while the button is still up."""
+        monitors = self.list_monitors()
+        if tuple(item['rect'] for item in monitors) != path.screen_plan.monitor_rects:
+            raise InputEmulationError("Physical monitor layout changed before drag")
+        self._validate_global_target(path.start, monitors=monitors)
+        self._validate_global_target(path.end, monitors=monitors)
 
     def replay_drag_path(self, path: RecordedDragPath) -> bool:
         """Replay under the existing action ticket; never reopen or replan."""
@@ -286,20 +318,20 @@ class RelativeInputEmulator:
                 raise InputEmulationError(
                     f"Input cursor moved away before drag replay: target={path.start}, current={current}"
                 )
-            return self._run_pointer_path(path.screen_plan or path.commands, path.start, path.end)
+            return self._run_pointer_path(path.screen_plan, path.start, path.end)
 
     def _prepare_windows_movement(self) -> None:
         if sys.platform != "win32":
             return
         from .windows_mouse_settings import (
-            WindowsMouseSettingsError, ensure_pointer_acceleration_disabled,
+            WindowsMouseSettingsError, build_trajectory_tuning_data, ensure_pointer_acceleration_disabled,
         )
         self._check_cancelled()
         try:
-            self._windows_mouse_snapshot = ensure_pointer_acceleration_disabled()
+            snapshot = ensure_pointer_acceleration_disabled()
         except WindowsMouseSettingsError as exc:
             raise InputEmulationError(f"Cannot prepare Windows pointer for input: {exc}") from exc
-        self.refresh_windows_mouse_tuning()
+        self._windows_mouse_tuning = build_trajectory_tuning_data(snapshot)
 
     def click(self, x: int = 0, y: int = 0) -> bool:
         self.move_to(x, y)
@@ -427,7 +459,6 @@ class RelativeInputEmulator:
             ) from exc
 
         tuning = build_trajectory_tuning_data(snapshot, max_step=max_step)
-        self._windows_mouse_snapshot = snapshot
         self._windows_mouse_tuning = tuning
         if log_warnings and not tuning.safe_for_direct_relative_arduino:
             signature = (
@@ -454,7 +485,7 @@ class RelativeInputEmulator:
         tracks_path = Path(tracks_file) if tracks_file else bundled_tracks_path()
         self._mouse_tracks_file = tracks_file
         try:
-            tracks_signature = self._track_file_signature(tracks_path)
+            tracks_signature = track_file_signature(tracks_path)
         except OSError as exc:
             self._invalidate_mouse_tracks()
             raise InputEmulationError(
@@ -488,8 +519,10 @@ class RelativeInputEmulator:
             typing_factor,
         )
 
-    def _validate_global_target(self, target: tuple[int, int]) -> None:
-        monitors = self.list_monitors()
+    def _validate_global_target(self, target: tuple[int, int], *, monitors=None) -> tuple[int, int, int, int]:
+        """Return the physical rectangle that admits this point under the current selection."""
+        if monitors is None:
+            monitors = self.list_monitors()
         if not monitors:
             raise InputEmulationError(
                 "Desktop did not report any monitor for input"
@@ -511,29 +544,28 @@ class RelativeInputEmulator:
                     f"available={[item['id'] for item in monitors]!r}"
                 )
 
-        x, y = target
-        if any(
-            rect[0] <= x < rect[2] and rect[1] <= y < rect[3]
-            for rect in (item["rect"] for item in eligible)
-        ):
-            return
+        for monitor in eligible:
+            if _contains(monitor["rect"], target):
+                return monitor["rect"]
 
         if self._active_monitor_id == ALL_MONITORS_ID:
             raise InputEmulationError(
-                "Input input target is outside all connected monitors or lies "
+                "Input target is outside all connected monitors or lies "
                 f"in a virtual-desktop gap: target={target}, "
                 f"monitors={[(item['id'], item['rect']) for item in monitors]!r}"
             )
         raise InputEmulationError(
-            "Input input target is outside the selected monitor: "
+            "Input target is outside the selected monitor: "
             f"target={target}, monitor={eligible[0]['id']!r}, "
             f"rect={eligible[0]['rect']!r}"
         )
 
-    @staticmethod
-    def _track_file_signature(path: Path) -> tuple:
-        stat = path.stat()
-        return (path, stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
+    def adopt_mouse_tracks(self, signature: tuple, database: _PreparedTrackDatabase) -> None:
+        """Seed a new device only. The action rechecks its own file and speed before use."""
+        if self._tracks is None:
+            self._mouse_tracks_signature = signature
+            self._tracks = database.source
+            self._prepared_database = database
 
     def _invalidate_mouse_tracks(self) -> None:
         self._mouse_tracks_signature = None
@@ -542,19 +574,14 @@ class RelativeInputEmulator:
 
     def _read_mouse_tracks(self, path: Path, signature: tuple) -> None:
         tracks = tuple(_load_tracks(path))
-        try:
-            unchanged = self._track_file_signature(path) == signature
-        except OSError as exc:
-            raise InputEmulationError(f"Mouse track file changed while loading: {path}") from exc
-        if not unchanged:
-            raise InputEmulationError(f"Mouse track file changed while loading: {path}")
+        check_track_file(signature)
         self._tracks = tracks
 
     def _load_mouse_tracks(self) -> None:
         if self._tracks is None:
             path = Path(self._mouse_tracks_file) if self._mouse_tracks_file else bundled_tracks_path()
             try:
-                signature = self._track_file_signature(path)
+                signature = track_file_signature(path)
             except OSError as exc:
                 raise InputEmulationError(f"Mouse track file is unavailable: {path}: {exc}") from exc
             self._read_mouse_tracks(path, signature)
@@ -577,42 +604,46 @@ class RelativeInputEmulator:
         self,
         delta: tuple[int, int],
         current_position: tuple[int, int],
-        *, duration_seconds: float | None = None,
+        *, duration_seconds: float | None = None, avoid=(),
     ) -> list[tuple[int, int, float]] | ScreenMotionPlan:
         distance = math.hypot(delta[0], delta[1])
         if distance == 0:
             return []
+        if avoid:
+            from .avoidance import plan_avoiding
+            if self._tracks is None:
+                self._load_mouse_tracks()
+            database = self._prepare_mouse_tracks(self._mouse_speed_factor)
+            target = current_position[0] + delta[0], current_position[1] + delta[1]
+            commands = plan_avoiding(database, current_position, target, avoid,
+                                     tuple(item['rect'] for item in self.list_monitors()))
+        else:
+            commands = self._recorded_commands(delta, distance, duration_seconds)
+            if duration_seconds is None:
+                commands = _constrain_commands(commands, current_position, max_step=self.free_move_max_step)
+        reports = commands.commands if isinstance(commands, ScreenMotionPlan) else commands
+        if reports:
+            max_step = tuple(max(abs(row[axis]) for row in reports) for axis in (0, 1))
+            self.refresh_windows_mouse_tuning(max_step=max_step, log_warnings=True)
+        return commands
+
+    def _recorded_commands(self, delta, distance, duration_seconds):
         prepared = self._select_prepared_track(distance)
         duration_factor = _motion_profile().duration_factor
         if duration_seconds is None and duration_factor == 1.0:
-            commands = _project_prepared_track(prepared, delta)
-        else:
-            # Retime just the selected recording. The prepared database belongs to the device settings.
-            track = prepared.source
-            relative_points = _transform_track_points(track, delta)
-            relative_points[-1] = delta
-            time_factor = self._mouse_speed_factor * duration_factor
-            if duration_seconds is not None:
-                # Zero requests the fastest paced drag curve, never a report burst.
-                nominal_ms = max(duration_seconds * 1000, MOTION_MIN_INTERVAL_SECONDS * 1000)
-                time_factor = time_factor * nominal_ms / track.duration_ms
-            commands = _commands_from_points(relative_points, track.times, time_factor=time_factor)
-        if duration_seconds is None:
-            commands = _constrain_commands(commands, current_position)
-        reports = commands.commands if isinstance(commands, ScreenMotionPlan) else commands
-        if reports:
-            max_step = (
-                min(
-                    HID_REPORT_MAX_MOVE_STEP,
-                    max(abs(item[0]) for item in reports),
-                ),
-                min(
-                    HID_REPORT_MAX_MOVE_STEP,
-                    max(abs(item[1]) for item in reports),
-                ),
-            )
-            self.refresh_windows_mouse_tuning(max_step=max_step, log_warnings=True)
-        return commands
+            return _project_prepared_track(prepared, delta, max_step=self.free_move_max_step)
+        # Retime just the selected recording. The prepared database belongs to the device settings.
+        track = prepared.source
+        relative_points = _transform_track_points(track, delta)
+        relative_points[-1] = delta
+        time_factor = self._mouse_speed_factor * duration_factor
+        if duration_seconds is not None:
+            # Zero requests the fastest paced drag curve, never a report burst.
+            nominal_ms = max(duration_seconds * 1000, MOTION_MIN_INTERVAL_SECONDS * 1000)
+            time_factor = time_factor * nominal_ms / track.duration_ms
+        return _commands_from_points(relative_points, track.times, time_factor=time_factor,
+                                     explicit_drag=duration_seconds is not None, max_step=self.free_move_max_step,
+                                     recorded_clock=track.recorded_clock)
 
     def _select_prepared_track(self, distance: float) -> _PreparedTrack:
         if self._tracks is None:
@@ -631,6 +662,7 @@ class RelativeInputEmulator:
             self._movement_diagnostic['last_observation'] = dict(
                 before=list(before), step=list(step), waypoint=list(waypoint))
         observation_deadline = dispatched_at + MOVE_SETTLE_TIMEOUT_SECONDS
+        observing = time.perf_counter()
         while True:
             self._checkpoint()
             self._check_motion_pause()
@@ -643,6 +675,16 @@ class RelativeInputEmulator:
             if self._movement_diagnostic is not None:
                 self._movement_diagnostic['last_observed_cursor'] = list(current)
             if current != before:
+                diagnostic = self._movement_diagnostic
+                if diagnostic is not None:
+                    observed = time.perf_counter()
+                    # The next scheduled waypoint can be the first observation.
+                    # Separate the cost of polling from this upper bound on delivery.
+                    diagnostic["observations"] += 1
+                    diagnostic["observation_s"] += observed - observing
+                    diagnostic["dispatch_to_observed_s"] += observed - dispatched_at
+                    diagnostic["dispatch_to_observed_max_s"] = max(
+                        diagnostic["dispatch_to_observed_max_s"], observed - dispatched_at)
                 return current
             if now >= observation_deadline:
                 raise InputEmulationError(
@@ -652,6 +694,8 @@ class RelativeInputEmulator:
                 )
             # The report normally reaches the desktop within a millisecond of
             # its ACK; a coarse poll here stalled every late sample by 5 ms.
+            if self._movement_diagnostic is not None:
+                self._movement_diagnostic["observation_waits"] += 1
             self._wait(min(MOVE_OBSERVATION_POLL_SECONDS, observation_deadline - now, replay_deadline - now))
 
     def _send_movement_commands(
@@ -664,10 +708,12 @@ class RelativeInputEmulator:
             multiplier=self._replay_timeout_multiplier,
             budget_s=self._movement_budget(rows, self._replay_timeout_multiplier),
             reports_attempted=0, reports_acknowledged=0, command_ack_total_s=0.0,
+            observations=0, observation_s=0.0, observation_waits=0,
+            dispatch_to_observed_s=0.0, dispatch_to_observed_max_s=0.0,
             command_ack_max_s=0.0, joined_samples=0, report_gap_max_s=0.0,
             report_gaps_over_20ms=0, status="running")
         self._movement_diagnostic = diagnostic
-        totals = getattr(getattr(self, "transport", None), "exchange_totals", None)
+        totals = getattr(getattr(self, "transport", None), "move_totals", None)
         totals_before = dict(totals) if isinstance(totals, dict) else None
         try:
             if isinstance(commands, ScreenMotionPlan):
@@ -724,7 +770,11 @@ class RelativeInputEmulator:
         nominal = sum(row[2] for row in commands) / 1000.0
         from screph_input.timeout_profile import effective_multiplier
         multiplier = effective_multiplier(multiplier)
-        return multiplier * max(1.0, 3 * nominal + .25, .018 * len(commands) + .25)
+        # A direct step can require two reports if feedback shows pointer
+        # scaling. Reserve those slots up front; never reset a live deadline.
+        slots = len(commands) + sum(abs(dx) > HID_REPORT_MAX_MOVE_STEP or abs(dy) > HID_REPORT_MAX_MOVE_STEP
+                                    for dx, dy, _ in commands)
+        return multiplier * max(1.0, 3 * nominal + .25, .018 * slots + .25)
 
     def _execute_screen_plan(self, plan: ScreenMotionPlan, start_position):
         deadline = time.perf_counter() + self._movement_budget(plan.commands, self._replay_timeout_multiplier)
@@ -785,6 +835,8 @@ class RelativeInputEmulator:
         pending = None
         diagnostic = self._movement_diagnostic
         index, count = 0, len(commands)
+        wide = self.free_move_max_step > HID_REPORT_MAX_MOVE_STEP and any(
+            max(abs(x), abs(y)) > HID_REPORT_MAX_MOVE_STEP for x, y, _ in commands)
         while index < count:
             dx, dy, delay_ms = commands[index]
             index += 1
@@ -794,20 +846,36 @@ class RelativeInputEmulator:
             if remaining <= 0:
                 raise InputEmulationError("Input recorded trajectory replay deadline exceeded")
             deadline += delay_ms / 1000.0
-            due = max(deadline, last_dispatch + MOTION_MIN_INTERVAL_SECONDS)
+            # Only accelerated free moves can request sub-3 ms intervals.
+            # Keep the original pacing after a late ACK on drags and edges.
+            interval = (FREE_MOVE_MIN_INTERVAL_SECONDS if delay_ms < MOTION_MIN_INTERVAL_SECONDS * 1000
+                        else MOTION_MIN_INTERVAL_SECONDS)
+            due = max(deadline, last_dispatch + interval)
             self._wait(min(remaining, max(0.0, due - time.perf_counter())))
             self._checkpoint()
             if time.perf_counter() >= replay_deadline:
                 raise InputEmulationError("Input recorded trajectory replay deadline exceeded")
             current = (self.get_cursor_position() if pending is None else
                        self._observe_movement(*pending[:2], replay_deadline, *pending[2:]))
-            pending = None
             if monitor_rect is not None and not _contains(monitor_rect, current):
                 # An operator who carries the pointer to another monitor has taken
                 # it over: that is the corridor's pause, as on a single monitor.
                 # Only a pointer still beside its waypoint left the leg by itself.
                 self._require_recorded_corridor(current, waypoint)
                 raise InputEmulationError(f'Input cursor left recorded leg monitor: current={current}, monitor={monitor_rect}')
+            if wide and pending is not None:
+                before, _, sent, _ = pending
+                if current != (before[0] + sent[0], before[1] + sent[1]):
+                    # Preserve the corridor and the original deadline. Do not
+                    # infer gain or retry the already observed command.
+                    self._require_recorded_corridor(current, waypoint)
+                    commands = _narrow_remaining_reports(commands, index - 1)
+                    index, count = 1, len(commands)
+                    dx, dy, _ = commands[0]
+                    wide = False
+                    if diagnostic is not None:
+                        diagnostic["narrowed_reports"] = count
+            pending = None
             origin = (waypoint[0], waypoint[1])
             waypoint[0] += dx
             waypoint[1] += dy
@@ -821,8 +889,7 @@ class RelativeInputEmulator:
                 # no sample is taken before its recorded time.
                 index, deadline = self._join_overdue_samples(
                     commands, index, deadline, origin, waypoint, monitor_rect)
-            # Two maximum reports is the finite physical path corridor. Do not
-            # chase external cursor movement or a diverging/unsupported gain.
+            # The physical corridor stays fixed even for larger direct reports.
             self._require_recorded_corridor(current, waypoint)
             last_dispatch = time.perf_counter()
             # A point within the public one-pixel arrival tolerance needs no
@@ -833,7 +900,10 @@ class RelativeInputEmulator:
             if self._cursor_is_close(current, waypoint, MOVE_PRECISION_PX):
                 continue
             error = tuple(wanted - actual for wanted, actual in zip(waypoint, current))
-            step = tuple(max(-HID_REPORT_MAX_MOVE_STEP, min(HID_REPORT_MAX_MOVE_STEP, value)) for value in error)
+            # Only a planned large step can expand the normal correction limit.
+            # A late sample, residual or held movement cannot do so.
+            limit = min(self.free_move_max_step, max(HID_REPORT_MAX_MOVE_STEP, abs(dx), abs(dy)))
+            step = tuple(max(-limit, min(limit, value)) for value in error)
             if monitor_rect is not None:
                 constrained = list(step)
                 for axis in (0, 1):
@@ -1065,10 +1135,10 @@ class RelativeInputEmulator:
     def _convert_to_key_code(self, key: int | str) -> int:
         return self._key_code(key)
 
-    def move_relative(self, dx: int, dy: int) -> bool:
+    def move_relative(self, dx: int, dy: int, *, avoid=None) -> bool:
         self._check_cancelled()
         x, y = self.get_cursor_position()
-        return self.move_to(x + dx, y + dy)
+        return self.move_to(x + dx, y + dy, avoid=avoid)
 
     def initialize(self, *args, **kwargs):
         raise NotImplementedError

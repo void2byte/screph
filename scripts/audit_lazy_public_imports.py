@@ -38,7 +38,6 @@ PRODUCTION_SOURCE_PATHS = (
     "schemas",
     "screen_selector",
     "selection_semantics",
-    "selection_vision_context",
     "settings_core",
     "settings_modules",
     "training_experiments",
@@ -48,14 +47,10 @@ PRODUCTION_SOURCE_PATHS = (
     "visual_authoring",
     "visual_workbench",
     "voice_control",
-    "input_emulation_lab.py",
+    "i18n/translation_manager.py",
     "logging_config.py",
     "main.py",
     "pro_agent_main.py",
-    "screph_version.py",
-    "secrets_config.py",
-    "translation_manager.py",
-    "windows_native_input_lab.py",
 )
 EXCLUDED_DIRECTORY_NAMES = {
     ".git",

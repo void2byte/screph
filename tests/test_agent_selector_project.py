@@ -37,8 +37,11 @@ def test_a_dialogue_follows_the_first_save_and_not_the_next_project(qapp, tmp_pa
 
     window.canvas_controller.current_project_file_path, seen = None, []
     monkeypatch.setattr(selector_project, "build_selector_context", lambda _window: service.project)
-    window.ai_agent_workspace = SimpleNamespace(open_context=seen.append)  # made before this project was opened
+    returned = []
+    window.ai_agent_workspace = SimpleNamespace(
+        open_context=seen.append,
+        conversations=SimpleNamespace(return_to_connected=lambda: returned.append(service.project)))
     window.project_undo_service.reset_for_document(1, initially_clean=True)
-    assert seen == [service.project]
+    assert seen == returned == [service.project]
     assert service.project == conversations.ConversationProject.opened("", 1)
     assert service.conversations() == []

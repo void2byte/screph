@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import os
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Tuple, Union
 
 from .defaults import DEFAULT_MATCH_THRESHOLD
 from .window_binding import ProjectWindowBinding, ProjectWindowBindingError
@@ -20,11 +21,12 @@ from .project_validation import (
 from screph_process.messages import translate
 
 
+if TYPE_CHECKING:
+    from .core import GuiBotController
+
+
 class ProjectCoordinateError(ValueError):
     """Raised when project-local coordinates cannot be mapped to the desktop."""
-
-
-GuiBotController = None
 
 
 @dataclass
@@ -460,28 +462,28 @@ def load_project(
     threshold: Optional[float] = None,
     *, window_binding: ProjectWindowBinding | None = None, project_files=None,
 ) -> Tuple[GuiBotController, List[GuiElement]]:
+    """Open an independent controller. The caller owns it and must close it.
+
+    Keep the window binding alive around both loading and use. Enter
+    ``with bot:`` immediately after unpacking the returned pair.
+    """
     json_path = _require_project_json_path(json_path)
     document, report = load_and_validate_gui_project(json_path, project_files=project_files)
     elements = _materialize_project_elements(document, report, window_binding=window_binding,
                                              project_files=project_files)
     value = _resolve_threshold(threshold)
-    templates_dir = document.path.parent
-    controller_cls = GuiBotController
-    if controller_cls is None:
-        from .core import GuiBotController as controller_cls
+    # Validation and load_project_elements must not import the capture stack.
+    from .core import GuiBotController
     from screph_input.actuation import common_input_actuation_config
 
-    controller = controller_cls(
-        template_config=common_input_actuation_config(
-            {
-                "templates_dir": str(templates_dir),
-                "threshold": value,
-                "autoload_templates": False,
-                "project_diagnostics": report.diagnostics(),
-            }
-        )
-    )
-    try:
+    config = common_input_actuation_config({
+        "templates_dir": str(document.path.parent),
+        "threshold": value,
+        "autoload_templates": False,
+        "project_diagnostics": report.diagnostics(),
+    })
+    with ExitStack() as opening:
+        controller = opening.enter_context(GuiBotController(template_config=config))
         for element in elements:
             selected_asset = report.selected_asset(element.id)
             if selected_asset is None:
@@ -503,12 +505,9 @@ def load_project(
                     f"template recognizer rejected {element.id!r} asset "
                     f"{selected_asset.relative_path!r}"
                 )
-    except Exception:
-        close = getattr(controller, "close", None)
-        if callable(close):
-            close()
-        raise
-
+        # Transfer ownership only when every template has been registered.
+        controller.session.raise_if_cancelled()
+        opening.pop_all()
     return controller, elements
 
 

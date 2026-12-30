@@ -11,6 +11,7 @@ from typing import Callable
 from PySide6.QtCore import QCoreApplication, QObject, QThread, Signal, Slot
 from PySide6.QtGui import QUndoStack
 
+from screen_selector.selector.application.change_author import current_author, note_change
 from ui_common.undo_stack import destroy_undo_owner_before_collection
 
 from .history_adapters import QUndoStackHistoryAdapter
@@ -404,6 +405,7 @@ class ProjectUndoService(QObject):
                 command_id=command.metadata.command_id,
                 stack_index=self._stack.index(),
             )
+        command.record_author(current_author())
         try:
             with self.suppress_external_dirty():
                 self._stack.push(command)
@@ -425,6 +427,7 @@ class ProjectUndoService(QObject):
         # The stack now owns this mutation.  Dirty signals emitted by the
         # command were suppressed, while an older genuinely external dirty
         # marker remains intact.
+        note_change(command.metadata.affected_subjects)
         self._publish_state()
         return ProjectOperationResult(
             ProjectOperationStatus.EXECUTED,

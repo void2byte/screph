@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Callable, Iterable
+from math import floor
 
-from PySide6.QtCore import QRectF, QSizeF, Qt
+from PySide6.QtCore import QSizeF, Qt
 from PySide6.QtGui import QFontMetrics
 
 
@@ -56,20 +56,43 @@ TITLE_ROWS = (0, 1, -1, 2, -2)   # lines a title may move by, in the order they 
 LIST_ROWS = tuple(range(9))      # the same for a line of a list, it stays in order
 
 
-def title_row(rect: QRectF, occupied: list[QRectF], cards: Callable[[QRectF], Iterable[QRectF]] = lambda reach: (),
-              rows=TITLE_ROWS) -> int | None:
-    """Keep the original horizontal anchor. Try nearby lines before hiding a title.
+class OccupiedRows:
+    """Cards, dots and earlier names indexed by horizontal bands in pane coordinates."""
 
-    ``cards`` gives the pictures that meet a rectangle, they are in the way too. The place found
-    joins ``occupied``.
-    """
-    height = rect.height()
-    text = rect.adjusted(4, 0.5, -4, -0.5)   # neighbours may touch and share the margin beside the letters
-    reach = text.adjusted(0, min(rows) * height, 0, max(rows) * height)
-    near = [*(other for other in occupied if other.intersects(reach)), *cards(reach)]
-    for row in rows:
-        candidate = text.translated(0, row * height)
-        if not any(candidate.intersects(other) for other in near):
-            occupied.append(rect.translated(0, row * height))
-            return row
-    return None
+    BAND = 32
+
+    def __init__(self, boxes=()):
+        self.bands = {}
+        for rect in boxes:
+            self.add(rect)
+
+    def add(self, rect, pile=-1):
+        return self.add_box(*rect.getCoords(), pile)
+
+    def add_box(self, left, top, right, bottom, pile=-1):
+        box = [left, top, right, bottom, pile]
+        for band in range(floor(top / self.BAND), floor(bottom / self.BAND) + 1):
+            self.bands.setdefault(band, []).append(box)
+        return box
+
+    def overlaps(self, x1, y1, x2, y2, own=None):
+        for band in range(floor(y1 / self.BAND), floor(y2 / self.BAND) + 1):
+            for left, top, right, bottom, pile in self.bands.get(band, ()):
+                if left < x2 and right > x1 and top < y2 and bottom > y1 and pile != own:
+                    return True
+        return False
+
+    def place(self, x1, y1, x2, y2, rows, own, dot):
+        """Try the same lines in order. A placed title replaces its own dot."""
+        if dot is not None:
+            previous, dot[0] = dot[0], float("inf")
+        height = y2 - y1
+        # Neighbours can share the empty margin around the letters.
+        x1, y1, x2, y2 = x1 + 4, y1 + 0.5, x2 - 4, y2 - 0.5
+        for row in rows:
+            first, last = y1 + row * height, y2 + row * height
+            if not self.overlaps(x1, first, x2, last, own):
+                return row
+        if dot is not None:
+            dot[0] = previous
+        return None

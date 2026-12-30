@@ -237,6 +237,8 @@ def test_saved_restore_is_registered_in_existing_task_and_preview_scope():
     from ai_agent.action_registry import build_default_action_registry
     assert "cv.restore_bound_workflow" in CV_PREVIEW_TRANSACTION_ACTIONS
     assert build_default_action_registry().get("cv.restore_bound_workflow").input_schema
+    assert "cv.set_bound_template_threshold" in CV_PREVIEW_TRANSACTION_ACTIONS
+    assert build_default_action_registry().get("cv.set_bound_template_threshold").input_schema
 
 
 def test_detached_draft_capture_uses_current_editor_and_never_switches_parameters(saved):
@@ -285,3 +287,65 @@ def test_tool_session_requires_current_turn_canvas_cv_and_saved_binding_reads(sa
     assert prepared.payload["status"] == "preview", prepared.payload
     assert len(prepared.proposed_actions) == 1
     assert not panel.submitted
+
+
+def test_threshold_edit_preserves_saved_mask_and_stale_source(saved, commands):
+    actions, panel, args, binding, canvas = saved
+    from screen_selector.cv.reference_assets import PREFIX
+    name = "cv.set_bound_template_threshold"
+    binding.update(mode="Template-Match", ui_mode="single_method", pipeline={},
+                   source_sha256="sha256:" + "b" * 64,
+                   params={"threshold": .95, "template_path": PREFIX + "f" * 64, "method": "ccorr_normed"})
+    original = deepcopy(binding)
+    args.update(threshold=.94, expected_binding_digest=binding_digest(binding),
+                expected_canvas_revision=commands.service.capture_turn_revision().digest)
+    before = panel_configuration(panel)
+    proposal = actions.dispatch(ActionRequest(name, args), spec(name), ActionStatus.PREVIEW)
+    assert proposal.status is ActionStatus.PREVIEW, proposal.message
+    assert proposal.preview_payload["previous_threshold"] == .95
+    assert element_binding(canvas.elements_cache[args["subject_id"]]) == original
+    result = actions.dispatch(ActionRequest(name, args, confirmed=True, preview_token=proposal.preview_token),
+                              spec(name), ActionStatus.APPLIED)
+    assert result.status is ActionStatus.APPLIED, result.message
+    expected = deepcopy(original)
+    expected["params"]["threshold"] = .94
+    assert element_binding(canvas.elements_cache[args["subject_id"]]) == expected
+    assert panel_configuration(panel) == before and not panel.submitted
+    assert preview(actions, args).status is ActionStatus.BLOCKED
+
+
+def test_threshold_edit_rejects_another_method(saved):
+    actions, _, args, binding, canvas = saved
+    kind = "cv.set_bound_template_threshold"
+    result = actions.dispatch(ActionRequest(kind, {**args, "threshold": .94}), spec(kind), ActionStatus.PREVIEW)
+    assert result.status is ActionStatus.BLOCKED
+    assert element_binding(canvas.elements_cache[args["subject_id"]]) == binding
+
+
+@pytest.mark.parametrize("value", [-0.01, 1.01, True, None, "0.91", float("nan")])
+def test_threshold_edit_rejects_bad_scores(saved, value):
+    actions, panel, args, binding, canvas = saved
+    from screen_selector.cv.reference_assets import PREFIX
+    binding.update(mode="Template-Match", ui_mode="single_method", pipeline={},
+                   params={"threshold": .78, "template_path": PREFIX + "f" * 64})
+    with pytest.raises(ValueError):
+        panel.mw.deferred_cv_binding.preview_template_threshold(args["subject_id"], binding, value)
+    assert element_binding(canvas.elements_cache[args["subject_id"]]) == binding
+
+
+def test_threshold_edit_has_no_effect_after_the_saved_reference_changes(saved, commands):
+    from screen_selector.cv.reference_assets import PREFIX
+    actions, _, args, binding, canvas = saved
+    kind = "cv.set_bound_template_threshold"
+    binding.update(mode="Template-Match", ui_mode="single_method", pipeline={},
+                   params={"threshold": .81, "template_path": PREFIX + "a" * 64})
+    args.update(threshold=.85, expected_binding_digest=binding_digest(binding),
+                expected_canvas_revision=commands.service.capture_turn_revision().digest)
+    offered = actions.dispatch(ActionRequest(kind, args), spec(kind), ActionStatus.PREVIEW)
+    assert offered.status is ActionStatus.PREVIEW
+    binding["params"]["template_path"] = PREFIX + "b" * 64
+    blocked = actions.dispatch(ActionRequest(kind, args, confirmed=True, preview_token=offered.preview_token),
+                               spec(kind), ActionStatus.APPLIED)
+    assert blocked.status is ActionStatus.BLOCKED
+    assert element_binding(canvas.elements_cache[args["subject_id"]]) == binding
+    assert not actions.previews._preview_transactions

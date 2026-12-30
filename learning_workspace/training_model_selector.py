@@ -69,8 +69,59 @@ _CATALOG_DISPLAY_SOURCES = (
     QT_TRANSLATE_NOOP("TrainingModelSelector", 'Улучшенная конфигурация Mask R-CNN для более точных масок.'),
     QT_TRANSLATE_NOOP("TrainingModelSelector", 'Универсальная instance-сегментация объектов с масками и рамками.'),
     QT_TRANSLATE_NOOP("TrainingModelSelector", 'Универсальные'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Модели для быстрых итераций, CPU и ограниченной видеопамяти.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Обучаются и запускаются быстрее, но могут хуже различать мелкие или похожие объекты.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Основной выбор для большинства задач без заранее известного узкого ограничения.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Требуют больше ресурсов, чем компактные модели, зато обычно дают более устойчивое качество.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Более тяжёлые модели для задач, где качество важнее времени обучения и размера.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Желательна CUDA; обучение, проверка и последующий запуск занимают больше памяти и времени.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Модели YOLO для быстрого обнаружения объектов или выделения их масок в реальном времени.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Быстрее тяжёлых двухстадийных моделей, но требуют отдельной оценки мелких и сильно перекрывающихся объектов.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Первый запуск, CPU, небольшие датасеты и частые эксперименты.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Может уступать более крупным моделям на мелких деталях и похожих классах.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Обычная классификация, когда MobileNet уже недостаточно точен.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Медленнее MobileNetV3; выигрыш зависит от объёма и качества разметки.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Качественное дообучение на GPU без перехода к очень крупным моделям.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Существенно тяжелее компактных моделей и менее удобен для CPU-инференса.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Финальные качественные варианты классификации при достаточной видеопамяти.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Официальные веса рассчитаны на крупный вход; обучение и инференс дороже.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Сравнимый отраслевой baseline и проекты, где важна узнаваемая архитектура.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Обычно тяжелее новых моделей с сопоставимым качеством.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Диагностика pipeline, воспроизводимые сравнения и очень малые задачи.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Качество часто ниже MobileNetV3 и EfficientNet при близкой стоимости.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Задачи, где полезна transformer-архитектура и доступно обучение на GPU.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Тяжелее компактных CNN и не гарантирует выигрыш относительно ConvNeXt на конкретном датасете.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Быстрые эксперименты, крупные объекты и ограниченные ресурсы.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Мелкие объекты и сложные сцены распознаёт хуже тяжёлого ResNet-50 V2.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Финальное обнаружение мелких и перекрывающихся объектов на GPU.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Большие веса, медленное обучение и высокая стоимость инференса.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Минимальный размер модели и быстрый инференс при крупных хорошо различимых объектах.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Референсная точность ниже более тяжёлых детекторов, особенно на мелких объектах.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Баланс качества и простой TorchVision-поставки без отдельного backend.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Тяжелее real-time моделей и требует больше памяти, чем мобильные варианты.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Сцены с разнообразными формами и как независимый одностадийный baseline.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Тяжёлый ResNet-50 backbone; практическое преимущество нужно подтверждать на своих данных.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Первое дообучение однопроходного детектора и устройства с ограниченными ресурсами.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Ниже запас точности на мелких и перекрывающихся объектах, чем у более крупных вариантов.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Основной real-time детектор, когда YOLO11n уже недостаточно точен.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Требует больше памяти и времени обучения, особенно на CPU.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Финальное дообучение real-time детектора при достаточной видеопамяти.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Существенно тяжелее YOLO11n/s и не предназначен для обычного CPU-обучения.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'GPU-обучение и сложные сцены, где качество важнее размера и задержки.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Очень тяжёлый для CPU; использует отдельную от YOLO схему preprocessing и postprocessing.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Основной проверенный вариант сегментации общего назначения.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Требовательна к памяти и заметно медленнее классификаторов.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Финальная сегментация сложных контуров при доступной CUDA.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Самая тяжёлая модель текущего каталога; CPU подходит лишь для проверки.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Первое дообучение масок YOLO и последующий быстрый инференс.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Полигонная обучающая материализация приближает сложные растровые маски.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Основной real-time сегментатор при доступной GPU.'),
+    QT_TRANSLATE_NOOP("TrainingModelSelector", 'Требует больше памяти и всё ещё обучается на полигонном представлении масок.'),
 )
 
+
+def _catalog_text(source: str) -> str:
+    return QCoreApplication.translate("TrainingModelSelector", source)
 
 
 def _model_help_content(model: TrainingModelDefinition) -> LearningHelpContent:
@@ -93,12 +144,12 @@ def _model_help_content(model: TrainingModelDefinition) -> LearningHelpContent:
         )
     return LearningHelpContent(
         model.display_name,
-        model.summary,
+        _catalog_text(model.summary),
         (
             QCoreApplication.translate(
                 "LearningMessages",
                 "Лучше всего подходит: {best_for}",
-            ).format(best_for=model.best_for),
+            ).format(best_for=_catalog_text(model.best_for)),
             QCoreApplication.translate(
                 "LearningMessages",
                 "Справочный результат официальных весов: {reference_metric}.",
@@ -110,7 +161,7 @@ def _model_help_content(model: TrainingModelDefinition) -> LearningHelpContent:
             QCoreApplication.translate(
                 "LearningMessages",
                 "Компромисс: {limitation}",
-            ).format(limitation=model.limitation),
+            ).format(limitation=_catalog_text(model.limitation)),
             license_summary,
         ),
         note,
@@ -119,10 +170,10 @@ def _model_help_content(model: TrainingModelDefinition) -> LearningHelpContent:
 
 def _group_help_content(group: TrainingModelGroupDefinition) -> LearningHelpContent:
     return LearningHelpContent(
-        group.display_name,
-        group.summary,
+        _catalog_text(group.display_name),
+        _catalog_text(group.summary),
         (
-            group.tradeoff,
+            _catalog_text(group.tradeoff),
             QCoreApplication.translate(
                 "LearningMessages",
                 "Группа не меняет задачу: классификация, детекция и сегментация показывают "
@@ -269,7 +320,7 @@ class TrainingModelCatalogDialog(QDialog):
             )
             if not group_models:
                 continue
-            group_item = QTreeWidgetItem((QCoreApplication.translate("TrainingModelSelector", group.display_name), ""))
+            group_item = QTreeWidgetItem((_catalog_text(group.display_name), ""))
             group_item.setData(0, Qt.ItemDataRole.UserRole, ("group", group.group_id))
             self.tree.addTopLevelItem(group_item)
             group_help = LearningHelpButton(
@@ -278,7 +329,7 @@ class TrainingModelCatalogDialog(QDialog):
                 tooltip=QCoreApplication.translate(
                     "LearningMessages",
                     "О группе «{display_name}»",
-                ).format(display_name=group.display_name),
+                ).format(display_name=_catalog_text(group.display_name)),
                 content_provider=lambda value=group: (
                     f"model_group_{value.group_id}",
                     _group_help_content(value),
@@ -322,7 +373,7 @@ class TrainingModelCatalogDialog(QDialog):
         suffix = QCoreApplication.translate("TrainingModelCatalogDialog", " · рекомендуется") if recommended else ""
         if self._is_additional_model(model) and model.architecture not in self._favorites:
             suffix += QCoreApplication.translate("TrainingModelCatalogDialog", " · расширенный каталог")
-        summary = QCoreApplication.translate("TrainingModelSelector", model.summary)
+        summary = _catalog_text(model.summary)
         return f"{model.display_name}{suffix}\n{summary}"
 
     def _is_additional_model(self, model: TrainingModelDefinition) -> bool:
@@ -335,12 +386,27 @@ class TrainingModelCatalogDialog(QDialog):
         for index in range(self.tree.topLevelItemCount()):
             group_item = self.tree.topLevelItem(index)
             group = training_model_group(str(group_item.data(0, Qt.ItemDataRole.UserRole)[1]))
-            group_item.setText(0, QCoreApplication.translate("TrainingModelSelector", group.display_name))
+            group_item.setText(0, _catalog_text(group.display_name))
+            group_hint = QCoreApplication.translate(
+                "LearningMessages", "О группе «{display_name}»"
+            ).format(display_name=group_item.text(0))
+            self._update_help_hint(group_item, group_hint)
             for child_index in range(group_item.childCount()):
                 item = group_item.child(child_index)
                 model = training_model_definition(self._task_ref, str(item.data(0, Qt.ItemDataRole.UserRole)[1]))
                 item.setText(0, self._model_item_text(model, recommended=bool(item.data(0, TRAINING_MODEL_RECOMMENDED_ROLE))))
+                model_hint = QCoreApplication.translate(
+                    "LearningMessages", "О модели {display_name}"
+                ).format(display_name=model.display_name)
+                self._update_help_hint(item, model_hint)
+        self._apply_filter(self.search_edit.text())
         self._refresh_availability()
+
+    def _update_help_hint(self, item: QTreeWidgetItem, hint: str) -> None:
+        button = self.tree.itemWidget(item, 1)
+        button.setToolTip(hint)
+        button.setAccessibleName(hint)
+        button.setAccessibleDescription(hint)
 
     def _refresh_availability(self) -> None:
         reason = self._unavailable_reason
@@ -384,7 +450,7 @@ class TrainingModelCatalogDialog(QDialog):
                 str(group_item.data(0, Qt.ItemDataRole.UserRole)[1])
             )
             group_match = query in (
-                f"{group.display_name} {group.summary} {group.tradeoff}".casefold()
+                f"{_catalog_text(group.display_name)} {_catalog_text(group.summary)} {_catalog_text(group.tradeoff)}".casefold()
             )
             visible_children = 0
             for child_index in range(group_item.childCount()):
@@ -395,9 +461,9 @@ class TrainingModelCatalogDialog(QDialog):
                     (
                         model.display_name,
                         model.architecture,
-                        model.summary,
-                        model.best_for,
-                        model.limitation,
+                        _catalog_text(model.summary),
+                        _catalog_text(model.best_for),
+                        _catalog_text(model.limitation),
                         model.reference_metric,
                     )
                 ).casefold()
@@ -419,10 +485,9 @@ class TrainingModelCatalogDialog(QDialog):
         )
         self.add_button.setEnabled(can_add)
         self.add_button.setText(
-            QCoreApplication.translate(
-                "TrainingModelCatalogDialog",
-                "Добавить в основной выбор" if can_add else "Уже в основном выборе",
-            )
+            QCoreApplication.translate("TrainingModelCatalogDialog", "Добавить в основной выбор")
+            if can_add
+            else QCoreApplication.translate("TrainingModelCatalogDialog", "Уже в основном выборе")
         )
         if model is None:
             if self._unavailable_reason:
@@ -437,8 +502,8 @@ class TrainingModelCatalogDialog(QDialog):
             return
         self.details_label.setText(
             f"<b>{model.display_name}</b> · {model.provider}<br>"
-            f"{model.best_for}<br>{model.reference_metric}<br>"
-            f"<i>{model.limitation}</i>"
+            f"{_catalog_text(model.best_for)}<br>{model.reference_metric}<br>"
+            f"<i>{_catalog_text(model.limitation)}</i>"
         )
 
     def _add_current(self) -> None:
@@ -683,7 +748,7 @@ class TrainingModelSelector(QGroupBox):
         self.group_combo.clear()
         for group in TRAINING_MODEL_GROUPS:
             if any(model.group_id == group.group_id for model in models):
-                self.group_combo.addItem(QCoreApplication.translate("TrainingModelSelector", group.display_name), group.group_id)
+                self.group_combo.addItem(_catalog_text(group.display_name), group.group_id)
         self.group_combo.setCurrentIndex(
             max(0, self.group_combo.findData(target.group_id))
         )
@@ -708,7 +773,7 @@ class TrainingModelSelector(QGroupBox):
             self.model_combo.addItem(label, model.architecture)
             self.model_combo.setItemData(
                 self.model_combo.count() - 1,
-                QCoreApplication.translate("TrainingModelSelector", model.summary),
+                _catalog_text(model.summary),
                 Qt.ItemDataRole.ToolTipRole,
             )
         target_index = self.model_combo.findData(target_architecture)
@@ -723,7 +788,7 @@ class TrainingModelSelector(QGroupBox):
     def _retranslate_catalog_projection(self):
         for index in range(self.group_combo.count()):
             group = training_model_group(str(self.group_combo.itemData(index)))
-            self.group_combo.setItemText(index, QCoreApplication.translate("TrainingModelSelector", group.display_name))
+            self.group_combo.setItemText(index, _catalog_text(group.display_name))
         for index in range(self.model_combo.count()):
             model = training_model_definition(self._task_ref, str(self.model_combo.itemData(index)))
             label = model.display_name
@@ -733,11 +798,11 @@ class TrainingModelSelector(QGroupBox):
             if recommended:
                 label += QCoreApplication.translate("TrainingModelSelector", " · рекомендуется")
             self.model_combo.setItemText(index, label)
-            self.model_combo.setItemData(index, QCoreApplication.translate("TrainingModelSelector", model.summary), Qt.ItemDataRole.ToolTipRole)
+            self.model_combo.setItemData(index, _catalog_text(model.summary), Qt.ItemDataRole.ToolTipRole)
         if self.architecture:
             model = training_model_definition(self._task_ref, self.architecture)
             group = training_model_group(model.group_id)
-            self.summary_label.setText(f"<b>{model.display_name}</b> · {QCoreApplication.translate('TrainingModelSelector', group.display_name)}<br>" + QCoreApplication.translate("TrainingModelSelector", model.summary))
+            self.summary_label.setText(f"<b>{model.display_name}</b> · {_catalog_text(group.display_name)}<br>" + _catalog_text(model.summary))
 
     def _on_group_changed(self, _index: int) -> None:
         self._populate_models()
@@ -751,8 +816,8 @@ class TrainingModelSelector(QGroupBox):
         model = training_model_definition(self._task_ref, self.architecture)
         group = training_model_group(model.group_id)
         self.summary_label.setText(
-            f"<b>{model.display_name}</b> · {QCoreApplication.translate('TrainingModelSelector', group.display_name)}<br>"
-            + QCoreApplication.translate("TrainingModelSelector", model.summary)
+            f"<b>{model.display_name}</b> · {_catalog_text(group.display_name)}<br>"
+            + _catalog_text(model.summary)
         )
         self.model_help_button.setEnabled(True)
         selection = (self._task_ref, model.architecture)

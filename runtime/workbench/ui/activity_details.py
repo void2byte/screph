@@ -124,7 +124,7 @@ class ActivityDetails(QTreeWidget):
                     add(self.tr("Проверка №{n}").format(n=e["seq"]), data)
         if a.page["omitted"]:
             add(self.tr("Пропущено в середине"), a.page["omitted"])
-        add(self.tr("Запуск"), a.view.run_id)
+        add(self.tr("Запуск"), a.run_id)
         add(self.tr("Шаг"), a.step_id)
         add(self.tr("Сеанс"), a.binding.get("session_id"))
         add(self.tr("События"), a.page["events"])

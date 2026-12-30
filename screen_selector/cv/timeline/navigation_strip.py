@@ -3,16 +3,21 @@ from __future__ import annotations
 import math
 from dataclasses import replace
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFontMetrics, QImage, QPaintEvent, QPainter, QPen, QPolygonF
-from PySide6.QtWidgets import QSizePolicy
+from PySide6.QtWidgets import QSizePolicy, QToolTip
 
+from ui_common.agent_glow import draw_agent_border, draw_agent_cursor
+
+from .agent_marks import PlacedAgentMark, TimelineAgentMark, draw_agent_marks, place_agent_marks
 from .time_projection import uses_source_clock
 from .timeline_canvas import TimelineCanvas
 from .compact_markers import compact_frame_landmarks
 
 
 class TimelineNavigationStrip(TimelineCanvas):
+    agent_mark_activated = Signal(str)  # the key of the agent whose mark was clicked
+
     _ACTION_CV_COLORS = {
         "muted": "#64748b",
         "neutral": "#475569",
@@ -29,6 +34,7 @@ class TimelineNavigationStrip(TimelineCanvas):
         self._compact_mode = False
         self._collapsed = False
         self._clip_spans = ()
+        self._agent_marks: tuple[TimelineAgentMark, ...] = ()
         self._scope_total_count = 0
         self._scope_hidden_playhead = False
         self._action_cv_pulse_on = False
@@ -122,26 +128,26 @@ class TimelineNavigationStrip(TimelineCanvas):
         rect = self._timeline_rect()
         return rect if self._collapsed else rect.adjusted(0, self._ruler_height(), 0, 0)
 
-    def _should_scrub_on_press(self, event) -> bool:
-        if super()._should_scrub_on_press(event):
-            return True
+    def _on_ruler(self, position: QPointF) -> bool:
         rect = self._timeline_rect()
-        if self._collapsed or not rect.contains(event.position()):
-            return False
-        return self._on_ruler_or_cursor(event)
+        return (not self._collapsed and rect.contains(position)
+                and position.y() <= rect.top() + self._ruler_height())
 
-    def _on_ruler_or_cursor(self, event) -> bool:
-        rect = self._timeline_rect()
-        if self._collapsed or not rect.contains(event.position()):
+    def _on_insertion_cursor(self, position: QPointF) -> bool:
+        # The short mark in the ruler has no drag handle over the thumbnails.
+        if self._collapsed or self._cursor_accent != "gap":
             return False
+        rect = self._timeline_rect()
+        if not rect.contains(position) or self._agent_mark_at(position) is not None:
+            return False
+        cursor_x = self._cursor_line_x(rect)
+        return cursor_x is not None and abs(position.x() - cursor_x) <= 5
+
+    def _cursor_line_x(self, rect: QRectF) -> float | None:
         cursor_x = self.gap_x(self._cursor_gap)
-        return (event.position().y() <= rect.top() + self._ruler_height()
-                or (cursor_x is not None and abs(event.position().x() - cursor_x) <= 5))
-
-    def _scrubs_boundaries(self, event) -> bool:
-        # The ruler and the cursor itself name a place between frames; a
-        # thumbnail names a frame. Alt-scrub over thumbnails keeps naming frames.
-        return self._on_ruler_or_cursor(event)
+        if cursor_x is None:
+            return None
+        return max(rect.left() + 1.0, min(cursor_x, rect.right() - 1.0))
 
     def _compact_count_rect(self) -> QRectF:
         rect = self._timeline_rect()
@@ -172,6 +178,7 @@ class TimelineNavigationStrip(TimelineCanvas):
             "Нажмите точку для перехода к кадру. "
             "При плотной последовательности увеличьте масштаб, чтобы видеть отдельные кадры."
         ))
+        parts += [mark.description for mark in self._agent_marks]
         self.setAccessibleDescription(" ".join(parts))
 
     def set_frame_count(self, frame_count: int) -> None:
@@ -204,7 +211,76 @@ class TimelineNavigationStrip(TimelineCanvas):
                 "markers": [{"frame": frame, "x": self._x_from_frame(frame),
                              "y": rect.center().y()} for frame in landmarks.frames] if landmarks else []}
 
+    # -- agents
+
+    def set_agent_marks(self, marks) -> None:
+        """The frames the agents read. The strip keeps its frame, viewport and selection."""
+        marks = tuple(marks)
+        if marks != self._agent_marks:
+            self._agent_marks = marks
+            self._update_compact_accessibility()
+            self.update()
+
+    def placed_agent_marks(self) -> tuple[PlacedAgentMark, ...]:
+        marks = [mark for mark in self._agent_marks if self._frame_projection.contains(mark.frame)]
+        if not marks:
+            return ()
+        rect = self._timeline_rect()
+        area = rect.adjusted(1, 0, -1, 0) if self._collapsed else rect.adjusted(
+            2, self._ruler_height() + 4, -2, -2 - self._annotation_label_height())
+        return place_agent_marks(marks, area, self._effective_visible_range(), self._agent_badge_center, self.font())
+
+    def _agent_badge_center(self, mark: TimelineAgentMark, width: float) -> float:
+        rect = self._timeline_rect()
+        x = self._x_from_frame(mark.frame)
+        if self._collapsed or self._pixels_per_frame(rect) < self._individual_cell_width(rect):
+            # A centred badge would completely obscure the cursor on the compact strip.
+            if mark.focused:
+                delta = width / 2 + 5.
+                return x + delta if x + delta + width / 2 <= rect.right() else x - delta
+            return x
+        cell = self.frame_marker_rect(mark.frame)
+        space = (cell.width() - self._thumbnail_width(rect)) / 2
+        if space >= width + 6.:
+            return x + (self._thumbnail_width(rect) + width) / 2 + 3.
+        return x
+
+    def _agent_frame(self) -> int | None:
+        start, end = self._effective_visible_range()
+        return next((mark.frame for mark in self._agent_marks if mark.focused
+                     and start <= mark.frame <= end and self._frame_projection.contains(mark.frame)), None)
+
+    def _agent_mark_at(self, position) -> TimelineAgentMark | None:
+        return next((item.mark for item in reversed(self.placed_agent_marks()) if item.rect.contains(position)), None)
+
+    def _click_agent_mark(self, pressed, released, modifiers) -> bool:
+        mark = self._agent_mark_at(released)
+        if mark is None or modifiers != Qt.KeyboardModifier.NoModifier or self._agent_mark_at(pressed) != mark:
+            return False
+        self.agent_mark_activated.emit(mark.key)
+        return True
+
+    def _on_overlay_clicked(self, global_position, modifiers) -> None:
+        position = self.mapFromGlobal(global_position)
+        if not self._click_agent_mark(position, position, modifiers):
+            super()._on_overlay_clicked(global_position, modifiers)
+
+    def event(self, event):
+        if event.type() == QEvent.Type.ToolTip:
+            mark = self._agent_mark_at(QPointF(event.pos()))
+            if mark is not None:
+                QToolTip.showText(event.globalPos(), mark.description, self)
+                return True
+        return super().event(event)
+
     def mouseReleaseEvent(self, event):
+        # A press on a mark still starts a selection when the pointer moves on; only a click belongs to the mark.
+        if (self._pending_left_press and event.button() == Qt.MouseButton.LeftButton
+                and self._press_position is not None
+                and self._click_agent_mark(self._press_position, event.position(), event.modifiers())):
+            self._reset_pointer_interaction_state()
+            event.accept()
+            return
         # Pixel interpolation is intentionally coarse for a dense sequence.
         # A click on a displayed dot resolves its exact frame; a drag continues
         # through the existing range-selection path without snapping.
@@ -342,13 +418,16 @@ class TimelineNavigationStrip(TimelineCanvas):
         right = self._edge_x(frame_index + 1)
         return QRectF(left, rect.top() + 1, max(0, right - left), max(1, rect.height() - 2))
 
+    def current_frame_rect(self) -> QRectF:
+        return self.frame_marker_rect(self._current_frame)
+
     def _individual_cell_width(self, rect: QRectF) -> float:
         """The narrowest frame cell that still shows that frame's own image."""
         return max(40.0, self._thumbnail_width(rect) * 0.45)
 
     @staticmethod
-    def _draw_thumbnail(painter: QPainter, tile_rect: QRectF, image: QImage, *, centered: bool = True) -> None:
-        """The image in its tile with its proportions kept.
+    def _draw_thumbnail(painter: QPainter, tile_rect: QRectF, image: QImage, *, centered: bool = True) -> QRectF:
+        """Draw the image with its proportions kept and return the exact painted bounds.
 
         The tile is filled with the middle of the image while at least half of
         it stays visible. A very different shape (a tall or a banner-like
@@ -356,7 +435,7 @@ class TimelineNavigationStrip(TimelineCanvas):
         the left edge where the tile starts a run of frames.
         """
         if image.width() <= 0 or image.height() <= 0 or tile_rect.width() <= 0 or tile_rect.height() <= 0:
-            return
+            return QRectF()
         shape = (tile_rect.width() / tile_rect.height()) / (image.width() / image.height())
         if 0.5 <= shape <= 2.0:
             if shape < 1.0:  # the tile is narrower than the image: its sides are cut
@@ -366,11 +445,13 @@ class TimelineNavigationStrip(TimelineCanvas):
                 visible = image.height() / shape
                 source = QRectF(0, (image.height() - visible) / 2, image.width(), visible)
             painter.drawImage(tile_rect, image, source)
-            return
+            return tile_rect
         scale = min(tile_rect.width() / image.width(), tile_rect.height() / image.height())
         width, height = image.width() * scale, image.height() * scale
         left = tile_rect.center().x() - width / 2 if centered else tile_rect.left()
-        painter.drawImage(QRectF(left, tile_rect.center().y() - height / 2, width, height), image)
+        bounds = QRectF(left, tile_rect.center().y() - height / 2, width, height)
+        painter.drawImage(bounds, image)
+        return bounds
 
     def _frame_runs(self, rect: QRectF, first: int, last: int, stride: float) -> list[tuple[int, float, float]]:
         """Runs of whole frame cells, each at least one thumbnail wide.
@@ -813,8 +894,12 @@ class TimelineNavigationStrip(TimelineCanvas):
             painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
             rect = self._timeline_rect()
+            agent = self._agent_frame()
             if self._collapsed:
                 self._draw_compact_navigation(painter, rect)
+                if agent is not None:
+                    draw_agent_cursor(painter, rect, self._x_from_frame(agent))
+                draw_agent_marks(painter, self.placed_agent_marks(), self.palette(), self.font())
                 return
             action_cv_highlights = self._action_cv_frame_highlights()
             self._sync_action_cv_pulse_timer(bool(action_cv_highlights))
@@ -829,6 +914,7 @@ class TimelineNavigationStrip(TimelineCanvas):
             self._draw_ruler(painter, rect)
 
             tiles = self._tile_frames(rect)
+            agent_tile = QRectF()
             if self._frame_count > 0 and self._thumbnail_source_ready():
                 has_loading_tiles = any(
                     self._thumbnail_load_state(frame_index) == "loading"
@@ -838,9 +924,10 @@ class TimelineNavigationStrip(TimelineCanvas):
                 painter.setClipRect(rect.adjusted(1.0, 1.0, -1.0, -1.0))
                 individual = self._pixels_per_frame(rect) >= self._individual_cell_width(rect)
                 for tile_rect, frame_index in tiles:
+                    painted = tile_rect  # A loading tile already has its own bounds at individual scale.
                     image = self._get_thumbnail(frame_index, rect)
                     if image is not None and not image.isNull():
-                        self._draw_thumbnail(painter, tile_rect, image, centered=individual)
+                        painted = self._draw_thumbnail(painter, tile_rect, image, centered=individual)
                     else:
                         state = self._thumbnail_load_state(frame_index)
                         if state == "loading":
@@ -849,6 +936,8 @@ class TimelineNavigationStrip(TimelineCanvas):
                             self._draw_failed_thumbnail(painter, tile_rect)
                         else:
                             self._draw_missing_thumbnail(painter, tile_rect)
+                    if individual and frame_index == agent:
+                        agent_tile = painted
                 painter.setClipping(False)
             else:
                 self._sync_loading_pulse_timer(False)
@@ -884,6 +973,12 @@ class TimelineNavigationStrip(TimelineCanvas):
                     painter.drawRoundedRect(selection_rect, 4.0, 4.0)
 
             self._draw_frame_focus(painter, rect)
+            if agent is not None:
+                if agent_tile.width() >= 16. and agent_tile.height() >= 10.:
+                    draw_agent_border(painter, agent_tile, 6.)
+                else:
+                    draw_agent_cursor(painter, self._selection_overlay_rect(), self._x_from_frame(agent))
+            draw_agent_marks(painter, self.placed_agent_marks(), self.palette(), self.font())
             self._draw_insertion_cursor(painter, rect)
 
     def hidden_gaps(self) -> tuple[tuple[float, int], ...]:
@@ -968,10 +1063,9 @@ class TimelineNavigationStrip(TimelineCanvas):
         line across the whole strip; after a frame was chosen the cursor
         stays as a thin mark in the ruler at that frame's right edge.
         """
-        cursor_x = self.gap_x(self._cursor_gap)
+        cursor_x = self._cursor_line_x(rect)
         if cursor_x is None:
             return
-        cursor_x = max(rect.left() + 1.0, min(cursor_x, rect.right() - 1.0))
         accented = self._cursor_accent == "gap"
         color = QColor(self.palette().highlight().color())
         if not accented:

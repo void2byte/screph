@@ -71,6 +71,7 @@ def run_text_ocr(
     *,
     timeout_sec: float = 30.0,
     neural_recognizer=None,
+    service_recognizer=None,
 ) -> Tuple[np.ndarray, List[np.ndarray], Dict[str, Any], QImage]:
     timeout_sec = float(timeout_sec)
     if not math.isfinite(timeout_sec) or timeout_sec <= 0:
@@ -102,7 +103,10 @@ def run_text_ocr(
             return mask, [], {"error": f"Unknown OCR backend: {params.backend}",
                               "error_code": "ocr_backend_invalid"}, numpy_mask_to_qimage(mask)
         from .neural_runner import run_neural_ocr
-        return run_neural_ocr(roi_img, params, panel, timeout_sec=timeout_sec, recognizer=neural_recognizer)
+        if service_recognizer is not None and (panel is not None or neural_recognizer is not None):
+            raise ValueError("A service recognizer owns its own OCR settings")
+        return run_neural_ocr(roi_img, params, panel, timeout_sec=timeout_sec, recognizer=neural_recognizer,
+                              service_recognizer=service_recognizer)
 
     ocr_settings = text_ocr_settings_for_panel(panel)
     tesseract_path = ocr_settings.tesseract_path

@@ -7,7 +7,7 @@ from PySide6.QtCore import QCoreApplication
 
 from copy import deepcopy
 from dataclasses import dataclass, replace
-from typing import Any, Mapping
+from typing import TYPE_CHECKING, Any, Mapping
 import uuid
 import time
 
@@ -18,9 +18,13 @@ from ..adapters.workspace_presentation import WORKSPACE_VIEW
 from ..adapters.user_input import REQUEST_USER_INPUT_ACTION
 from ..conversations.subject import concerns_canvas, follows_selection
 from ..settings_access import agent_refusal, agent_refusal_text
+from .pending_previews import works_on_shown_frame
 from .task_grant import full_task_access
 from .transient_images import (
     IMAGE_MODES, MESSAGE_PICTURE, AgentImageError, AgentTransientImage, approved_image_refs)
+
+if TYPE_CHECKING:
+    from screen_selector.capture.domain.temporal_identity import TimelinePlacement
 
 
 class ToolCallCancelled(RuntimeError):
@@ -56,6 +60,8 @@ class ToolExecution:
     images: tuple[AgentTransientImage, ...] = ()
     # False: the pixels were read for this call, so a stale attachment of the turn does not refuse them.
     images_from_attachments: bool = True
+    # GUI-only metadata of a pending read. It never enters the tool payload.
+    frame_placement: TimelinePlacement | None = None
 
 
 def _always_loaded(spec) -> bool:
@@ -84,7 +90,7 @@ def available_task_actions(runtime, request, context, *, include_user_disabled=F
         and not isinstance(runtime.action_router.adapters[spec.adapter_key], MissingAttachmentAgentAdapter)
         and competence != "model_training"
         and (spec.adapter_key != "canvas_regions" or bool(canvas_frame_ids))
-        and (spec.kind not in {"canvas.inspect_crop", "canvas.create_feature", "cv.set_reference_image"} or bool(canvas_frame_ids))
+        and (spec.kind not in {"canvas.inspect_crop", "canvas.create_feature", "canvas.refresh_feature_assets", "cv.set_reference_image"} or bool(canvas_frame_ids))
         and (spec.kind != "cv.inspect_run_image" or bool(canvas_frame_ids))
         and (spec.kind != "cv.sequence.inspect_frame" or bool(sequence_frame_ids))
         and (spec.adapter_key not in {"learning_dataset", "cv_auto_tune"} or runtime.action_router.adapters[spec.adapter_key].available)
@@ -302,6 +308,9 @@ class AgentToolSession:
                              else owner.require_turn_revision)
                     try:
                         check(self._turn_revisions[owner_key])
+                        if (owner_key == "selector_commands" and works_on_shown_frame(kind)
+                                and spec.risk_level != ActionRiskLevel.READ_ONLY):
+                            owner.require_turn_frame(self._turn_revisions[owner_key])
                     except ElementCommandError as exc:
                         from ..adapters.selector_commands import element_command_error_message
                         return _blocked(f"agent.canvas.{exc.code}", element_command_error_message(exc))
@@ -334,15 +343,12 @@ class AgentToolSession:
             image_id = arguments.get("image_id") if kind.endswith("inspect_frame") else arguments.get("seed_image_id")
             if image_id not in self._sequence_frame_ids:
                 return _blocked("agent.image_not_from_this_turn", "Use a sequence image explicitly attached and consented for this task.")
-        if kind == "cv.create_graph_draft":
-            for node in arguments.get("nodes", ()):
+        if kind in {"cv.create_graph_draft", "cv.patch_graph_spec"}:
+            for node in arguments.get("nodes" if kind == "cv.create_graph_draft" else "operations", ()):
                 if isinstance(node, dict) and "seed_bbox" in dict(node.get("params") or {}):
                     self.validate_images()
                     if node.get("seed_image_id") not in self._sequence_frame_ids:
                         return _blocked("agent.image_not_from_this_turn", "A temporal graph seed requires an approved sequence frame ID on its node.")
-        if kind == "cv.patch_graph_spec" and any("seed_bbox" in dict(op.get("params") or {})
-                                                for op in arguments.get("operations", ()) if isinstance(op, dict)):
-            return _blocked("agent.sequence.graph_seed_read_required", "Recreate the seeded graph draft with seed_image_id to change its seed; other graph edits remain available.")
         if kind == "cv.inspect_run_image":
             self.validate_images()
             from ..adapters.cv_run_images import MAX_RUN_IMAGES_PER_TURN
@@ -352,7 +358,7 @@ class AgentToolSession:
                 return _blocked("agent.cv.image_budget_exceeded", "The CV image budget for this turn has been reached.")
         if kind == "cv.set_input_scope" and arguments.get("expected_revision") not in self._cv_workflow_revisions:
             return _blocked("agent.cv.workflow_read_required", "Read cv.inspect_workflow in this turn before changing its input scope.")
-        if kind in {"canvas.inspect_crop", "canvas.create_feature", "cv.set_reference_image"}:
+        if kind in {"canvas.inspect_crop", "canvas.create_feature", "canvas.refresh_feature_assets", "cv.set_reference_image"}:
             self.validate_images()
             image_id = arguments.get("image_id")
             if not isinstance(image_id, str):
@@ -374,13 +380,13 @@ class AgentToolSession:
         if kind in {"canvas.undo", "canvas.redo"} and (
                 arguments.get("history_ref"), arguments.get("expected_revision")) not in self._canvas_history_reads:
             return _blocked("agent.canvas.history_read_required", "Read canvas.inspect_history in this turn before proposing a history step.")
-        if kind in {"cv.apply_result_regions", "cv.assign_current_workflow", "cv.inspect_bound_workflow", "cv.restore_bound_workflow", "cv.set_reference_image"} and arguments.get("expected_canvas_revision") not in self._canvas_object_revisions:
+        if kind in {"cv.apply_result_regions", "cv.assign_current_workflow", "cv.inspect_bound_workflow", "cv.restore_bound_workflow", "cv.set_bound_template_threshold", "cv.set_reference_image"} and arguments.get("expected_canvas_revision") not in self._canvas_object_revisions:
             return _blocked("agent.canvas.object_read_required", "Read canvas.inspect_objects in this turn before proposing a change.")
         if kind == "capture.author_timeline_selection" and arguments.get("expected_revision") not in self._timeline_revisions:
             return _blocked("agent.timeline.read_required", "Read capture.inspect_timeline in this turn before proposing a change.")
         if kind in {"cv.assign_current_workflow", "cv.set_reference_image"} and arguments.get("expected_cv_revision") not in self._cv_workflow_revisions:
             return _blocked("agent.cv.workflow_read_required", "Read cv.inspect_workflow in this turn before changing its scheme or reference.")
-        if kind == "cv.restore_bound_workflow":
+        if kind in {"cv.restore_bound_workflow", "cv.set_bound_template_threshold"}:
             if arguments.get("expected_cv_revision") not in self._cv_workflow_revisions:
                 return _blocked("agent.cv.workflow_read_required", "Read cv.inspect_workflow in this turn before restoring a saved scheme.")
             binding_read = (arguments.get("subject_id"), arguments.get("expected_binding_digest"),
@@ -464,8 +470,10 @@ class AgentToolSession:
         if (kind in {"camera.research_search", "camera.research_read"} and result.status == ActionStatus.APPLIED
                 and output.get("state") == "pending" and output.get("job_id")):
             self._pending_research_reads.add(output["job_id"])
+        placement = None
         if kind == "capture.read_frame" and result.status == ActionStatus.APPLIED:
             self._pending_frame_reads.add(output["read_id"])
+            placement = self._adapters["capture"].frame_read_placement(output["read_id"])
         if is_read or direct_demo:
             if kind == "workspace.drafts.inspect" and result.status == ActionStatus.APPLIED:
                 if isinstance(output.get("workspace_ref"), str) and isinstance(output.get("revision"), str):
@@ -577,7 +585,8 @@ class AgentToolSession:
                     canvas_revision=revision.digest if revision is not None else "",
                 )
             omitted = int(kind in OBSERVATION_TOOLS and result.status == ActionStatus.APPLIED and not observations)
-            return ToolExecution(payload, observations=observations, omitted_observations=omitted)
+            return ToolExecution(payload, observations=observations, omitted_observations=omitted,
+                                 frame_placement=placement)
         if result.status != ActionStatus.PREVIEW or not result.preview_token:
             return ToolExecution(payload)
         self._tokens.append((result.preview_token, spec.adapter_key))
@@ -610,7 +619,7 @@ class AgentToolSession:
         if len(self._frame_ids) != len(self.request.transient_images):
             raise AgentImageError("agent.image_consent_required")
         for image in self.request.transient_images:
-            self.runtime.require_current_canvas_frame(image)
+            self.runtime.require_delivered_image(image)
         return ToolExecution({"status": "applied"})
 
     def cancel(self) -> None:

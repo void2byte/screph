@@ -86,6 +86,15 @@ def test_adapter_cross_scope_token_and_original_owner():
     assert a.applied == ["A"] and b.applied == []
 
 
+def test_open_chat_takes_an_earlier_refusal_from_under_its_button(host):
+    _parent, _settings, opener = host
+    window, said = opener(Target()), []
+    window._roi_panel.processing_agent_controls = SimpleNamespace(
+        set_quick_status=lambda text, busy=False: said.append(text))
+    assert opener(Target()) is window
+    assert said and said[-1] == ""
+
+
 def test_open_reopen_new_history_bound_to_roi(host):
     parent,settings,opener = host
     a,b=Target(),Target("B")
@@ -482,8 +491,9 @@ def test_standard_image_only_chat_proposal_autoapply_waits_for_owned_receipt(hos
         assert len(calls)==2 and target.applied == ["A"]
         assert window._task_state.phase == "awaiting_job"
         window.conversations.refresh()
-        assert not window.views.history_panel.new_button.isEnabled()
-        assert window.views.history_panel.image_entries.isEnabled()  # another dialogue may be read meanwhile
+        dialogues = window.views.history_panel.list
+        assert not dialogues.new_button.isEnabled()
+        assert dialogues.tree.isEnabled()  # another dialogue may be read meanwhile
         for key in target.jobs:
             target.jobs[key]="completed"
         window._delegated_execution.waiter._poll()

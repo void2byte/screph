@@ -15,13 +15,16 @@ def test_worker_completion_channel_deleted_during_operation_is_safe(qtbot):
     from shiboken6 import delete, isValid
     from ui_common.agent_skills_view import _Job
 
+    delivered = []
+
     def operation():
-        delete(job.signals)
+        delete(job.result)
         return {"skills": []}
 
-    job = _Job(1, "catalog", operation)
+    job = _Job(1, "catalog", operation, delivered.append)
     job.run()
-    assert not isValid(job.signals)
+    assert not isValid(job.result)
+    assert not delivered
 
 
 class SkillsService:
@@ -153,6 +156,7 @@ def test_parent_destruction_cancels_inflight_job(qtbot):
     service.release = Event()
     parent = QWidget()
     dialog = SkillsDialog(service, parent, ports=skills_browser_ports())
+    dialog.show()
     qtbot.waitUntil(service.started.is_set)
     destroyed = []
     dialog.destroyed.connect(lambda: destroyed.append(True))
@@ -177,6 +181,7 @@ def test_old_preview_cannot_replace_new_selection(qtbot):
     service.preview_skill = read
     dialog = SkillsDialog(service, ports=skills_browser_ports())
     qtbot.addWidget(dialog)
+    dialog.show()
     qtbot.waitUntil(started.is_set)
     dialog.skills_list.setCurrentRow(1)
     qtbot.waitUntil(lambda: "beta" in dialog.preview.toPlainText())

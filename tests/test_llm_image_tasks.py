@@ -194,31 +194,17 @@ def test_catalog_includes_custom_connections_and_keeps_models_on_partial_refresh
     service = SimpleNamespace(
         settings_manager=object(),
         list_profiles=lambda: tuple(profiles.values()),
-        get_api_key=lambda _: "test-only-key",
+        profile_has_api_key=lambda profile_id: profile_id in profiles,
         get_profile=profiles.__getitem__,
     )
     account = SimpleNamespace(
-        source="chatgpt_account",
-        profile_id="account",
-        model_id="vision-account",
-        display_label="Account",
+        snapshot=SimpleNamespace(
+            authenticated=True,
+            models=(SimpleNamespace(id="vision-account", label="Vision", modalities=("text", "image")),),
+        )
     )
-    monkeypatch.setattr(
-        task_models.LLMConnectionService,
-        "list_available_models",
-        lambda *a, **kw: [account],
-    )
-    monkeypatch.setattr(
-        task_models,
-        "get_chatgpt_service",
-        lambda _: SimpleNamespace(
-            snapshot=SimpleNamespace(
-                models=(
-                    SimpleNamespace(id="vision-account", modalities=("text", "image")),
-                )
-            )
-        ),
-    )
+    monkeypatch.setattr("llm.core.connections.get_chatgpt_service", lambda _: account)
+    monkeypatch.setattr(task_models, "get_chatgpt_service", lambda _: account)
     refreshed = []
 
     def refresh(self, profile):
@@ -230,8 +216,8 @@ def test_catalog_includes_custom_connections_and_keeps_models_on_partial_refresh
     monkeypatch.setattr(task_models.LLMModelCatalogService, "list_models", refresh)
     catalog = task_models.discover_task_models(service, refresh=True)
     by_id = {(row.profile_id, row.model_id): row for row in catalog.models}
-    assert by_id["account", "vision-account"].accepts_images
-    assert not by_id["account", "vision-account"].generates_images
+    assert by_id["chatgpt_account", "vision-account"].accepts_images
+    assert not by_id["chatgpt_account", "vision-account"].generates_images
     assert by_id["custom", "gpt-image-2.5-flare"].generates_images
     assert by_id["offline", "openai/gpt-4o"].accepts_images
     assert catalog.failed_profiles == ("offline",)

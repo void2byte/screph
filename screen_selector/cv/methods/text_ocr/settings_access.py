@@ -14,6 +14,7 @@ from screen_selector.cv.settings_boundary import CVSettingsBoundary
 from screen_selector.cv.settings_schema import CV_USER_DEFAULTS
 from settings_core.stores import get_nested
 from screph_process.messages import QT_TRANSLATE_NOOP, translate
+from vision.recognition_options import REUSE_DEFAULTS
 
 STORE_NAME = "TextOCRSettings"
 IN_MEMORY_PATH = "<in-memory:screen_selector.cv.text_ocr>"
@@ -77,7 +78,6 @@ def _read_setting(
             )
         ),
         report_missing_backend=False,
-        retry_without_expected_type_on_type_error=True,
     )
     return str(value or "")
 
@@ -195,6 +195,14 @@ class OCRServerSettings:
     allowed_clients: str = ""
     projects: str = ""
     autostart: bool = False
+    reuse_position: bool = REUSE_DEFAULTS["reuse_position"]
+    reuse_misses: bool = REUSE_DEFAULTS["reuse_misses"]
+    reuse_text: bool = REUSE_DEFAULTS["reuse_text"]
+    send_tracked_crop: bool = REUSE_DEFAULTS["send_tracked_crop"]
+    tracked_crop_percent: int = REUSE_DEFAULTS["tracked_crop_percent"]
+    reuse_ttl_s: int = REUSE_DEFAULTS["reuse_ttl_s"]
+    reuse_entries: int = REUSE_DEFAULTS["reuse_entries"]
+    reuse_mib: int = REUSE_DEFAULTS["reuse_mib"]
 
 
 def _typed(settings_manager, key, expected_type):
@@ -220,6 +228,10 @@ def ocr_server_settings(settings_manager: Any) -> OCRServerSettings:
         allowed_clients=str(_typed(settings_manager, OCR_SERVER_PREFIX + "allowed_clients", str) or ""),
         projects=str(_typed(settings_manager, OCR_SERVER_PREFIX + "projects", str) or ""),
         autostart=bool(_typed(settings_manager, OCR_SERVER_PREFIX + "autostart", bool)),
+        **{
+            name: _typed(settings_manager, OCR_SERVER_PREFIX + name, type(default))
+            for name, default in REUSE_DEFAULTS.items()
+        },
     )
 
 

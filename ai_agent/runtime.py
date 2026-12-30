@@ -9,6 +9,8 @@ from datetime import datetime, timezone
 from time import monotonic
 from typing import Any, Callable, Mapping
 
+from screph_process.messages import translate
+
 from .application.task_routes import route_user_task
 from .application.task_responses import _unsupported_task_response
 from .intents.common import _safe_int
@@ -365,10 +367,9 @@ class AIAgentRuntime:
             if result.status is not ActionStatus.PREVIEW:
                 return replace(
                     response,
-                    answer=(
-                        f"{response.answer}\n\nPreview заблокирован: "
-                        f"{result.message or result.error_code}"
-                    ),
+                    answer=translate(
+                        "AgentMessages", "{answer}\n\nПредпросмотр заблокирован: {reason}"
+                    ).format(answer=response.answer, reason=result.message or result.error_code),
                     proposed_actions=(),
                     diagnostics={
                         **dict(response.diagnostics or {}),
@@ -1048,6 +1049,12 @@ class AIAgentRuntime:
     def capture_canvas_frame(self):
         self._require_canvas_image_policy()
         return self.canvas_frame_attachment.capture()
+
+    def require_delivered_image(self, image):
+        """What the agent was given. A frame of Canvas stays valid while the person looks at another one."""
+        if image.source.get("kind") == "canvas":
+            return self._require_canvas_image_policy()
+        self.require_current_canvas_frame(image)
 
     def require_current_canvas_frame(self, image):
         from .chat.transient_images import MESSAGE_PICTURE

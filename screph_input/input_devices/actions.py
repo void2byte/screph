@@ -11,10 +11,11 @@ import time
 from .capabilities import MODIFIER_RELEASE_S, MODIFIER_SETTLE_S, click_modifiers, integer, nonnegative_seconds, positive_factor
 from .errors import InputCancelled, InputEmulationError, InputTargetChanged
 from .keyboard_operations import _get_typing_speed_for_char, _get_typo_for_char, _should_make_typo
-from .mouse_operations import _get_random_point_in_area, parse_area
+from .mouse_operations import _get_random_point_in_area, move_target_point, parse_area, parse_avoid_areas
 from .protocol import MOVE_PRECISION_PX
 from .text_mapping import text_keys
 from .wrapper import InputEmulatorWrapper
+from .track_preparation import wait_for_tracks
 from .emergency import InputEmergencyStopped, input_safety_coordinator
 from screph_input.input_devices import windows_keyboard_layout, desktop
 from .pause import InputMotionInterrupted, validate_focus_resume_policy
@@ -30,7 +31,11 @@ CLICK_HOLD_JITTER = 0.15
 # Release to the next press. The window owner repeats its checks inside this gap (60-70 ms on a busy node),
 # and an application can ignore double clicks whose presses are 345-366 ms apart. Manual ones take 90-260 ms.
 DEFAULT_MULTI_CLICK_INTERVAL = 0.05
-MULTI_CLICK_INTERVAL_JITTER = 0.05
+
+
+def _pointer_pause_s(value: float | None, name: str) -> float:
+    """Each omitted click or drag pause is 50 ms ±10%. Explicit timings stay exact."""
+    return random.uniform(.045, .055) if value is None else nonnegative_seconds(value, name)
 
 
 def _click_hold_s(settings) -> float:
@@ -45,8 +50,9 @@ class InputActions:
     """Internal owner; callers continue to use the backend-neutral public API."""
 
     def __init__(self, *, emulator=None, preflight=None, focus_resume_policy='auto',
-                 input_warning_timer=None, input_warning_ms=None):
+                 input_warning_timer=None, input_warning_ms=None, track_preparation=None):
         self._warning = InputWarning(input_warning_timer, input_warning_ms)
+        self._track_preparation = track_preparation
         configure_from_environment()
         self.input_emulator = emulator if emulator is not None else InputEmulatorWrapper()
         self._preflight = preflight
@@ -73,9 +79,15 @@ class InputActions:
         ticket = self._safety.reserve_ticket(receiver=self, warning=warning)
         self._safety.ensure_ready()
         self._safety.wait_until_armed(ticket, cancel_event=self._cancel, deadline=deadline)
+        self.prepare_mouse_tracks(deadline=deadline)
         self._safety.check_admission(ticket)
         self._admission = ticket
         return ticket.warning_ms
+
+    def prepare_mouse_tracks(self, *, deadline=None):
+        job = self._track_preparation
+        if job is not None:
+            wait_for_tracks(job, self._check, deadline=deadline)
 
     def enable_cursor_takeover(self, enabled=True, *, pause_on_focus_loss=False):
         """Configure the shared safety owner without opening an input device."""
@@ -182,13 +194,15 @@ class InputActions:
             if self._observation is not None:
                 self._observation.paused(time.perf_counter() - started)
 
-    def _move_to(self, device, point, before_dispatch=None):
+    def _move_to(self, device, point, before_dispatch=None, *, avoid=()):
         # Only unheld motion is replanned. Never repeat a click, key or drag.
         while True:
             self._guard_dispatch(before_dispatch)
             try:
                 self._observe_dispatch('move')
                 with self._safety.pause.cursor_motion():
+                    if avoid:
+                        return device.move_to(*point, avoid=avoid)
                     return device.move_to(*point)
             except InputMotionInterrupted:
                 if (not self._safety.pause.requested.is_set() or
@@ -217,11 +231,13 @@ class InputActions:
             # A pause may arrive while the caller validates its target. After
             # waiting, that validation must run again before the effect.
 
-    def _require_cursor_at(self, device, point, effect, *, reposition_on_takeover=False):
+    def _require_cursor_at(self, device, point, effect, *, path_start=None, reposition_on_takeover=False):
         current = device.get_cursor_position()
         self._check()
-        if any(abs(actual - expected) > MOVE_PRECISION_PX
-               for actual, expected in zip(current, point)):
+        targets = (point, path_start) if path_start is not None and path_start != point else (point,)
+        for target in targets:
+            if all(abs(actual - expected) <= MOVE_PRECISION_PX for actual, expected in zip(current, target)):
+                continue
             if self._safety.pause.takeover_count != self._action_takeover_count:
                 if reposition_on_takeover:
                     return False
@@ -229,7 +245,7 @@ class InputActions:
                     f"Input cursor changed during user takeover before {effect}; reassess target"
                 )
             raise InputEmulationError(
-                f"Input cursor moved away before {effect}: target={point}, current={current}"
+                f"Input cursor moved away before {effect}: target={target}, current={current}"
             )
         return True
 
@@ -246,7 +262,11 @@ class InputActions:
         status = "returned"
         try:
             with self._safety.operation_scope(self, self._cancel, warning, self._admission):
+                self.prepare_mouse_tracks()
                 with self._owned_action() as resolved:
+                    if self._track_preparation is not None:
+                        resolved[0].adopt_mouse_tracks(*self._track_preparation.result())
+                        self._track_preparation = None
                     observation = input_observation_events.begin_action(action)
                     self._observation = observation
                     movement_sequence = getattr(resolved[0], 'movement_diagnostic_sequence', 0)
@@ -365,6 +385,9 @@ class InputActions:
         self._cancel.set()
         self._safety.stop_receiving(self)
         with self._lock:
+            if self._track_preparation is not None:
+                self._track_preparation.cancel()
+                self._track_preparation = None
             # Reentrant close from the active action requests cancellation. The
             # action's finally block releases held input and closes its handles.
             if self._active:
@@ -478,7 +501,7 @@ class InputActions:
             progress.release = prior
 
     def click_in_area(self, area, button="left", clicks=1, interval=0.0,
-                      pause_before=0.1, pause_after=0.1, *, before_dispatch=None, move=True, modifiers=(),
+                      pause_before=None, pause_after=None, *, before_dispatch=None, move=True, modifiers=(),
                       progress=None, terminal=False, input_warning_timer=None, input_warning_ms=None):
         """Click through the selected device, rechecking caller authority late.
 
@@ -503,8 +526,8 @@ class InputActions:
             raise ValueError("PointerProgress covers one click or one unmodified double click")
         progress = PointerProgress._begin(progress)
         interval = nonnegative_seconds(interval, "click interval")
-        before = nonnegative_seconds(pause_before, "pause before")
-        after = nonnegative_seconds(pause_after, "pause after")
+        before = _pointer_pause_s(pause_before, "pause before")
+        after = _pointer_pause_s(pause_after, "pause after")
         point = _get_random_point_in_area(area)
         note("click begin: target=%s button=%s clicks=%s move=%s modifiers=%s", point, button, clicks,
              move, list(modifiers), level=logging.DEBUG)
@@ -562,35 +585,38 @@ class InputActions:
             self._wait(after)
         return point
 
-    def move_to_area(self, area, pause_after=0.0, *, before_dispatch=None,
+    def move_to_area(self, area, pause_after=0.0, *, avoid=None, before_dispatch=None,
                      input_warning_timer=None, input_warning_ms=None):
         """Check authority after preparation and immediately before movement."""
         if before_dispatch is not None and not callable(before_dispatch):
             raise TypeError("before_dispatch must be callable or None")
-        point = _get_random_point_in_area(parse_area(area))
+        obstacles = parse_avoid_areas(avoid)
+        point = move_target_point(parse_area(area), obstacles)
         after = nonnegative_seconds(pause_after, "pause after")
         with self._action("move", input_warning_timer, input_warning_ms) as (device, settings):
             device.validate_target(*point)
             self._prepare(device, settings)
-            self._move_to(device, point, before_dispatch)
+            self._move_to(device, point, before_dispatch, avoid=obstacles)
             self._wait(after)
         return point
 
-    def move_to(self, x, y, *, input_warning_timer=None, input_warning_ms=None):
+    def move_to(self, x, y, *, avoid=None, input_warning_timer=None, input_warning_ms=None):
         point = (integer(x, "x coordinate"), integer(y, "y coordinate"))
+        obstacles = parse_avoid_areas(avoid)
         with self._action("move", input_warning_timer, input_warning_ms) as (device, settings):
             device.validate_target(*point)
             self._prepare(device, settings)
-            self._move_to(device, point)
+            self._move_to(device, point, avoid=obstacles)
 
-    def move_relative(self, dx, dy, *, input_warning_timer=None, input_warning_ms=None):
+    def move_relative(self, dx, dy, *, avoid=None, input_warning_timer=None, input_warning_ms=None):
         delta = (integer(dx, "x displacement"), integer(dy, "y displacement"))
+        obstacles = parse_avoid_areas(avoid)
         with self._action("move", input_warning_timer, input_warning_ms) as (device, settings):
             if not device.capabilities.relative_motion:
                 raise InputEmulationError("Selected input implementation does not support relative movement")
             self._prepare(device, settings)
             current = device.get_cursor_position()
-            self._move_to(device, (current[0] + delta[0], current[1] + delta[1]))
+            self._move_to(device, (current[0] + delta[0], current[1] + delta[1]), avoid=obstacles)
 
     def get_cursor_position(self):
         """Read the current device, including from a late dispatch guard.
@@ -699,7 +725,7 @@ class InputActions:
             self._typing_factor_override = factor
 
     def drag_from_to(self, from_area, to_area, duration=0.5, button="left",
-                     pause_before=0.1, pause_after=0.1, *, before_dispatch=None, progress=None,
+                     pause_before=None, pause_after=None, *, before_dispatch=None, progress=None,
                      input_warning_timer=None, input_warning_ms=None):
         progress = PointerProgress._begin(progress)
         if before_dispatch is not None and not callable(before_dispatch):
@@ -707,8 +733,8 @@ class InputActions:
         start = _get_random_point_in_area(parse_area(from_area))
         end = _get_random_point_in_area(parse_area(to_area))
         duration = nonnegative_seconds(duration, "drag duration")
-        before = nonnegative_seconds(pause_before, "pause before")
-        after = nonnegative_seconds(pause_after, "pause after")
+        before = _pointer_pause_s(pause_before, "pause before")
+        after = _pointer_pause_s(pause_after, "pause after")
         with self._action("drag", input_warning_timer, input_warning_ms) as (device, settings):
             button = device.capabilities.require_button(button)
             for point in (start, end):
@@ -720,8 +746,9 @@ class InputActions:
             path = device.prepare_drag_path(*end, duration)
             progress.phase = "applying"
             self._guard_dispatch(before_dispatch)
-            self._require_cursor_at(device, start, "drag button press")
-            self._require_cursor_at(device, path.start, "drag button press")
+            device.validate_drag_layout(path)
+            # The same physical sample must satisfy both the requested grab and the planned origin.
+            self._require_cursor_at(device, start, "drag button press", path_start=path.start)
             self._observe_dispatch()
             with self._hold_button(device, button, progress):
                 progress.phase = "dragging"

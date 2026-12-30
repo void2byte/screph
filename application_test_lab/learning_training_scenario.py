@@ -113,7 +113,7 @@ class LearningTrainingEvaluationExecution(ScenarioExecution):
             self.controller.failed.connect(self._fail)
             self.controller.environment_probe_failed.connect(self._probe_failed)
             coordinator._request_training_environment_probe()
-            self.progress.emit(5, f"{self.task}: проверяем среду и готовность данных")
+            self.progress.emit(5, f"{self.task}: checking environment and data readiness")
             self.ready_deadline = monotonic() + 90
             self.timer.start()
         except PrerequisiteUnavailable as error:
@@ -143,7 +143,7 @@ class LearningTrainingEvaluationExecution(ScenarioExecution):
             return
         self.preview_confirmed = True
         panel.training_continue_button.click()
-        self.progress.emit(25, f"{self.task}: выполняем две настоящие CPU-эпохи")
+        self.progress.emit(25, f"{self.task}: training for two epochs on the CPU")
 
     def _trained(self, result):
         self.result = result
@@ -240,7 +240,7 @@ class LearningTrainingEvaluationExecution(ScenarioExecution):
                     )
                 self.stage = "confirm-promotion"
                 self.progress.emit(
-                    82, f"{self.task}: выпускаем модель через диалог GUI"
+                    82, f"{self.task}: publishing the model through the dialog"
                 )
                 QTimer.singleShot(100, self._confirm_promotion)
                 panel.promote_button.click()
@@ -336,7 +336,7 @@ class LearningTrainingEvaluationExecution(ScenarioExecution):
         self.evidence["evaluation_status"] = model.evaluation_status
         self.stage = "choose-image"
         self.progress.emit(
-            90, f"{self.task}: открываем изображение для проверки модели"
+            90, f"{self.task}: opening an image for model validation"
         )
         if not panel.inference_button.isEnabled():
             raise RuntimeError("Promoted model preview action is disabled")
@@ -370,7 +370,7 @@ class LearningTrainingEvaluationExecution(ScenarioExecution):
         self.stage = "evaluating"
         self.evaluation_confirmed = True
         button.click()
-        self.progress.emit(75, f"{self.task}: финальная проверка на locked test")
+        self.progress.emit(75, f"{self.task}: running final validation on the locked test set")
 
     def _confirm_promotion(self):
         if self.finished:
@@ -414,7 +414,7 @@ class LearningTrainingEvaluationExecution(ScenarioExecution):
         if button is not None and button.isEnabled():
             self.stage = "inference"
             button.click()
-            self.progress.emit(92, f"{self.task}: запущен inference preview")
+            self.progress.emit(92, f"{self.task}: inference preview started")
         elif monotonic() < self.file_deadline:
             QTimer.singleShot(100, self._accept_inference_file)
         else:

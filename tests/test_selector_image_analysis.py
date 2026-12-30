@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from types import SimpleNamespace
-
 import numpy as np
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
@@ -13,9 +11,6 @@ from screen_selector.selector.application.display_transform_processor import (
     DisplayTransformProcessor,
 )
 from screen_selector.selector.application.canvas.workspace.layer_controller import (CanvasLayerController)
-from screen_selector.selector.application.image_analysis_controller import (
-    ImageAnalysisController,
-)
 from screen_selector.selector.application.line_profile_export import (
     profile_csv,
     profile_tsv,
@@ -27,6 +22,7 @@ from screen_selector.selector.application.line_profile_sampler import (
 from screen_selector.selector.application.navigator_controller import (
     NavigatorController,
 )
+from screen_selector.selector.domain.canvas_diagnostics import CanvasIssue, CanvasOperationResult
 from screen_selector.selector.domain.canvas_layers import (
     default_canvas_layer_stack,
 )
@@ -61,6 +57,7 @@ from screen_selector.selector.ui.image_inspection.layers_widget import (
 from screen_selector.selector.ui.image_inspection.navigator_overlay import (
     CanvasNavigatorOverlay,
 )
+from tests.canvas_analysis_stand import AnalysisCanvas
 
 
 def _app() -> QApplication:
@@ -154,49 +151,33 @@ def test_line_profile_exports_tsv_and_csv(tmp_path):
     assert target.read_text(encoding="utf-8") == profile_csv(profile)
 
 
-def test_canvas_keeps_raw_image_separate_from_display_image():
-    _app()
-    source = _source()
-    view = CanvasWidgetView()
-    view.set_image_source(source)
-    display = DisplayTransformProcessor().apply(
-        source,
-        DisplayTransform(channel="gray"),
-    )
-
-    view.set_display_image(display, active=True)
+def test_canvas_keeps_raw_image_separate_from_display_image(qtbot):
+    canvas = AnalysisCanvas(qtbot, _source())
+    view = canvas.primary
+    canvas.analysis.apply_display_transform(DisplayTransform(channel="gray"))
 
     assert view.base_image.pixelColor(0, 0).getRgb() == (10, 20, 30, 255)
     assert view.display_pixmap.toImage().pixelColor(0, 0).red() != 10
     assert view.view_state()["display_transform_active"] is True
 
 
-def test_canvas_pixel_grid_samples_the_visible_processed_image():
-    _app()
-    source = _source()
-    view = CanvasWidgetView()
-    view.set_image_source(source)
-    display = QImage(source.width, source.height, QImage.Format.Format_RGBA8888)
-    display.fill(QColor(210, 40, 15, 255))
+def test_canvas_pixel_grid_samples_the_visible_processed_image(qtbot):
+    canvas = AnalysisCanvas(qtbot, _source())
+    view = canvas.primary
+    canvas.analysis.apply_display_transform(DisplayTransform(channel="gray"))
 
-    view.set_display_image(display, active=True)
-
-    sampled = view._visible_image_for_sampling()
+    sampled = view.visible_display_image()
     assert sampled is view.display_image
-    assert sampled.pixelColor(0, 0).getRgb() == (210, 40, 15, 255)
+    assert sampled.pixelColor(0, 0).getRgb() == (18, 18, 18, 255)
     assert view.base_image.pixelColor(0, 0).getRgb() == (10, 20, 30, 255)
 
-    view.set_display_image(display, active=False)
-    assert view._visible_image_for_sampling() is view.base_image
+    assert canvas.presentations.assign("primary", "source").ok
+    assert view.visible_display_image() is view.base_image
 
 
-def test_analysis_controller_profiles_source_not_display_image():
-    _app()
-    source = _source()
-    view = CanvasWidgetView()
-    view.set_image_source(source)
-    controller = ImageAnalysisController(canvas_view=view)
-    controller.set_source(source)
+def test_analysis_controller_profiles_source_not_display_image(qtbot):
+    canvas = AnalysisCanvas(qtbot, _source())
+    view, controller = canvas.primary, canvas.analysis
     controller.apply_display_transform(DisplayTransform(channel="gray"))
 
     controller.handle_profile_line_started(QPointF(0.0, 0.0))
@@ -207,30 +188,19 @@ def test_analysis_controller_profiles_source_not_display_image():
     assert view.display_transform_active is True
 
 
-def test_analysis_controller_surfaces_typed_presentation_rejection():
-    _app()
-    source = _source()
-    view = CanvasWidgetView()
-    view.set_image_source(source)
-    issue = SimpleNamespace(
+def test_analysis_controller_surfaces_typed_presentation_rejection(qtbot, monkeypatch):
+    canvas = AnalysisCanvas(qtbot, _source())
+    controller = canvas.analysis
+    issue = CanvasIssue(
         code="canvas_workspace_assignment_rejected",
         message="Finish the current canvas gesture first.",
         context={"pane_id": "primary"},
     )
-    presentations = SimpleNamespace(
-        set_display_transform_for_pane=lambda *_args: SimpleNamespace(
-            ok=False,
-            issues=(issue,),
-            primary_issue=issue,
-        ),
-        frame=lambda _presentation_id: None,
+    monkeypatch.setattr(
+        canvas.presentations,
+        "set_display_transform_for_pane",
+        lambda *_args: CanvasOperationResult.failure(issue),
     )
-    controller = ImageAnalysisController(
-        canvas_view=view,
-        presentation_controller=presentations,
-    )
-    controller._source = source
-    controller._canonical_source = source
     errors = []
     controller.error_occurred.connect(errors.append)
 
@@ -256,6 +226,43 @@ def test_analysis_widget_exposes_channels_and_profile_state():
     assert widget.profile_widget.copy_button.isEnabled() is True
     assert "3" in widget.profile_widget.status_label.text()
     assert "Исходное изображение" in widget.profile_widget.status_label.text()
+
+
+def test_hidden_analysis_restores_latest_data_without_emitting_an_edit(qtbot):
+    widget = ImageAnalysisWidget()
+    qtbot.addWidget(widget)
+    histogram = widget.histogram_widget
+    plot = widget.profile_widget
+    changes = []
+    widget.display_transform_changed.connect(changes.append)
+    widget.set_source(_source())
+    histogram.reset_transform()
+    assert changes == [RAW_DISPLAY_TRANSFORM]
+    changes.clear()
+    widget.set_source(None)
+    widget.set_source(_source())
+    histogram.set_transform(DisplayTransform(channel="red", low=10, high=215))
+    profile = LineProfileSampler().sample(_source(), QPointF(0, 0), QPointF(2, 0))
+    widget.set_profile(profile)
+    widget.retranslate_ui()
+    assert histogram.histogram is None and plot.plot is None
+    assert plot.copy_button.isEnabled()
+
+    widget.show()
+    qtbot.waitExposed(widget)
+    assert histogram.channel_combo.currentData() == "red"
+    assert histogram.histogram.item.getLevels() == (10, 215)
+    assert histogram.image_item.image is not None
+    assert tuple(plot.red_curve.getData()[1]) == tuple(profile.red)
+    charts = histogram.histogram, plot.plot
+    widget.hide()
+    widget.set_profile(None)
+    widget.set_source(None)
+    widget.show()
+    assert charts == (histogram.histogram, plot.plot)
+    assert histogram.image_item.image is None
+    assert not plot.copy_button.isEnabled()
+    assert changes == []
 
 
 def test_analysis_widget_remains_resizable_and_splitter_driven():
@@ -679,13 +686,9 @@ def test_measurement_commands_support_add_delete_undo_and_redo():
     assert store.selected_id == "measurement-1"
 
 
-def test_analysis_controller_creates_and_undoes_measurement_objects():
-    _app()
-    source = _source()
-    view = CanvasWidgetView()
-    view.set_image_source(source)
-    controller = ImageAnalysisController(canvas_view=view)
-    controller.set_source(source)
+def test_analysis_controller_creates_and_undoes_measurement_objects(qtbot):
+    canvas = AnalysisCanvas(qtbot, _source())
+    controller = canvas.analysis
 
     controller.handle_profile_line_started(QPointF(0.0, 0.0))
     controller.handle_profile_line_finished(QPointF(2.0, 0.0))
@@ -703,13 +706,9 @@ def test_analysis_controller_creates_and_undoes_measurement_objects():
     assert len(controller.measurements) == 1
 
 
-def test_measurement_selection_subject_round_trip():
-    _app()
-    source = _source()
-    view = CanvasWidgetView()
-    view.set_image_source(source)
-    controller = ImageAnalysisController(canvas_view=view)
-    controller.set_source(source)
+def test_measurement_selection_subject_round_trip(qtbot):
+    canvas = AnalysisCanvas(qtbot, _source())
+    controller = canvas.analysis
     controller.handle_profile_line_started(QPointF(0.0, 0.0))
     controller.handle_profile_line_finished(QPointF(2.0, 0.0))
     measurement_id = controller.measurements[0].measurement_id

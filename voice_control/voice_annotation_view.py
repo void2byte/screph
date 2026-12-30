@@ -399,11 +399,7 @@ class VoiceAnnotationView(QWidget):
             modifiers = event.modifiers()
             if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
                 if modifiers & Qt.KeyboardModifier.ControlModifier:
-                    logger.debug(
-                        self.tr(
-                            "Нажат Ctrl+Enter в текстовом поле, завершаем аннотацию."
-                        )
-                    )
+                    logger.debug("Ctrl+Enter pressed in the editor. Finishing the annotation.")
                     self.done_button_clicked.emit()
                     return True
                 return False
@@ -489,7 +485,7 @@ class VoiceAnnotationView(QWidget):
 
     def reset_ui(self):
         """Resets the View interface elements to their initial state."""
-        logger.debug(self.tr("Resetting VoiceAnnotationView UI."))
+        logger.debug("Resetting VoiceAnnotationView UI.")
         self.show_text_edit(
             False
         )  # Hide the text field and return to the compact size
@@ -601,7 +597,6 @@ class VoiceAnnotationView(QWidget):
                     /* background-color: #ff4444; */
                     border-radius: 10px;
                     border: none;
-                    /* image: url(:/icons/record_stop.svg); --- Управляется через setIcon */
                 }
                 QPushButton:hover {
                     /* background-color: #ff6666; */
@@ -619,7 +614,6 @@ class VoiceAnnotationView(QWidget):
             """
             pulse_end_style = """
                 QPushButton {
-                    /* background-color: #990000; */ /* Затемненный для пульсации */
                     border-radius: 10px;
                     border: none;
                     /* image: url(:/icons/record_stop.svg); */

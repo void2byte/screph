@@ -74,7 +74,7 @@ class RunPlan:
                 validated_parameter(parameters[scenario_id]["demo_script"], scenario_id)
         # The same bound applies before serializing to the live IPC boundary.
         if len(json.dumps(parameters, ensure_ascii=True).encode()) > 768_000:
-            raise ValueError("Суммарный размер правок плана превышает 768 КБ; разделите план")
+            raise ValueError("The combined plan edits exceed 768 KB. Split the plan.")
         return RunPlan(tuple(ids), parameters, self.repetitions, self.timeout_multiplier, self.stop_on_failure,
                        self.model_limits.validated())
 

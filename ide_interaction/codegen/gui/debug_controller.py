@@ -256,7 +256,9 @@ class CodeDebugController(QObject):
         elif kind == 'breakpoints':
             for bp in event['breakpoints']:
                 if not bp.get('verified'):
-                    self.panel.output.appendPlainText(self.tr('Точка не подтверждена: {path}:{line} {message}').format(path=event['path'], line=bp.get('line', '?'), message=bp.get('message', '')))
+                    self.panel.output.appendPlainText(
+                        f"Unverified breakpoint: {event['path']}:{bp.get('line', '?')} {bp.get('message', '')}"
+                    )
         elif kind == 'terminal':
             receipt = event.get('receipt') or {}
             self._terminal = event.get('error') or self._terminal

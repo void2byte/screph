@@ -23,6 +23,23 @@ def frame(pixels):
     return contracts.SourceFrame(ref, 2, 2, 6, "bgr8", pixels)
 
 
+@pytest.mark.parametrize("width,height,mib", [
+    (1, 1, 64), (1920, 1080, 64), (2560, 1440, 128), (3840, 2160, 256), (5120, 2880, 256),
+])
+def test_capture_budget_is_bounded_per_opening(width, height, mib):
+    assert link.frame_pool_bytes(width, height) == mib * 1024**2
+
+
+@pytest.mark.parametrize("host,pool", [
+    (link.LOOPBACK, True), (link.LOOPBACK, 0), (link.LOOPBACK, 256 * 1024**2 + 1),
+    ("192.0.2.1", 64 * 1024**2),
+])
+def test_reject_an_invalid_or_remote_image_pool_before_opening_zenoh(host, pool):
+    with pytest.raises(link.LinkError, match="invalid_image_pool"):
+        link._open(host, 12345, dict(certificate_base64="", private_key_base64=""), "trust",
+                   listen=True, image_pool_bytes=pool)
+
+
 def test_native_send_borrows_immutable_bytes_only():
     z = link._lib()
     source = bytes(range(256)) * 2048
@@ -92,6 +109,25 @@ def test_embedded_cv_and_service_client_share_the_same_frozen_frame_and_digest(m
     second = project_cv.evaluate_project_cv(project, "area-1", image)
     assert first.frame_sha256 == second.frame_sha256 == framing.frame_digest(image)
     assert len(passes) == 1 and np.shares_memory(passes[0], image)
+
+
+def test_invalidated_shm_is_rejected_even_after_digest_and_readonly_crop(monkeypatch):
+    z = link._lib()
+    native = z.ZBytes(bytes(48))
+    array = np.frombuffer(memoryview(native), np.uint8).reshape(4, 4, 3)
+    crop = array[1:3, 1:3]
+    assert framing.frame_valid(crop) and framing.frame_digest(array)
+    assert link._valid_bytes(SimpleNamespace(as_shm=lambda: None))
+    assert not link._valid_bytes(SimpleNamespace(as_shm=lambda: SimpleNamespace(is_valid=lambda: False)))
+    assert not link._valid_bytes(SimpleNamespace())
+    monkeypatch.setattr(framing, "native_payload_valid", lambda owner: owner is not native)
+    assert not framing.frame_valid(crop)
+    for encoding in framing.encodings():
+        with pytest.raises(framing.RecognitionError, match="frame_expired"):
+            framing.encode_arrays([crop], encoding=encoding)
+    monkeypatch.setattr(link, "pixel_owner_valid", lambda owner: owner is not native)
+    with pytest.raises(link.LinkError, match="invalid_buffer"):
+        link._fields(framing.Parts(framing.pack({}), memoryview(native)))
 
 
 def test_shared_buffer_survives_reply_and_passes_through_numpy_without_copy():

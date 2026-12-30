@@ -5,11 +5,14 @@ from typing import Callable, Sequence
 from urllib.parse import unquote
 
 from PySide6.QtCore import QEvent, QPoint, QTimer, QUrl, Qt, Signal
-from PySide6.QtGui import QCursor, QKeySequence, QShortcut, QTextCursor, QTextDocument, QTextOption
+from PySide6.QtGui import (
+    QCursor, QKeySequence, QShortcut, QTextCursor, QTextDocument, QTextDocumentFragment, QTextOption,
+)
 from PySide6.QtWidgets import QApplication, QSizePolicy, QStyle, QTextBrowser, QToolTip
 
 from ui_common.icons import themed_icon
 from .controls import ChatIconButton
+from .places import TranscriptPlaces
 from .rendering import COPY_ICON_URL, TranscriptMessage, render_message_html, safe_web_link
 from .search import TranscriptSearchBar
 
@@ -30,6 +33,8 @@ class ChatTranscriptView(QTextBrowser):
         self._layout_pending = False
         self._allowed_link: Callable[[str], bool] = safe_web_link
         self._html_cache = {}
+        self._rendered: tuple[TranscriptMessage, ...] = ()
+        self._last_start: int | None = None
         self._copy_icon = themed_icon("copy", "muted")
         self._search_shortcuts = []
         self._render_timer = QTimer(self)
@@ -47,6 +52,7 @@ class ChatTranscriptView(QTextBrowser):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setStyleSheet("QTextBrowser { border: none; padding: 8px; background: palette(base); }")
         self.document().setDocumentMargin(8)
+        self.places = TranscriptPlaces(self)
         self.anchorClicked.connect(self._activate_link)
         self.highlighted.connect(self._link_highlighted)
         self.search_bar = TranscriptSearchBar(self)
@@ -122,7 +128,7 @@ class ChatTranscriptView(QTextBrowser):
     def set_allowed_link(self, callback):
         self._allowed_link = callback
         self._html_cache.clear()
-        self._render()
+        self._render(rebuild=True)
 
     def set_messages(self, messages: Sequence[TranscriptMessage], *, streaming: bool = False):
         messages = list(messages)
@@ -169,11 +175,15 @@ class ChatTranscriptView(QTextBrowser):
     def clear(self):
         self._render_timer.stop()
         self._scroll_timer.stop()
+        self.places.close_all()
+        self.places.set_messages(())
         self._messages.clear()
         self._stream = None
         self._expanded.clear()
         self._expanded_activity.clear()
         self._html_cache.clear()
+        self._rendered = ()
+        self._last_start = None
         self._rendering = True
         try:
             super().clear()
@@ -184,36 +194,75 @@ class ChatTranscriptView(QTextBrowser):
         self.search_bar.refresh()
         self._update_jump()
 
-    def _render(self):
+    def _message_html(self, message, icon_size):
+        expanded = frozenset(self._expanded)
+        activity = message.id in self._expanded_activity
+        key = (message, self.palette().cacheKey(), icon_size, expanded, activity)
+        cached = self._html_cache.get(message.id)
+        if cached is None or cached[0] != key:
+            cached = (key, render_message_html(
+                message, self.palette(), expanded=message.id in expanded, allowed_link=self._allowed_link,
+                activity_expanded=activity, expanded_ids=expanded, icon_size=icon_size))
+            self._html_cache[message.id] = cached
+        return cached[1]
+
+    def _write_last(self, message, icon_size, *, append):
+        document = self.document()
+        tail = QTextDocument()
+        if not append and self._last_start is None:
+            # Locate the last message once after a full render, in Qt positions (including tables).
+            tail.setHtml(self._html_cache[message.id][1])
+            self._last_start = document.characterCount() - tail.characterCount()
+        tail.setHtml(self._message_html(message, icon_size))
+        cursor = QTextCursor(document)
+        cursor.beginEditBlock()
+        try:
+            if append:
+                cursor.movePosition(QTextCursor.MoveOperation.End)
+                if not cursor.atBlockStart():
+                    cursor.insertBlock()
+                self._last_start = cursor.position()
+            else:
+                cursor.setPosition(self._last_start)
+                cursor.movePosition(QTextCursor.MoveOperation.End, QTextCursor.MoveMode.KeepAnchor)
+                cursor.removeSelectedText()
+            # Fragment insertion inherits the destination paragraph's alignment and margins.
+            cursor.setBlockFormat(tail.firstBlock().blockFormat())
+            cursor.insertFragment(QTextDocumentFragment(tail))
+        finally:
+            cursor.endEditBlock()
+
+    def _render(self, *, rebuild=False):
         self._render_timer.stop()
         scrollbar = self.verticalScrollBar()
         cursor = self.textCursor()
         selected_text = cursor.selectedText()
         position, anchor = cursor.position(), cursor.anchor()
         old_scroll = scrollbar.value()
-        messages = self._messages + ([self._stream] if self._stream is not None else [])
-        active_ids = {message.id for message in messages}
-        self._html_cache = {key: value for key, value in self._html_cache.items() if key in active_ids}
-        blocks = []
+        messages = tuple(self._messages)
+        if self._stream is not None:
+            messages += (self._stream,)
         icon_size = max(self.fontMetrics().height(), self.style().pixelMetric(QStyle.PixelMetric.PM_SmallIconSize))
-        self.document().addResource(QTextDocument.ResourceType.ImageResource, QUrl(COPY_ICON_URL),
-                                    self._copy_icon.pixmap(icon_size, icon_size).toImage())
-        for message in messages:
-            key = (message, self.palette().cacheKey(), icon_size, frozenset(self._expanded),
-                   message.id in self._expanded_activity)
-            cached = self._html_cache.get(message.id)
-            if cached is None or cached[0] != key:
-                cached = (key, render_message_html(message, self.palette(), expanded=message.id in self._expanded,
-                                                   allowed_link=self._allowed_link,
-                                                   activity_expanded=message.id in self._expanded_activity,
-                                                   expanded_ids=frozenset(self._expanded), icon_size=icon_size))
-                self._html_cache[message.id] = cached
-            blocks.append(cached[1])
-        html = "".join(blocks)
         self._rendering = True
         self._layout_pending = True
+        self.places.set_messages(messages)
+        written = 0
         try:
-            self.setHtml(html)
+            if not rebuild and self._rendered and messages[:-1] == self._rendered:
+                self._write_last(messages[-1], icon_size, append=True)
+                written = self._last_start
+            elif (not rebuild and self._rendered and messages and messages[-1].id == self._rendered[-1].id
+                  and messages[:-1] == self._rendered[:-1]):
+                self._write_last(messages[-1], icon_size, append=False)
+                written = self._last_start
+            else:
+                active_ids = {message.id for message in messages}
+                self._html_cache = {key: value for key, value in self._html_cache.items() if key in active_ids}
+                self.document().addResource(QTextDocument.ResourceType.ImageResource, QUrl(COPY_ICON_URL),
+                                            self._copy_icon.pixmap(icon_size, icon_size).toImage())
+                self.setHtml("".join(self._message_html(message, icon_size) for message in messages))
+                self._last_start = None
+            self._rendered = messages
             if position != anchor:
                 end = max(0, self.document().characterCount() - 1)
                 restored = QTextCursor(self.document())
@@ -221,9 +270,12 @@ class ChatTranscriptView(QTextBrowser):
                 restored.setPosition(min(position, end), QTextCursor.MoveMode.KeepAnchor)
                 if restored.selectedText() == selected_text:
                     self.setTextCursor(restored)
+                elif self.textCursor().hasSelection():
+                    self.moveCursor(QTextCursor.MoveOperation.Start)
             scrollbar.setValue(scrollbar.maximum() if self._follow_latest else old_scroll)
         finally:
             self._rendering = False
+        self.places.text_written(written)
         # Qt can lay out wrapped text after setHtml/show/resize. Keep the user's
         # follow intent independently of the transient scrollbar range.
         self._scroll_timer.start(0)
@@ -259,13 +311,13 @@ class ChatTranscriptView(QTextBrowser):
                     self._expanded.remove(identifier)
                 else:
                     self._expanded.add(identifier)
-                self._render()
+                self._render(rebuild=True)
             elif command == "activity" and message.activity:
                 if identifier in self._expanded_activity:
                     self._expanded_activity.remove(identifier)
                 else:
                     self._expanded_activity.add(identifier)
-                self._render()
+                self._render(rebuild=True)
         elif self._allowed_link(value):
             self.content_link_activated.emit(url)
 
@@ -285,6 +337,7 @@ class ChatTranscriptView(QTextBrowser):
     def _scroll_changed(self, value):
         if not self._rendering and not self._adjusting_scroll and not self._layout_pending:
             self._follow_latest = value >= self.verticalScrollBar().maximum() - 2
+        self.places.follow()
         self._update_jump()
 
     def _scroll_range_changed(self, *_args):
@@ -337,6 +390,14 @@ class ChatTranscriptView(QTextBrowser):
         self._follow_bottom()
         self._scroll_timer.start(0)
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.places.follow()
+
+    def hideEvent(self, event):
+        self.places.rest()
+        super().hideEvent(event)
+
     def changeEvent(self, event):
         super().changeEvent(event)
         if not hasattr(self, "jump_to_latest"):
@@ -344,7 +405,7 @@ class ChatTranscriptView(QTextBrowser):
         if event.type() == QEvent.Type.LanguageChange:
             self._html_cache.clear()
             self.retranslate_ui()
-            self._render()
+            self._render(rebuild=True)
         elif event.type() in (QEvent.Type.PaletteChange, QEvent.Type.FontChange):
             self._position_search()
-            self._render()
+            self._render(rebuild=True)

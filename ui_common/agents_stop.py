@@ -97,7 +97,7 @@ class AgentsStoppedRow(QWidget):
 class StopAllAgentsButton(QToolButton):
     """Stands in the header of an agent window until the agents are stopped.
 
-    With ``lifts`` it stays then and lets them go on.
+    With ``lifts`` it stays then, needed before or not, and lets them go on.
     """
 
     def __init__(self, parent: QWidget, *, lifts: bool = False) -> None:
@@ -110,7 +110,7 @@ class StopAllAgentsButton(QToolButton):
         self.refresh()
 
     def set_needed(self, needed: bool) -> None:
-        """False while another button of the same window does this."""
+        """False while nobody works or another button of the same window does this."""
         self._needed = needed
         self.refresh()
 
@@ -137,7 +137,7 @@ class StopAllAgentsButton(QToolButton):
         hint = "" if self._offers_release else stop_all_hint()
         self.setToolTip(f"{self.text()}. {hint}" if self._narrow else hint)
         self.setAccessibleName(self.text())
-        self.setVisible(self._needed and (self._lifts or not stopped))
+        self.setVisible(self._offers_release or self._needed and not stopped)
 
     def changeEvent(self, event: QEvent) -> None:
         super().changeEvent(event)

@@ -29,7 +29,7 @@ DEFAULT_CODEX_REASONING_EFFORT = "low"
 AI_AGENT_USER_DEFAULTS: dict[str, Any] = {
     "ai_agent": {
         "enabled": False,
-        "connected_agents": {"enabled": True},
+        "connected_agents": {"enabled": True, "add_records": False, "offer_records": True},
         "agent": {"default_backend": "openhands", "execution_surface": DEFAULT_EXECUTION_SURFACE,
                   "codex_reasoning_effort": DEFAULT_CODEX_REASONING_EFFORT},
         "activation_mode": "button_only",
@@ -194,8 +194,10 @@ def _reasoning_effort(value: str) -> bool:
 
 _FALLBACK_POLICIES = {
     "ai_agent.policy.denied_actions": FallbackPolicy.FAIL_CLOSED,
-    # It came with an update: its absence from the file of an earlier version is no damage.
+    # They came with updates: their absence from the file of an earlier version is no damage.
     "ai_agent.connected_agents.enabled": FallbackPolicy.IGNORE_MISSING,
+    "ai_agent.connected_agents.add_records": FallbackPolicy.IGNORE_MISSING,
+    "ai_agent.connected_agents.offer_records": FallbackPolicy.IGNORE_MISSING,
 }
 
 _VALIDATORS = {

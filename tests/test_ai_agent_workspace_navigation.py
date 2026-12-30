@@ -33,6 +33,7 @@ def test_secondary_pages_open_from_menu_and_preserve_native_tab_navigation(qtbot
     assert tabs.currentIndex() == 4
     tabs.setCurrentIndex(0)
     assert not tabs.isTabVisible(4)
+    assert tabs.tabBar().isVisible()
     # Domain-owned pages (CV/Learning) remain independent of this menu.
     domain_page = QWidget()
     index = tabs.addTab(domain_page, "CV")
@@ -57,3 +58,34 @@ def test_hidden_settings_do_not_force_chat_to_use_their_minimum_height(qtbot):
     assert tabs.minimumSizeHint().height() >= settings.minimumHeight()
     tabs.setCurrentWidget(chat)
     assert tabs.minimumSizeHint() == chat_size
+
+
+def test_the_journal_opens_as_one_item_and_the_chat_alone_has_no_bar(qtbot):
+    host = QWidget()
+    qtbot.addWidget(host)
+    layout = QVBoxLayout(host)
+    tabs = WorkspaceTabs(host)
+    for title in ("Chat", "Actions", "Timeline", "Settings"):
+        tabs.addTab(QWidget(), title)
+    menu = WorkspacePageMenu(tabs, ((tabs.widget(3), "sliders"),), (), host,
+                             journal=(tabs.widget(1), tabs.widget(2)))
+    layout.addWidget(menu)
+    layout.addWidget(tabs)
+    host.show()
+
+    def shown():
+        return [tabs.tabText(i) for i in range(tabs.count()) if tabs.isTabVisible(i)]
+
+    assert shown() == ["Chat"] and not tabs.tabBar().isVisible()
+    menu.journal_action.trigger()
+    assert shown() == ["Chat", "Actions", "Timeline"] and tabs.tabBar().isVisible()
+    tabs.setCurrentIndex(2)
+    tabs.setCurrentIndex(0)  # its tab leads back to the chat
+    assert shown() == ["Chat"] and not tabs.tabBar().isVisible() and not menu.journal_action.isChecked()
+    menu.journal_action.trigger()
+    assert tabs.currentIndex() == 2  # the page read last
+    tabs.setCurrentIndex(3)
+    assert shown() == ["Chat", "Settings"]
+    tabs.addTab(QWidget(), "CV")
+    tabs.setCurrentIndex(0)
+    assert shown() == ["Chat", "CV"] and tabs.tabBar().isVisible()

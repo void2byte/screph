@@ -3,7 +3,7 @@ from PySide6.QtGui import QColor, QImage
 
 from screen_selector.capture.widget import ScreenCaptureWidget
 from settings_modules.settings_manager import SettingsManager
-from translation_manager import TranslationManager
+from i18n.translation_manager import TranslationManager
 
 
 def test_image_import_and_replacement_publish_current_pixels(qtbot, tmp_path):

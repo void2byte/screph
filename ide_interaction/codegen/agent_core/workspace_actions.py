@@ -71,7 +71,7 @@ class _WorkspaceFileState:
 
 def _read_secret(key: str, default: str = "") -> str:
     try:
-        from secrets_config import get_secret
+        from utils.secrets_config import get_secret
 
         value = get_secret(key, default)
         return value if value is not None else default

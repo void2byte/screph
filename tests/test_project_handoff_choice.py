@@ -87,7 +87,7 @@ def test_cancelled_dispatch_never_calls_backend(qtbot, tmp_path, monkeypatch):
     handler.main_window_ref.settings_manager = SettingsManager(settings_file=str(tmp_path / "settings.json"))
     calls = []
     backend = SimpleNamespace(mode="generic_manual", display_name="Manual", send_generation_request=lambda **kw: calls.append(kw))
-    monkeypatch.setattr(service, "_resolve_backend", lambda _: backend)
+    monkeypatch.setattr(service, "_resolve_backend", lambda _, *, selection=None: backend)
     _click_dialog(qtbot, cancel=True)
     result = service.send_code_context(handler, str(tmp_path), str(tmp_path / "project.json"), explicit_request=True)
     assert result.status == "cancelled"
@@ -104,7 +104,7 @@ def test_dispatch_freezes_choice_before_deferred_sender(qtbot, tmp_path, monkeyp
     handler.main_window_ref.settings_manager = settings
     pending, received = [], []
     backend = SimpleNamespace(mode="codex_cli", display_name="Codex", send_generation_request=lambda **kw: received.append(kw["project_file_policy"]))
-    monkeypatch.setattr(service, "_resolve_backend", lambda _: backend)
+    monkeypatch.setattr(service, "_resolve_backend", lambda _, *, selection=None: backend)
     monkeypatch.setattr(service, "_schedule_native_codex_generation", lambda _, sender, *a, **kw: pending.append(sender))
     _click_dialog(qtbot, ["images"])
     service.send_code_context(handler, str(tmp_path), str(tmp_path / "project.json"), explicit_request=True)
@@ -115,7 +115,7 @@ def test_dispatch_freezes_choice_before_deferred_sender(qtbot, tmp_path, monkeyp
 
 def test_settings_tab_edits_preferences_and_preserves_remembered_choice(qtbot, tmp_path, monkeypatch):
     from gui.ide_interaction_tab import IdeInteractionTab
-    import translation_manager
+    from i18n import translation_manager
     monkeypatch.setattr(translation_manager, "_translation_manager", None)
     from tests.test_ide_tab_retranslation import _ConnectionCard
     monkeypatch.setattr("llm.ui.codex_connection.CodexConnectionCard", _ConnectionCard)
@@ -130,15 +130,65 @@ def test_settings_tab_edits_preferences_and_preserves_remembered_choice(qtbot, t
     reloaded = SettingsManager(settings_file=path)
     assert reloaded.get_setting("agent_handoff.project_file_policy") == {"copy_categories": ["images"]}
     assert reloaded.get_setting("agent_handoff.ask_project_file_policy") is False
-    settings.set_setting("agent_handoff.project_file_policy", {"copy_categories": []})
-    settings.set_setting("agent_handoff.ask_project_file_policy", True)
-    tab._persist_view_model_from_widgets()
-    assert settings.get_setting("agent_handoff.project_file_policy") == {"copy_categories": []}
-    assert settings.get_setting("agent_handoff.ask_project_file_policy") is True
+    tab.ask_project_file_policy_checkbox.setChecked(True)
+    _click_dialog(qtbot, ["runtime"], remember=True)
+    remembered = {"copy_categories": ["runtime"]}
+    assert choice.choose_project_file_policy(settings) == remembered
+    tab.send_to_ide_checkbox.toggle()
+    exported = tab.get_config()["IDE_INTERACTION"]
+    assert exported["project_file_policy"] == remembered
+    assert exported["ask_project_file_policy"] is False
+    assert settings.get_setting("agent_handoff.project_file_policy") == remembered
+    assert settings.get_setting("agent_handoff.ask_project_file_policy") is False
     tab.show()
-    assert tab.project_file_policy_editor.policy() == {"copy_categories": []}
-    assert tab.ask_project_file_policy_checkbox.isChecked()
+    assert tab.project_file_policy_editor.policy() == remembered
+    assert not tab.ask_project_file_policy_checkbox.isChecked()
     tab.translation_manager.cleanup()
+
+
+def test_settings_tab_does_not_save_unreadable_or_stale_neighbors(qtbot, tmp_path, monkeypatch):
+    from gui.ide_interaction_tab import IdeInteractionTab
+    from i18n import translation_manager
+    from tests.test_ide_tab_retranslation import _ConnectionCard
+
+    monkeypatch.setattr(translation_manager, "_translation_manager", None)
+    monkeypatch.setattr("llm.ui.codex_connection.CodexConnectionCard", _ConnectionCard)
+    path = str(tmp_path / "settings.json")
+    settings = SettingsManager(settings_file=path)
+    settings.set_setting("pearai.extra_args", "--trace")
+    read = settings.get_setting
+    write = settings.set_setting
+    writes = []
+
+    def fail_one_read(key, *args, **kwargs):
+        if key == "pearai.extra_args" and kwargs.get("expected_type") is str:
+            raise TypeError("cannot read launch arguments")
+        return read(key, *args, **kwargs)
+
+    def record_write(key, value, *args, **kwargs):
+        writes.append((key, value))
+        return write(key, value, *args, **kwargs)
+
+    monkeypatch.setattr(settings, "get_setting", fail_one_read)
+    monkeypatch.setattr(settings, "set_setting", record_write)
+    tab = IdeInteractionTab(settings_manager=settings)
+    qtbot.addWidget(tab)
+    try:
+        tab.show()
+        tab.load_config({})
+        assert tab.pearai_args_edit.text() == ""
+        assert not writes
+        write("codex_vscode.extra_args", "--reuse-window")
+        tab.code_mode_combo.setCurrentIndex(tab.code_mode_combo.findData("codex_vscode"))
+        tab.send_to_ide_checkbox.toggle()
+        exported = tab.get_config()["IDE_INTERACTION"]
+        assert exported["code_mode"] == "codex_vscode"
+        assert writes == [("code.mode", "codex_vscode"), ("ide.send_to_ide_enabled", True)]
+        reloaded = SettingsManager(settings_file=path)
+        assert reloaded.get_setting("pearai.extra_args") == "--trace"
+        assert reloaded.get_setting("codex_vscode.extra_args") == "--reuse-window"
+    finally:
+        tab.translation_manager.cleanup()
 
 
 def test_direct_code_project_handoff_cancels_before_request_builder(qtbot, tmp_path, monkeypatch):

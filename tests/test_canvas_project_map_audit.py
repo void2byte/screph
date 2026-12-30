@@ -48,7 +48,7 @@ def test_pile_is_drawn_while_its_centre_has_no_place(map_layer):  # noqa: F811
     layer._p[hub] = None
     layer._geometry_epoch += 1
     _render_at(layer, members[0], 200)
-    assert layer._cache is not None and members[0] in layer._cards and centre not in layer._cards
+    assert layer._cache is not None and members[0] in layer.drawing.cards and centre not in layer.drawing.cards
 
 
 def test_drawing_error_is_logged_once_and_the_map_recovers(map_layer, monkeypatch):  # noqa: F811
@@ -67,7 +67,7 @@ def test_drawing_error_is_logged_once_and_the_map_recovers(map_layer, monkeypatc
             _render_at(layer, current, 120)
     assert [type(error) for error in logged] == [KeyError] and layer._cache is None
     _render_at(layer, current, 120)
-    assert layer._cache is not None and layer._title_hits
+    assert layer._cache is not None and layer.drawing.title_hits
 
 
 def test_links_stay_off_the_image_when_its_frame_is_not_on_the_map(map_layer, monkeypatch):  # noqa: F811
@@ -76,12 +76,12 @@ def test_links_stay_off_the_image_when_its_frame_is_not_on_the_map(map_layer, mo
     links = (Link("next_frame", a, b), Link("next_frame", b, c))
     layer = display([a, b, c], links)
     _render_at(layer, b, 100)
-    assert len(layer._lines) == 2 and layer._overlay_paths == []
+    assert len(layer.drawing.groups) == 2 and layer.drawing.overlay_paths == []
     # The overlay draws by itself while the picture of the map is stretched.
     drawn = []
     monkeypatch.setattr(layer, "_paint_links", lambda *args, **kwargs: drawn.append(kwargs))
     monkeypatch.setattr(layer, "_free", False)
-    layer._overlay_camera = None
+    layer.drawing.overlay_camera = None
     target = QImage(50, 50, QImage.Format.Format_ARGB32_Premultiplied)
     painter = QPainter(target)
     layer.paint_overlay(painter)
@@ -90,7 +90,7 @@ def test_links_stay_off_the_image_when_its_frame_is_not_on_the_map(map_layer, mo
     layer = display([current, a], (Link("next_frame", current, a),))
     monkeypatch.undo()
     _render_at(layer, a, 100)
-    assert len(layer._overlay_paths) == 1
+    assert len(layer.drawing.overlay_paths) == 1
 
 
 def test_overview_covers_the_canvas_image_beside_a_shifted_picture(map_layer):  # noqa: F811
@@ -108,13 +108,16 @@ def test_overview_covers_the_canvas_image_beside_a_shifted_picture(map_layer):  
 
 
 def test_nearest_gaps_match_a_plain_scan():
+    import numpy as np
+
     from screen_selector.selector.ui.canvas.project_map.layer import _gaps
 
     points = [QPointF((i * 37) % 101, (i * 53) % 89) for i in range(40)]
     rows = [3, 17, 39]
     expected = [[(points[i] - other).manhattanLength() * 0.75 for other in points] for i in rows]
-    assert _gaps(points, rows).tolist() == [pytest.approx(row) for row in expected]
-    assert _gaps([]).shape == (0, 0)
+    x, y = np.array([point.toTuple() for point in points]).T
+    assert _gaps(x, y, rows).tolist() == [pytest.approx(row) for row in expected]
+    assert _gaps(x[:0], y[:0]).shape == (0, 0)
 
 
 # --- index ----------------------------------------------------------------
@@ -323,7 +326,7 @@ def test_stack_preview_opens_its_frame_whatever_the_map_last_showed(frames_on_ma
     # Left from an overview in which this frame lay in a folded pile.
     hub = layer._ix[owner.current]
     member = layer._ix[frames[0]]
-    layer._piles, layer._pile_of, layer._pile_spread = {hub: [member]}, {member: hub}, {hub: 0.0}
+    layer._piles, layer._pile_of, layer.drawing.pile_spread = {hub: [member]}, {member: hub}, {hub: 0.0}
     stack.fan()
     rect = next(rect for rect, target in stack._cells if target == frames[0])
     qtbot.mouseClick(stack, Qt.MouseButton.LeftButton, pos=rect.center().toPoint())
@@ -337,7 +340,7 @@ def test_stacks_go_when_their_branch_is_open_on_a_dimmed_map(frames_on_map, qtbo
     qtbot.waitUntil(lambda: layer.stacks["before"].isVisible(), timeout=10000)
     layer.set_appearance(replace(layer.appearance, map_opacity=0.4))
     window.view_transform.apply_zoom_at_viewport_center(0.15)
-    qtbot.waitUntil(lambda: layer.isVisible() and frames[0] in layer._cards, timeout=5000)
+    qtbot.waitUntil(lambda: layer.isVisible() and frames[0] in layer.drawing.cards, timeout=5000)
     assert layer._alpha() == pytest.approx(0.4)
     assert not layer.stacks["before"].isVisible()
 
@@ -353,7 +356,7 @@ def test_click_acts_on_a_cloud_its_neighbours_keep_folded(map_layer, monkeypatch
     layer._click(groups[0])
     assert approached == [groups[0]] and not centred   # far away: come closer first
     _render_at(layer, current, layer.CLOUD_OPEN * 1.1 / 0.42)
-    folded = [ref for ref in groups if layer._chip_cells[layer._ix[ref]][0] < 0.5]
+    folded = [ref for ref in groups if layer.drawing.chip_cells[layer._ix[ref]][0] < 0.5]
     assert folded, "ten nodes around one frame leave no room for all the clouds"
     layer._click(folded[0])
     assert centred == [folded[0]] and approached == [groups[0]]
@@ -364,12 +367,12 @@ def test_double_click_keeps_to_the_node_of_its_first_click(map_layer, monkeypatc
     first, second = _frames(2)
     layer = display([current, first, second], (Link("next_frame", current, first), Link("next_frame", first, second)))
     _render_at(layer, first, 120)
-    point = layer._cards[first].center()
+    point = layer.drawing.cards[first].center()
     opened = []
     monkeypatch.setattr(layer, "_open", lambda ref, *_args, edit, **_kwargs: opened.append((ref, edit)))
 
     def navigate(*_args, **_kwargs):   # the first click moves the map: another frame comes under the pointer
-        layer._centre += (layer._cards[second].center() - point) / layer._scale
+        layer._centre += (layer.drawing.cards[second].center() - point) / layer._scale
         layer._redraw()
         layer.repaint()
         assert layer._node_at(point) == second
@@ -406,11 +409,11 @@ def test_dragging_a_cloud_picture_moves_its_cloud(map_layer, qtbot):  # noqa: F8
         Link("in_clip", current, clip), Link("next_clip", clip, other), Link("in_clip", image, other)))
     hub = layer._ix[other]
     _render_at(layer, other, 350)
-    card = layer._chip_cells[hub][1][0][0]
+    card = layer.drawing.chip_cells[hub][1][0][0]
     layer._centre += (card.center() - QPointF(layer.rect().center())) / layer._scale
     layer._redraw()
     layer.repaint()
-    spread, cells = layer._chip_cells[hub]
+    spread, cells = layer.drawing.chip_cells[hub]
     start = cells[0][0].center().toPoint()
     assert spread >= 0.5 and layer._node_at(QPointF(start)) == image
     own, place = layer._target[image], layer._target[other]

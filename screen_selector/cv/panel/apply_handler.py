@@ -52,6 +52,7 @@ from runtime.qt_jobs import JobErrorCode, JobResult, JobStatus
 from screen_selector.cv.panel.context_adapters import next_request_context
 from screen_selector.cv.panel.context_ports import CVPanelInputSnapshot
 from screen_selector.cv.panel.roles import CVPanelRole
+from screen_selector.selector.application.change_author import author_of_run, changing_as
 
 logger = get_logger(__name__)
 
@@ -530,10 +531,11 @@ def _remember_accepted_apply_identity(panel, request: CVApplyRequest, recipe) ->
     )
 
 
-def _complete_apply_job(panel, result, request):
+def _complete_apply_job(panel, result, request, author):
     from screen_selector.cv.async_ops.original_target import release_request_guard, report_job_outcome
     try:
-        publication = _handle_apply_job_result(panel, result, request)
+        with changing_as(author):
+            publication = _handle_apply_job_result(panel, result, request)
         if request.persistence_admission is not None:
             if not publication.accepted:
                 policy = getattr(panel, "automatic_compute", None)
@@ -570,19 +572,20 @@ def _handle_apply_job_result(
         logger.info("CV result discarded during an unfinished geometry edit")
         return CVApplyPublication(False, "geometry_editing")
     if policy is not None and not policy.accepts_result(submitted_request):
+        policy.notify_completed(submitted_request, "discarded", False)
         logger.info("Superseded automatic CV result discarded")
         return CVApplyPublication(False, "superseded")
     active_request = getattr(result, "value", None)
     if result.status is JobStatus.CANCELLED:
         if policy is not None:
-            policy.notify_completed(submitted_request, "stale", False)
+            policy.notify_completed(submitted_request, "discarded", False)
         logger.info(
             "CV apply job cancelled: %s", result.error.message if result.error else ""
         )
         return CVApplyPublication(False, "cancelled")
     if result.status is JobStatus.STALE:
         if policy is not None:
-            policy.notify_completed(submitted_request, "stale", False)
+            policy.notify_completed(submitted_request, "discarded", False)
         message = QCoreApplication.translate(
             "CVPanelApplyHandler",
             "Результат CV отброшен: выбранная область или источник изменились во время обработки.",
@@ -1871,11 +1874,7 @@ def execute_apply(
                 details=f"reason={roi_error_code}",
                 show_dialog=show_warning_dialogs,
             )
-            logger.warning(
-                "ApplyHandler: apply blocked by ROI diagnostic code=%s message=%s",
-                roi_error_code,
-                message,
-            )
+            logger.warning("ApplyHandler: apply blocked by ROI diagnostic code=%s", roi_error_code)
             return
 
         if apply_to_full:
@@ -1941,11 +1940,12 @@ def execute_apply(
             policy.authored_apply.emit(request)
         from screen_selector.cv.async_ops.original_target import capture_apply_persistence, release_request_guard
         request = capture_apply_persistence(panel, request, input_snapshot)
+        author = author_of_run(initiator)
         # From here on the job owner records the outcome of this run.
         submitted = True
         accepted = coordinator.submit(
             request,
-            lambda result: _complete_apply_job(panel, result, request),
+            lambda result: _complete_apply_job(panel, result, request, author),
         )
         if accepted and policy is not None:
             policy.notify_submitted(request)

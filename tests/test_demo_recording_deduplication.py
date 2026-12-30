@@ -145,12 +145,12 @@ def test_late_close_writer_failure_is_reported_and_stopped(qtbot, tmp_path, monk
     _drain(recording, qtbot)
     recording.writer.max_bytes = recording.writer.bytes_written
     now[0] = 250.5
-    with pytest.raises(RuntimeError, match='Превышен лимит размера кадров фильма'):
+    with pytest.raises(RuntimeError, match='Movie frame size limit exceeded'):
         recording.close()
     assert not recording.writer.thread.is_alive()
     report = json.loads((tmp_path / 'movie.json').read_text('utf-8'))
     assert report['writer_status'] == 'failed'
-    assert 'Превышен лимит размера кадров фильма' in report['error']
+    assert 'Movie frame size limit exceeded' in report['error']
 
 
 def test_changed_frame_after_long_capture_gap_is_retained(qtbot, tmp_path, monkeypatch):

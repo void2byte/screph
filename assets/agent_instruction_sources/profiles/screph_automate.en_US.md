@@ -7,7 +7,8 @@ The user chooses the backend/device in Input Emulation settings. Do not build
 an InputConfig, switch backend or use a hidden DLL/WinAPI fallback.
 Unavailable hardware blocks live input, not code preparation.
 
-`load_project` returns `(bot, elements)`; `load_project_elements` returns only
+Each `load_project` returns `(bot, elements)` with its own controller.
+Close it using `with bot:`. `load_project_elements` returns only
 the elements. Both take the absolute path of the project file. In the generated
 root `main.py`, `PROJECT_PATH` points to the descriptor next to it, which is
 enough. Open `open_project_window_binding` once at program start and keep it open for the whole run. For a window project the user
@@ -27,12 +28,13 @@ from automation_runtime import (
 def run(project_path, element_id):
     with open_project_window_binding(project_path) as window_binding:
         bot, _ = load_project(project_path, window_binding=window_binding)
-        threshold, timeout, interval = get_am_parameters()
-        match = wait_for_image_on_screen(
-            element_id, threshold=threshold, timeout=timeout, interval=interval)
-        if match is None:
-            raise TimeoutError(element_id)
-        bot.click_bbox(match)
+        with bot:
+            threshold, timeout, interval = get_am_parameters()
+            match = wait_for_image_on_screen(
+                bot, element_id, threshold=threshold, timeout=timeout, interval=interval)
+            if match is None:
+                raise TimeoutError(element_id)
+            bot.click_bbox(match)
 ```
 
 The template name is `GuiElement.id`. Image and text searches return

@@ -12,17 +12,20 @@ from typing import TYPE_CHECKING, Any, Iterable, Mapping
 
 from PySide6.QtCore import QCoreApplication, QObject, Qt, Signal
 
-from ai_agent.conversations.message_log import MessageRefused
+from ai_agent.conversations.message_log import DELIVERED, QUEUED, RECEIVED, MessageRefused
 from ai_agent.conversations.service import (
     ConversationService, MessageImage, check_message, conversation_service)
 from ai_agent.external.activity import (
     ExternalAgentActivity, ExternalClientRecord, client_title, external_agent_activity)
 from runtime.agent_hosts.general_stop import general_stop
+from runtime.agent_hosts.programs import TERMINAL
 
 if TYPE_CHECKING:
     from .screph_dialogues import ScrephDialogues
 
 logger = logging.getLogger(__name__)
+# After them the work is over, unless a message of the person is still open.
+_LAST_CALLS = ("screph_finish", "screph_app_close_task", "screph_app_reply")
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,9 +48,18 @@ class MessageRecipient:
     since: datetime | None = field(default=None, compare=False)  # that action, or its last sign of life
     waiting: int = field(default=0, compare=False)  # messages without an answer
     answered_at: str = field(default="", compare=False)
-    chat_id: str = field(default="", compare=False)  # of its chat in Claude Code
+    chat_id: str = field(default="", compare=False)  # of its own chat in Claude Code or Codex
     chat_name: str = field(default="", compare=False)  # then ``title`` is the same
+    chat_folder: str = field(default="", compare=False)
+    chat_place: str = field(default="", compare=False)  # where Screph has opened it, see ``agent_hosts.programs``
+    invited: bool = field(default=False, compare=False)  # Screph has opened the chat; it has not come yet
     configure_model: Callable[[], None] | None = None
+    store_session: str = ""  # pinned conversations only, distinct from the external client's session
+
+    @property
+    def name(self) -> str:
+        """As the person calls it: by its chat in Claude Code or Codex, by the program while that is not known."""
+        return self.chat_name or self.agent
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +87,21 @@ def waking_phrase(conversation_id: str, number: int) -> str:
     return QCoreApplication.translate(
         "AgentMessages", "Прочитай в Screph сообщение № {number} диалога {conversation} и выполни его",
     ).format(number=number, conversation=conversation_id)
+
+
+def connecting_prompt(conversation_id: str, process: int, project: str = "") -> str:
+    """The first message in a chat which Screph opens. The person sees it there, so it is in their language.
+
+    The programs name a chat by its first words, so these tell one dialogue from another.
+    """
+    return QCoreApplication.translate(
+        "AgentMessages", "Screph{project}, диалог {conversation}: я буду писать тебе оттуда. Подключись через "
+        "MCP-сервер screph: прочитай screph_app_instructions и вызови screph_app_inbox с "
+        "conversation_id={conversation} и timeout_seconds=25. Выполняй пришедшие сообщения и отвечай на них через "
+        "screph_app_reply. Пока сообщений нет, повторяй вызов ещё минуты две, потом закончи ход. Если открыто "
+        "несколько Screph, сначала выбери через screph_app_connect процесс {process}. Если инструментов screph у "
+        "тебя нет, скажи мне об этом и ничего больше не делай.").format(
+            project=f" «{project}»" if project else "", conversation=conversation_id, process=process)
 
 
 class AgentMessages(QObject):
@@ -119,15 +146,32 @@ class AgentMessages(QObject):
 
     # -- commands
 
+    def recipient(self, agent_key: str, session_id: str) -> MessageRecipient | None:
+        """Only an existing dialogue. Never pick another or start one over a frame."""
+        kind, _, key = agent_key.partition(":")
+        if not session_id or not key:
+            return None
+        if kind == "screph" and key == session_id and self._own is not None:
+            return self._own.recipient(key)
+        if kind == "agent":
+            return next((row for row in self.connected
+                         if row.conversation_id == key and row.store_session == session_id), None)
+        return None
+
+    def own_transcript(self, session_id):
+        return self._own.transcript(session_id) if self._own is not None else None
+
     def send(self, recipient: MessageRecipient, text: str, *, channel: str = "text",
              objects: Iterable[Mapping[str, Any]] = (), images: Iterable[Mapping[str, Any]] = (),
-             answers: str = "") -> int:
+             answers: str = "", expected_session: str = "") -> int:
         """Gives ``SentMessage``. An image has the fields of ``MessageImage``."""
         images = [MessageImage(**image) for image in images]
         if recipient.own:
             return self._send_own(recipient, text, channel=channel, objects=objects, images=images)
+        expectation = {"expected_dialogue": (expected_session, recipient.session)} if expected_session else {}
         return self._ticket(self._service.post(
-            self._send, recipient, text, channel=channel, objects=objects, answers=answers, images=images))
+            self._send, recipient, text, channel=channel, objects=objects, answers=answers, images=images,
+            **expectation))
 
     def read(self, conversation_id: str) -> int:
         """Gives ``ConversationService.state`` with ``recipient``, its row in the list, ``last_call`` of the
@@ -139,6 +183,19 @@ class AgentMessages(QObject):
 
     def withdraw(self, conversation_id: str, message_id: str) -> int:
         return self._ticket(self._service.post_withdrawal(conversation_id, message_id))
+
+    def invite(self, chat: Mapping[str, str]) -> str:
+        """The number of a new dialogue for a chat which Screph is about to open; in any thread."""
+        code = self._service.create(session="", agent=chat["program"])
+        self._service.remember_chat(code, chat)
+        return code
+
+    def remember_chat(self, conversation_id: str, chat: Mapping[str, str]) -> None:
+        self._service.remember_chat(conversation_id, chat)
+
+    @property
+    def project_path(self) -> str:
+        return self._service.project.path
 
     def begin(self, recipient: MessageRecipient) -> int:
         """Gives the number of the dialogue with this agent; a new one when it has none."""
@@ -184,6 +241,8 @@ class AgentMessages(QObject):
     def _recipients(self) -> tuple[MessageRecipient, ...]:
         seen = self._seen()
         conversations = self._service.conversations()
+        if self._return_dialogues(conversations, seen):
+            conversations = self._service.conversations()
         rows = [self._recipient(row, seen) for row in conversations]
         taken = {row["client_session"] for row in conversations}
         rows += [self._recipient({
@@ -194,13 +253,34 @@ class AgentMessages(QObject):
             for record in seen.values() if record.connected and record.session not in taken]
         return tuple(rows)
 
+    def _return_dialogues(self, conversations: Iterable[Mapping[str, Any]],
+                          seen: Mapping[str, ExternalClientRecord]) -> bool:
+        """The same chat with a new connection goes on with its dialogue: there is nothing to ask the person."""
+        taken, returned = {row["client_session"] for row in conversations}, False
+        back = {(client_title(record.name), record.chat_id): record for record in seen.values()
+                if record.connected and record.chat_id and record.session not in taken}
+        for row in conversations:
+            chat, holder = row["chat"], seen.get(row["client_session"])
+            record = back.get((chat.get("program"), chat.get("id")))
+            if record is not None and not row["waiting"] and (holder is None or not holder.connected):
+                del back[chat["program"], chat["id"]]
+                self._service.hand_over(row["conversation_id"], session=record.session, agent=record.name)
+                returned = True
+        return returned
+
     def _seen(self) -> dict[str, ExternalClientRecord]:
         return {record.session: record for record in self._activity.sessions()}
 
     def _recipient(self, row: Mapping[str, Any], seen: Mapping[str, ExternalClientRecord]) -> MessageRecipient:
         agent, asleep, record = client_title(row["agent"]), False, seen.get(row["client_session"])
+        chat = row.get("chat") or {}
+        if row["client_session"] and chat.get("program") != agent:
+            chat = {}  # another program has taken the dialogue
+        invited = bool(chat) and not row["client_session"]
         if general_stop().active():
             hint = self.tr("ждёт кнопки «Разрешить продолжить»")
+        elif invited:
+            hint, asleep = self._invitation(agent, chat), True
         elif row["waiting"]:
             hint = self.tr("прочтёт сразу")
         elif not row["client_session"]:  # a client without the wrapper does not tell whether it is there
@@ -211,34 +291,57 @@ class AgentMessages(QObject):
                                 time=record.last_seen.strftime("%H:%M"))), True
         elif record.chat_state == "waiting":
             hint, asleep = self.tr("ждёт вас в своём чате {agent}").format(agent=agent), True
-        elif row["task_id"] or self._works(record):
+        elif row["task_id"] or self._works(row, record):
             hint = self.tr("прочтёт при следующем обращении к Screph")
         elif record.chat_state == "busy":
             hint, asleep = self.tr("занят в своём чате; прочтёт, когда обратится к Screph"), True
         else:
             hint = self.tr("не работает; прочтёт, когда вы продолжите чат в {agent}").format(agent=agent)
             asleep = True
-        chat_id, chat_name = (record.chat_id, record.chat_name) if record is not None else ("", "")
-        return MessageRecipient(row["conversation_id"], row["client_session"], agent, chat_name or row["title"], hint,
-                                asleep, written_at=row["written_at"], chat_id=chat_id, chat_name=chat_name,
+        if record is not None and record.chat_id:
+            seen_now = {key: value for key, value in (
+                ("program", agent), ("id", record.chat_id), ("name", record.chat_name),
+                ("folder", record.chat_folder)) if value}
+            if row["conversation_id"]:
+                self._service.remember_chat(row["conversation_id"], seen_now)
+            chat = {**(chat if chat.get("id") in (record.chat_id, None) else {}), **seen_now}
+        name = chat.get("name", "")
+        return MessageRecipient(row["conversation_id"], row["client_session"], agent, name or row["title"], hint,
+                                asleep, written_at=row["written_at"], chat_id=chat.get("id", ""), chat_name=name,
+                                chat_folder=chat.get("folder", ""), chat_place=chat.get("place", ""), invited=invited,
+                                store_session=self._service.session_id(row["conversation_id"]) if row["conversation_id"] else "",
                                 **self._live(row, record))
 
+    def _invitation(self, agent: str, chat: Mapping[str, str]) -> str:
+        """What the person has to do until the chat which Screph has opened comes."""
+        if chat.get("place") == TERMINAL:
+            return self.tr("чат открывается в терминале; на вопросы самого {agent} (первый запуск, доверие к папке) "
+                           "ответьте там").format(agent=agent)
+        if chat.get("id"):
+            return self.tr("чат открыт в {agent}, просьба подключиться стоит в его очереди").format(agent=agent)
+        return self.tr("чат открыт в {agent}: нажмите там Enter, просьба подключиться уже вписана").format(agent=agent)
+
     @staticmethod
-    def _works(record: ExternalClientRecord) -> bool:
-        """It has called lately and its chat, if that is known, has not ended its turn since."""
-        return record.working and record.chat_state not in ("idle", "waiting")
+    def _works(row: Mapping[str, Any], record: ExternalClientRecord) -> bool:
+        """It has called lately and has not ended its work since."""
+        if not record.working or record.chat_state:
+            return record.working and record.chat_state == "busy"
+        asked = row["unanswered"] if "unanswered" in row else any(
+            message["state"] in (QUEUED, DELIVERED, RECEIVED) for message in row["messages"].values())
+        return bool(asked) or record.last_tool not in _LAST_CALLS
 
     @classmethod
     def _live(cls, row: Mapping[str, Any], record: ExternalClientRecord | None) -> dict[str, Any]:
-        if "question" not in row:  # the state of one dialogue: its window has no use for this
-            return {}
+        if "question" not in row:  # the state of one dialogue: its window asks only whether the agent has gone
+            gone = row["client_session"] and not row["waiting"] and (record is None or not record.connected)
+            return {"state": "away"} if gone else {}
         about = {"waiting": row["unanswered"], "answered_at": row["answered_at"], "stopped": row["stopped"]}
         there = record is not None and record.connected
         if row["question"]:
             return {**about, "state": "question", "detail": row["question"]}
         if row["waiting"]:  # the agent has called and stays on the line for a message
             return {**about, "state": "free"}
-        if there and (row["task_id"] or cls._works(record)):
+        if there and (row["task_id"] or cls._works(row, record)):
             return {**about, "state": "working", "detail": record.last_tool, "since": record.last_call}
         if not row["client_session"] and row["task_id"]:
             return {**about, "state": "working"}
@@ -264,8 +367,10 @@ class AgentMessages(QObject):
             taken = {row["client_session"] for row in self._service.conversations()}
             for record in there:
                 if record.session not in taken and client_title(record.name) == agent:
-                    return Successor(record.session, record.name, self.tr(
-                        "{agent} подключился заново в {time}. Отдать ему этот диалог?").format(
+                    return Successor(record.session, record.name, (
+                        self.tr("{agent} подключился заново в {time}. Отдать ему этот диалог?")
+                        if state["client_session"] else
+                        self.tr("{agent} подключился в {time}, но диалога не назвал. Отдать ему этот?")).format(
                             agent=agent, time=record.first_seen.strftime("%H:%M")))
         return None
 
@@ -291,6 +396,8 @@ class AgentMessages(QObject):
             return self.tr("Сообщение длиннее {limit} знаков. Сократите текст.").format(limit=error.details["limit"])
         if code == "conversation_unknown":
             return self.tr("Этого диалога больше нет. Выберите другого получателя.")
+        if code == "dialogue_changed":
+            return self.tr("У диалога сменился получатель. Сообщение осталось у вас.")
         if code == "dialogue_closed":
             return self.tr("Агент Screph не принял сообщение: его диалог закрыт или сам он выключен. "
                            "Выберите другого получателя.")

@@ -101,9 +101,10 @@ class Batch:
         with self.run.open(mode, self.progress.plan, markup_revision=REVISION):
             history = RunHistory(self.run.directory / "history.sqlite3", run_id=self.run.run_id,
                                  versions={"batch": "v1"}, fields=("active",))
-            self.program, self.commands = self.run.bind_program(
-                revision=REVISION, operations=CATALOGUE, history=history, recognize=read, context=dict(cycle="batch"))
-            yield self
+            with history:
+                self.program, self.commands = self.run.bind_program(
+                    revision=REVISION, operations=CATALOGUE, history=history, recognize=read, context=dict(cycle="batch"))
+                yield self
 
     def record(self, step):
         self.run.record("check", step)

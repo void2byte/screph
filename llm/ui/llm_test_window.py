@@ -3,13 +3,14 @@ from ui_common.compact_icons import set_compact_icon
 
 from ui_common.icons import set_icon_text
 from ui_common import notifications
+from ui_common.combobox import combo_item_enabled, set_combo_item_enabled
 
 import json
 import uuid
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from PySide6.QtCore import QCoreApplication, QEvent, Qt, QThread, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QSignalBlocker, Qt, QThread, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
@@ -64,7 +65,7 @@ class SendOnEnterTextEdit(QTextEdit):
 
 def _load_json_secret(key: str, default: Any) -> Any:
     try:
-        from secrets_config import get_secret
+        from utils.secrets_config import get_secret
 
         raw = get_secret(key, "")
         if not raw:
@@ -76,7 +77,7 @@ def _load_json_secret(key: str, default: Any) -> Any:
 
 def _save_json_secret(key: str, value: Any):
     try:
-        from secrets_config import set_secret
+        from utils.secrets_config import set_secret
 
         set_secret(key, json.dumps(value, ensure_ascii=False))
     except Exception:
@@ -158,6 +159,7 @@ class LLMTestWindow(QWidget):
         super().__init__(parent)
         self.setWindowFlag(Qt.WindowType.Window, True)
         self.settings_tab = settings_tab
+        self._test_selection = None
         self.worker: Optional[LLMTestWorker] = None
         self.system_prompt_presets: list[dict[str, str]] = []
         self._build_ui()
@@ -393,25 +395,11 @@ class LLMTestWindow(QWidget):
 
     def _bind_settings_signals(self):
         self.settings_tab.settings_changed.connect(self._refresh_test_model_combo)
-        combos = (
-            "test_profile_combo",
-            "cv_profile_combo",
-            "profile_combo",
-        )
-        for name in combos:
-            combo = getattr(self.settings_tab, name, None)
-            if combo is None:
-                continue
-            try:
-                combo.currentIndexChanged.connect(self._refresh_selected_model_line)
-                combo.currentIndexChanged.connect(self._refresh_test_model_combo)
-            except Exception:
-                pass
-            try:
-                combo.currentTextChanged.connect(self._refresh_selected_model_line)
-                combo.currentTextChanged.connect(self._refresh_test_model_combo)
-            except Exception:
-                pass
+        self.test_model_combo.currentIndexChanged.connect(self._on_test_selection)
+
+    def _on_test_selection(self, *_args):
+        self._test_selection = self.test_model_combo.currentData()
+        self._refresh_selected_model_line()
 
     def _get_selected_model_line(self) -> str:
         profile_id, model = self._get_profile_and_model_for_test()
@@ -421,43 +409,29 @@ class LLMTestWindow(QWidget):
         ).format(profile_id=profile_id or '—', model=model or '—')
 
     def _refresh_test_model_combo(self, *_args):
-        current_value = self.test_model_combo.currentData()
-        self.test_model_combo.blockSignals(True)
-        self.test_model_combo.clear()
-        self.test_model_combo.setEditable(False)
-        profiles = []
-        try:
-            profiles = self.settings_tab.profile_service.list_profiles()
-        except Exception:
-            profiles = []
-        seen = set()
-        for row in self.settings_tab.connection_service.list_available_models(role="test", include_advanced=True):
-            payload = {"profile_id": row.profile_id, "model_id": row.model_id}
-            self.test_model_combo.addItem(row.display_label, payload)
-            seen.add((row.profile_id, row.model_id))
-        for profile in profiles:
-            if profile.kind == "chatgpt" or (profile.id, profile.model) in seen:
-                continue
-            self.test_model_combo.addItem(
-                f"{profile.label} ({profile.model})",
-                {"profile_id": profile.id, "model_id": profile.model},
-            )
-        target = current_value
-        if not target:
-            selection = self.settings_tab.profile_service.get_role_selection("test")
-            model = selection.model_id or next((p.model for p in profiles if p.id == selection.profile_id), "")
-            target = {"profile_id": selection.profile_id, "model_id": model}
-        if target.get("profile_id"):
-            idx = self.test_model_combo.findData(target)
-            if idx < 0:
-                # Keep the exact choice after logout/catalog changes: no implicit paid API switch.
-                self.test_model_combo.addItem(
-                    self.tr("Недоступная модель: {model}").format(model=target.get("model_id") or target["profile_id"]),
+        target = self._test_selection
+        if target is None:
+            profile_id, model_id = self.settings_tab.profile_service.get_role_model_choice("test")
+            target = {"profile_id": profile_id, "model_id": model_id}
+        combo = self.test_model_combo
+        rows = self.settings_tab.connection_service.list_available_models(role="test")
+        with QSignalBlocker(combo):
+            combo.clear()
+            combo.addItem(self.tr("Модель не выбрана"), None)
+            index = 0
+            for row in rows:
+                payload = {"profile_id": row.profile_id, "model_id": row.model_id}
+                combo.addItem(row.display_label, payload)
+                if payload == target:
+                    index = combo.count() - 1
+            if target["profile_id"] and not index:
+                combo.addItem(
+                    self.tr("Недоступная модель: {model}").format(model=target["model_id"] or target["profile_id"]),
                     target,
                 )
-                idx = self.test_model_combo.count() - 1
-            self.test_model_combo.setCurrentIndex(idx)
-        self.test_model_combo.blockSignals(False)
+                index = combo.count() - 1
+                set_combo_item_enabled(combo, index, False)
+            combo.setCurrentIndex(index)
         self._refresh_selected_model_line()
 
     def _get_profile_and_model_for_test(self) -> tuple[str, str]:
@@ -541,13 +515,16 @@ class LLMTestWindow(QWidget):
     def _send(self):
         if not self.send_btn.isEnabled():
             return
-        try:
-            if hasattr(self.settings_tab, "save_settings"):
-                self.settings_tab.save_settings()
-        except Exception:
-            pass
-
+        combo = self.test_model_combo
+        if not combo.currentData() or not combo_item_enabled(combo, combo.currentIndex()):
+            self.status_label.setText(self.tr("Выберите доступную модель для теста."))
+            return
         payload = self._collect_payload()
+        try:
+            self.settings_tab.connection_service.ensure_profile_for_id(payload["profile_id"])
+        except Exception as exc:
+            self.status_label.setText(self.tr("Не удалось подготовить подключение. {}").format(exc))
+            return
         if str(payload.get("image_path") or "").strip():
             self._send_vlm_with_progress_dialog(payload)
             return

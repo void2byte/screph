@@ -262,6 +262,7 @@ ACTIONS: tuple[CanvasAction, ...] = (
     A("project_map.link_pages", "project_map", "view", "Следующие и первые связи центра: «Ещё» на панели карты и меню", UI + "canvas/project_map/layer.py:1540"),
     A("project_map.presets", "project_map", "view", "Готовые виды карты", UI + "canvas/project_map/presets.py:10"),
     A("project_map.settings.extent", "project_map", "view", "Вид карты: вся карта или часть вокруг кадра", UI + "canvas/project_map/settings_panel.py:132"),
+    A("project_map.settings.clips", "project_map", "view", "Вид карты: стопки кадров или узлы со связями", UI + "canvas/project_map/settings_panel.py:134"),
     A("project_map.whole.zoom", "project_map", "view", "Вся карта: отдаление от кадра и возврат к нему не перестраивают её",
       UI + "canvas/project_map/layer.py:3772"),
     A("project_map.whole.frames", "project_map", "view", "Вся карта: переход на другой кадр не перестраивает её",

@@ -17,10 +17,12 @@ def _open_panel(monkeypatch, qtbot):
 
 def test_primary_uses_standard_launcher_and_options_are_nonmodal(monkeypatch, qtbot):
     opened = []
-    monkeypatch.setattr("ai_agent.ui.cv_integration.open_cv_agent_workspace", opened.append)
+    monkeypatch.setattr("gui.agent_composition.open_cv_agent_workspace", lambda panel, **_: opened.append(panel))
     panel, controls = _open_panel(monkeypatch, qtbot)
     assert controls.launcher.objectName() == "CVAgentOpen" and controls.launcher.text() == "Агент обработки"
-    assert panel.layout().itemAt(0).widget() is controls.bar
+    rows = [panel.layout().itemAt(index).widget() for index in range(panel.layout().count())]
+    # Only the header of a plugin may stand above.
+    assert next(row for row in rows if row and not row.objectName().startswith("extension_")) is controls.bar
     assert panel.auto_tune_btn.isHidden()
     assert panel.auto_tune_prompt_mode_btn.isHidden()
     panel.mw.settings_manager.set_setting("ai_agent.enabled", True)
@@ -39,6 +41,32 @@ def test_primary_uses_standard_launcher_and_options_are_nonmodal(monkeypatch, qt
     assert opened == [panel]
     panel.hide()
     assert controls.dialog.isHidden()
+
+
+def test_reason_why_the_chat_stays_closed_leaves_once_it_opens(monkeypatch, qtbot):
+    from ai_agent.contracts import ActionStatus
+    from ai_agent.ui import cv_integration, cv_workspace
+    from screen_selector.cv.auto_tune import roi_chat
+    panel, controls = _open_panel(monkeypatch, qtbot)
+    panel.mw.settings_manager.set_setting("ai_agent.enabled", True)
+    controls.refresh()
+    agent_panel = cv_integration.install_cv_agent_panel(panel)
+    usual_hint = controls.launcher.toolTip()
+
+    def refuse(_panel):
+        raise ValueError("Рамка не выбрана.")
+
+    monkeypatch.setattr(roi_chat, "ROIChatTarget", refuse)
+    assert cv_integration.open_cv_agent_workspace(panel) is None
+    assert controls.quick_status.isVisible() and controls.quick_status.text() == "Рамка не выбрана."
+    assert agent_panel.surface_state.status is ActionStatus.FAILED
+
+    monkeypatch.setattr(roi_chat, "ROIChatTarget", lambda _panel: object())
+    monkeypatch.setattr(cv_workspace, "open_roi_agent_workspace", lambda *_args, **_options: "window")
+    assert cv_integration.open_cv_agent_workspace(panel) == "window"
+    assert agent_panel.surface_state.status is not ActionStatus.FAILED
+    assert "Рамка не выбрана." not in agent_panel.status_label.text()
+    assert controls.launcher.toolTip() == usual_hint
 
 
 def test_launcher_reprojects_committed_settings_on_cv_and_selector_refresh(monkeypatch, qtbot):
@@ -139,8 +167,9 @@ def test_quick_action_uses_public_owner_without_opening_chat_or_changing_permiss
     assert controls.quick_status.isVisible()
     controls.set_quick_status("Processing updated")
     assert controls.quick_button.isEnabled()
-    controls.launcher.setEnabled(False)
-    assert not controls.quick_button.isEnabled()
+    settings.set_setting("ai_agent.enabled", False)
+    controls.refresh()
+    assert not controls.launcher.isEnabled() and not controls.quick_button.isEnabled()
 
 
 def test_project_context_option_persists_without_request_and_refresh_does_not_write(monkeypatch, qtbot):

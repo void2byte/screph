@@ -47,8 +47,8 @@ def test_curvature_is_rotation_invariant_and_a_loop_cannot_be_straightened():
     forward = _recording(((5, 5), (25, 13), (55, 11), (105, 5)))
     rotated = _recording(tuple((-y, x) for x, y in forward.points))
     loop = _recording(((0, 0), (50, 5), (45, -5), (75, -4), (100, 0)))
-    assert motion._track_geometry(forward.points) == motion._track_geometry(rotated.points) == (.08, True)
-    assert motion._track_geometry(loop.points) == (.05, False)
+    assert motion._track_geometry(forward.points) == motion._track_geometry(rotated.points) == (.08, True, True)
+    assert motion._track_geometry(loop.points) == (.05, False, False)
     database = motion._prepare_track_database((loop, forward), 1.0)
 
     with motion.straightened_motion(.9, min_curvature=.04, max_curvature=.1, distance_jitter=0):

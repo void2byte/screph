@@ -12,7 +12,7 @@ class ConnectedComponentsHeuristic(BaseHeuristic):
     """Heuristic for Connected Components."""
 
     algorithm = "Connected-Components"
-    description = "Автоподбор фильтров по площади компонентов"
+    description = "Tune filters by component area"
 
     def analyze(self, image: np.ndarray, analysis: ImageAnalysis) -> HeuristicResult:
         h, w = image.shape[:2]
@@ -80,7 +80,7 @@ class MSERHeuristic(BaseHeuristic):
     """Heuristic for MSER."""
 
     algorithm = "MSER"
-    description = "Автоподбор параметров MSER"
+    description = "Tune MSER parameters"
 
     def analyze(self, image: np.ndarray, analysis: ImageAnalysis) -> HeuristicResult:
         h, w = image.shape[:2]

@@ -138,7 +138,7 @@ def test_cv_prompt_and_typing_boundaries_do_not_import_settings_singleton():
         Path("gui/llm_settings_tab.py"),
         Path("ide_interaction/codegen/target_files/resolver.py"),
         Path("llm/core/prompts/cv_prompts_config.py"),
-        Path("translation_manager.py"),
+        Path("i18n/translation_manager.py"),
     ]
 
     for path in checked:

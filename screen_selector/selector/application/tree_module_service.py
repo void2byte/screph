@@ -4,6 +4,8 @@ import logging
 import keyword
 import re
 import uuid
+from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict
 
@@ -12,7 +14,10 @@ from PySide6.QtGui import QDesktopServices, QGuiApplication
 
 from ide_interaction.code_interaction import CodeInteractionManager
 
+from screen_selector.selector.persistence.project_cv_store import get_artifact_storage
+from screen_selector.selector.persistence.project_package_writer import CanonicalSaveReceipt
 from screen_selector.selector.persistence.tree_module_builder import TreeModuleBuilder
+from screen_selector.selector.persistence.tree_module_files import TreeModuleFiles
 from screen_selector.selector.persistence.tree_module_models import (
     TreeModuleBulkUpdateResult,
     TreeModuleBuildError,
@@ -23,14 +28,7 @@ from screen_selector.selector.persistence.tree_module_writer import (
     TreeModuleWriter,
     sanitize_module_slug,
 )
-from screen_selector.selector.application.undo.artifact_project_commands import (
-    FileSetProjectCommand,
-    record_applied_file_set,
-)
-from screen_selector.selector.application.undo.canvas_project_state import (
-    capture_canvas_project_state,
-    restore_canvas_project_state,
-)
+from screen_selector.selector.application.undo.artifact_project_commands import record_applied_file_set
 
 logger = logging.getLogger(__name__)
 
@@ -73,40 +71,22 @@ class TreeModuleService:
 
     def update_stale_modules(self) -> TreeModuleBulkUpdateResult:
         entries = self.modules_needing_refresh()
-        if not entries:
-            return TreeModuleBulkUpdateResult(ok=True)
-        results: list[TreeModuleWriteResult] = []
-        errors: list[Dict[str, Any]] = []
-        updated_count = 0
-        failed_count = 0
-        for entry in entries:
-            root_id = str(entry.get("root_element_id") or "")
-            result = self.create_or_update_module(
-                root_element_id=root_id,
-                name=str(entry.get("name") or entry.get("module_slug") or root_id),
-                class_name=str(entry.get("class_name") or entry.get("name") or root_id),
-                description=str(entry.get("description") or ""),
-                asset_mode=str(entry.get("asset_mode") or "refs_only"),
-            )
-            results.append(result)
-            if result.ok:
-                updated_count += 1
-            else:
-                failed_count += 1
-                errors.append(
-                    {
-                        "root_element_id": root_id,
-                        "module_id": str(entry.get("module_id") or ""),
-                        "error": result.error,
-                        "user_message": result.user_message,
-                        "details": dict(result.details or {}),
-                    }
-                )
+        results = self._export_modules(entries)
+        errors = [
+            {
+                "root_element_id": entry["root_element_id"],
+                "module_id": entry.get("module_id", ""),
+                "error": result.error,
+                "user_message": result.user_message,
+                "details": result.details,
+            }
+            for entry, result in zip(entries, results, strict=True)
+            if not result.ok
+        ]
         return TreeModuleBulkUpdateResult(
-            ok=failed_count == 0,
-            updated_count=updated_count,
-            failed_count=failed_count,
-            skipped_count=0,
+            ok=not errors,
+            updated_count=len(results) - len(errors),
+            failed_count=len(errors),
             results=results,
             errors=errors,
         )
@@ -120,30 +100,95 @@ class TreeModuleService:
         description: str = "",
         asset_mode: str = "refs_only",
     ) -> TreeModuleWriteResult:
+        return self._export_modules([{
+            "root_element_id": root_element_id,
+            "name": name,
+            "class_name": class_name,
+            "description": description,
+            "asset_mode": asset_mode,
+        }])[0]
+
+    def _export_modules(self, entries: list[dict]) -> list[TreeModuleWriteResult]:
+        if not entries:
+            return []
         project_path = self._project_json_path()
-        if not project_path or not Path(project_path).exists():
-            logger.error(
-                "TreeModuleService: project must be saved before module export: %s",
-                project_path,
-            )
-            return TreeModuleWriteResult(
-                ok=False,
-                error="project_not_saved",
-                user_message=(
-                    QCoreApplication.translate(
+        if not project_path or not Path(project_path).is_file():
+            return [
+                TreeModuleWriteResult(
+                    ok=False, error="project_not_saved",
+                    user_message=QCoreApplication.translate(
                         "SelectorMessages",
                         "Сначала сохраните основной проект. Модуль должен быть привязан к "
                         "canonical project JSON.",
-                    )
-                ),
+                    ),
+                )
+                for _ in entries
+            ]
+        try:
+            receipt = CanonicalSaveReceipt.for_existing_project(Path(project_path))
+            artifact_root_ref, _ = get_artifact_storage(project_path)
+        except (OSError, ValueError) as exc:
+            logger.exception("Cannot open project for module export")
+            return [
+                TreeModuleWriteResult(
+                    ok=False, error=str(exc),
+                    user_message=QCoreApplication.translate(
+                        "SelectorMessages", "Не удалось сохранить проект.",
+                    ),
+                ) for _ in entries
+            ]
+        registry = self._registry()
+        project_dir = Path(project_path).resolve().parent
+        writes: list[TreeModuleFiles] = []
+        results = []
+        for entry in entries:
+            root_id = str(entry.get("root_element_id") or "")
+            files = TreeModuleFiles(project_dir, artifact_root_ref)
+            try:
+                result = self._write_module(
+                    project_path=project_path,
+                    files=files,
+                    registry=registry,
+                    root_element_id=root_id,
+                    name=str(entry.get("name") or entry.get("module_slug") or root_id),
+                    class_name=str(entry.get("class_name") or entry.get("name") or root_id),
+                    description=str(entry.get("description") or ""),
+                    asset_mode=str(entry.get("asset_mode") or "refs_only"),
+                )
+            except Exception as exc:
+                logger.exception("Failed to export tree module for %s", root_id)
+                result = TreeModuleWriteResult(
+                    ok=False, error=str(exc), details={"rollback_conflicts": files.rollback()},
+                    user_message=QCoreApplication.translate(
+                        "SelectorMessages", "Не удалось записать модуль дерева.",
+                    ),
+                )
+            results.append(result)
+            if result.ok:
+                writes.append(files)
+                registry = self._with_entry(registry, result.registry_entry)
+        if writes:
+            failure = self._save_registry(
+                project_path, registry, writes, receipt=receipt,
+                label=QT_TRANSLATE_NOOP("HistoryEntry", "Экспортировать tree-модуль"),
             )
-        artifact_root_ref, _artifact_root_path = self.data_manager._get_project_artifact_storage(
-            project_path
-        )
-        history_boundary = self._capture_history_boundary(
-            project_path,
-            artifact_root_ref=artifact_root_ref,
-        )
+            if failure:
+                return [self._failed_result(r, failure) if r.ok else r for r in results]
+        return results
+
+    def _write_module(
+        self,
+        *,
+        project_path: str,
+        files: TreeModuleFiles,
+        registry: list[dict],
+        root_element_id: str,
+        name: str,
+        class_name: str,
+        description: str,
+        asset_mode: str,
+    ) -> TreeModuleWriteResult:
+        artifact_root_ref = files.artifact_root_ref
         root_id = str(root_element_id or "").strip()
         elements = getattr(self.canvas_controller, "elements_map", {})
         element = elements.get(root_id) if isinstance(elements, dict) else None
@@ -160,10 +205,21 @@ class TreeModuleService:
                 ),
             )
 
-        existing = self.module_for_root(root_id) or {}
+        bindings = [entry for entry in registry if entry.get("root_element_id") == root_id]
+        existing = bindings[0] if bindings else {}
         module_id = str(existing.get("module_id") or f"module_{uuid.uuid4().hex[:12]}")
-        slug = str(existing.get("module_slug") or sanitize_module_slug(name or class_name))
-        slug_conflict = self._slug_conflict(slug, root_id=root_id, module_id=module_id)
+        if len(bindings) > 1 or any(
+            entry.get("module_id") == module_id and entry.get("root_element_id") != root_id
+            for entry in registry
+        ):
+            return TreeModuleWriteResult(
+                ok=False, error="module_binding_conflict", module_id=module_id,
+                user_message=QCoreApplication.translate(
+                    "SelectorMessages", "В реестре модулей повторяется идентификатор модуля или корневого элемента.",
+                ),
+            )
+        slug = sanitize_module_slug(existing.get("module_slug") or name or class_name)
+        slug_conflict = self._slug_conflict(registry, slug, root_id)
         if slug_conflict:
             logger.error(
                 "TreeModuleService: module slug collision: slug=%s existing=%s",
@@ -221,7 +277,7 @@ class TreeModuleService:
         write_result = TreeModuleWriter(
             project_json_path=project_path,
             artifact_root_ref=artifact_root_ref,
-        ).write(module_slug=slug, payload=build_result.payload)
+        ).write(module_slug=slug, payload=build_result.payload, files=files)
         if not write_result.ok:
             return write_result
 
@@ -229,39 +285,7 @@ class TreeModuleService:
         registry_entry["element_count"] = len(build_result.subtree_element_ids)
         registry_entry["relation_count"] = build_result.internal_relation_count
         registry_entry["boundary_relation_count"] = build_result.boundary_relation_count
-        self._upsert_registry_entry(registry_entry)
-        self._mark_dirty()
-        if not self._save_project(project_path):
-            self._restore_history_boundary(history_boundary)
-            logger.error(
-                "TreeModuleService: module file was written but project registry "
-                "could not be saved: %s",
-                write_result.module_json_path,
-            )
-            return TreeModuleWriteResult(
-                ok=False,
-                module_id=write_result.module_id,
-                module_slug=write_result.module_slug,
-                module_json_path=write_result.module_json_path,
-                module_json_ref=write_result.module_json_ref,
-                module_dir_ref=write_result.module_dir_ref,
-                class_file_path=write_result.class_file_path,
-                class_file_ref=write_result.class_file_ref,
-                registry_entry=registry_entry,
-                error="registry_save_failed",
-                user_message=(
-                    QCoreApplication.translate(
-                        "SelectorMessages",
-                        "JSON модуля записан, но привязку в основном проекте не удалось "
-                        "сохранить. Повторите обновление модуля.",
-                    )
-                ),
-            )
-        self._record_history_boundary(
-            history_boundary,
-            label=QT_TRANSLATE_NOOP("HistoryEntry", "Экспортировать tree-модуль"),
-        )
-        return write_result
+        return replace(write_result, registry_entry=registry_entry)
 
     def remove_binding(self, root_element_id: str) -> TreeModuleWriteResult:
         root_id = str(root_element_id or "")
@@ -280,34 +304,11 @@ class TreeModuleService:
                     "У выбранного элемента нет модульной привязки.",
                 ),
             )
-        root_project_path = self._project_json_path()
-        history_boundary = self._capture_history_boundary(root_project_path)
-        self._set_registry(after)
-        self._mark_dirty()
-        project_path = root_project_path
-        if project_path and self._save_project(project_path):
-            self._record_history_boundary(
-                history_boundary,
-                label=QT_TRANSLATE_NOOP("HistoryEntry", "Удалить привязку tree-модуля"),
-            )
-            return TreeModuleWriteResult(ok=True)
-        self._restore_history_boundary(history_boundary)
-        logger.error(
-            "TreeModuleService: module binding was removed in memory but project "
-            "could not be saved: root_element_id=%s",
-            root_id,
+        failure = self._save_registry(
+            self._project_json_path(), after, [], receipt=CanonicalSaveReceipt(),
+            label=QT_TRANSLATE_NOOP("HistoryEntry", "Удалить привязку tree-модуля"),
         )
-        return TreeModuleWriteResult(
-            ok=False,
-            error="registry_save_failed",
-            user_message=(
-                QCoreApplication.translate(
-                    "SelectorMessages",
-                    "Привязка удалена в текущем сеансе, но основной проект не удалось "
-                    "сохранить. Сохраните проект вручную.",
-                )
-            ),
-        )
+        return failure or TreeModuleWriteResult(ok=True)
 
     def open_module_folder(self, root_element_id: str) -> bool:
         entry = self.module_for_root(root_element_id)
@@ -396,8 +397,9 @@ class TreeModuleService:
                     "У выбранного элемента нет модульной привязки.",
                 ),
             )
-        task_path = self._agent_task_path(entry)
-        if task_path is None:
+        project_path = self._project_json_path()
+        module_ref = str(entry.get("module_json_ref") or "")
+        if not project_path or not module_ref:
             return TreeModuleWriteResult(
                 ok=False,
                 error="module_path_missing",
@@ -406,61 +408,36 @@ class TreeModuleService:
                     "Не удалось определить папку модуля для agent_task.md.",
                 ),
             )
-        history_boundary = self._capture_history_boundary(self._project_json_path())
         try:
-            task_path.parent.mkdir(parents=True, exist_ok=True)
-            raw = self.agent_task_markdown(entry)
-            tmp_path = task_path.with_name(f"{task_path.name}.tmp")
-            tmp_path.write_text(raw, encoding="utf-8")
-            tmp_path.replace(task_path)
+            receipt = CanonicalSaveReceipt.for_existing_project(Path(project_path))
+            root_ref, _ = get_artifact_storage(project_path)
+            files = TreeModuleFiles(self._project_dir(), root_ref)
+            if not module_ref.startswith(f"{root_ref}/modules/") or not module_ref.endswith("/module.json"):
+                raise ValueError("Invalid project module reference")
+            task_path = (self._project_dir() / module_ref).with_name("agent_task.md")
+            task_ref = task_path.relative_to(self._project_dir()).as_posix()
+            files.write(task_path, self.agent_task_markdown(entry).encode("utf-8"))
         except Exception as exc:
-            self._restore_history_boundary(history_boundary)
-            logger.error("TreeModuleService: failed to write agent task: %s", exc)
+            logger.exception("TreeModuleService: failed to write agent task")
             return TreeModuleWriteResult(
                 ok=False,
                 error=str(exc),
                 user_message=QCoreApplication.translate(
-                    "SelectorMessages",
-                    "Не удалось записать agent_task.md.",
+                    "SelectorMessages", "Не удалось записать agent_task.md.",
                 ),
             )
-        task_ref = _rel_posix(task_path, self._project_dir())
-        registry_entry = dict(entry)
-        registry_entry["agent_task_ref"] = task_ref
-        self._upsert_registry_entry(registry_entry)
-        self._mark_dirty()
-        project_path = self._project_json_path()
-        if project_path and not self._save_project(project_path):
-            self._restore_history_boundary(history_boundary)
-            logger.error(
-                "TreeModuleService: agent_task.md was written but registry "
-                "could not be saved: %s",
-                task_path,
-            )
-            return TreeModuleWriteResult(
-                ok=False,
-                agent_task_path=str(task_path),
-                agent_task_ref=task_ref,
-                registry_entry=registry_entry,
-                error="registry_save_failed",
-                user_message=(
-                    QCoreApplication.translate(
-                        "SelectorMessages",
-                        "agent_task.md записан, но привязку в основном проекте не удалось "
-                        "сохранить.",
-                    )
-                ),
-            )
-        self._record_history_boundary(
-            history_boundary,
-            label=QT_TRANSLATE_NOOP("HistoryEntry", "Обновить задачу tree-модуля"),
-        )
-        return TreeModuleWriteResult(
+        registry_entry = dict(entry, agent_task_ref=task_ref)
+        result = TreeModuleWriteResult(
             ok=True,
             agent_task_path=str(task_path),
             agent_task_ref=task_ref,
             registry_entry=registry_entry,
         )
+        failure = self._save_registry(
+            project_path, self._with_entry(self._registry(), registry_entry), [files], receipt=receipt,
+            label=QT_TRANSLATE_NOOP("HistoryEntry", "Обновить задачу tree-модуля"),
+        )
+        return self._failed_result(result, failure) if failure else result
 
     def send_to_codex_vscode(self, root_element_id: str) -> TreeModuleWriteResult:
         entry = self.module_for_root(root_element_id)
@@ -677,15 +654,6 @@ class TreeModuleService:
         )
         return "\n".join(lines)
 
-    def _agent_task_path(self, entry: Dict[str, Any]) -> Path | None:
-        module_dir = str(entry.get("module_dir") or "")
-        if module_dir:
-            return self._project_dir() / module_dir / "agent_task.md"
-        module_json_ref = str(entry.get("module_json_ref") or "")
-        if module_json_ref:
-            return (self._project_dir() / module_json_ref).parent / "agent_task.md"
-        return None
-
     def _project_json_path(self) -> str:
         return str(getattr(self.canvas_controller, "current_project_file_path", "") or "")
 
@@ -694,171 +662,134 @@ class TreeModuleService:
         return Path(project_path).resolve().parent if project_path else Path.cwd()
 
     def _registry(self) -> list[Dict[str, Any]]:
-        getter = getattr(self.canvas_controller, "tree_modules_for_project", None)
-        if callable(getter):
-            return [
-                dict(entry)
-                for entry in list(getter() or [])
-                if isinstance(entry, dict)
-            ]
-        return [
-            dict(entry)
-            for entry in list(
-                getattr(self.canvas_controller, "tree_modules_registry", []) or []
-            )
-            if isinstance(entry, dict)
-        ]
-
-    def _set_registry(self, entries: list[Dict[str, Any]]) -> None:
-        setter = getattr(self.canvas_controller, "set_tree_modules_for_project", None)
-        if callable(setter):
-            setter(entries)
-        else:
-            setattr(self.canvas_controller, "tree_modules_registry", list(entries))
-
-    def _upsert_registry_entry(self, entry: Dict[str, Any]) -> None:
-        registry = self._registry()
-        module_id = str(entry.get("module_id") or "")
-        root_id = str(entry.get("root_element_id") or "")
-        next_registry = [
-            item
-            for item in registry
-            if str(item.get("module_id") or "") != module_id
-            and str(item.get("root_element_id") or "") != root_id
-        ]
-        next_registry.append(dict(entry))
-        self._set_registry(next_registry)
-
-    def _slug_conflict(
-        self,
-        slug: str,
-        *,
-        root_id: str,
-        module_id: str,
-    ) -> Dict[str, Any]:
-        normalized_slug = str(slug or "").casefold()
-        if not normalized_slug:
-            return {}
-        for entry in self._registry():
-            entry_slug = str(entry.get("module_slug") or "").casefold()
-            if entry_slug != normalized_slug:
-                continue
-            same_root = str(entry.get("root_element_id") or "") == str(root_id or "")
-            same_module = str(entry.get("module_id") or "") == str(module_id or "")
-            if not same_root and not same_module:
-                return dict(entry)
-        return {}
-
-    def _mark_dirty(self) -> None:
-        if getattr(self.main_window, "project_undo_service", None) is not None:
-            return
-        marker = getattr(self.main_window, "mark_dirty", None)
-        if callable(marker):
-            marker()
-
-    def _capture_history_boundary(
-        self,
-        project_path: str,
-        *,
-        artifact_root_ref: str | None = None,
-    ) -> dict[str, object] | None:
-        service = getattr(self.main_window, "project_undo_service", None)
-        if service is None or not project_path:
-            return None
-        if artifact_root_ref is None:
-            try:
-                artifact_root_ref, _ = self.data_manager._get_project_artifact_storage(
-                    project_path
-                )
-            except Exception:
-                artifact_root_ref = ""
-        modules_root = (
-            Path(project_path).resolve().parent
-            / str(artifact_root_ref or "")
-            / "modules"
-        ).resolve()
-        return {
-            "service": service,
-            "project_path": str(Path(project_path).resolve()),
-            "modules_root": modules_root,
-            "before_files": self._capture_history_files(
-                Path(project_path).resolve(), modules_root
-            ),
-            "before_state": capture_canvas_project_state(self.canvas_controller),
-        }
+        return self.canvas_controller.tree_modules_for_project()
 
     @staticmethod
-    def _capture_history_files(
-        project_path: Path,
-        modules_root: Path,
-    ) -> dict[Path, bytes | None]:
-        files: dict[Path, bytes | None] = {}
-        if project_path.exists() and project_path.is_file():
-            files[project_path] = project_path.read_bytes()
-        else:
-            files[project_path] = None
-        if modules_root.exists():
-            for path in modules_root.rglob("*"):
-                if path.is_file():
-                    files[path.resolve()] = path.read_bytes()
-        return files
+    def _with_entry(registry: list[dict], entry: dict) -> list[dict]:
+        root_id = entry["root_element_id"]
+        return [item for item in registry if item.get("root_element_id") != root_id] + [entry]
 
-    def _restore_history_boundary(self, boundary: dict[str, object] | None) -> None:
-        if not boundary:
-            return
-        current_files = self._capture_history_files(
-            Path(str(boundary["project_path"])),
-            Path(boundary["modules_root"]),
-        )
-        target_files = dict(boundary["before_files"])
-        for path in current_files:
-            target_files.setdefault(path, None)
-        FileSetProjectCommand._restore_files(target_files)
-        restore_canvas_project_state(
-            self.canvas_controller,
-            boundary["before_state"],
+    @staticmethod
+    def _slug_conflict(registry: list[dict], slug: str, root_id: str) -> dict | None:
+        for entry in registry:
+            if entry.get("root_element_id") == root_id:
+                continue
+            folder = Path(entry.get("module_json_ref") or "").parent.name
+            if slug in {folder.casefold(), str(entry.get("module_slug") or "").casefold()}:
+                return entry
+        return None
+
+    @staticmethod
+    def _failed_result(
+        result: TreeModuleWriteResult, failure: TreeModuleWriteResult,
+    ) -> TreeModuleWriteResult:
+        return replace(
+            result, ok=False, error=failure.error,
+            user_message=failure.user_message, details=failure.details,
         )
 
-    def _record_history_boundary(
+    def _save_registry(
         self,
-        boundary: dict[str, object] | None,
+        project_path: str,
+        after: list[dict],
+        writes: list[TreeModuleFiles],
         *,
+        receipt: CanonicalSaveReceipt,
         label: str,
-    ) -> None:
-        if not boundary:
-            return
+    ) -> TreeModuleWriteResult | None:
+        before = deepcopy(self._registry())
+        history = getattr(self.main_window, "project_undo_service", None)
+        generation = history.project_generation if history is not None else None
+        saved = False
         try:
-            project_path = Path(str(boundary["project_path"]))
-            modules_root = Path(boundary["modules_root"])
-            after_files = self._capture_history_files(project_path, modules_root)
-            after_state = capture_canvas_project_state(self.canvas_controller)
-            result = record_applied_file_set(
-                boundary["service"],
-                boundary["before_files"],
-                after_files,
-                label=label,
-                restore_state=lambda state: restore_canvas_project_state(
-                    self.canvas_controller,
-                    state,
-                ),
-                before_state=boundary["before_state"],
-                after_state=after_state,
-            )
-            if result is not None and not result.ok:
-                raise RuntimeError(
-                    result.message or "tree module history command failed"
+            self.canvas_controller.set_tree_modules_for_project(deepcopy(after))
+            if project_path:
+                project_name = getattr(self.canvas_controller, "current_project_name", None) or Path(project_path).stem
+                saved = self.data_manager.save_annotations(
+                    project_path, str(project_name), canonical_save=receipt,
                 )
         except Exception:
-            self._restore_history_boundary(boundary)
-            raise
+            logger.exception("Failed to save tree module registry")
 
-    def _save_project(self, project_path: str) -> bool:
-        project_name = (
-            getattr(self.canvas_controller, "current_project_name", None)
-            or Path(project_path).stem
+        same_project = (
+            self._project_json_path() == project_path
+            and getattr(self.main_window, "project_undo_service", None) is history
+            and (history is None or history.project_generation == generation)
         )
-        saver = getattr(self.data_manager, "save_annotations", None)
-        return bool(callable(saver) and saver(project_path, str(project_name)))
+        if receipt.published is None:
+            conflicts = [str(project_path)] if receipt.conflict else []
+            for files in reversed(writes):
+                conflicts.extend(files.rollback())
+            if same_project and self._registry() == after:
+                self.canvas_controller.set_tree_modules_for_project(before)
+            else:
+                conflicts.append("tree_modules")
+            logger.error("Tree module save failed for %s, conflicts: %s", project_path, conflicts)
+            return TreeModuleWriteResult(
+                ok=False, error="registry_save_failed",
+                details={"canonical_written": False, "rollback_conflicts": conflicts},
+                user_message=(
+                    QCoreApplication.translate(
+                        "SelectorMessages",
+                        "Не удалось сохранить проект. При откате обнаружены изменения. Проверьте файлы модуля и проект.",
+                    ) if conflicts else QCoreApplication.translate(
+                        "SelectorMessages", "Не удалось сохранить проект.",
+                    )
+                ),
+            )
+
+        # The canonical document can already refer to our files even if a later
+        # sidecar or history operation fails. Never compensate a published save.
+        if not receipt.package_committed:
+            # Changing the canonical hash through Undo would steer recovery
+            # toward the previous artifact tree, which may be partly retired.
+            return TreeModuleWriteResult(
+                ok=False, error="registry_save_failed",
+                details={"canonical_written": True, "package_committed": False},
+                user_message=QCoreApplication.translate(
+                    "SelectorMessages",
+                    "Файл проекта записан, но сохранение материалов не завершено. Проверьте журнал.",
+                ),
+            )
+        try:
+            if not same_project:
+                raise RuntimeError("Active project changed during tree module save")
+            if history is None:
+                self.main_window.mark_dirty()
+            else:
+                project = Path(project_path).resolve()
+                originals = {project: receipt.before}
+                outputs = {project: receipt.published}
+                for files in writes:
+                    originals.update(files.before)
+                    outputs.update(files.published)
+                recorded = record_applied_file_set(
+                    history, originals, outputs, label=label,
+                    restore_state=self.canvas_controller.set_tree_modules_for_project,
+                    before_state=before, after_state=self._registry(),
+                )
+                if recorded is not None and not recorded.ok:
+                    raise RuntimeError(recorded.message)
+        except Exception:
+            logger.exception("Failed to record committed tree module save")
+            return TreeModuleWriteResult(
+                ok=False, error="registry_history_failed",
+                details={"canonical_written": True, "save_completed": bool(saved)},
+                user_message=QCoreApplication.translate(
+                    "SelectorMessages",
+                    "Файл проекта сохранён, но записать изменение в историю отмены не удалось.",
+                ),
+            )
+        if not saved:
+            return TreeModuleWriteResult(
+                ok=False, error="registry_save_failed",
+                details={"canonical_written": True},
+                user_message=QCoreApplication.translate(
+                    "SelectorMessages",
+                    "Файл проекта записан, но сохранение завершилось с ошибкой. Проверьте журнал.",
+                ),
+            )
+        return None
 
     @staticmethod
     def _class_name(value: str) -> str:
@@ -873,7 +804,3 @@ class TreeModuleService:
         if not candidate.endswith("Module"):
             candidate = f"{candidate}Module"
         return candidate
-
-
-def _rel_posix(path: Path, base: Path) -> str:
-    return path.resolve().relative_to(base.resolve()).as_posix()

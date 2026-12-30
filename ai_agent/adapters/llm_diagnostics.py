@@ -10,8 +10,9 @@ from pathlib import Path
 from typing import Any, Mapping
 from uuid import uuid4
 
-from llm.core.access import LLMAccessService
-from llm.core.profiles import LLMProfileService, ROLE_KEYS, profile_to_dict
+from llm.core.access import LLMAccessService, direct_profile_requires_key
+from llm.core.profiles import LLMProfileService, profile_to_dict
+from llm.settings_schema import ROLE_KEYS
 from llm.core.usage import LLMUsageStore
 
 from ai_agent.contracts import ActionRequest, ActionResult, ActionSpec, ActionStatus
@@ -516,12 +517,23 @@ class LLMDiagnosticsAgentAdapter(PlatformActionPreviewOwner):
         if not reason and not effective_model:
             reason = "model is not selected"
         has_api_key = bool(
-            profile and self.profile_service.profile_has_api_key(profile.id)
+            profile and profile.kind != "chatgpt" and self.profile_service.profile_has_api_key(profile.id)
         )
         if not reason and profile is not None:
-            if profile.kind == "proxy" and not profile.api_base:
+            if profile.kind == "chatgpt":
+                from llm.core.chatgpt import account_models_for_role, get_chatgpt_service
+
+                account = get_chatgpt_service(self.profile_service.settings_manager).snapshot
+                if not account.authenticated:
+                    reason = "ChatGPT sign-in is not confirmed"
+                elif not any(model.id == effective_model for model in account_models_for_role(account, role)):
+                    reason = "selected model is unavailable in the ChatGPT account"
+            elif profile.kind == "proxy" and not profile.api_base:
                 reason = "proxy URL is not configured"
-            elif _profile_requires_api_key(profile) and not has_api_key:
+            elif not has_api_key and (
+                profile.kind == "proxy"
+                or (profile.kind == "direct" and direct_profile_requires_key(profile, effective_model))
+            ):
                 reason = "API key is not configured"
         profile_payload = profile_to_dict(profile) if profile is not None else {}
         profile_payload.pop("api_key", None)
@@ -588,19 +600,6 @@ def _result(
         preview_payload=dict(payload) if status is ActionStatus.PREVIEW else {},
         output_payload=dict(payload) if status is ActionStatus.APPLIED else {},
     )
-
-
-def _profile_requires_api_key(profile: Any) -> bool:
-    if str(profile.kind or "") == "proxy":
-        return True
-    if str(profile.id or "") in {"custom_openai_compat", "ollama_local", "lmstudio_local"}:
-        return False
-    model = str(profile.model or "").lower()
-    if model.startswith(("ollama/", "lm_studio/", "local/")):
-        return False
-    if profile.api_base and not model.startswith(("openai/", "anthropic/", "gemini/")):
-        return False
-    return True
 
 
 def _now_iso() -> str:

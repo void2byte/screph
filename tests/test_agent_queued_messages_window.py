@@ -8,6 +8,7 @@ from queue import Empty, Queue
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QWidget
+from shiboken6 import isValid
 
 from ai_agent.chat.contracts import AgentChatResult
 from ai_agent.chat.workspace_state import AgentWorkspaceStateStore
@@ -71,7 +72,9 @@ class Chat:
 
     def drain(self):
         self.window.stop_task()
-        self.wait(lambda: not self.window.is_chat_busy())
+        # pytest-qt has already scheduled the parent of a frame chat for deletion. The wait can delete the chat
+        # before its cancelled worker reports, and a deleted chat stays busy for good.
+        self.wait(lambda: not isValid(self.window) or not self.window.is_chat_busy())
 
     def wait(self, condition):
         self.qtbot.waitUntil(lambda: bool(condition()), timeout=30_000)
@@ -130,13 +133,13 @@ def test_enter_sends_while_the_agent_works_and_the_message_starts_the_next_reque
 
     assert not chat.views.task_edit.toPlainText()
     assert chat.window.is_chat_busy() and len(chat.runtime.requests) == 1
-    chat.wait(lambda: "№ 2 · в очереди" in chat.shown("Второе").label)
+    chat.wait(lambda: chat.shown("Второе").label.endswith(" · ждёт"))
     assert chat.commands("Второе") == ["edit", "withdraw"]
     assert "№" not in chat.shown("Первое").label  # it began at once, there is nothing to explain
     chat.order("completed", "completed")
     chat.works(requests=2)
     chat.ends()
-    chat.wait(lambda: "отвечено" in chat.shown("Второе").label)
+    chat.wait(lambda: "готово" in chat.shown("Второе").label)
     assert chat.texts == ["Первое", "Второе"] and chat.commands("Второе") == []
     assert chat.held.isHidden() and chat.views.stop_btn.isHidden()
 
@@ -153,7 +156,7 @@ def test_a_message_joins_the_work_at_its_next_step(chat):
     chat.ends()
     chat.quiet()
     assert chat.texts == ["Первое"]
-    assert "отвечено" in chat.shown("И подписи тоже").label
+    assert "готово" in chat.shown("И подписи тоже").label
 
 
 def test_a_waiting_message_can_be_changed_and_taken_back(chat):
@@ -219,7 +222,7 @@ def test_a_new_message_lets_a_stopped_queue_go_on_in_order(chat):
     assert chat.texts[1] == "[Message 2]\nВторое\n\n[Message 3]\nТретье"
     chat.order("completed")
     chat.ends()
-    chat.wait(lambda: all("отвечено" in chat.shown(text).label for text in ("Второе", "Третье")))
+    chat.wait(lambda: all("готово" in chat.shown(text).label for text in ("Второе", "Третье")))
 
 
 def test_the_stop_of_all_agents_holds_the_chat_until_the_person_lifts_it(chat, stop):  # noqa: F811
@@ -504,7 +507,7 @@ def test_the_chat_of_a_frame_takes_messages_while_it_works(region):
     first = region.runtime.requests[0]
     region.write("И отверстия")
     region.window.runtime.require_current_canvas_frame(first.transient_images[0])  # it still belongs to the work
-    region.wait(lambda: "в очереди" in region.shown("И отверстия").label)
+    region.wait(lambda: "ждёт" in region.shown("И отверстия").label)
     region.order("completed")
     region.works(requests=2)
     second = region.runtime.requests[1]
@@ -533,7 +536,7 @@ def test_a_task_from_another_part_of_the_program_waits_in_the_dialogue(chat):
     chat.write("Первое")
     chat.works()
     workspace.show_agent_workspace(chat.window, submit_text="Объясни состояние")
-    chat.wait(lambda: "в очереди" in chat.shown("Объясни состояние").label)
+    chat.wait(lambda: "ждёт" in chat.shown("Объясни состояние").label)
     assert chat.window.is_chat_busy() and not chat.views.task_edit.toPlainText()
 
 

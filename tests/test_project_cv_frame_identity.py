@@ -1,4 +1,4 @@
-"""A frozen runtime frame is read by reference and hashed once; previews are not rendered."""
+"""Frozen runtime frames use a cached digest or a server-supplied frame identity."""
 from __future__ import annotations
 
 import hashlib
@@ -19,7 +19,7 @@ def _counting_sha256(monkeypatch):
     original = hashlib.sha256
 
     def counted(*args, **kwargs):
-        calls.append(args[0].nbytes if args and isinstance(args[0], memoryview) else None)
+        calls.append(memoryview(args[0]).nbytes if args else None)
         return original(*args, **kwargs)
 
     monkeypatch.setattr(framing.hashlib, "sha256", counted)
@@ -101,6 +101,63 @@ def test_frozen_frame_is_evaluated_in_place_with_the_same_observation(tmp_path, 
         assert observation.target_bbox_xyxy == expected.target_bbox_xyxy
         assert observation.source_regions == expected.source_regions
         assert observation.detections == expected.detections
+
+
+def test_prepared_frame_id_replaces_only_the_runtime_digest(tmp_path, monkeypatch):
+    monkeypatch.setattr("screen_selector.cv.methods.text_anchor_region.method.run_text_ocr", _fake_ocr)
+    prepared = project_cv.prepare_project_cv(_project(tmp_path, full_image=False))
+    frozen = freeze_frame(np.zeros((160, 200, 3), dtype=np.uint8))
+    frame_id = "a" * 32 + ".7/10,10,210,170"
+    expected = hashlib.sha256(frozen.tobytes()).hexdigest()
+    calls = _counting_sha256(monkeypatch)
+    with monkeypatch.context() as fast:
+        def unexpected_digest(_pixels):
+            pytest.fail("A frame ID must not trigger a pixel digest")
+
+        fast.setattr(project_cv, "frame_sha256", unexpected_digest)
+        fast.setattr(framing, "frame_digest", unexpected_digest)
+        observation = prepared.evaluate("area-1", frozen, frame_id=frame_id)
+        payload = observation.to_dict()
+    assert frozen.nbytes not in calls
+    assert payload["status"] == "ok" and payload["source_regions"]
+    assert payload.pop("frame_id") == frame_id and "frame_sha256" not in payload
+    assert observation.frame_id == frame_id and observation.frame_sha256 is None
+
+    verified = prepared.evaluate("area-1", frozen).to_dict()
+    assert calls.count(frozen.nbytes) == 1
+    assert verified.pop("frame_sha256") == expected and "frame_id" not in verified
+    for row in payload["source_regions"]:
+        assert row["provenance"].pop("runtime_frame_id") == frame_id
+        assert "runtime_frame_sha256" not in row["provenance"]
+    for row in verified["source_regions"]:
+        assert row["provenance"].pop("runtime_frame_sha256") == expected
+        assert "runtime_frame_id" not in row["provenance"]
+    assert payload == verified
+
+
+def test_prepared_frame_id_rejects_stale_lineage_and_expired_pixels(tmp_path, monkeypatch):
+    prepared = project_cv.prepare_project_cv(_project(tmp_path))
+    pixels = freeze_frame(np.zeros((80, 100, 3), dtype=np.uint8))
+    for invalid in ("", " ", 42):
+        with pytest.raises(ProjectCVError, match="frame_id_invalid"):
+            prepared.evaluate("area-1", pixels, frame_id=invalid)
+
+    def stale_result(**arguments):
+        lineage = arguments["input_identity"]
+        assert lineage["runtime_frame_id"] == "current" and "runtime_frame_sha256" not in lineage
+        lineage["runtime_frame_id"] = "previous"
+        result = cv_types.CVFrame.from_roi_image(arguments["roi_img"], source_identity=lineage)
+        result.detections = [{"bbox": [1, 2, 5, 6], "label": "text_anchor_region"}]
+        return result
+
+    monkeypatch.setattr("screen_selector.cv.processing.algorithms_runner.run_explicit_mode_frame", stale_result)
+    result = prepared.evaluate("area-1", pixels, frame_id="current")
+    assert result.coordinate_mapping == "unavailable_transformed_or_stale"
+    assert not result.source_regions and result.target_bbox_xyxy is None
+    validity = iter((True, False))
+    monkeypatch.setattr(framing, "frame_valid", lambda _pixels: next(validity))
+    with pytest.raises(ProjectCVError, match="frame_expired"):
+        prepared.evaluate("area-1", pixels, frame_id="current")
 
 
 def test_previews_are_rendered_by_default_and_skipped_inside_a_headless_evaluation():

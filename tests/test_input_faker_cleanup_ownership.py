@@ -11,7 +11,7 @@ from screph_input.input_devices import faker_input as adapter
 from screph_input.input_devices.wrapper import InputEmulatorWrapper
 from screph_input.windows_native import faker_input as deployment
 from screph_input.windows_native import faker_input_transport as native
-from tests.input_safety_test_support import isolated_input_safety, input_dispatch_ticket
+from tests.input_safety_test_support import assert_move_dispatch, isolated_input_safety, input_dispatch_ticket
 
 
 class Api:
@@ -58,6 +58,17 @@ class Deployment:
 
     def cleanup(self):
         pass
+
+
+def test_faker_move_checks_dispatch_once_per_write(isolated_input_safety):
+    api = Api()
+    transport = native.FakerInputTransport(api)
+    transport.open()
+    owner = FakerInputInputEmulator(transport=transport, deployment=Deployment())
+    try:
+        assert_move_dispatch(isolated_input_safety, owner, lambda: len(api.reports))
+    finally:
+        transport.close()
 
 
 @pytest.mark.parametrize(("observations", "release_reports", "raises"), [

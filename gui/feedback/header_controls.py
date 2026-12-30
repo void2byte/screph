@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 from shiboken6 import isValid
 
 from ui_common.icons import themed_icon
+from ui_common.widget_events import watch_widget_events
 
 
 def _alive(widget: QWidget | None) -> bool:
@@ -146,7 +147,7 @@ class FeedbackHeaderBinding(QObject):
         self._main_button: weakref.ReferenceType[_FeedbackButton] | None = None
         app = QApplication.instance()
         if isinstance(app, QApplication):
-            app.installEventFilter(self)
+            watch_widget_events(app, self, QEvent.Type.Show)
         self.refresh()
 
     def _descends_from_window(self, obj: QObject) -> bool:

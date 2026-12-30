@@ -194,3 +194,78 @@ def test_feature_reads_and_text_only_edit_do_not_require_image_policy(commands):
         "feature_id": "feat_1", "expected_revision": revision, "name": "new label",
     }), edit)
     assert prepared.status == ActionStatus.PREVIEW
+
+
+def _stale_pattern(commands, tmp_path):
+    project = tmp_path / "features.json"
+    project.write_text("{}", encoding="utf-8")
+    commands.canvas.current_project_file_path = str(project)
+    adapter = _adapter(commands)
+    frame = commands.runtime.capture_canvas_frame()
+    spec = _spec("canvas.create_feature")
+    args = {"image_id": frame.image_id, "expected_revision": commands.service.inspect_objects({})["revision"],
+            "kind": "pattern", "name": "sample", "box": [1, 1, 3, 3]}
+    preview = adapter.preview(ActionRequest(spec.kind, args), spec)
+    result = adapter.apply(ActionRequest(spec.kind, args, preview_token=preview.preview_token), spec)
+    identity = result.output_payload["created_ids"][0]
+    assert commands.canvas.features_cache[identity].mark_assets_stale("source_changed")
+    return adapter, {"image_id": frame.image_id, "feature_id": identity,
+                     "expected_revision": commands.service.inspect_objects({})["revision"]}
+
+
+def test_feature_asset_inventory_refresh_and_undo(commands, frame_owner, tmp_path):
+    adapter, args = _stale_pattern(commands, tmp_path)
+    calls = []
+    adapter.check_policy = lambda: calls.append(True)
+    read = _spec("canvas.inspect_feature_assets")
+    inspect = adapter.preview(ActionRequest(read.kind, {}), read)
+    assert inspect.status == ActionStatus.APPLIED and not calls
+    assert "artifact_ref" not in str(inspect.output_payload) and str(tmp_path) not in str(inspect.output_payload)
+    identity = args["feature_id"]
+    row = next(item for item in inspect.output_payload["features"] if item["id"] == identity)
+    assert row["affinity"] == "current" and row["stale"] and row["assets"]
+    assert all(asset["stale"] and asset["referenced"] for asset in row["assets"])
+    refresh = _spec("canvas.refresh_feature_assets")
+    count = commands.history.stack.count()
+    preview = adapter.preview(ActionRequest(refresh.kind, args), refresh)
+    assert preview.status == ActionStatus.PREVIEW and preview.requires_confirmation
+    assert commands.history.stack.count() == count
+    request = ActionRequest(refresh.kind, args, preview_token=preview.preview_token)
+    result = adapter.apply(request, refresh)
+    assert result.status == ActionStatus.APPLIED and len(calls) == 2
+    assert result.output_payload["requires_save"] and not result.output_payload["stale"]
+    assert commands.history.stack.count() == count + 1
+    assert adapter.apply(request, refresh).status == ActionStatus.BLOCKED
+    commands.history.undo()
+    assert commands.canvas.features_cache[identity].asset_meta["crop"]["stale"]
+    commands.history.redo()
+    assert not commands.canvas.features_cache[identity].asset_meta["crop"].get("stale")
+
+
+def test_refresh_rejects_another_frame_with_identical_pixels(commands, frame_owner, tmp_path):
+    from tests.test_ai_agent_canvas_frames import _source
+
+    adapter, args = _stale_pattern(commands, tmp_path)
+    frame_owner.source = _source(frame_ref="timeline-frame-2")
+    frame_owner.source_revision += 1
+    commands.canvas.set_image_source(frame_owner.source)
+    args["image_id"] = commands.runtime.capture_canvas_frame().image_id
+    args["expected_revision"] = commands.service.inspect_objects({})["revision"]
+    spec = _spec("canvas.refresh_feature_assets")
+    preview = adapter.preview(ActionRequest(spec.kind, args), spec)
+    assert preview.status == ActionStatus.BLOCKED
+    assert preview.error_code == "agent.canvas.geometry_source_stale"
+
+
+def test_feature_refresh_rechecks_profile_and_revision(commands, frame_owner, tmp_path, monkeypatch):
+    adapter, args = _stale_pattern(commands, tmp_path)
+    spec = _spec("canvas.refresh_feature_assets")
+    stale = adapter.preview(ActionRequest(spec.kind, {**args, "expected_revision": "a" * 64}), spec)
+    assert stale.error_code == "agent.canvas.stale_query"
+    preview = adapter.preview(ActionRequest(spec.kind, args), spec)
+    assert preview.status == ActionStatus.PREVIEW
+    monkeypatch.setattr(commands.canvas.data_manager, "current_save_profile_payload",
+                        {"feature_output_profile": {"include_assets": False}})
+    result = adapter.apply(ActionRequest(spec.kind, args, preview_token=preview.preview_token), spec)
+    assert result.status == ActionStatus.BLOCKED
+    assert commands.canvas.features_cache[args["feature_id"]].asset_meta["crop"]["stale"]

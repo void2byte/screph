@@ -120,10 +120,10 @@ class CVSequenceActions:
         self.require_current_image(image)
         return image
 
-    def graph_seed_metadata(self, arguments):
+    def graph_seed_metadata(self, arguments, *, patch=False):
         """Provenance comes from the approved image owner, never model metadata."""
         metadata = {}
-        for index, node in enumerate(arguments.get("nodes", ())):
+        for index, node in enumerate(arguments.get("operations" if patch else "nodes", ())):
             if not isinstance(node, dict):
                 continue
             params = dict(node.get("params") or {})
@@ -131,7 +131,8 @@ class CVSequenceActions:
                 if "seed_image_id" in node:
                     raise ValueError("agent.sequence.graph_seed_bbox_required")
                 continue
-            if arguments.get("execution_family") != "temporal" or node.get("node_type") != "temporal_tracker":
+            # A patch can use a batch alias. Its resolved target is checked by the graph owner.
+            if not patch and (arguments.get("execution_family") != "temporal" or node.get("node_type") != "temporal_tracker"):
                 raise ValueError("agent.sequence.temporal_graph_seed_required")
             image = self.inspect_image(node.get("seed_image_id", ""))
             box = params["seed_bbox"]

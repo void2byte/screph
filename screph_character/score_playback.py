@@ -1,6 +1,7 @@
 """Finite speech marks sampled on the existing demonstration frame clock."""
 from dataclasses import dataclass
-from screph_process.messages import translate
+
+from PySide6.QtCore import QCoreApplication
 
 
 @dataclass
@@ -37,7 +38,7 @@ class ScorePlayback:
         if not cues:
             return None
         if len(self.contexts) >= 8:
-            raise ValueError(translate(
+            raise ValueError(QCoreApplication.translate(
                 "CharacterMessages",
                 "Слишком много вложенных шагов партитуры",
             ))

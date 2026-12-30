@@ -7,6 +7,7 @@ import pytest
 
 from runtime.host_execution.protocol import Refused
 from runtime.host_execution.window_plan import CLICK, RESOURCE, WindowAllowance, WindowOperation, WindowPlan
+from runtime.host_execution.window_resource import WindowResource
 from runtime.host_execution.window_route import open_window, window_route
 from runtime.program.placement import Placement
 
@@ -57,6 +58,12 @@ def test_window_transport_is_independent_of_label_and_recognition(tmp_path, monk
                           "hid", (WindowOperation("panel", CLICK, "approved"),))
         lanes = open_window(route, "run", plan)
         assert lanes["encoding"] == lanes["approval"]["encoding"] == encoding
+        assert lanes["image_pool_bytes"] == (64 * 1024**2 if route is here else None)
+        for w, h, mib in ((3840, 2160, 256), (2560, 1440, 128), (1920, 1080, 64)):
+            resource = WindowResource(route.profile, "left", "a" * 64, w, h, (CLICK,), "b" * 64)
+            lanes = open_window(route, "run", resource.select("input"))
+            assert lanes["image_pool_bytes"] == (mib * 1024**2 if route is here else None)
+            assert lanes["approval"] == {"release": resource.select("input").release, "encoding": encoding}
         passive = WindowPlan(route.profile, plan.slot, 1, 2, "demo", 640, 480, plan.revision, None, ())
         with pytest.raises(Refused, match="invalid_route"):
             open_window(route, "run", passive)
@@ -344,6 +351,7 @@ def test_instance_survives_new_leases_but_frames_and_approvals_do_not(tmp_path, 
     plan = WindowPlan("vm", "assigned-window", 42, 170, "private title", 2, 1, "a" * 64, None, ())
     binding = Binding(plan.node, plan.slot, "session", "a" * 32, "window", "1", "pixels",
                       0, 0, 2, 1, "monotonic", "recording", "raw")
+    stop_reasons = []
 
     def lease(window, camera, run_id):
         grant = Grant(run_id, window.release, camera.digest, window.resource, "b" * 32,
@@ -351,7 +359,7 @@ def test_instance_survives_new_leases_but_frames_and_approvals_do_not(tmp_path, 
         return SimpleNamespace(run_id=run_id, binding=camera, session_id=camera.session_id,
                                executor=SimpleNamespace(grant=grant, revoked=True, stop_report=None,
                                                         link_failure=None, wait_stopped=lambda timeout: False),
-                               spec=camera.spec(),
+                               spec=camera.spec(), request_stop=stop_reasons.append,
                                read_next=lambda _: None, cleanup_complete=True)
 
     link = lease(plan, binding, run.run_id)
@@ -380,7 +388,8 @@ def test_instance_survives_new_leases_but_frames_and_approvals_do_not(tmp_path, 
         run.stop.touch()
         with pytest.raises(Refused, match="execution.stopped"):
             run.identify_frame(frame)
-        run.stop.unlink()
+    assert stop_reasons == ["operator"]
+    run.stop.unlink()
     with pytest.raises(Refused, match="window.not_open"):
         run.identify_frame(frame)
 

@@ -309,18 +309,19 @@ class YandexSpeechRecognizer(BaseYandexRecognizer):
             return processed_results
 
         except subprocess.CalledProcessError as e:
+            details = e.stderr.decode("utf-8") if e.stderr else str(e)
+            self.logger.error("ffmpeg failed to process audio: %s", details)
             error_msg = translate(
                 "VoiceMessages",
                 "Ошибка ffmpeg при обработке аудиоданных: {value}",
-            ).format(value=e.stderr.decode('utf-8') if e.stderr else str(e))
-            self.logger.error(error_msg)
+            ).format(value=details)
             raise RuntimeError(error_msg) from e
         except Exception as e:
             error_msg = translate(
                 "VoiceMessages",
                 "Ошибка при распознавании аудиоданных: {e}",
             ).format(e=e)
-            self.logger.error(error_msg)
+            self.logger.error("Audio recognition failed: %s", e)
             # Check whether the error is related to the SpeechKit API
             if "SpeechKit" in str(type(e)) or "speechkit" in str(e).lower():
                 error_msg = translate(

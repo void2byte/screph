@@ -10,7 +10,7 @@ from runtime.transport import zenoh_link as link
 from .protocol import MAX_HEADER, require
 
 
-def serve_exchange(exchange, *, image_sender=False, active_lease=None):
+def serve_exchange(exchange, *, image_pool_bytes=None, active_lease=None):
     reader = sys.stdin.buffer
     line = reader.readline(MAX_HEADER)
     require(line.endswith(b"\n"), "invalid_invitation")
@@ -28,7 +28,8 @@ def serve_exchange(exchange, *, image_sender=False, active_lease=None):
             ip = IPv4Address(addr)
             require(ip.is_private and not (ip.is_loopback or ip.is_unspecified or ip.is_multicast), "invalid_endpoint")
     peer = link.Responder(host, offer["port"], offer["ticket"], offer["identity"], offer["trust"],
-                          client=client, limit=MAX_HEADER + 4, image_sender=image_sender)
+                          client=client, limit=MAX_HEADER + 4,
+                          image_pool_bytes=image_pool_bytes if host == link.LOOPBACK else None)
     stopped = Event()
 
     def lifetime():
@@ -47,6 +48,8 @@ def serve_exchange(exchange, *, image_sender=False, active_lease=None):
 
 def serve(publisher):
     try:
-        serve_exchange(publisher.exchange, image_sender=True)
+        binding = publisher.binding
+        pool = link.frame_pool_bytes(binding.width, binding.height) if binding.encoding == "raw" else None
+        serve_exchange(publisher.exchange, image_pool_bytes=pool)
     finally:
         publisher.close()

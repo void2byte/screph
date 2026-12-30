@@ -18,7 +18,7 @@ class CVPanelNavigationExecution(LiveCVWorkflowExecution):
         self._layout_state = None
 
     def _workflow(self):
-        from translation_manager import get_translation_manager
+        from i18n.translation_manager import get_translation_manager
         from screen_selector.cv.panel.constants import (
             MODE_KEY_ROLE, get_current_algo_ui_mode, restore_algo_mode_selection,
         )

@@ -160,16 +160,17 @@ class GlobalModuleFilter(logging.Filter):
             "VoskRecognizerCore",
             "BaseRecognizer",
             "ContainerProvider",
-            "SoundLevelController",
-            "VoiceStreamingController",
         }
     )
     _CORE_LOGGER_NAMES = frozenset(
         {
             "__main__",
             "main",
-            "translation_manager",
-            "secrets_config",
+            "runtime.startup.diagnostics",
+            "runtime.startup.environment",
+            "runtime.startup.session",
+            "i18n.translation_manager",
+            "utils.secrets_config",
         }
     )
     _INPUT_DEVICE_PREFIXES = (
@@ -201,8 +202,8 @@ class GlobalModuleFilter(logging.Filter):
 
         root_name = name.split(".", 1)[0]
 
-        if not CORE_LOGGING and name in cls._CORE_LOGGER_NAMES:
-            return False
+        if name in cls._CORE_LOGGER_NAMES:
+            return bool(CORE_LOGGING)
 
         if not VOICE_CONTROL_LOGGING:
             if name.startswith("voice_control"):

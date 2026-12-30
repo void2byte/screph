@@ -18,6 +18,7 @@ from uuid import uuid4
 from PySide6.QtCore import QObject, Qt, Signal, Slot, QTimer
 
 from ai_agent.chat.gui_call import GuiCall
+from ai_agent.chat.task_grant import DEFAULT_TASK_MODE
 from ai_agent.conversations.message_log import MessageRefused
 from ai_agent.conversations.service import conversation_service
 from . import change_queue, refusals
@@ -102,7 +103,7 @@ class _VcsRead:
 
 
 def _open_arguments(args):
-    return {"surface": "selector", "output_root": "", **args}
+    return {"surface": "selector", "output_root": "", "mode": DEFAULT_TASK_MODE, **args}
 
 
 class ApplicationControl(QObject):
@@ -168,6 +169,9 @@ class ApplicationControl(QObject):
         self._conversations = conversation_service()
         self._conversations.connected = external_agent_activity().connected
         self._conversations.subscribe(self._conversation_changed)
+        from .codex_wake import CodexWake
+        self._codex_wake = CodexWake(self._conversations, self.instance_id, self._closed_to,
+                                     getattr(application, "settings_manager", None))
         agents_stop_port().changed.connect(self._follow_general_stop)
         if general_stop().active():
             self._follow_general_stop()  # The program which was told of the stop may have ended at once.
@@ -343,6 +347,10 @@ class ApplicationControl(QObject):
             self._access_was_closed = not self._access_was_closed
             self._access_switched.emit()
         answer = self._answer(name, arguments, received)
+        if name in {"screph_app_open_task", "screph_app_task_tool", INBOX, REPLY,
+                    "screph_app_inspect_document", "screph_app_open_document", "screph_app_inspect_project"}:
+            self._codex_wake.observe(name, arguments, received.client, answer,
+                                     self._conversation_of(arguments.get("task_id")))
         return answer if name == INBOX else marked(
             answer, self._conversations, received.client, self._conversation_of(arguments.get("task_id")))
 
@@ -374,8 +382,8 @@ class ApplicationControl(QObject):
                 "agent.control.cancelled" if received.cancelled.is_set() else
                 ALL_STOPPED if works and general_stop().active() else "")
 
-        if name != "screph_app_task_tool":
-            # The session of the task records its own calls.
+        if name != "screph_app_task_tool" and not (name == INBOX and arguments.get("notify") is True):
+            # The session records its own calls. Background notifications are not user activity.
             external_agent_activity().record_call(operation, client)
         if name == "screph_app_input_emergency_stop":
             from automation_runtime import request_input_emergency_stop
@@ -1231,7 +1239,7 @@ class ApplicationControl(QObject):
                 message_id=args.get("message_id", ""))
         except MessageRefused as refused:
             raise message_refusal(refused) from refused
-        conversation = TaskConversation(self._conversations, conversation_id, admission.task_id)
+        conversation = TaskConversation(self._conversations, conversation_id, admission.task_id, on_work=self._codex_wake.work)
         try:
             return self._run_on_gui(
                 lambda: self._start_task(admission, _open_arguments(args), client, conversation, store), stopped, turn)
@@ -1343,6 +1351,7 @@ class ApplicationControl(QObject):
         for client in tuple(self._clients.values()):
             external_agent_activity().client_signal(client, "bye")
         self._task_close_timer.stop()
+        self._codex_wake.close()
         self._conversations.unsubscribe(self._conversation_changed)
         agents_stop_port().changed.disconnect(self._follow_general_stop)
         for task_id, record in self._tasks.items():

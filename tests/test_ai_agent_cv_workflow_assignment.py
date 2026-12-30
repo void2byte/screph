@@ -1,5 +1,6 @@
 """Agent CV intent is durable through the Selector owner and one undo entry."""
 
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -14,6 +15,7 @@ from screen_selector.selector.application.canvas.presentations.controller import
 from screen_selector.selector.application.canvas.presentations.roi_source_router import CanvasRoiSourceRouter
 from screen_selector.selector.application.deferred_cv_binding import DeferredCVBindingController
 from screen_selector.selector.domain.image_source import CanvasImageSource
+from screen_selector.selector.ui.canvas.adapters.source_navigation import _present_verified_binding
 from tests.test_ai_agent_element_commands import commands as commands_fixture
 from tests.test_ai_agent_canvas_frames import frame_owner as frame_owner_fixture
 from test_cv_automatic_compute import AutoPanel
@@ -189,3 +191,34 @@ def test_owner_revalidates_source_digest_before_assignment(commands, frame_owner
     with pytest.raises(ValueError, match="different image digests"):
         owner.assign_request(captured, element_id=args["subject_id"])
     _assert_no_assignment(commands, actions, args, before)
+
+
+@pytest.mark.parametrize("authored", ["saved", "timeline"])
+def test_processing_stays_with_a_saved_frame_which_canvas_has_gone_to(
+    commands, frame_owner, qtbot, monkeypatch, authored,
+):
+    """Going to a saved object shows its frame by the saved file; Capture knows the same frame by the timeline."""
+    actions, spec, args, canvas = _capturing_actions(commands, frame_owner, qtbot, monkeypatch)
+    asset, saved = "asset@revision", "artifacts/base_screenshot.png"
+    timeline = {"timeline_id": "timeline", "timeline_revision": 1, "frame_index": 0,
+                "source_ref": asset, "frame_ref": f"{asset}:0"}
+    context = replace(canvas.image_source.context, source_image_ref="", metadata={"preview_timeline_context": timeline})
+    canvas.set_image_source(replace(canvas.image_source, context=context, source_ref=asset, frame_ref=f"{asset}:0"))
+    subject = args["subject_id"]
+    assert canvas.build_selection_context_token(subject).source_ref == asset
+
+    digest = "ab" * 32
+    # The region itself is older than the save, or is drawn on the frame opened from the timeline.
+    name, pixels = (saved, digest) if authored == "saved" else (asset, context.source_image_sha256)
+    canvas.elements_cache[subject].properties.update(
+        geometry_source_ref=name, geometry_source_frame_ref=f"{asset}:0", geometry_source_sha256=pixels)
+    _present_verified_binding(canvas, canvas.image_source, (saved, f"{asset}:0", digest))
+    token = canvas.build_selection_context_token(subject)
+    assert (token.source_ref, token.frame_ref, token.timeline_id) == (saved, f"{asset}:0", "timeline")
+
+    args["expected_canvas_revision"] = commands.service.capture_turn_revision().digest
+    preview = actions.dispatch(ActionRequest(spec.kind, args), spec, ActionStatus.PREVIEW)
+    assert preview.status is ActionStatus.PREVIEW, preview.message
+    owner = actions.panel.mw.deferred_cv_binding
+    assert owner.remember(actions._capture(actions.snapshot()))  # and the person's own «Apply»
+    assert element_binding(canvas.elements_cache[subject])["source_ref"] == saved

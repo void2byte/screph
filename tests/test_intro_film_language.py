@@ -7,7 +7,7 @@ from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QListWidget, QStackedWidget, QLabel, QScrollArea
 
 from application_test_lab.intro_film.language import FilmLanguageExecution, film_locale
-from translation_manager import TranslationManager
+from i18n.translation_manager import TranslationManager
 
 
 class Settings:

@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 from weakref import WeakSet
 
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QCoreApplication, QObject
 
 from screen_selector.selector.application.background_cv_target import (
     element_processing_identity, validate_background_target,
@@ -91,7 +91,9 @@ class ROIChatTarget(QObject):
     def _require_image_budget(self, frozen):
         retained = sum(target.retained_image_bytes for target in self._registry if target is not self)
         if retained + self._image_bytes(frozen) > 256 * 1024 * 1024:
-            raise ValueError("Close another image-processing chat before opening more ROI images")
+            raise ValueError(QCoreApplication.translate(
+                "CVROIChat", "Открытые чаты обработки держат слишком много изображений. "
+                "Закройте один из них и повторите."))
 
     def _require_open(self):
         if self._closed:

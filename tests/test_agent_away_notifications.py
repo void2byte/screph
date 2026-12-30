@@ -66,7 +66,7 @@ def test_question_of_a_minimized_program_is_announced_once_and_the_click_opens_i
     assert len(_titles(tray)) == 1
 
 
-def test_review_of_a_hidden_program_waits_on_the_actions_page_without_a_second_notice(surface, tray, beeps, qtbot):
+def test_review_of_a_hidden_program_waits_in_the_chat_without_a_second_notice(surface, tray, beeps, qtbot):
     owner, _target, window, _runtime = surface
     window._compact_chat.compact_manually()
     owner.hide()
@@ -75,13 +75,13 @@ def test_review_of_a_hidden_program_waits_on_the_actions_page_without_a_second_n
     assert _titles(tray) == ["Агент ждёт проверки"]
     assert not window.isVisible()
     owner.show()
-    qtbot.waitUntil(lambda: window.isVisible() and window.views.tabs.currentIndex() == 2)
+    qtbot.waitUntil(lambda: window.isVisible() and window.views.tabs.currentIndex() == 0)
     assert not beeps
     _finish_review(window)
 
     _await_review(window, "second")
     assert len(_titles(tray)) == 1 and beeps == [True]
-    assert window.views.actions_scroll.isVisible()
+    assert window.views.composer_frame.isVisible()
     assert not getattr(window, "_non_blocking_dialogs", ())
     _finish_review(window)
 
@@ -176,7 +176,7 @@ def test_request_of_screph_code_is_announced_once_for_all_its_windows(tmp_path, 
 
 
 def test_codex_permission_in_a_minimized_window_is_announced(tray, qtbot, monkeypatch):
-    import translation_manager
+    from i18n import translation_manager
     from ide_interaction.codex_session_ui import CodexSessionDialog
     monkeypatch.setattr(translation_manager, "get_translation_manager",
                         lambda _: SimpleNamespace(register_widget=lambda _: None))

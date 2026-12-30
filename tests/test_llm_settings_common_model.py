@@ -11,7 +11,6 @@ from llm.core.chatgpt import ChatGPTState
 from llm.core.connections import LLMAvailableModel, LLMConnectionService
 from llm.core.contracts import LLMProfile
 from llm.core.profiles import LLMProfileService
-from settings_core.stores import set_nested
 from test_llm_settings_profiles import _FakeSettingsManager, _build_tab
 
 
@@ -24,20 +23,6 @@ class _ConnectionCard(QWidget):
 
     def retranslate_ui(self):
         pass
-
-
-class _BatchSettings(_FakeSettingsManager):
-    def apply_settings_patch(self, patch, expected_values):
-        if any(
-            self.get_setting(key, "") != value
-            for key, value in expected_values.items()
-        ):
-            return False
-        updated = deepcopy(self.data)
-        for key, value in patch.items():
-            set_nested(updated, key, value)
-        self.data = updated
-        return True
 
 
 def _row(role, model="common", profile="alpha"):
@@ -57,15 +42,15 @@ def build_common_tab(monkeypatch, qtbot):
         lambda *_: SimpleNamespace(snapshot=ChatGPTState()),
     )
     monkeypatch.setattr(
-        LLMConnectionService, "list_available_models",
-        lambda _, *, role, **_kwargs: [
+        LLMConnectionService, "models_by_role",
+        lambda _, roles: {role: [
             _row(role),
             *([_row(role, "text-only", "beta")] if role != "cv" else []),
-        ],
+        ] for role in roles},
     )
 
     def build(manager=None, *, codegen_enabled=True):
-        manager = manager or _BatchSettings()
+        manager = manager or _FakeSettingsManager()
         service = LLMProfileService(manager)
         if not service.list_profiles():
             for profile in ("alpha", "beta"):
@@ -82,7 +67,7 @@ def build_common_tab(monkeypatch, qtbot):
 
 
 def test_common_model_applies_all_displayed_roles_only_on_explicit_action(build_common_tab):
-    manager = _BatchSettings({
+    manager = _FakeSettingsManager({
         "codex_agent": {"use_desktop_ui": True, "source": "opencodex"},
         "codegen": {"agent_backend": "openhands"},
         "active_chat": {"model": "pinned-model"},
@@ -136,8 +121,8 @@ def test_common_model_revalidates_all_role_catalogs_before_writing(build_common_
     errors = []
     monkeypatch.setattr(settings_ui.notifications, "critical", lambda *_args: errors.append(_args))
     monkeypatch.setattr(
-        tab.connection_service, "list_available_models",
-        lambda *, role, **_kwargs: [] if role == "cv" else [_row(role)],
+        tab.connection_service, "models_by_role",
+        lambda roles: {role: [] if role == "cv" else [_row(role)] for role in roles},
     )
 
     tab.apply_common_model_btn.click()
@@ -152,7 +137,7 @@ def test_common_model_keeps_unavailable_uniform_selection_visible(build_common_t
     for role in tab._task_model_combos:
         manager.set_setting(f"llm.roles.{role}.profile_id", "removed-profile")
         manager.set_setting(f"llm.roles.{role}.model_id", "saved-model")
-    monkeypatch.setattr(tab.connection_service, "list_available_models", lambda **_: [])
+    monkeypatch.setattr(tab.connection_service, "models_by_role", lambda roles: {role: [] for role in roles})
     before = deepcopy(manager.data)
 
     tab.refresh_from_external_config()
@@ -233,7 +218,7 @@ def test_common_model_invalid_pending_remains_visible(build_common_tab, monkeypa
     tab.common_model_combo.setCurrentIndex(1)
     pending = tab.common_model_combo.currentData()
     before = deepcopy(manager.data)
-    monkeypatch.setattr(tab.connection_service, "list_available_models", lambda **_: [])
+    monkeypatch.setattr(tab.connection_service, "models_by_role", lambda roles: {role: [] for role in roles})
 
     tab.refresh_from_external_config()
     tab.retranslate_ui()
@@ -247,15 +232,15 @@ def test_common_model_invalid_pending_remains_visible(build_common_tab, monkeypa
 
 def test_common_model_distinguishes_no_catalog_from_no_common_model(build_common_tab, monkeypatch):
     tab, _ = build_common_tab()
-    monkeypatch.setattr(tab.connection_service, "list_available_models", lambda **_: [])
+    monkeypatch.setattr(tab.connection_service, "models_by_role", lambda roles: {role: [] for role in roles})
     tab._refresh_task_model_combos()
     assert tab.common_model_status_label.property("selectionState") == "empty"
     assert "Нет доступных моделей" in tab.common_model_status_label.text()
     assert tab.common_model_roles_btn.isHidden()
 
     monkeypatch.setattr(
-        tab.connection_service, "list_available_models",
-        lambda *, role, **_: [_row(role, model=f"model-{role}")],
+        tab.connection_service, "models_by_role",
+        lambda roles: {role: [_row(role, model=f"model-{role}")] for role in roles},
     )
     tab._refresh_task_model_combos()
     assert tab.common_model_status_label.property("selectionState") == "no_common"

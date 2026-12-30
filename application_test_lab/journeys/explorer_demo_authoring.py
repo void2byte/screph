@@ -74,8 +74,7 @@ def author_click_program(ex, present):
     def finished():
         grant = getattr(window._delegated_execution, "grant", None)
         if grant is not None:
-            grant.max_actions = min(grant.max_actions, 24)
-            grant.duration_seconds = min(grant.duration_seconds, AUTHORING_LIMIT_SECONDS)
+            grant.tighten_limits(max_actions=24, duration_seconds=AUTHORING_LIMIT_SECONDS)
         if monotonic() >= deadline:
             window.stop_task()
             raise RuntimeError("Explorer preparation exceeded its 30-minute limit")

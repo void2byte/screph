@@ -60,7 +60,7 @@ def test_cancellation_keeps_partial_response_in_history(qapp):
     assert controller._chat.messages == [{"role": "assistant", "content": "Partial useful answer"}]
 
 
-def test_failed_verification_shows_native_blocker_and_keeps_failed_status(qapp):
+def test_failed_verification_shows_native_blocker_and_keeps_failed_status(qapp, caplog):
     from ide_interaction.codegen.agent_ide import CodegenWorkerResult
     from ide_interaction.codegen.gui.chat.transcript import ChatTranscript
 
@@ -80,6 +80,8 @@ def test_failed_verification_shows_native_blocker_and_keeps_failed_status(qapp):
     controller.on_token(answer)
     controller.on_finished(CodegenWorkerResult.failed(error, payload={"text": answer}))
 
+    assert "llm.response failed" in caplog.text
+    assert error not in caplog.text and answer not in caplog.text
     visible = host.chat_view.toPlainText()
     assert visible.count(answer) == 1 and visible.count(error) == 1
     assert visible.index(answer) < visible.index(error)

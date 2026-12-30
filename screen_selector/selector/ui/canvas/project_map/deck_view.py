@@ -7,6 +7,7 @@ working area, and the open deck is drawn over the picture of the map.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from math import exp, log
 from time import perf_counter
 
@@ -57,6 +58,9 @@ class DeckView:
 
     def stop(self):
         self._clock.stop()
+
+    def invalidate_picture(self):
+        self._picture = None
 
     @property
     def moving(self) -> bool:
@@ -150,20 +154,20 @@ class DeckView:
 
     def lying_open(self) -> frozenset:
         """Decks that are not folded where the map is drawn now, with everything in them."""
-        spread = self.layer._pile_spread
+        spread = self.layer.drawing.pile_spread
         opened = {i for i in self.members if spread.get(i, 0.0) > 0.0}
         return frozenset(opened | {i for i, deck in self.tucked.items() if deck in opened}) if opened else frozenset()
 
     def folded_ends(self) -> dict[int, int]:
         """What is out of sight in a folded deck -> the deck its links lead to."""
-        spread = self.layer._pile_spread
+        spread = self.layer.drawing.pile_spread
         if not any(spread.get(i, 0.0) > 0.5 for i in self.members):
             return self.tucked
         return {i: deck for i, deck in self.tucked.items() if spread.get(deck, 0.0) <= 0.5}
 
     def head_for(self, centre: QPointF, scale: float):
         """The camera flies there: the deck in the middle of the view opens on the way."""
-        self.aim = self._aimed_at = self.landing = None
+        self.release_aim()
         best, least = None, 0.0
         for i, plan in self.plans.items():
             middle = self.layer._p[i]
@@ -207,7 +211,7 @@ class DeckView:
     def place(self, rects: list, scale: float):
         """Lay the cards of every deck where it is open by now. ``rects`` has the middles of the decks."""
         layer = self.layer
-        layer._pile_spread, layer._pile_turn = {}, {}
+        layer.drawing.pile_spread, layer.drawing.pile_turn = {}, {}
         for i, frames in self.members.items():
             plan = self.plans.get(i)
             if rects[i] is None or plan is None:
@@ -217,8 +221,8 @@ class DeckView:
             centre, t = rects[i].center(), self.share(i, scale)
             for k, frame in enumerate(frames):
                 rects[frame], turn, alpha = plan.place(k, centre, scale, t)
-                layer._pile_turn[frame] = turn, alpha
-            layer._pile_spread[i] = t
+                layer.drawing.pile_turn[frame] = turn, alpha
+            layer.drawing.pile_spread[i] = t
             rects[i] = plan.folded(centre, scale)
 
     def _card(self, i: int, scale: float, origin: QPointF) -> QRectF | None:
@@ -234,7 +238,7 @@ class DeckView:
 
     def plate(self, i: int, rects: list) -> QRectF:
         """The tray under an open deck. Nothing below it shows or can be reached."""
-        pile, t = rects[i], self.layer._pile_spread.get(i, 0.0)
+        pile, t = rects[i], self.layer.drawing.pile_spread.get(i, 0.0)
         if t <= 0.0:
             return pile
         plan = self.plans[i]
@@ -266,7 +270,7 @@ class DeckView:
                 continue
             for frame in reversed(self.members[i]):
                 card = rects[frame]
-                if layer._pile_turn[frame][1] <= 0.5 or not card.contains(point):
+                if layer.drawing.pile_turn[frame][1] <= 0.5 or not card.contains(point):
                     continue
                 for m in reversed(layer._inside.get(frame, ())):   # the smallest box first
                     marker = self.markers.get(layer._refs[m])
@@ -282,15 +286,16 @@ class DeckView:
         deck = self.deck_of.get(i, i)
         if deck not in self.members:
             return ref
-        return None if self.layer._pile_spread.get(deck, 0.0) > 0.0 else self.layer._refs[deck]
+        return None if self.layer.drawing.pile_spread.get(deck, 0.0) > 0.0 else self.layer._refs[deck]
 
-    def frame_at(self, point: QPointF):
+    def frame_at(self, point: QPointF, ref):
         """The frame meant by a point: the one under it, or the nearest card of the deck there."""
         layer = self.layer
-        ref = layer._node_at(point)
         ref = layer._hosts.get(ref, ref)
         if ref is not None and ref.kind == "frame":
             return ref
+        if not self.members:
+            return None
         rects, _, _ = layer._geometry()
         opened = {i for i, _ in self.open()}
         best, least = None, 1e9
@@ -299,7 +304,7 @@ class DeckView:
                 continue
             for frame in frames:
                 card = rects[frame]
-                if layer._pile_turn[frame][1] <= 0.5:
+                if layer.drawing.pile_turn[frame][1] <= 0.5:
                     continue
                 dx = max(card.left() - point.x(), 0.0, point.x() - card.right())
                 dy = max(card.top() - point.y(), 0.0, point.y() - card.bottom())
@@ -308,14 +313,12 @@ class DeckView:
                     best, least = layer._refs[frame], away
         return best
 
-    def point_at(self, point: QPointF):
+    def point_at(self, point: QPointF, hover):
         """The pointer has moved over the free map: open the deck it is at."""
-        if self.aim is not None and self._aimed_at is None:
-            self._aimed_at = QPointF(point)
-        elif self._aimed_at is not None and (point - self._aimed_at).manhattanLength() > _AIM:
+        if self._aimed_at is not None and (point - self._aimed_at).manhattanLength() > _AIM:
             self.aim = self._aimed_at = None
-        ref = self.frame_at(point)
-        if ref is not None:
+        ref = self.frame_at(point, hover)
+        if ref is not None and self._aimed_at is None:
             self.look_at(ref)
         return ref
 
@@ -345,20 +348,26 @@ class DeckView:
 
     def leave(self):
         """The camera goes back to the whole project."""
-        self.aim = self._aimed_at = self.landing = None
+        self.release_aim()
         self.look_at(None)
+
+    def release_aim(self):
+        """After a pan the next turn belongs to whatever is now under the pointer."""
+        self.aim = self._aimed_at = self.landing = None
 
     def take_aim(self, anchor: QPointF):
         """The frame under the pointer stays the one the wheel leads to until the pointer moves."""
-        if self._aimed_at is None or (anchor - self._aimed_at).manhattanLength() > _AIM:
-            if self.aim is None or self._aimed_at is not None:
-                self.aim = self.frame_at(anchor)
-            self._aimed_at = QPointF(anchor)
+        # Only lock an actual target. A turn can start over a gap and end on
+        # a picture, or start on a neighbour right after Canvas gave us the camera.
+        if self.aim is None or self._aimed_at is None or (anchor - self._aimed_at).manhattanLength() > _AIM:
+            self.aim = self.frame_at(anchor, self.layer._node_at(anchor))
+            self._aimed_at = QPointF(anchor) if self.aim is not None else None
             self.look_at(self.aim or self.focus)
 
     def wheel(self, event, anchor: QPointF):
         layer = self.layer
-        delta, pixel = event.angleDelta().y(), event.pixelDelta().y()
+        pixel = event.pixelDelta().y()
+        delta = event.angleDelta().y() or pixel
         if self.landing is not None and delta > 0:
             return   # already on the way into the frame
         self.landing = None
@@ -424,9 +433,24 @@ class DeckView:
     def settle(self, anchor: QPointF):
         """The wheel has rested. A frame at its working size opens there."""
         self.take_aim(anchor)
-        i = self.layer._ix.get(self.aim)
-        if i is not None and self.layer._scale >= self.WORK_SNAP * self._work_scale(i):
-            self.enter(self.aim)
+        layer = self.layer
+        i = layer._ix.get(self.aim)
+        if i is not None:
+            if layer._scale >= self.WORK_SNAP * self._work_scale(i):
+                self.enter(self.aim)
+            return
+        # Labels, gaps and a stretched last paint can miss the card the camera
+        # has reached. Use the final projection, never a hidden card in a pile.
+        centre = QPointF(layer.rect().center())
+        over, ref = self.node_at(centre)
+        if over:
+            i = layer._ix.get(layer._hosts.get(ref, ref))
+        else:
+            rects = layer._geometry()[0]
+            i = next((i for i, rect in enumerate(rects) if rect is not None and layer._node_kind[i] == "frame"
+                      and i not in self.deck_of and rect.contains(centre)), None)
+        if i is not None and layer._scale >= self.WORK_SNAP * self._work_scale(i):
+            self.enter(layer._refs[i])
 
     def near_work(self, ref) -> bool:
         i = self.layer._ix.get(ref)
@@ -467,7 +491,7 @@ class DeckView:
             layer._show_for_markup()
         elif entry is not None:
             # Canvas still gives the new image a zoom of its own, which is nobody's command.
-            layer._entering = (None, perf_counter() - layer.ENTER_TIMEOUT + self.SETTLING, *entry[2:])
+            layer._entering = replace(entry, frame=None, started=perf_counter() - layer.ENTER_TIMEOUT + self.SETTLING)
 
     def approach(self, i: int):
         """Come close enough to see every frame of a deck."""
@@ -482,7 +506,7 @@ class DeckView:
 
     def order(self, nodes: list[int]) -> list[int]:
         """What comes later lies higher: a deck, its cards in time, the open deck over its neighbours."""
-        spread = self.layer._pile_spread
+        spread = self.layer.drawing.pile_spread
 
         def height(i):
             deck = self.deck_of.get(i, i if i in self.members else -1)
@@ -496,10 +520,10 @@ class DeckView:
         pictures, occupied = set(self.members).intersection(order), []
         for i in order:
             if i in self.deck_of:
-                if layer._pile_turn[i][1] > 0.5:
+                if layer.drawing.pile_turn[i][1] > 0.5:
                     pictures.add(i)
             elif i in self.members:
-                if layer._pile_spread.get(i, 0.0) > 0.0:
+                if layer.drawing.pile_spread.get(i, 0.0) > 0.0:
                     occupied.append(self.plate(i, rects))
             elif layer._node_kind[i] == "frame" and rects[i].width() >= layer.WHOLE_PICTURES:
                 pictures.add(i)
@@ -513,7 +537,7 @@ class DeckView:
             return
         rects = layer._geometry()[0]
         # Signals on the links repaint a still map many times a second: from the second time it is a picture.
-        key = None if layer._moving() else (layer._geometry_cache[0], layer._content_key(), layer._accents())
+        key = None if layer._moving() else (layer.drawing.geometry_cache[0], layer._content_key(), layer._accents())
         if key is not None and self._picture is not None and self._picture[0] == key:
             painter.drawPixmap(0, 0, self._picture[1])
             return
@@ -549,14 +573,16 @@ class DeckView:
     def paint_lights(self, painter: QPainter, order: list[int], rects: list):
         """The light of every deck, below everything else on the map."""
         if self.layer.appearance.halos:
-            for i in order:
+            for n, i in enumerate(order):
+                if n % 24 == 0:
+                    yield
                 if i in self.plans:
-                    self._glow(painter, i, rects, self.layer._pile_spread.get(i, 0.0))
+                    self._glow(painter, i, rects, self.layer.drawing.pile_spread.get(i, 0.0))
 
     def paint(self, painter: QPainter, i: int, rects: list, points: list, area: QRectF):
         """A deck with everything in it: folded for the picture of the map, or open."""
         layer, plan = self.layer, self.plans.get(i)
-        pile, t = rects[i], layer._pile_spread.get(i, 0.0)
+        pile, t = rects[i], layer.drawing.pile_spread.get(i, 0.0)
         if plan is None or pile is None:
             return
         plate, color = self.plate(i, rects), self._color(i)
@@ -585,11 +611,11 @@ class DeckView:
         current = layer._ix.get(layer.owner.current)
         accents = {layer._ix.get(ref) for ref in (layer.owner.current, layer._hover, layer._selected)}
         for frame in self.members[i]:
-            turn, alpha = layer._pile_turn[frame]
+            turn, alpha = layer.drawing.pile_turn[frame]
             card = rects[frame]
             if frame == current and not layer._free:
                 layer._paint_current_outline(painter, card)
-                layer._markers.update((layer._refs[m], points[m]) for m in layer._inside.get(frame, ())
+                layer.drawing.markers.update((layer._refs[m], points[m]) for m in layer._inside.get(frame, ())
                                       if points[m] is not None)
                 continue
             if alpha <= 0.02 or not card.adjusted(-0.1 * card.width(), -20, 0.1 * card.width(), 20).intersects(area):
@@ -639,8 +665,7 @@ class DeckView:
             tint.setAlphaF(alpha * mix(1.0, 0.55, t))
             light.setColorAt(stop, tint)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(light)
-        painter.drawEllipse(QRectF(-1, -1, 2, 2))
+        painter.fillRect(QRectF(-1, -1, 2, 2), light)
         painter.restore()
 
     def _paint_card(self, painter, frame: int, card: QRectF, points: list, edge: QColor | None):
@@ -650,17 +675,17 @@ class DeckView:
         if card.width() < 48 or abs(card.height() / card.width() * w / h - 1) > 0.02:
             return   # too small, or the picture is cut to the shape of the deck
         self.paint_pieces(painter, ref, card)
-        kept, layer._markers = layer._markers, {}
+        kept, layer.drawing.markers = layer.drawing.markers, {}
         layer._paint_markup(painter, frame, card, points, True, 1.0)
-        found, layer._markers = layer._markers, kept
-        (self.markers if layer._free and not self.still else layer._markers).update(found)
+        found, layer.drawing.markers = layer.drawing.markers, kept
+        (self.markers if layer._free and not self.still else layer.drawing.markers).update(found)
 
     def _paint_chosen(self, painter, frame: int, card: QRectF):
         """The set of Ctrl and Shift on a card of an open deck."""
         layer = self.layer
         if layer._refs[frame] in layer._chosen:
             layer._outline_chosen(painter, card, 3.0)
-        markers = self.markers if layer._free and not self.still else layer._markers
+        markers = self.markers if layer._free and not self.still else layer.drawing.markers
         for ref in (layer._refs[m] for m in layer._inside.get(frame, ())):
             if ref in layer._chosen and ref in markers:
                 layer._outline_chosen(painter, layer._marker_box(ref, markers[ref], card))
@@ -689,7 +714,7 @@ class DeckView:
 
     def paint_raised(self, painter, frame: int, card: QRectF):
         """A card pointed at in a folded deck comes out over the others, to be seen as a whole."""
-        turn, alpha = self.layer._pile_turn.get(frame, (0.0, 0.0))
+        turn, alpha = self.layer.drawing.pile_turn.get(frame, (0.0, 0.0))
         if alpha <= 0.5:
             return
         painter.save()

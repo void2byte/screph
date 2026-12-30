@@ -11,6 +11,7 @@ from .cv_result_regions import _canvas_for_panel
 
 INSPECT_BOUND_WORKFLOW = "cv.inspect_bound_workflow"
 RESTORE_BOUND_WORKFLOW = "cv.restore_bound_workflow"
+SET_BOUND_TEMPLATE_THRESHOLD = "cv.set_bound_template_threshold"
 
 
 
@@ -75,7 +76,7 @@ class CVSavedBindingActions:
     def __init__(self, panel, previews, snapshot):
         self.panel, self.previews, self.snapshot = panel, previews, snapshot
 
-    def _capture(self, arguments, *, restoring=False):
+    def _capture(self, arguments, *, editing=False, restoring=False):
         from screen_selector.cv.deferred_binding import element_binding
         from screen_selector.selector.application.canvas_object_inventory import object_key, resolve_object
         from screen_selector.selector.application.element_commands import ElementCommandService
@@ -95,7 +96,7 @@ class CVSavedBindingActions:
         projected, blocks = recipe_projection(binding)
         availability = owner.availability_for(subject_id)
         snapshot = None
-        if restoring:
+        if editing or restoring:
             if subject_id in canvas.hidden_element_ids or canvas.is_object_locked(SelectionSubjectKind.ELEMENT, subject_id):
                 raise ValueError(QCoreApplication.translate('AgentCVSavedBinding', "The target Canvas element is hidden or locked."))
             context = self.panel.current_selection_context_token()
@@ -107,7 +108,7 @@ class CVSavedBindingActions:
             reason = coordinator.draft_activation_block_reason()
             if reason:
                 raise ValueError(reason)
-            if not availability["available"]:
+            if restoring and not availability["available"]:
                 raise ValueError(availability["reason"])
             snapshot = self.snapshot()
             if (snapshot["revision"] != arguments["expected_cv_revision"]
@@ -126,9 +127,10 @@ class CVSavedBindingActions:
 
     def dispatch(self, request, spec, status):
         restoring = spec.kind == RESTORE_BOUND_WORKFLOW
+        editing = spec.kind == SET_BOUND_TEMPLATE_THRESHOLD
         try:
-            canvas, element, owner, binding, observation, snapshot = self._capture(request.input_payload, restoring=restoring)
-            if not restoring:
+            canvas, element, owner, binding, observation, snapshot = self._capture(request.input_payload, restoring=restoring, editing=editing)
+            if not (restoring or editing):
                 return ActionResult(status=ActionStatus.APPLIED, kind=spec.kind, competence=spec.competence,
                     message=QCoreApplication.translate('AgentCVSavedBinding', "Saved Canvas CV workflow inspected."), output_payload=observation)
             prepared = {"subject_id": observation["subject_id"], "canvas_revision": observation["canvas_revision"],
@@ -141,18 +143,31 @@ class CVSavedBindingActions:
                     "index": self.panel._history_manager.current_index}),
                 "method": observation["method"], "ui_mode": observation["ui_mode"], "scope": observation["scope"],
                 "code_blocks": observation["code_blocks"], "undo_available": True, "executes_code": False}
+            if editing:
+                updated = owner.preview_template_threshold(observation["subject_id"], binding, request.input_payload["threshold"])
+                prepared.update(previous_threshold=binding["params"]["threshold"],
+                                threshold=updated["params"]["threshold"], updated_digest=binding_digest(updated))
             payload, error, token = self.previews.resolve(request, spec, status,
                 lambda: (prepared, None), owner=self.panel)
             if error is not None:
                 return error
             if status is ActionStatus.PREVIEW:
                 return ActionResult(status=status, kind=spec.kind, competence=spec.competence,
-                    message=QCoreApplication.translate('AgentCVSavedBinding', "Restore this saved workflow into the CV panel; execution is a separate action."),
+                    message=(QCoreApplication.translate('AgentCVSavedBinding', "Change only the saved template threshold from {old} to {new}.").format(
+                        old=prepared["previous_threshold"], new=prepared["threshold"]) if editing else
+                        QCoreApplication.translate('AgentCVSavedBinding', "Restore this saved workflow into the CV panel; execution is a separate action.")),
                     preview_payload=payload, preview_token=token, requires_confirmation=True)
             if payload != prepared:
                 raise ValueError(QCoreApplication.translate('AgentCVSavedBinding', "CV draft, Canvas or saved binding changed after preview."))
+            if editing:
+                owner.set_bound_template_threshold(observation["subject_id"], binding, prepared["threshold"])
+                return ActionResult(status=ActionStatus.APPLIED, kind=spec.kind, competence=spec.competence,
+                    message=QCoreApplication.translate('AgentCVSavedBinding', "Saved template threshold changed."),
+                    output_payload={"subject_id": observation["subject_id"], "binding_digest": prepared["updated_digest"],
+                                    "previous_threshold": prepared["previous_threshold"], "threshold": prepared["threshold"],
+                                    "undo_available": True, "executes_code": False})
         except (AttributeError, KeyError, TypeError, ValueError, RuntimeError) as exc:
-            if restoring and status is not ActionStatus.PREVIEW:
+            if (restoring or editing) and status is not ActionStatus.PREVIEW:
                 self.previews.discard_preview_token(request.preview_token)
             from screen_selector.selector.application.canvas_object_inventory import ElementCommandError
             if isinstance(exc, ElementCommandError):

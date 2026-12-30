@@ -227,13 +227,13 @@ class SubagentsPanel(QWidget):
             raise ValueError("subagent.widget_required")
         views = child.views
         views.history_panel.hide()
-        views.stop_all_button.set_needed(True)
         views.conversation_controls.set_displayed(False)
         views.composer_menu.removeAction(views.conversation_controls.options_menu.menuAction())
         views.llm_model_selector.hide()
         views.codex_desktop_btn.hide()
         views.reopen_codex_btn.hide()
-        views.compact_chat_btn.hide()
+        views.offer_compact(False)
+        views.decisions.offer_explanation(False)  # this view has no field
         views.task_mode_combo.hide()
         views.composer_frame.hide()
 

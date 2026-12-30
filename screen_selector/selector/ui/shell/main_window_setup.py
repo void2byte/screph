@@ -92,7 +92,7 @@ def _show_feature_asset_repair_error(main_window, message: object) -> None:
             "Не удалось пересохранить артефакты признака.",
         )
     )
-    logger.error("Feature asset repair failed: %s", text)
+    logger.error("Feature asset repair failed: %s", message or "Could not save the feature assets again")
     notifications.warning(
         main_window,
         QCoreApplication.translate(
@@ -114,7 +114,7 @@ def _show_source_image_repair_error(main_window, message: object) -> None:
             "Не удалось восстановить исходные изображения проекта.",
         )
     )
-    logger.error("Source image repair failed: %s", text)
+    logger.error("Source image repair failed: %s", message or "Could not restore the project source images")
     notifications.warning(
         main_window,
         QCoreApplication.translate(
@@ -1339,13 +1339,17 @@ def setup_screen_snip(main_window) -> None:
 
 def finalize_main_window_ui(main_window) -> None:
     """Assembles the shell part of the window and the final connections."""
-    DockBuilder().build(main_window)
+    dock_surfaces = DockBuilder().build(main_window)
     try:
         from ui_common.agent_ui_hooks import agent_ui_hooks
 
         agent_ui_hooks().install_selector_chat_tab(main_window)
     except Exception:
         logger.exception("agent.selector_chat_tab_install_failed")
+    try:
+        agent_ui_hooks().install_selector_agent_places(main_window)
+    except Exception:
+        logger.exception("agent.selector_places_install_failed")
     setup_image_editing(main_window)
     setup_screen_snip(main_window)
     main_window._register_main_cv_history()
@@ -1752,7 +1756,22 @@ def finalize_main_window_ui(main_window) -> None:
     main_window.canvas_map_layer = CanvasMapLayer(main_window)
     from screen_selector.selector.ui.canvas.companion import CanvasCompanion
 
-    main_window.canvas_companion = CanvasCompanion(main_window)
+    places_view = getattr(main_window, "agent_place_view", None)
+    monitor = None
+    if places_view is not None:
+        from screen_selector.selector.ui.canvas.agent_monitor import AgentMonitor
+
+        monitor = AgentMonitor(main_window, places_view)
+    main_window.canvas_companion = CanvasCompanion(
+        main_window, agent_view=places_view, monitor=monitor, processing=main_window.canvas_cv_settings,
+        agent=main_window.agent_places.companion_agent(places_view) if places_view is not None else None)
+    if places_view is not None:
+        from screen_selector.selector.ui.canvas.agent_proposals import AgentProposals
+
+        main_window.agent_proposals = AgentProposals(main_window, places_view)
+        main_window.agent_places.reset.connect(main_window.canvas_companion.reset_agent)
+        if (chat_tab := getattr(main_window, "agent_chat_tab", None)) is not None:
+            chat_tab.follow_agent(main_window.canvas_companion.agent)
     from .canvas_image_history import SelectorCanvasImageHistory
 
     # Every Canvas pane remembers the images it showed (arrows above the pane).
@@ -1802,7 +1821,7 @@ def finalize_main_window_ui(main_window) -> None:
     main_window.window_mode_manager = WindowModeManager()
     load_window_state(main_window)
     from screen_selector.selector.plugin_host import install_selector_plugins
-    install_selector_plugins(main_window)
+    install_selector_plugins(main_window, surfaces=dock_surfaces)
 
 
 def connect_capture_ui(main_window) -> None:

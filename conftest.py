@@ -71,6 +71,21 @@ def _agents_not_stopped(tmp_path_factory):
     general_stop._shared = general_stop.GeneralStop(tmp_path_factory.mktemp("agents") / "agents_stopped.txt")
 
 
+@pytest.fixture(autouse=True)
+def _interface_language_stays_in_the_test():
+    """The first settings page or Selector window of a process creates the shared translation manager and
+    with it installs the interface language. The next test must not depend on whether this one ran."""
+    def current():
+        module = sys.modules.get("i18n.translation_manager")
+        return module and module._translation_manager
+
+    before = current()
+    yield
+    # A manager of a wider fixture is kept: it was here before the test.
+    if current() is not before and current() is not None:
+        sys.modules["i18n.translation_manager"].cleanup_translation_manager()
+
+
 @pytest.fixture(scope="session")
 def qt_application():
     """Own the single QApplication used by widget-capable regression profiles."""

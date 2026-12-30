@@ -21,7 +21,7 @@
 
 在 Screph 中，选择**工业视觉**模式及其子模式**平面数控加工**，然后选择
 **文件 → 打开 CNC Runtime**。在**运行和检查**窗口中，先点击**打开目标**，再点击**启动**。
-CNC Runtime 会继承 Screph 当前的界面语言和目标平台。Screph 使用**依赖项**设置页面中
+CNC Runtime 会继承 Screph 当前的界面语言和目标平台。Screph 使用**组件和环境**设置页面中
 **Automation script runtime** 组件的 Python 环境运行它。该环境同样需要 Python 3.12
 或更新版本，以及 `requirements.txt` 中的软件包。
 

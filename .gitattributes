@@ -5,9 +5,9 @@
 # -text disables EOL conversion only; text diff/merge remain available.
 /screen_selector/cv/demo_assets/licenses/CC0-1.0.txt -text
 /screen_selector/cv/demo_assets/licenses/scikit-image-LICENSE.txt -text
-/third_party/icon_motion/itshover-LICENSE.txt -text
-/third_party/icon_motion/pqoqubbw-LICENSE.txt -text
-/third_party/icon_motion/shiny-controls-LICENSE.txt -text
+/third_party_notices/icon_motion/itshover-LICENSE.txt -text
+/third_party_notices/icon_motion/pqoqubbw-LICENSE.txt -text
+/third_party_notices/icon_motion/shiny-controls-LICENSE.txt -text
 /llm/_vendor/openai_agents_usage/usage.py -text
 /llm/_vendor/openai_agents_usage/LICENSE -text
 
@@ -23,6 +23,8 @@
 # Frozen CV quality inputs: raw digests and canonical JSON bytes (including LF).
 /tests/cv_fixtures/quality_synthetic/manifest.json -text
 /application_test_lab/fixtures/canvas_project/** -text
+# Generated delivery metadata contains CRLF covered by the snapshot hashes.
+/application_test_lab/fixtures/canvas_project/**/*.json whitespace=trailing-space,space-before-tab,cr-at-eol
 # Recorded agent answers: the manifests beside them hold SHA-256 and byte sizes.
 /application_test_lab/fixtures/recorded_agent/*.json text eol=lf
 # Copied byte for byte into every generated CV package, whose digests the saved

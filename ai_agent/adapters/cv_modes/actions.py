@@ -16,6 +16,7 @@ from typing import Any, Mapping
 from ai_agent.adapters.cv_payloads import _failed, _mapping, canonical_json
 from ai_agent.adapters.cv_action_kinds import (
     CV_GENERAL_PREPARE_MARKUP_PROMOTION_PATCH_ACTION,
+    CV_GUI_AUTOMATION_PREPARE_MARKUP_PROMOTION_PATCH_ACTION,
     CV_GENERIC_MODE_DRAFT_MUTATION_ACTIONS,
     CV_GROUND_ROBOTICS_PLAN_MUTATION_ACTIONS,
     CV_INDUSTRIAL_CREATE_PRESET_PLAN_DRAFT_ACTION,
@@ -40,6 +41,7 @@ from ai_agent.adapters.cv_modes.generic import (
     _apply_generic_mode_aux_draft,
     _current_generic_mode_aux_draft,
     _set_generic_mode_aux_draft,
+    _write_gui_promotion_draft,
 )
 from ai_agent.adapters.cv_modes.ground_robotics import (
     _apply_ground_robotics_plan_draft,
@@ -241,7 +243,7 @@ class CVModeActions:
                     "expected_context_revision") or ""),
             )
             approval_revision = ""
-            general_owner_state = None
+            owner_state = None
             if spec.permission_required:
                 if status is ActionStatus.APPLIED:
                     # Readiness and stale-input failures remain informative even
@@ -257,12 +259,15 @@ class CVModeActions:
                     if error is not None:
                         return error
                     approval_revision = frozen["context_revision"]
-                    general_owner_state = frozen.get("general_owner_state")
+                    owner_state = frozen.get("owner_state")
                 else:
                     approval_revision = str(provider.command_snapshot(command)["context_revision"])
                     if spec.kind == CV_GENERAL_PREPARE_MARKUP_PROMOTION_PATCH_ACTION:
                         from screen_selector.cv.panel.general_image_workspace import general_image_cv_promotion_draft_state
-                        general_owner_state = general_image_cv_promotion_draft_state(self.cv)
+                        owner_state = general_image_cv_promotion_draft_state(self.cv)
+                    elif spec.kind == CV_GUI_AUTOMATION_PREPARE_MARKUP_PROMOTION_PATCH_ACTION:
+                        from screen_selector.cv.panel.gui_automation_workspace import gui_automation_cv_promotion_draft_state
+                        owner_state = gui_automation_cv_promotion_draft_state(self.cv)
                 command = replace(command, expected_context_revision=(
                     command.expected_context_revision or approval_revision))
             outcome = handler(command)
@@ -362,7 +367,8 @@ class CVModeActions:
                     spec,
                     outcome,
                     adapter_key=self.key,
-                    owner_expected_state=general_owner_state,
+                    owner_expected_state=owner_state,
+                    approval_revision=approval_revision,
                 )
                 if apply_error is not None:
                     return apply_error
@@ -394,18 +400,22 @@ class CVModeActions:
                 request, spec, status, lambda: ({
                     "context_revision": approval_revision,
                     "preview_payload": dict(result.preview_payload),
-                    "general_owner_state": general_owner_state,
+                    "owner_state": owner_state,
                 }, None), owner=self.cv)
             if error is not None:
                 return error
             return replace(result, preview_token=token)
-        if (spec.kind == CV_GENERAL_PREPARE_MARKUP_PROMOTION_PATCH_ACTION
-                and result.status is ActionStatus.APPLIED):
-            from screen_selector.cv.panel.general_image_workspace import general_image_cv_promotion_draft_state
+        if owner_state is not None and result.status is ActionStatus.APPLIED:
+            if spec.kind == CV_GENERAL_PREPARE_MARKUP_PROMOTION_PATCH_ACTION:
+                from screen_selector.cv.panel.general_image_workspace import general_image_cv_promotion_draft_state
+                applied_state = general_image_cv_promotion_draft_state(self.cv)
+            else:
+                from screen_selector.cv.panel.gui_automation_workspace import gui_automation_cv_promotion_draft_state
+                applied_state = gui_automation_cv_promotion_draft_state(self.cv)
             payload = dict(result.output_payload)
             payload["revert_token"] = {**dict(payload["revert_token"]),
-                "previous_owner_state": deepcopy(general_owner_state),
-                "applied_owner_state": general_image_cv_promotion_draft_state(self.cv)}
+                "previous_owner_state": deepcopy(owner_state),
+                "applied_owner_state": applied_state}
             return replace(result, output_payload=payload)
         return result
 
@@ -658,7 +668,18 @@ class CVModeActions:
                     code="agent.cv.general.revert_stale", message=str(exc))
             return ActionResult(status=ActionStatus.APPLIED, kind=kind,
                 competence=spec.competence, output_payload={"reverted_draft": previous_payload})
-        error = _set_generic_mode_aux_draft(self.cv, kind, previous_payload, spec)
+        if kind == CV_GUI_AUTOMATION_PREPARE_MARKUP_PROMOTION_PATCH_ACTION:
+            previous = revert_token.get("previous_owner_state")
+            current = revert_token.get("applied_owner_state")
+            if (not isinstance(previous, Mapping) or not isinstance(current, Mapping)
+                    or previous.get("binding") != current.get("binding")
+                    or previous.get("patch") != previous_payload):
+                return ActionResult.blocked(kind=kind, competence=spec.competence,
+                    code="agent.cv.gui_automation.revert_stale", message="GUI automation draft token is stale.")
+            error = _write_gui_promotion_draft(spec, self.cv, previous_payload,
+                outcome=previous.get("outcome"), expected_current=current)
+        else:
+            error = _set_generic_mode_aux_draft(self.cv, kind, previous_payload, spec)
         if error is not None:
             return error
         return ActionResult(

@@ -1,11 +1,7 @@
-"""The chats a person already has in Codex and Claude Code: find one and go on in it."""
+"""The chats a person already has in Codex and Claude Code: find one and connect it to Screph."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
-import logging
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QSignalBlocker, Qt
@@ -13,51 +9,30 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
     QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
-from ai_agent.conversations.service import conversation_service
-from runtime.agent_hosts.chats import (
-    CLAUDE_CODE, CODEX, AgentChat, ChatsUnavailable, claude_chats, codex_chats)
-from runtime.dependencies.codex import CodexRuntimeError
-from runtime.qt_jobs import QtJobController
-from ui_common import notifications
+from runtime.agent_hosts.chats import CLAUDE_CODE, CODEX, AgentChat
 from ui_common.agent_dialogs import mark_human_only
 
 from .agent_roster import AgentRoster
-from .message_captions import clock
-from .screph_dialogues import settings_window
+from .chat_connector import EARLIER, HERE, NEVER, OTHERS, ChatConnector, chat_connector, chat_groups
+from .message_captions import day_or_time
 
-logger = logging.getLogger(__name__)
 _KEY = Qt.ItemDataRole.UserRole
-WRITE, OPEN, CONNECT = "write", "open", "connect"
-
-
-def read_chats(settings_manager) -> tuple[list[AgentChat], dict[str, str]]:
-    """The chats, the latest first, and what went wrong by program."""
-    readers = {CODEX: lambda: codex_chats(settings_manager), CLAUDE_CODE: claude_chats}
-    chats, problems = [], {}
-    with ThreadPoolExecutor(len(readers)) as pool:
-        for program, answer in {program: pool.submit(read) for program, read in readers.items()}.items():
-            try:
-                chats += answer.result()
-            except ChatsUnavailable as error:
-                problems[program] = error.code
-    return sorted(chats, key=lambda chat: chat.changed, reverse=True), problems
 
 
 class OwnChatsWindow(QDialog):
     """The lists are read when the person opens the window. ``agents`` is the window «Агенты»."""
 
     def __init__(self, agents, settings_manager, roster: AgentRoster, *,
-                 read: Callable = read_chats) -> None:
+                 connector: ChatConnector | None = None) -> None:
         super().__init__(agents.window())
         self.setObjectName("ownChatsWindow")
         # The names of private chats are for the person: an agent does not go through them.
         mark_human_only(self)
-        self._agents, self._settings, self._roster, self._read = agents, settings_manager, roster, read
-        self._chats: list[AgentChat] = []
-        self._problems: dict[str, str] = {}
-        self._connected: dict[str, object] = {}
-        self.jobs = QtJobController(self)
-        self.jobs.finished.connect(self._have)
+        self._agents, self._settings, self._roster = agents, settings_manager, roster
+        self._connector = connector or chat_connector()
+        self._chats: dict[str, AgentChat] = {}
+        self._known: dict[str, object] = {}  # the agents which have a dialogue in this project, by their chat
+        self._connector.changed.connect(self._have)
 
         layout = QVBoxLayout(self)
         row = QHBoxLayout()
@@ -112,39 +87,38 @@ class OwnChatsWindow(QDialog):
         self.raise_()
         self.activateWindow()
         self.search.setFocus()
-        if not self.jobs.is_running:
-            read, settings = self._read, self._settings
-            self.jobs.start("own_chats", lambda _request, _token: read(settings))
-        self._say()
-
-    def _have(self, result) -> None:
-        if result.ok:
-            self._chats, self._problems = result.value
-        else:
-            self._problems = {CODEX: "failed", CLAUDE_CODE: "failed"}
+        self._connector.refresh(self._settings, again=True)
         self._fill()
+
+    def _have(self) -> None:
+        if self.isVisible():
+            self._fill()
 
     # -- the rows
 
     def _agents_changed(self) -> None:
-        if self.isVisible() and self._chats and self._roster.connected_chats().keys() != self._connected.keys():
+        if self.isVisible() and {key: agent.state != "away" for key, agent in self._roster.known_chats().items()
+                                 } != {key: self._there(key) for key in self._known}:
             self._fill()
 
+    def _there(self, chat_id: str) -> bool:
+        return chat_id in self._known and self._known[chat_id].state != "away"
+
     def _fill(self) -> None:
-        self._connected = self._roster.connected_chats()
-        project = conversation_service().project.path
+        self._known = self._roster.known_chats()
+        groups = chat_groups(self._connector.chats, self._known, self._connector.project_path)
+        self._chats = {chat.chat_id: chat for chats in groups.values() for chat in chats}
         current = self.tree.currentItem()
         chosen = current.data(0, _KEY) if current is not None else None
         scroll = self.tree.verticalScrollBar().value()
-        here = [chat for chat in self._chats if _leads_to(chat.folder, project)]
+        titles = {EARLIER: self.tr("Подключались к этому проекту"), HERE: self.tr("Папка этого проекта"),
+                  OTHERS: self.tr("Другие чаты")}
         self.tree.setUpdatesEnabled(False)
         with QSignalBlocker(self.tree):
             self.tree.clear()
-            others = [chat for chat in self._chats if chat not in here]
-            for title, chats in ((self.tr("Папка этого проекта"), here),
-                                 (self.tr("Другие папки") if here else self.tr("Все папки"), others)):
+            for group, chats in groups.items():
                 if chats:
-                    self._add_group(title, chats, chosen)
+                    self._add_group(titles[group], chats, chosen)
             self.tree.expandAll()
         self._filter()
         self.tree.setUpdatesEnabled(True)
@@ -162,7 +136,10 @@ class OwnChatsWindow(QDialog):
             item = QTreeWidgetItem(group, [f"{name}\n{self._about(chat)}"])
             item.setData(0, _KEY, chat.chat_id)
             item.setToolTip(0, f"{name}\n{chat.folder}")
-            button = QPushButton(self._label(chat), self.tree.viewport())
+            if chat.chat_id in self._known:
+                item.setFont(0, font)
+            button = QPushButton(self.tr("Написать") if self._there(chat.chat_id) else self.tr("Подключить"),
+                                 self.tree.viewport())
             button.setAutoDefault(False)
             button.setAccessibleName(f"{button.text()}: {name}")
             button.clicked.connect(lambda _checked=False, key=chat.chat_id: self._act(key))
@@ -172,31 +149,23 @@ class OwnChatsWindow(QDialog):
 
     def _about(self, chat: AgentChat) -> str:
         parts = [chat.program]
-        if chat.program == CODEX:
-            parts.append(_when(chat.changed))
-        else:
-            parts += [{"busy": self.tr("работает"), "waiting": self.tr("ждёт вас")}.get(
-                          chat.state, self.tr("свободен")),
-                      self.tr("подключён к Screph") if chat.chat_id in self._connected else
-                      self.tr("не подключён к Screph")]
+        if self._there(chat.chat_id):
+            parts.append(self.tr("на связи"))
+        elif chat.process:
+            parts.append({"busy": self.tr("открыт, работает"), "waiting": self.tr("открыт, ждёт вас")}.get(
+                chat.state, self.tr("открыт")))
+        elif chat.changed != NEVER:
+            parts.append(day_or_time(chat.changed))
         return " · ".join(filter(None, (*parts, Path(chat.folder).name)))
-
-    def _command(self, chat: AgentChat) -> str:
-        return WRITE if chat.chat_id in self._connected else OPEN if chat.program == CODEX else CONNECT
-
-    def _label(self, chat: AgentChat) -> str:
-        return {WRITE: self.tr("Написать"), OPEN: self.tr("Открыть в Codex"),
-                CONNECT: self.tr("Настроить подключение…")}[self._command(chat)]
 
     def _filter(self) -> None:
         words, program = self.search.text().casefold().split(), self.program.currentData()
-        chats = {chat.chat_id: chat for chat in self._chats}
         shown = 0
         for number in range(self.tree.topLevelItemCount()):
             group, there = self.tree.topLevelItem(number), 0
             for place in range(group.childCount()):
                 item = group.child(place)
-                chat = chats[item.data(0, _KEY)]
+                chat = self._chats[item.data(0, _KEY)]
                 text = f"{item.text(0)}\n{chat.folder}".casefold()
                 fits = program in ("", chat.program) and all(word in text for word in words)
                 item.setHidden(not fits)
@@ -207,44 +176,31 @@ class OwnChatsWindow(QDialog):
 
     def _say(self, shown: int = -1) -> None:
         lines = []
-        if self.jobs.is_running:
+        if self._connector.reading:
             lines.append(self.tr("Читаю списки чатов…"))
         else:
-            for program, code in self._problems.items():
+            for program, code in self._connector.problems.items():
                 lines.append((self.tr("{program}: программа не найдена на этом компьютере.") if code == "not_installed"
                               else self.tr("{program}: список чатов прочитать не удалось.")).format(program=program))
             if not shown:
                 lines.append(self.tr("Нет совпадений.") if self._chats else self.tr("Чатов нет."))
-            if CLAUDE_CODE not in self._problems:
-                lines.append(self.tr("Claude Code показывает только открытые чаты."))
+            if CLAUDE_CODE not in self._connector.problems:
+                lines.append(self.tr("Закрытый чат Claude Code виден здесь, если он уже подключался к этому проекту."))
         self.status.setText("\n".join(lines))
         self.status.setVisible(bool(lines))
 
     # -- the commands
 
     def _act(self, chat_id: str | None) -> None:
-        chat = next((chat for chat in self._chats if chat.chat_id == chat_id), None)
+        chat = self._chats.get(chat_id)
         if chat is None:
             return  # the name of a group
-        command = self._command(chat)
-        if command == WRITE:
-            self._roster.open_connected(self._connected[chat.chat_id], self._agents,
-                                        lambda _number: self._agents.focus_field())
-            self.accept()
-        elif command == CONNECT:
-            if (settings := settings_window()) is not None:
-                settings.external_agent_connection_requested.emit()
+        known = self._known.get(chat_id)
+        if self._there(chat_id):
+            self._roster.open_connected(known, self._agents, lambda _number: self._agents.focus_field())
         else:
-            self._open_codex(chat.chat_id)
-
-    def _open_codex(self, chat_id: str) -> None:
-        from runtime.agent_hosts.codex.desktop import open_thread
-        try:
-            open_thread(chat_id)
-        except (CodexRuntimeError, ValueError):
-            logger.warning("agent.chats.codex_not_opened", exc_info=True)
-            notifications.warning(self, self.windowTitle(), self.tr(
-                "Чат не открылся. Проверьте, установлено ли приложение Codex."))
+            self._connector.connect_chat(self._agents, self._settings, chat, known)
+        self.accept()
 
     # -- the language
 
@@ -264,17 +220,11 @@ class OwnChatsWindow(QDialog):
             self.retranslate_ui()
 
 
-def _when(moment: datetime) -> str:
-    local = moment.astimezone()
-    return clock(moment) if local.year == datetime.now().year else local.strftime("%d.%m.%Y")
+def show_own_chats(agents, settings_manager, roster: AgentRoster, connector: ChatConnector | None = None) -> None:
+    """The one window of this window «Агенты»."""
+    window = next((window for window in agents.window().findChildren(OwnChatsWindow) if window._agents is agents),
+                  None) or OwnChatsWindow(agents, settings_manager, roster, connector=connector)
+    window.present()
 
 
-def _leads_to(folder: str, project: str) -> bool:
-    """The chat works in the folder of the project or over it; the home folder and a disk are over everything."""
-    if not folder or not project:
-        return False
-    place, file = Path(folder), Path(project)
-    return file.is_relative_to(place) and place != Path(place.anchor) and not Path.home().is_relative_to(place)
-
-
-__all__ = ["OwnChatsWindow", "read_chats"]
+__all__ = ["OwnChatsWindow", "show_own_chats"]

@@ -18,7 +18,7 @@ from screph_input.input_devices import (
 )
 from screph_input.input_devices.errors import InputCancelled, InputEmulationError
 from screph_input.input_devices.relative_input import RelativeInputEmulator
-from screph_input.input_devices.motion import RecordedDragPath
+from screph_input.input_devices.motion import RecordedDragPath, ScreenMotionPlan
 from screph_input.input_devices.text_mapping import text_keys
 from screph_input.settings import default_input_emulation_settings
 from screph_input.backend_profiles import get_gui_input_backend_profile
@@ -51,14 +51,18 @@ class Device(RelativeInputEmulator):
     def get_cursor_position(self):
         return self.cursor
 
+    def list_monitors(self):
+        return [{"id": "test", "rect": (0, 0, 200, 200)}]
+
     def prepare_drag_path(self, x, y, duration):
         self._check_cancelled()
-        return RecordedDragPath(self.cursor, (x, y),
-                                ((x - self.cursor[0], y - self.cursor[1], duration * 1000),))
+        commands = ((x - self.cursor[0], y - self.cursor[1], duration * 1000),)
+        plan = ScreenMotionPlan(commands, (), (self.list_monitors()[0]["rect"],))
+        return RecordedDragPath(self.cursor, (x, y), plan)
 
     def replay_drag_path(self, path):
         self._check_cancelled()
-        for dx, dy, _delay in path.commands:
+        for dx, dy, _delay in path.screen_plan.commands:
             self._send_command(protocol.FLAG_MOVE, x=dx, y=dy)
             self.cursor = (self.cursor[0] + dx, self.cursor[1] + dy)
         self._check_cancelled()
@@ -189,6 +193,51 @@ def test_public_live_actuator_forwards_guard_to_same_owned_input_api(input_owner
     live.close()
 
 
+@pytest.mark.parametrize("use_public_api", [False, True])
+@pytest.mark.parametrize(("pauses", "before", "after"), [
+    ({}, .045, .055),
+    ({"pause_before": 0}, 0, .045),
+    ({"pause_before": .05, "pause_after": .23}, .05, .23),
+])
+def test_click_and_drag_optional_pauses_are_separate_from_button_holds(
+        input_owner, monkeypatch, use_public_api, pauses, before, after):
+    from screph_input import input_controller
+
+    owner, device, _ = input_owner
+    live = actuation.LiveGuiActuator({"allow_live_actuation": True})
+    live._api = owner
+    api = input_controller if use_public_api else owner
+    waits = []
+
+    def wait(seconds):
+        waits.append((seconds, device.cursor, bool(device._pressed_mouse_buttons)))
+
+    draws = []
+
+    def uniform(low, high):
+        if (low, high) == (.045, .055):
+            draws.append(True)
+            return low if len(draws) % 2 else high
+        return (low + high) / 2
+
+    monkeypatch.setattr(actions.random, "uniform", uniform)
+    monkeypatch.setattr(owner, "_wait", wait)
+    with actuation.gui_actuator_scope(live):
+        api.click_in_area((10, 20, 1, 1), **pauses)
+        assert waits[0] == (before, (10, 20), False)
+        assert waits[1][2] and waits[1][0] > 0
+        assert waits[2:] == [(after, (10, 20), False)]
+        assert len(draws) == 2 - len(pauses)
+        draws.clear()
+        waits.clear()
+        api.drag_from_to((40, 20, 1, 1), (90, 20, 1, 1), **pauses)
+        assert waits[0] == (before, (10, 20), False)
+        assert .070 <= waits[1][0] <= .100 and waits[1][1:] == ((40, 20), True)
+        assert .350 <= waits[2][0] <= .500 and waits[2][1:] == ((90, 20), True)
+        assert waits[3:] == [(after, (90, 20), False)]
+        assert len(draws) == 2 - len(pauses)
+
+
 @pytest.mark.parametrize("drift_at", ["late_guard", "pause", "between_clicks"])
 def test_cursor_drift_after_verified_movement_aborts_without_reposition_or_next_press(input_owner, monkeypatch, drift_at):
     owner, device, _settings = input_owner
@@ -314,13 +363,13 @@ def pointer_owner(input_owner, monkeypatch):
     owner, device, _ = input_owner
     for name in ("move_to", "replay_drag_path"):
         monkeypatch.setattr(device, name, getattr(RelativeInputEmulator, name).__get__(device))
-    monkeypatch.setattr(device, "_validate_global_target", lambda point: device.validate_target(*point))
     monkeypatch.setattr(device, "_prepare_windows_movement", lambda: None)
-    monkeypatch.setattr(device, "_commands_for_delta", lambda delta, start: [(*delta, 1)])
+    monkeypatch.setattr(device, "_commands_for_delta", lambda delta, start:
+                        ScreenMotionPlan(((*delta, 1),), (), (device.list_monitors()[0]["rect"],)))
 
-    def move(commands, start):
+    def move(plan, start):
         x, y = start
-        for dx, dy, _ in commands:
+        for dx, dy, _ in plan.commands:
             x, y = x + dx, y + dy
         device.cursor = x, y
 
@@ -494,7 +543,6 @@ def recorded_drag(input_owner, monkeypatch):
     device._tracks = [MouseTrack(((0, 0), (60, 18), (120, -12), (180, 0)),
                                 (0, 1000, 2000, 3000))]
     monkeypatch.setattr(relative_input.time, "perf_counter", lambda: now[0])
-    monkeypatch.setattr(device, "_validate_global_target", lambda point: device.validate_target(*point))
     monkeypatch.setattr(device, "_prepare_windows_movement", lambda: None)
     monkeypatch.setattr(device, "refresh_windows_mouse_tuning", lambda **_kw: None)
     monkeypatch.setattr(device, "prepare_drag_path", RelativeInputEmulator.prepare_drag_path.__get__(device))
@@ -527,6 +575,38 @@ def recorded_drag(input_owner, monkeypatch):
     monkeypatch.setattr(device, "_send_command", physical_send)
     monkeypatch.setattr(device, "_send_movement_commands", once)
     return owner, device, settings, now, snapshots, replays
+
+
+def test_drag_checks_requested_grab_and_path_origin_against_one_position(recorded_drag, monkeypatch):
+    owner, device, _settings, _now, snapshots, replays = recorded_drag
+    evidence = PointerProgress()
+    # The approach landed one pixel to the right. A fresh position one pixel
+    # to the left is close to the request, but too far from the actual origin.
+    monkeypatch.setattr(device, "move_to", lambda x, y: setattr(device, "cursor", (x + 1, y)))
+    positions = iter([(9, 30), (11, 30)])
+
+    def guard():
+        if evidence.phase == "applying":
+            monkeypatch.setattr(device, "get_cursor_position", lambda: next(positions))
+
+    with pytest.raises(InputEmulationError, match="moved away before drag button press"):
+        owner.drag_from_to((10, 30, 1, 1), (190, 30, 1, 1), before_dispatch=guard, progress=evidence)
+    assert not snapshots and not replays
+    assert next(positions) == (11, 30)
+
+
+def test_changed_layout_during_drag_guard_blocks_press(recorded_drag, monkeypatch):
+    owner, device, _settings, _now, snapshots, replays = recorded_drag
+    evidence = PointerProgress()
+
+    def guard():
+        if evidence.phase == "applying":
+            monkeypatch.setattr(device, "list_monitors", lambda: [{"id": "test", "rect": (0, 0, 150, 200)}])
+
+    with pytest.raises(InputEmulationError, match="layout changed"):
+        owner.drag_from_to((10, 30, 1, 1), (190, 30, 1, 1), before_dispatch=guard, progress=evidence)
+    assert not snapshots and not replays
+    assert evidence.release == "not_held"
 
 
 @pytest.mark.parametrize("factor", [1.0, 2.0])

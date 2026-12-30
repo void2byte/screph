@@ -51,6 +51,10 @@ class _Preview:
     payload: dict
 
 
+def _author(author):
+    return f"{author.kind.value}: {author.name}" if author.name else author.kind.value
+
+
 class CanvasHistoryOutcomeError(Exception):
     """Execution was entered; absence of a receipt does not prove no effect."""
 
@@ -94,7 +98,8 @@ class CanvasHistoryState:
             "undo_entry_id": entries[index].entry_id if history.can_undo else None,
             "redo_entry_id": entries[index + 1].entry_id if history.can_redo else None,
             "entries": [{"entry_id": item.entry_id, "index": item.index, "label": item.label,
-                         "state_kind": item.state_kind, "is_clean": item.is_clean}
+                         "state_kind": item.state_kind, "is_clean": item.is_clean,
+                         **({"authors": [_author(author) for author in item.authors]} if item.authors else {})}
                         for item in entries],
         }
         digest = hashlib.sha256(json.dumps(state, sort_keys=True, ensure_ascii=False,

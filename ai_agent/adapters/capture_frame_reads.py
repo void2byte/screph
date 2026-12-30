@@ -92,6 +92,7 @@ class CaptureFrameRead(QRunnable):
     def __init__(self, frozen, cancelled: Event) -> None:
         super().__init__()
         placement = frozen.placement
+        self.placement = placement
         self._prepared = PreparedSequenceImages(
             frozen.snapshot, frozen.reader,
             {"timeline_id": placement.timeline_id, "timeline_revision": placement.timeline_revision},

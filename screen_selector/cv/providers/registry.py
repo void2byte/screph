@@ -426,6 +426,7 @@ def build_default_temporal_provider_registry(*, sequence_model_environment=None)
         output_schemas: tuple[TemporalOutputSchema, ...],
         *,
         seeds: tuple[TemporalSeedKind, ...] = (),
+        graph_outputs: tuple[tuple[str, tuple[str, ...]], ...] = (),
         reset_supported: bool = True,
         live_supported: bool = True,
         ready: bool = True,
@@ -467,6 +468,7 @@ def build_default_temporal_provider_registry(*, sequence_model_environment=None)
             ),
             output_schemas=output_schemas,
             required_seed_kinds=seeds,
+            graph_outputs=graph_outputs,
             ready=ready,
             issue_code=issue_code,
             message=message,
@@ -652,6 +654,7 @@ def build_default_temporal_provider_registry(*, sequence_model_environment=None)
                     motion_metric_output_schema,
                     motion_regions_output_schema,
                 ),
+                graph_outputs=(("temporal_motion_detector", (MOG2_MOTION_METRIC_OUTPUT_KIND, MOG2_MOTION_REGIONS_OUTPUT_KIND)),),
             ),
             params=(
                 TemporalProviderParam("history", "История фона", "int", 120, 1, 5000, 1),
@@ -692,6 +695,7 @@ def build_default_temporal_provider_registry(*, sequence_model_environment=None)
             capability=capability(
                 "track_single_bbox",
                 (track_observation_output_schema,),
+                graph_outputs=(("temporal_tracker", ("track_observation",)),),
                 seeds=(TemporalSeedKind.BBOX,),
                 reset_supported=False,
                 ready=tracker_available,
@@ -721,6 +725,7 @@ def build_default_temporal_provider_registry(*, sequence_model_environment=None)
                 capability=capability(
                     "track_single_bbox",
                     (track_observation_output_schema,),
+                    graph_outputs=(("temporal_tracker", ("track_observation",)),),
                     seeds=(TemporalSeedKind.BBOX,),
                     reset_supported=False,
                     ready=available,
@@ -763,6 +768,8 @@ def build_default_temporal_provider_registry(*, sequence_model_environment=None)
                         DETECTION_OBSERVATION_SCHEMA,
                         track_observation_output_schema,
                     ),
+                    graph_outputs=(("temporal_tracker", ("track_observation",)),
+                                   ("temporal_motion_detector", (DETECTION_OBSERVATION_SCHEMA.output_kind,))),
                     ready=backend.available,
                     issue_code=(
                         "" if backend.available else backend.unavailable_code
@@ -839,8 +846,9 @@ def build_default_temporal_provider_registry(*, sequence_model_environment=None)
             capability=capability(
                 "estimate_optical_flow",
                 (
-                sequence_model_output_schemas("flow")[0],
+                    sequence_model_output_schemas("flow")[0],
                 ),
+                graph_outputs=(("temporal_motion_detector", ("optical_flow_metric",)),),
             ),
         ),
         FarnebackOpticalFlowProcessor,

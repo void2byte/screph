@@ -277,9 +277,7 @@ def save_with_current_profile(
     def notify_save_error(parent, title, message):
         if not project_written:
             project_state.save_failed(message)
-        if agent_mode:
-            logger.error("Agent project save failed: %s: %s", title, message)
-        else:
+        if not agent_mode:
             notifications.critical(parent, title, message, help_topic="project_save")
 
     if agent_mode:
@@ -455,6 +453,8 @@ def save_with_current_profile(
             if agent_mode:
                 handler._agent_save_failure_diagnostics = deepcopy(diagnostics)
             detail = str(diagnostics.get("error") or "").strip()
+            if agent_mode:
+                logger.error("Agent project save failed: %s", detail or "Could not save project data")
             message = (
                 QCoreApplication.translate(
                     "ProjectSaveFlowService", "Не удалось сохранить данные проекта: {}"
@@ -541,6 +541,8 @@ def save_with_current_profile(
         handler._result_document_error = str(exc)
         prepared = False
     if not prepared:
+        if agent_mode:
+            logger.error("Could not prepare project output files: %s", getattr(handler, "_result_document_error", ""))
         notify_save_error(
             handler.main_window_ref,
             QCoreApplication.translate("ProjectSaveFlowService", "Ошибка"),
@@ -592,6 +594,8 @@ def save_with_current_profile(
         handler.main_window_ref.mark_dirty()
         return False
     if getattr(data_manager, "current_platform_target", {}) != platform_target_snapshot:
+        if agent_mode:
+            logger.error("The target platform changed while preparing the saved project")
         handler.main_window_ref.mark_dirty()
         notify_save_error(
             handler.main_window_ref,
@@ -805,17 +809,16 @@ def _validate_saved_automation_project(
         return False
     if ok:
         return True
-    details = "\n".join(
-        str(item) for item in errors if item
-    ) or QCoreApplication.translate(
-        "ProjectSaveFlowService", "Неизвестная ошибка координат"
-    )
+    details = "\n".join(str(item) for item in errors if item)
     logger.error(
         "Automation project coordinate validation failed for %s:\n%s",
         project_json_path,
-        details,
+        details or "Unknown coordinate error",
     )
     if not agent_mode:
+        details = details or QCoreApplication.translate(
+            "ProjectSaveFlowService", "Неизвестная ошибка координат"
+        )
         notifications.critical(
             handler.main_window_ref,
             QCoreApplication.translate(

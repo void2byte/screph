@@ -3,7 +3,7 @@
 import logging
 import os
 import time
-from typing import Optional, Dict, Any, Tuple, Callable
+from typing import TYPE_CHECKING, Optional, Dict, Any, Tuple, Callable
 from functools import partial
 from PySide6.QtCore import QCoreApplication, QObject, Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtWidgets import QWidget, QMessageBox
@@ -11,8 +11,6 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtCore import QUrl
 
 from settings_core.requirements import require_settings_manager
-from auth_core.oauth_client import create_oauth_client, ModernOAuthClient, FallbackOAuthClient
-from auth_core.secure_oauth_client import SecureOAuthClient, create_secure_oauth_client
 from auth_core.callback_server import ModernCallbackServer
 from utils.environment import get_api_base_url
 from auth_core.device_auth_client import DeviceAuthClient
@@ -27,6 +25,10 @@ from auth_core.tls_policy import resolve_auth_tls_policy
 from auth_core.token_origin import TokenOriginStore, endpoint_origin, normalize_origin
 from utils.secure_storage import SecureStorage
 from utils.secret_types import SecretBackendError, SecretReadStatus
+
+if TYPE_CHECKING:
+    from auth_core.oauth_client import FallbackOAuthClient, ModernOAuthClient
+    from auth_core.secure_oauth_client import SecureOAuthClient
 
 logger = logging.getLogger(__name__)
 _LIVE_BACKGROUND_CALLS: set["_BackgroundCall"] = set()
@@ -382,6 +384,8 @@ class ModernAuthManager(QObject):
     def _handle_modern_oauth_callback(self, auth_data: Dict[str, Any]) -> bool:
         """Handling a modern OAuth callback with an authorization code"""
         try:
+            from auth_core.oauth_client import ModernOAuthClient
+
             if not isinstance(self.oauth_client, ModernOAuthClient):
                 logger.error("The OAuth client does not support the modern flow")
                 return False
@@ -467,6 +471,8 @@ class ModernAuthManager(QObject):
     def _init_secure_oauth_client(self):
         """Lazy initialization of the secure OAuth client"""
         try:
+            from auth_core.secure_oauth_client import create_secure_oauth_client
+
             base_url, _ = self._get_base_url_and_token()
             client_id = os.environ.get('OAUTH_CLIENT_ID', 'h5u6xf9KN5HlsnxFFXCGV6dIBo8m84rhE19nFGJe')
             self.secure_oauth_client = create_secure_oauth_client(
@@ -526,6 +532,8 @@ class ModernAuthManager(QObject):
                 
                 redirect_uri = self._callback_server.get_callback_url()
                 
+                from auth_core.oauth_client import create_oauth_client
+
                 self.oauth_client = create_oauth_client(
                     client_id=client_id,
                     base_url=base_url,
@@ -541,7 +549,7 @@ class ModernAuthManager(QObject):
             
         except Exception as e:
             error_msg = self.tr("Ошибка открытия страницы авторизации: {e}").format(e=e)
-            logger.error(error_msg)
+            logger.error("Could not open the authorization page: %s", e)
             self.auth_error.emit(error_msg)
     
     def _prepare_oauth_callback(self, callback_uri: str):
@@ -679,7 +687,7 @@ class ModernAuthManager(QObject):
                 warning = self.tr(
                     "Проверка TLS отключена только для локального auth endpoint: {url}"
                 ).format(url=base_url)
-                logger.warning(warning)
+                logger.warning("TLS verification is disabled only for the local authentication endpoint: %s", base_url)
                 self.auth_error.emit(warning)
             self._start_background_call(
                 "_profile_worker",
@@ -747,8 +755,11 @@ class ModernAuthManager(QObject):
         client = None
         if self.use_secure_flow and self.secure_oauth_client:
             client = self.secure_oauth_client
-        elif isinstance(self.oauth_client, ModernOAuthClient):
-            client = self.oauth_client
+        elif self.oauth_client is not None:
+            from auth_core.oauth_client import ModernOAuthClient
+
+            if isinstance(self.oauth_client, ModernOAuthClient):
+                client = self.oauth_client
         if not refresh_token or client is None:
             self._emit_invalid_token()
             return
@@ -1058,7 +1069,7 @@ class ModernAuthManager(QObject):
                 warning = self.tr(
                     "Проверка TLS отключена только для локального auth endpoint: {url}"
                 ).format(url=base_url)
-                logger.warning(warning)
+                logger.warning("TLS verification is disabled only for the local authentication endpoint: %s", base_url)
                 self.auth_error.emit(warning)
             client = DeviceAuthClient(
                 base_url=base_url,

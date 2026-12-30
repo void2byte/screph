@@ -7,7 +7,7 @@ from pathlib import Path
 
 def _load_benchmark_module():
     path = (
-        Path("benchmarks")
+        Path("tools/benchmarks")
         / "agent_handoff"
         / "run_current_strategy_benchmark.py"
     )
@@ -23,7 +23,7 @@ def _load_benchmark_module():
 
 def test_current_agent_handoff_strategy_baseline_is_reproducible(tmp_path):
     module = _load_benchmark_module()
-    benchmark_root = Path("benchmarks") / "agent_handoff"
+    benchmark_root = Path("tools/benchmarks") / "agent_handoff"
     generated = tmp_path / "current_strategy_structural.json"
 
     module.run(

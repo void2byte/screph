@@ -71,20 +71,9 @@ def parameter_contract(host):
     descriptor = host._current_descriptor()
     if descriptor is None:
         raise RuntimeError("sequence_provider_unavailable")
-    properties = {}
-    for param in descriptor.params:
-        if param.kind == "choice":
-            properties[param.name] = {"type": "string", "enum": [value for value, _ in param.choices]}
-            continue
-        if param.kind not in {"int", "float", "bool"}:
-            continue
-        schema = {"type": {"int": "integer", "float": "number", "bool": "boolean"}[param.kind]}
-        if param.min_value is not None:
-            schema["minimum"] = param.min_value
-        if param.max_value is not None:
-            schema["maximum"] = param.max_value
-        properties[param.name] = schema
-    return {"type": "object", "additionalProperties": False, "properties": properties}
+    from ..providers.parameters import provider_parameter_contract
+
+    return provider_parameter_contract(descriptor)
 
 
 def validate_sequence_configuration(host, *, patch=None, seed_bbox=None, seed_frame_ref=None,

@@ -92,7 +92,7 @@ class _TextPanelStub:
     def __init__(self, tesseract_path: str = ""):
         self.mw = SimpleNamespace(
             settings_manager=SimpleNamespace(
-                get_setting=lambda key, default=None: (
+                get_setting=lambda key, default=None, expected_type=None: (
                     tesseract_path if key == OCR_TESSERACT_PATH_KEY else default
                 )
             )

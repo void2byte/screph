@@ -58,7 +58,7 @@ def open_tape(channel, slot="left", encoding="raw"):
 
 
 @pytest.mark.parametrize("codec", encodings())
-def test_padded_bgra_same_size_same_local_ids_are_independent(tmp_path, codec):
+def test_padded_bgra_same_size_same_local_ids_are_independent(tmp_path, codec, request):
     first, second = Tape(1), Tape(9)
     with (open_tape(RecordingChannel(endpoint(first, encoding=codec)), encoding=codec) as a,
           open_tape(RecordingChannel(endpoint(second, slot="right", encoding=codec)), "right", codec) as b):
@@ -79,6 +79,7 @@ def test_padded_bgra_same_size_same_local_ids_are_independent(tmp_path, codec):
         assert first.cleanup_complete and not second.cleanup_complete
         assert b.read_next().frame_ref.captured_at_ns == 200 and first.frames == 1
         history = RunHistory(tmp_path / "r.db", run_id="run", versions={"v": 1}, fields=("transfer",))
+        request.addfinalizer(history.close)
         args = dict(run_id="run", session_id=b.session_id, source=b,
                     recognize=lambda p: Observation(p.frame_ref, {}), history=history)
         with pytest.raises(ValueError, match="observation_only"):
@@ -361,9 +362,10 @@ serve(endpoint(Tape()))
     assert reader.cleanup_complete
 
 
-def test_program_records_only_explicit_source_codes(tmp_path):
+def test_program_records_only_explicit_source_codes(tmp_path, request):
     with open_tape(RecordingChannel(endpoint(Tape()))) as session:
         history = RunHistory(tmp_path / "source.db", run_id="fail", versions={"v": 1})
+        request.addfinalizer(history.close)
         program = ProgramSession(run_id="fail", session_id=session.session_id, source=session,
                                  recognize=lambda _: pytest.fail("unexpected frame"), history=history)
         for error, expected in ((CaptureError("capture.deadline"), "capture.deadline"),
@@ -437,7 +439,7 @@ def test_console_handoff_needs_a_verified_connection_and_removed_task(tmp_path, 
         assert trace[-1] == "close"
 
 
-def test_windows_target_accepts_only_literal_owner_assignments(tmp_path):
+def test_windows_target_accepts_only_literal_owner_assignments(tmp_path, monkeypatch):
     profile = tmp_path / "trusted profile"
     profile.touch()
     target = WindowsSshTarget("known", profile, r"C:\Screph Core", r"D:\Apps\python.exe", "warp",
@@ -446,6 +448,12 @@ def test_windows_target_accepts_only_literal_owner_assignments(tmp_path):
     assert cmd[:4] == ["ssh", "-T", "-F", str(profile.resolve())]
     assert {"BatchMode=yes", "StrictHostKeyChecking=yes", "ClearAllForwardings=yes"}.issubset(cmd)
     assert cmd[-2] == "known" and cmd[-1].endswith("--driver warp --encoding zstd --hwnd 200")
+    # Existing SSH installations receive only their fixed command and endpoint, never the local pool.
+    assert "--image-pool-bytes" not in cmd[-1]
+    monkeypatch.setattr("runtime.host_capture.ssh.ZenohChannel", lambda command, *, endpoint: (command, endpoint))
+    monkeypatch.setattr("runtime.host_capture.ssh.HostCaptureSession", lambda channel, **fields: (channel, fields))
+    channel, fields = target.open("left", 91, hwnd=200)
+    assert channel == (cmd, ("192.0.2.2", 57001)) and fields["encoding"] == "zstd"
     for bad in (dict(profile="-other"), dict(root=r"C:\..\temp"), dict(root="relative"),
                 dict(python=r"C:\%NAME%\python.exe"), dict(driver="auto"), dict(root=r"C:\path & exit")):
         with pytest.raises(CaptureError):
@@ -531,6 +539,18 @@ assert not {'screph_input','PySide6','automation_runtime'}.intersection(sys.modu
     if sys.platform == "win32":
         subprocess.run([sys.executable, "-B", "-I", "-c", check], cwd=tmp_path / "node",
                        timeout=30, check=True)
+
+
+def test_local_capture_pool_retains_ten_raw_qhd_frames_across_stop():
+    from tests.runtime_recognition_probe import MODULE, _version, shared
+
+    command = [sys.executable, "-B", "-u", "-m", MODULE, "--camera", "2560", "1440", _version()[0]]
+    with open_tape(ZenohChannel(command)) as reader:
+        frames = [reader.read_next() for _ in range(10)]
+        assert all(shared(frame.pixels) for frame in frames)
+        reader.request_stop("owner")
+    assert [frame.pixels[-3] for frame in frames] == list(range(1, 11))
+
 
 @pytest.mark.parametrize("size", [(560, 300), (1920, 1032)])
 @pytest.mark.parametrize("encoding", encodings())

@@ -57,7 +57,7 @@ from gui.theme import (
     install_titlebar_auto_apply,
 )
 from screen_selector.tray.app import ScreenSelectorTrayApp
-from translation_manager import get_translation_manager, cleanup_translation_manager
+from i18n.translation_manager import get_translation_manager, cleanup_translation_manager
 from settings_modules.settings_manager import SettingsManager
 from settings_modules.settings_fallback_notifier import (
     flush_pending_settings_fallback_notices,
@@ -267,11 +267,8 @@ class Application(QObject):
             self.app, get_crash_report_manager(),
         )
         self.app.setStyleSheet(GLOBAL_THEME_RULES)
-        try:
-            self._wheel_filter = apply_wheel_filter_to_app(self.app)
-        except Exception as exc:
-            logger.exception("Failed to install wheel event filter")
-            report_handled_exception("app.apply_wheel_filter", exc)
+        # The shared dispatcher runs newer observers first. Let later widget
+        # observers see a press before scrubbing can consume it.
         try:
             self._spinbox_scrub_filter = install_global_spinbox_scrubbing(
                 self.app
@@ -279,6 +276,11 @@ class Application(QObject):
         except Exception as exc:
             logger.exception("Failed to install spinbox scrub event filter")
             report_handled_exception("app.install_spinbox_scrubbing", exc)
+        try:
+            self._wheel_filter = apply_wheel_filter_to_app(self.app)
+        except Exception as exc:
+            logger.exception("Failed to install wheel event filter")
+            report_handled_exception("app.apply_wheel_filter", exc)
         self.settings_manager = SettingsManager.instance()
         self.voice_session_runtime = None
         attach_theme_settings_manager(self.app, self.settings_manager)
@@ -471,7 +473,7 @@ class Application(QObject):
                     "ApplicationMessages",
                     "Auth manager недоступен для обработки callback",
                 )
-                logger.warning(message)
+                logger.warning("The authentication manager is unavailable to handle the OAuth callback")
                 return OAuthCallbackResult(
                     OAuthCallbackStatus.UNAVAILABLE,
                     message,
@@ -482,7 +484,7 @@ class Application(QObject):
                 "ApplicationMessages",
                 "Ошибка обработки OAuth callback из командной строки",
             )
-            logger.error(message)
+            logger.error("Could not process the OAuth callback from the command line")
             return OAuthCallbackResult(OAuthCallbackStatus.FAILED, message)
 
     def setup_ui(self):
@@ -546,6 +548,7 @@ class Application(QObject):
             schedule_reply_check(self.main_window, self.settings_manager)
             self._schedule_recognition_server_autostart()
             self._refresh_codex_workspace()
+            self._schedule_agent_records()
         else:
             logger.info(
                 "Startup background services disabled for the controlled "
@@ -601,6 +604,13 @@ class Application(QObject):
         self._codex_workspace_jobs = QtJobController(self)
         self._codex_workspace_jobs.start(
             "refresh_codex_workspace", lambda *_: refresh_codex_workspace(self.settings_manager))
+
+    def _schedule_agent_records(self):
+        """Agents of this computer learn where Screph is, when the person agrees."""
+        from ai_agent.external.agent_records_dialog import AgentRecordsStartup
+
+        self._agent_records = AgentRecordsStartup(self.main_window, self.settings_manager)
+        QTimer.singleShot(2500, self._make_guarded_callback("agent_records", self._agent_records.start))
 
     def _schedule_recognition_server_autostart(self):
         """The user's recognition server starts with the program (ADR-044)."""
@@ -1738,7 +1748,7 @@ class Application(QObject):
                 "ApplicationMessages",
                 "Обновление уже подготавливается к запуску",
             )
-            logger.info(message)
+            logger.info("Update preparation is already in progress")
             return UpdateFlowResult(UpdateFlowStatus.BLOCKED, message)
 
         try:
@@ -1747,7 +1757,7 @@ class Application(QObject):
                     "ApplicationMessages",
                     "Пользователь отменил подготовку к обновлению",
                 )
-                logger.info(message)
+                logger.info("The user cancelled update preparation")
                 return UpdateFlowResult(UpdateFlowStatus.CANCELLED, message)
 
             selector_window = self._get_selector_main_window()
@@ -1795,7 +1805,7 @@ class Application(QObject):
                 "Application",
                 "Обновление заблокировано: {reason}",
             ).format(reason=str(exc))
-            logger.error(message)
+            logger.error("Update blocked: %s", exc)
             notifications.warning(
                 self._get_update_dialog_parent(),
                 QCoreApplication.translate("Application", "Обновление"),

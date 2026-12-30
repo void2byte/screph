@@ -27,7 +27,7 @@ BUNDLED_PLUGINS = (
     BundledPlugin(module="mode_plugins.builtin.uav"),
     BundledPlugin(module="mode_plugins.builtin.ground_robotics"),
     BundledPlugin(module="cnc_runtime.plugin"),
-    BundledPlugin(module="welding.plugin"),
+    BundledPlugin(module="mode_plugins.welding.plugin"),
 )
 BUILTIN_MODULES = tuple(target.module for target in BUNDLED_PLUGINS)
 

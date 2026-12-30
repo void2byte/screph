@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QBrush
 
+from screen_selector.selector.application.agent_region_review import awaits_review
 from screen_selector.selector.domain.features import (
     FeatureKind,
     FeatureMatch,
@@ -15,6 +16,7 @@ from screen_selector.selector.ui.canvas.geometry_qt_adapter import (
 )
 from screen_selector.selector.ui.canvas.rendering.frame_fill import fill_frame_path
 from screen_selector.selector.ui.canvas.rendering.screen_space import screen_space
+from ui_common.agent_glow import draw_unreviewed_dot
 
 
 class FeatureRendererView:
@@ -155,6 +157,9 @@ class FeatureRendererView:
                 status_payload or {},
                 scale_factor=scale_factor,
             )
+            if awaits_review(feature):
+                with screen_space(painter) as transform:
+                    draw_unreviewed_dot(painter, transform.map(self._feature_badge_anchor(feature)))
 
     def _draw_semantic_badges(
         self,

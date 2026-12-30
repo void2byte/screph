@@ -14,7 +14,7 @@ from PySide6.QtCore import QCoreApplication, QObject, Signal
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QWidget
 
 from settings_core.issues import get_settings_issue_reporter
-from translation_manager import cleanup_translation_manager, get_translation_manager
+from i18n.translation_manager import cleanup_translation_manager, get_translation_manager
 from screen_selector.capture.domain import capture_settings as capture_settings_module
 from screen_selector.capture.application.recording_controller import RecordingController
 from screen_selector.capture.application.capture_mode_controller import CaptureModeController

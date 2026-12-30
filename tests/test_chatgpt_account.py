@@ -23,9 +23,10 @@ from llm.core.profiles import LLMProfileService
 from llm.core.router import LLMRuntimeRouter
 from llm.core.usage import LLMUsageStore
 from settings_core.stores import get_nested, set_nested
+from tests.settings_test_double import SettingsPatchTestDouble
 
 
-class Settings:
+class Settings(SettingsPatchTestDouble):
     def __init__(self):
         self.data = {}
 
@@ -302,7 +303,6 @@ def test_settings_login_model_selection_limits_and_logout(account_factory, monke
     monkeypatch.setattr("llm.core.connections.get_chatgpt_service", lambda _settings: service)
     monkeypatch.setattr("llm.core.profiles.read_profile_secret", lambda _key, default="": default)
     monkeypatch.setattr(tab_module, "_CONFIG_AVAILABLE", False)
-    monkeypatch.setattr(tab_module, "_SECRETS_AVAILABLE", False)
     monkeypatch.setattr(tab_module, "is_codegen_mode_available", lambda: False)
     opened = []
     monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toString()) or True)
@@ -366,7 +366,6 @@ def test_settings_login_model_selection_limits_and_logout(account_factory, monke
 
 def test_discovered_runtime_failure_is_visible_and_logged(account_factory, monkeypatch, qtbot, caplog):
     from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QMessageBox
     from llm.ui.chatgpt_connection import ChatGPTConnectionCard
 
     service = account_factory("login")
@@ -459,7 +458,6 @@ def test_missing_codex_disables_login_until_search_finds_it(account_factory, mon
 def test_browser_failure_is_visible_and_retry_clears_error(account_factory, monkeypatch, qtbot, caplog):
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QDesktopServices
-    from PySide6.QtWidgets import QMessageBox
     from llm.ui.chatgpt_connection import ChatGPTConnectionCard
 
     service = account_factory("login")

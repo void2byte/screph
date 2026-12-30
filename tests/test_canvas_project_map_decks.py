@@ -106,3 +106,31 @@ def test_the_set_for_the_agent_is_marked_on_the_cards_of_an_open_deck(stand, mon
         assert marked and all(rect == card for rect in marked) and not layer._paint_errors
     finally:
         layer.set_appearance(look)
+
+
+def test_wheel_reacquires_a_single_frame_after_a_miss_at_the_same_pointer(stand, monkeypatch):  # noqa: F811
+    layer = stand.display([stand.current], ())
+    scene, frame = deck_scene(_graph(), View()), _frame("a0")
+    monkeypatch.setattr(layer.owner, "whole_scene", lambda **_: scene, raising=False)
+    opened, look = [], layer.appearance
+    monkeypatch.setattr(layer, "_open", lambda ref, *_, **__: opened.append(ref))
+    try:
+        layer.set_appearance(replace(look, extent="whole", clips="decks"))
+        stand.qtbot.waitUntil(lambda: layer._whole and frame in layer._target and not layer._moving(), timeout=30000)
+        point = QPointF(layer.rect().center())
+        layer._decks.leave()
+        layer._centre = QPointF(-1000, -1000)
+        layer._scale = layer._decks._work_scale(layer._ix[frame]) / 2
+        layer._redraw()
+        layer.repaint()
+        layer._decks.take_aim(point)
+        assert layer._decks.aim is None
+        # The map pans beneath a stationary pointer. A previous miss must not lock the wheel.
+        layer._centre = QPointF(*layer._target[frame])
+        layer._redraw()
+        layer.repaint()
+        _wheel(layer, point, 120)
+        stand.qtbot.waitUntil(lambda: not layer._free_wheel.running, timeout=5000)
+        assert opened == [frame] and layer._decks.aim == frame
+    finally:
+        layer.set_appearance(look)

@@ -195,7 +195,7 @@ def test_yandex_runtime_settings_loads_secret_backed_credentials(monkeypatch):
             }.get(key, default)
         )
     )
-    monkeypatch.setitem(sys.modules, "secrets_config", fake_secrets)
+    monkeypatch.setitem(sys.modules, "utils.secrets_config", fake_secrets)
 
     settings = YandexRecognizerRuntimeSettings.load(
         _FakeSettingsManager(

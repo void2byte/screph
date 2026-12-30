@@ -12,8 +12,8 @@ from uuid import uuid4
 
 from runtime.host_capture.protocol import CaptureError, number, token
 from runtime.program.commands import Command, Decision
-from runtime.program.frames import FrameView
-from runtime.program.history import RunHistory
+from runtime.program.frames import FrameInvalidated, FrameView
+from runtime.program.history import HistoryError, RunHistory
 from runtime.sources import SourceGap
 
 from . import window_route
@@ -25,7 +25,7 @@ from .protocol import (
 from .session import supervising
 from .window_actions import (
     CLICK, CTRL_CLICK, DOUBLE_CLICK, FOCUS, HOTKEY, KEY, LIBRARY_INPUT, MOVE, RIGHT_CLICK, SCROLL, TEXT,
-    LIBRARY_OPTIONS, WindowAction, check_ticks,
+    LIBRARY_OPTIONS, WindowAction, avoid_fields, check_ticks,
 )
 from .window_resource import WindowResource, valid_executable
 from .window_service import WindowConnectError as WindowConnectError
@@ -301,7 +301,7 @@ class WindowPort:
     def _event(self, step, phase, **data):
         try:
             self._history.append(step, self.session_id, phase, **data)
-        except Exception:
+        except BaseException:
             self.request_stop()
             raise
 
@@ -442,16 +442,21 @@ class WindowPort:
                     break
                 if isinstance(packet, SourceGap):
                     raise CaptureError("capture.source_gap")
-                frame = Frame(packet)
-                require(frame.reference == self._binding.digest and frame.frame_ref.session_id == self.session_id,
-                        "window.frame_changed")
-                if after_ns is not None and frame.captured_at_ns <= after_ns:
-                    continue
-                step = uuid4().hex
-                self._event(step, "observation", status="observed", frame=frame.evidence(),
-                            frame_id=frame.frame_id, checking=False, command_id="")
-                self._check()
-                return frame
+                try:
+                    frame = Frame(packet)
+                    require(frame.reference == self._binding.digest and frame.frame_ref.session_id == self.session_id,
+                            "window.frame_changed")
+                    if after_ns is not None and frame.captured_at_ns <= after_ns:
+                        continue
+                    step = uuid4().hex
+                    self._event(step, "observation", status="observed", frame=frame.evidence(),
+                                frame_id=frame.frame_id, checking=False, command_id="")
+                    self._check()
+                    frame.check_pixels()
+                    return frame
+                except FrameInvalidated as error:
+                    self.request_stop()
+                    raise CaptureError("capture.frame_invalidated") from error
             raise CaptureError("capture.no_frame")
 
     def _record(self, step, result, phase):
@@ -468,26 +473,38 @@ class WindowPort:
             result = self._executor.status(command_id)
             return self._record(self._commands[command_id], result, "reconcile")
 
+    def _check_input_pixels(self, frame):
+        if not frame.packet.pixels_valid:
+            self.request_stop()
+            raise Refused("execution.frame_invalidated")
+
     def _send(self, action, frame, **args) -> Receipt:
         with self._lock:
             self._check()
             require(action in self._endpoint.operations, "window.operation_denied")
             require(isinstance(frame, Frame) and frame.reference == self._binding.digest
                     and frame.frame_ref.session_id == self.session_id, "execution.frame_changed")
-            WindowAction.parse(action, args, self._binding)
+            request = WindowAction.parse(action, args, self._binding)
+            if request.action == MOVE:
+                options = args["kwargs"] if action == LIBRARY_INPUT else args
+                options.pop("avoid", None)
+                options.update(avoid_fields(request.avoid))
             step = uuid4().hex
+            self._check_input_pixels(frame)
             issued = claim(frame.frame_ref, frame.packet.pixel_checksum, None)
             decision = Decision("application.request", action, dict(element=self._endpoint.slot, **args))
             cid = uuid4().hex
             command = Command(self._link.run_id, step, cid, self._executor.describe(), frame.frame_ref, decision)
             payload = intent(command, issued)
-            if action in (TEXT, LIBRARY_INPUT):
+            if action in (TEXT, LIBRARY_INPUT) or request.avoid:
                 # The variable-size arguments. Verify the actual envelope before recording a send.
                 request_message(cid, "submit", grant=self.grant, intent=payload)
             self._event(step, "intent", command_id=cid, operation=action, frame_id=frame.frame_id,
                         grant=self.grant)
             try:
                 self._check()
+                # A pause during the durable intent can outlive a borrowed frame.
+                self._check_input_pixels(frame)
             except Refused as error:
                 self._event(step, "decision", command_id="", status="blocked", reason=error.code,
                             frame_id=frame.frame_id, confirmation_required=False)
@@ -509,8 +526,8 @@ class WindowPort:
         args = {} if move else {"move": False}
         return self._send(_click(button, clicks, modifiers), frame, area=list(area), **args, **_motion_field())
 
-    def move_to_area(self, area, *, frame: Frame) -> Receipt:
-        return self._send(MOVE, frame, area=list(area), **_motion_field())
+    def move_to_area(self, area, *, frame: Frame, avoid=None) -> Receipt:
+        return self._send(MOVE, frame, area=list(area), avoid=avoid, **_motion_field())
 
     def scroll(self, ticks, *, frame: Frame, area=None) -> Receipt:
         check_ticks(ticks)
@@ -548,6 +565,8 @@ def open_window(route, resource: WindowResource, *, history: RunHistory, stopped
     """Bind technical I/O only. Every opening owns its grant even within the same application run."""
     require(type(resource) is WindowResource and isinstance(history, RunHistory) and callable(stopped),
             "window.invalid_open")
+    if history.closed:
+        raise HistoryError("history.writer_stopped")
     endpoint = resource.select(access)
     if access == "observe" and route.resource is not None:
         route = replace(route, resource=None)
@@ -570,6 +589,11 @@ def open_window(route, resource: WindowResource, *, history: RunHistory, stopped
                                     presentation_run=presentation_run) as link, supervising(link, stop_requested):
             port = WindowPort(link, endpoint, history, stop_requested)
             yield port
+    except BaseException:
+        if history.closed:
+            # Preserve the original failed intent or receipt instead of attempting another write.
+            port = None
+        raise
     finally:
         if port is not None:
             report = port.stop_report

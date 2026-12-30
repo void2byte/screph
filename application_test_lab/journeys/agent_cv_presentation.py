@@ -22,7 +22,7 @@ def agent_cv_presentation(ex):
     ex.defer(window.close)
     yield ex.wait(lambda: not window.is_chat_busy(), "Agent workspace is idle", 15)
     previous_session = window.store.session_id
-    window.views.history_panel.new_button.click()
+    window.conversations.new()
     yield ex.wait(lambda: window.store.session_id != previous_session and not window.is_chat_busy(),
                   "Agent created an isolated model-free conversation", 10)
     controller = window._action_presentation
@@ -126,9 +126,9 @@ def agent_cv_presentation(ex):
     window.store.append_message(role="assistant", content="Technical apply receipt",
                                 metadata={"action_kind": "cv.apply_param_patch"})
     window._refresh_transcript_view()
-    window.views.compact_chat_btn.click()
+    window._compact_chat.compact_manually()
     yield ex.wait(lambda: compact.compact and compact.overlay is not None and compact.overlay.isVisible(),
-                  "The real chat control opens the Selector-owned compact view", 5)
+                  "The chat opens the Selector-owned compact view", 5)
     overlay = compact.overlay
     yield ex.settle(0.15)
     scrollbar = overlay.text_view.verticalScrollBar()

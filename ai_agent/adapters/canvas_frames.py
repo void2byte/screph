@@ -7,6 +7,7 @@ from collections import OrderedDict
 from copy import deepcopy
 from dataclasses import replace
 
+from screen_selector.selector.application.canvas.source_identity import source_properties
 from screen_selector.selector.application.canvas.source_snapshot import CanvasFrameSource
 
 from ..chat.transient_images import AgentImageError, AgentTransientImage
@@ -14,8 +15,10 @@ from ..chat.transient_images import AgentImageError, AgentTransientImage
 
 class CanvasFrameAttachmentPort:
     def __init__(self, canvas):
+        self.canvas = canvas
         self.source = CanvasFrameSource(canvas)
         self._references = OrderedDict()
+        self._origins = {}
 
     def capture(self) -> AgentTransientImage:
         try:
@@ -27,17 +30,29 @@ class CanvasFrameAttachmentPort:
             height=frame.height, rgba=frame.rgba, source=frame.provenance,
             label="Canvas source frame",
         )
-        self._references[image.image_id] = image.reference()
+        self._remember(image)
         while len(self._references) > 8:
-            self._references.popitem(last=False)
+            self._origins.pop(self._references.popitem(last=False)[0], None)
         return image
 
+    def _remember(self, image: AgentTransientImage) -> None:
+        self._references[image.image_id] = image.reference()
+        self._origins[image.image_id] = {"revision": self.canvas.geometry_source_revision_token(),
+                                         "properties": source_properties(self.canvas)}
+
     def reference(self, image_id: str) -> dict:
+        """The frame shown on Canvas now, for what reads its pixels there."""
+        reference = self.delivered(image_id)
+        self.source.require_current(reference["source"])
+        del reference["origin"]
+        return reference
+
+    def delivered(self, image_id: str) -> dict:
+        """The frame the agent was given, whatever is shown now; ``origin`` ties new objects to it."""
         reference = self._references.get(image_id)
         if reference is None:
             raise AgentImageError("canvas.frame_source_unavailable")
-        self.source.require_current(reference["source"])
-        return deepcopy(reference)
+        return {**deepcopy(reference), "origin": deepcopy(self._origins[image_id])}
 
     def require_current(self, image: AgentTransientImage) -> None:
         try:
@@ -51,5 +66,5 @@ class CanvasFrameAttachmentPort:
         except (ValueError, RuntimeError) as exc:
             raise AgentImageError(str(exc)) from exc
         updated = replace(image, source=provenance)
-        self._references[image.image_id] = updated.reference()
+        self._remember(updated)
         return updated

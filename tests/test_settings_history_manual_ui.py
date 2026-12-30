@@ -94,7 +94,7 @@ def test_training_explicit_save_groups_multiple_settings(manager, qtbot):
 
 
 def test_real_language_widget_records_user_origin(manager, qtbot):
-    from translation_manager import TranslationManager
+    from i18n.translation_manager import TranslationManager
 
     translation = TranslationManager(manager)
     combo = translation.create_language_selection_widget(widget_type="combobox")

@@ -85,6 +85,7 @@ def test_controlled_external_task_uses_review_without_desktop(commands, tmp_path
     finally:
         window.cancel_controlled_task()
         drain(qtbot, session)
+        qtbot.waitUntil(lambda: window.controlled_workspace_ready()["drained"], timeout=30000)
         window.close()
 
 
@@ -137,7 +138,7 @@ def test_broker_idempotency_and_cancel_are_bound_to_exact_task(commands, tmp_pat
     monkeypatch.setattr(integration, "ensure_selector_agent_runtime", lambda _owner: commands.runtime)
     monkeypatch.setattr(integration, "build_selector_context", lambda _owner: commands.context)
     args = {"idempotency_key": "one", "objective": "Inspect Canvas", "execution": "external",
-            "mode": "manual", "artifact_consent": False}
+            "artifact_consent": False}
     client = ScrephClient(broker.descriptor)
     session = None
     try:
@@ -145,6 +146,7 @@ def test_broker_idempotency_and_cancel_are_bound_to_exact_task(commands, tmp_pat
         again = payload(remote(qtbot, lambda: client.tool("screph_app_open_task", args)))
         assert first["control_task_id"] == again["control_task_id"]
         assert len(broker._tasks) == 1
+        assert broker._tasks[first["control_task_id"]].mode == "delegated"  # nobody has asked to approve changes
         window = broker._tasks[first["control_task_id"]].window
         session = window._chat_execution.external
         assert payload(remote(qtbot, lambda: client.tool("screph_app_open_task", {**args, "objective": "Different"})))["error_code"] == "agent.control.idempotency_conflict"

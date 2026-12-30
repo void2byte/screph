@@ -116,7 +116,7 @@ def _normalize_vosk_sample_rate(value: Any) -> int:
 
 def _load_secret(secret_name: str, env_name: str = "") -> str:
     try:
-        from secrets_config import secrets
+        from utils.secrets_config import secrets
     except ImportError as exc:
         from utils.secret_types import SecretBackendError
 

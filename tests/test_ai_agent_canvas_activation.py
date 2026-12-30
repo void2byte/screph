@@ -227,7 +227,7 @@ def test_feature_activation_is_finite_and_preserves_selection_set(activation):
     state.owner.info_panel_controller.update_for_new_feature_selection.assert_called_with("feat_1")
 
 
-@pytest.mark.parametrize("change", ["stale", "locked", "hidden", "missing", "frame", "invalid", "run", "gesture", "geometry_draft", "annotation"])
+@pytest.mark.parametrize("change", ["stale", "locked", "hidden", "missing", "invalid", "run", "gesture", "geometry_draft", "annotation"])
 def test_activation_revalidates_owner_before_apply(activation, change):
     state = activation
     args = _args(state)
@@ -242,8 +242,6 @@ def test_activation_revalidates_owner_before_apply(activation, change):
         state.canvas.hidden_element_ids.add("1")
     elif change == "missing":
         del state.canvas.elements_cache["1"]
-    elif change == "frame":
-        state.canvas._source_revision += 1
     elif change == "invalid":
         state.canvas.elements_cache["1"].x2 = 900
     elif change == "run":

@@ -26,6 +26,7 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "wait_click_and_verify_image": (".manager_gui.gui_automation.verification", "wait_click_and_verify_image"),
     "move_relative": ("screph_input.input_controller", "move_relative"),
     "close_input": ("screph_input.input_controller", "close_input"),
+    "prepare_mouse_tracks": ("screph_input.input_controller", "prepare_mouse_tracks"),
     "input_safety_status": ("screph_input.input_controller", "input_safety_status"),
     "configure_input_warning": ("screph_input.input_warning", "configure_input_warning"),
     "InputEmergencyStopped": ("screph_input.input_devices.emergency", "InputEmergencyStopped"),
@@ -135,7 +136,7 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "GuiElement": (".manager_gui.gui_automation.projects", "GuiElement"),
     "open_project_window_binding": (".manager_gui.gui_automation.window_binding", "open_project_window_binding"),
     "retry_project_window_cleanup": (".manager_gui.gui_automation.window_binding", "retry_project_window_cleanup"),
-    "load_project": (".manager_gui.gui_automation.core", "load_project"),
+    "load_project": (".manager_gui.gui_automation.projects", "load_project"),
     "load_project_elements": (
         ".manager_gui.gui_automation.projects",
         "load_project_elements",
@@ -144,14 +145,6 @@ _EXPORTS: dict[str, tuple[str, str]] = {
     "get_am_parameters": (
         ".manager_gui.gui_automation.projects",
         "get_am_parameters",
-    ),
-    "get_default_controller": (
-        ".manager_gui.gui_automation.core",
-        "get_default_controller",
-    ),
-    "close_default_controller": (
-        ".manager_gui.gui_automation.core",
-        "close_default_controller",
     ),
     "find_image_on_screen": (
         ".manager_gui.gui_automation.core",
@@ -329,6 +322,7 @@ __all__ = [
     "wait_click_and_verify_image",
     "move_relative",
     "close_input",
+    "prepare_mouse_tracks",
     "input_safety_status",
     "configure_input_warning",
     "InputEmergencyStopped",
@@ -370,8 +364,6 @@ __all__ = [
     "load_project_elements",
     "validate_project",
     "get_am_parameters",
-    "get_default_controller",
-    "close_default_controller",
     "find_image_on_screen",
     "wait_for_image_on_screen",
     "click_image_on_screen",

@@ -57,8 +57,14 @@ def test_ground_robotics_program_mode_is_unavailable_in_shared_catalog():
 
     assert profile.selectable is False
     assert profile.maturity == "deferred"
-    assert "Ground robotics CV mode is deferred" in profile.availability_reason
-    assert "Ground robotics selector mode is deferred" in profile.availability_reason
+    assert profile.workflow_ready is False
+    assert profile.availability_reason == (
+        "Ground robotics selector mode is deferred and will be implemented later."
+    )
+    assert [(reason["source"], reason["code"]) for reason in profile.blocking_reasons] == [
+        ("cv_mode", "ground_robotics_mode_deferred"),
+        ("selector_mode", "ground_robotics_mode_deferred"),
+    ]
 
 
 def test_parse_program_mode_rejects_unknown_value_without_fallback():

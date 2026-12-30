@@ -7,7 +7,7 @@ the image. They hold no map state; the layer pushes text and enabled states.
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QPainter, QPen
+from PySide6.QtGui import QPainter, QPalette, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QToolButton, QWidget
 
 from ui_common.compact_icons import set_compact_icon
@@ -181,18 +181,30 @@ class MiniMap(QWidget):
         self.setObjectName("canvasProjectMapMiniMap")
         self.setFixedSize(QSize(188, 112))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._points: list[tuple[QPointF, str]] = []
+        self._points: dict[str, QPolygonF] = {}
+        self._backdrop = None
+        self._content = QRectF()
         self._view = QRectF()
         self._bounds = QRectF()
 
-    def set_content(self, points, view: QRectF):
-        self._points = points
-        self._view = QRectF(view)
+    def set_points(self, points):
+        self._backdrop = None
+        self._points.clear()
+        for point, kind in points:
+            if kind not in self._points:
+                self._points[kind] = QPolygonF()
+            self._points[kind].append(point)
         bounds = QRectF()
-        for point, _ in points:
-            bounds = bounds.united(QRectF(point, QSize(0, 0)).adjusted(-0.8, -0.6, 0.8, 0.6))
-        bounds = bounds.united(view) if not bounds.isNull() else QRectF(view)
-        self._bounds = bounds.adjusted(-0.5, -0.5, 0.5, 0.5)
+        for group in self._points.values():
+            bounds = bounds.united(group.boundingRect().adjusted(-0.8, -0.6, 0.8, 0.6))
+        self._content = bounds
+        self._bounds = QRectF()
+
+    def set_view(self, view: QRectF):
+        if self._view == view and not self._bounds.isNull():
+            return
+        self._view = QRectF(view)
+        self._bounds = self._content.united(view).adjusted(-0.5, -0.5, 0.5, 0.5)
         self.update()
 
     def _transform(self):
@@ -203,8 +215,17 @@ class MiniMap(QWidget):
         offset = inner.center() - self._bounds.center() * scale
         return scale, offset
 
-    def paintEvent(self, event):
-        with QPainter(self) as painter:
+    def _background(self, scale, offset):
+        # Panning usually changes only the view rectangle, even when there
+        # are hundreds of dots. Redraw those only when the transform changes.
+        ratio = self.devicePixelRatioF()
+        key = scale, offset, ratio, self.palette().cacheKey()
+        if self._backdrop is not None and self._backdrop[0] == key:
+            return self._backdrop[1]
+        pixmap = QPixmap(self.size() * ratio)
+        pixmap.setDevicePixelRatio(ratio)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        with QPainter(pixmap) as painter:
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             palette = Palette(self.palette())
             background = self.palette().window().color()
@@ -212,13 +233,22 @@ class MiniMap(QWidget):
             painter.setPen(QPen(self.palette().mid().color(), 1))
             painter.setBrush(background)
             painter.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 6, 6)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+            painter.translate(offset)
+            painter.scale(scale, scale)
+            for kind, points in self._points.items():
+                painter.setPen(QPen(palette.kind(kind), 4 / scale))
+                painter.drawPoints(points)
+        self._backdrop = key, pixmap
+        return pixmap
+
+    def paintEvent(self, event):
+        with QPainter(self) as painter:
             scale, offset = self._transform()
-            painter.setPen(Qt.PenStyle.NoPen)
-            for point, kind in self._points:
-                painter.setBrush(palette.kind(kind))
-                painter.drawEllipse(offset + point * scale, 2.2, 2.2)
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(palette.highlight, 1.5))
+            painter.drawPixmap(0, 0, self._background(scale, offset))
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            accent = self.palette().color(QPalette.ColorGroup.Active, QPalette.ColorRole.Highlight)
+            painter.setPen(QPen(accent, 1.5))
             view = QRectF(offset + self._view.topLeft() * scale, self._view.size() * scale)
             painter.drawRect(view)
 

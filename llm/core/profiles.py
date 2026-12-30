@@ -12,20 +12,14 @@ from settings_core.issues import (
 )
 from settings_core.requirements import require_settings_manager
 
+from llm.settings_schema import ROLE_KEYS
+
 from .contracts import LLMProfile, LLMRoleSelection
 from .errors import LLMNotConfiguredError
 from screph_process.messages import translate
 
 
 VALID_PROFILE_KINDS = {"proxy", "direct", "chatgpt"}
-ROLE_KEYS = (
-    "agent",
-    "cv",
-    "codegen",
-    "test",
-    "semantic_selection",
-    "model_training",
-)
 logger = logging.getLogger(__name__)
 
 
@@ -68,20 +62,27 @@ class LLMProfileService:
                 self._report_malformed_profile(profile_id, exc)
         return sorted(result, key=lambda item: (item.label.lower(), item.id.lower()))
 
-    def get_profile(self, profile_id: str) -> LLMProfile:
+    def find_profile(self, profile_id: str) -> LLMProfile | None:
+        """Read stored metadata for the editor, including disabled profiles."""
         profile_id = str(profile_id or "").strip()
-        if not profile_id:
-            raise LLMNotConfiguredError("LLM profile id is empty")
-        payload = self._profiles_payload().get(profile_id)
-        if not isinstance(payload, dict):
-            raise LLMNotConfiguredError(f"LLM profile is not configured: {profile_id}")
+        profiles = self._profiles_payload()
+        if profile_id not in profiles:
+            return None
         try:
-            profile = _profile_from_payload(profile_id, payload)
+            return _profile_from_payload(profile_id, profiles[profile_id])
         except Exception as exc:
             self._report_malformed_profile(profile_id, exc)
             raise LLMNotConfiguredError(
                 f"LLM profile is malformed: {profile_id}"
             ) from exc
+
+    def get_profile(self, profile_id: str) -> LLMProfile:
+        profile_id = str(profile_id or "").strip()
+        if not profile_id:
+            raise LLMNotConfiguredError("LLM profile id is empty")
+        profile = self.find_profile(profile_id)
+        if profile is None:
+            raise LLMNotConfiguredError(f"LLM profile is not configured: {profile_id}")
         if not profile.enabled:
             raise LLMNotConfiguredError(f"LLM profile is disabled: {profile_id}")
         return profile
@@ -91,7 +92,7 @@ class LLMProfileService:
         if not selected and feature:
             selected = self.get_role_profile_id(feature)
         if selected and feature:
-            self._validate_role_profile(_normalize_role(feature), selected)
+            return self._validate_role_profile(_normalize_role(feature), selected)
         return self.get_profile(selected)
 
     def resolve_profile_and_model(
@@ -141,12 +142,19 @@ class LLMProfileService:
         profile_id = str(profile_id or "").strip()
         payload = self._profiles_payload(strict=True)
         if profile_id in payload:
-            del payload[profile_id]
-            self._set_setting("llm.profiles", payload)
-        self._delete_secret(profile_secret_key(profile_id))
-        for role in ROLE_KEYS:
-            if self.get_role_profile_id(role) == profile_id:
-                self.set_role_selection(role, "", "")
+            # A removed profile and all its assignments must disappear together.
+            patch = {"llm.profiles": {k: v for k, v in payload.items() if k != profile_id}}
+            expected = {"llm.profiles": payload}
+            for role in ROLE_KEYS:
+                selection = self.get_role_selection(role)
+                if selection.profile_id == profile_id:
+                    for field in ("profile_id", "model_id"):
+                        key = f"llm.roles.{role}.{field}"
+                        expected[key] = getattr(selection, field)
+                        patch[key] = ""
+            if self.settings_manager.apply_settings_patch(patch, expected) is False:
+                raise RuntimeError("Failed to delete LLM profile")
+        self.delete_api_key(profile_id)
 
     def get_role_profile_id(self, role: str) -> str:
         normalized = _normalize_role(role)
@@ -154,23 +162,9 @@ class LLMProfileService:
             self._get_setting(f"llm.roles.{normalized}.profile_id", "") or ""
         ).strip()
 
-    def set_role_profile_id(self, role: str, profile_id: str) -> None:
-        normalized = _normalize_role(role)
-        profile_id = str(profile_id or "").strip()
-        current = self.get_role_profile_id(normalized)
-        if profile_id:
-            self._validate_role_profile(normalized, profile_id)
-        self._set_setting(f"llm.roles.{normalized}.profile_id", profile_id)
-        if profile_id != current:
-            self._set_setting(f"llm.roles.{normalized}.model_id", "")
-
     def get_role_model_id(self, role: str) -> str:
         normalized = _normalize_role(role)
         return str(self._get_setting(f"llm.roles.{normalized}.model_id", "") or "").strip()
-
-    def set_role_model_id(self, role: str, model_id: str) -> None:
-        normalized = _normalize_role(role)
-        self._set_setting(f"llm.roles.{normalized}.model_id", str(model_id or "").strip())
 
     def get_role_selection(self, role: str) -> LLMRoleSelection:
         normalized = _normalize_role(role)
@@ -180,14 +174,19 @@ class LLMProfileService:
             model_id=self.get_role_model_id(normalized),
         )
 
+    def get_role_model_choice(self, role: str) -> tuple[str, str]:
+        """Show the configured pair even when the profile is unavailable at runtime."""
+        selection = self.get_role_selection(role)
+        if selection.model_id or not selection.profile_id:
+            return selection.profile_id, selection.model_id
+        try:
+            profile = self.find_profile(selection.profile_id)
+        except LLMNotConfiguredError:
+            profile = None
+        return selection.profile_id, profile.model if profile else ""
+
     def set_role_selection(self, role: str, profile_id: str, model_id: str = "") -> None:
-        normalized = _normalize_role(role)
-        profile_id = str(profile_id or "").strip()
-        model_id = str(model_id or "").strip()
-        if profile_id:
-            self._validate_role_profile(normalized, profile_id)
-        self._set_setting(f"llm.roles.{normalized}.profile_id", profile_id)
-        self._set_setting(f"llm.roles.{normalized}.model_id", model_id)
+        self.set_roles_selection((role,), profile_id, model_id)
 
     def set_roles_selection(
         self, roles: Iterable[str], profile_id: str, model_id: str = ""
@@ -202,27 +201,25 @@ class LLMProfileService:
             if profile_id:
                 self._validate_role_profile(role, profile_id)
 
-        writer = getattr(self.settings_manager, "apply_settings_patch", None)
-        if not callable(writer):
-            raise TypeError("LLMProfileService settings_manager has no apply_settings_patch()")
         patch = {
             f"llm.roles.{role}.{field}": value
             for role in normalized_roles
             for field, value in (("profile_id", profile_id), ("model_id", model_id))
         }
         expected_values = {key: self._get_setting(key, "") for key in patch}
-        if writer(patch, expected_values) is False:
+        if self.settings_manager.apply_settings_patch(patch, expected_values) is False:
             raise RuntimeError("Failed to save LLM role selections")
 
     def get_api_key(self, profile_id: str) -> str:
         return str(self._read_secret(profile_secret_key(profile_id), "") or "").strip()
 
-    def _validate_role_profile(self, role: str, profile_id: str) -> None:
+    def _validate_role_profile(self, role: str, profile_id: str) -> LLMProfile:
         from .chatgpt import CHATGPT_ROLES
 
         profile = self.get_profile(profile_id)
         if profile.kind == "chatgpt" and role not in CHATGPT_ROLES:
             raise ValueError(f"ChatGPT account inference is not supported for role {role}")
+        return profile
 
     def profile_has_api_key(self, profile_id: str) -> bool:
         return bool(self.get_api_key(profile_id))
@@ -295,13 +292,6 @@ class LLMProfileService:
         )
 
 
-def choose_first_profile(profiles: Iterable[LLMProfile]) -> str:
-    for profile in profiles:
-        if profile.enabled:
-            return profile.id
-    return ""
-
-
 def _profile_from_payload(profile_id: str, payload: dict[str, Any]) -> LLMProfile:
     profile_id = str(profile_id or "").strip()
     label = str(payload.get("label") or profile_id).strip() or profile_id
@@ -339,7 +329,7 @@ def _normalize_role(role: str) -> str:
 
 def read_profile_secret(key: str, default: str = "") -> str:
     """Read an LLM profile secret without hiding backend failures."""
-    from secrets_config import read_secret
+    from utils.secrets_config import read_secret
     from utils.secret_types import SecretBackendError, SecretReadStatus
 
     result = read_secret(key)
@@ -352,7 +342,7 @@ def read_profile_secret(key: str, default: str = "") -> str:
 
 def _default_write_secret(key: str, value: str) -> bool:
     try:
-        from secrets_config import set_secret
+        from utils.secrets_config import set_secret
 
         return bool(set_secret(key, value))
     except Exception:
@@ -361,7 +351,7 @@ def _default_write_secret(key: str, value: str) -> bool:
 
 def _default_delete_secret(key: str) -> bool:
     try:
-        from secrets_config import delete_secret
+        from utils.secrets_config import delete_secret
 
         return bool(delete_secret(key))
     except Exception:

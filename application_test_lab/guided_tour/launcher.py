@@ -32,15 +32,15 @@ def preflight(repo: Path, *, preset: str, chapter: str, scope: str, platform_nam
     platform_ok = platform_name == 'offscreen' or sys.platform == 'win32'
     reasons = []
     if not all(modules.values()):
-        reasons.append('Не готов существующий Python-runtime: ' + ', '.join(k for k, v in modules.items() if not v))
+        reasons.append('Missing modules in the current Python runtime: ' + ', '.join(k for k, v in modules.items() if not v))
     if not all(files.values()):
-        reasons.append('Нет обязательных source-файлов; пакет нужно интегрировать в полный checkout')
+        reasons.append('Required source files are missing. Run the package from a complete checkout.')
     if not registered:
-        reasons.append('В конечном registry ещё не зарегистрирован demo.guided-tour')
+        reasons.append('The final registry does not include demo.guided-tour.')
     if not platform_ok:
-        reasons.append('windows GUI требует Windows; offscreen выбирается только явно и не квалифицирует видео')
+        reasons.append('The windows GUI requires Windows. Offscreen mode must be selected explicitly and cannot validate the video.')
     if not steps:
-        reasons.append('Нет исполнимых шагов для выбранной главы/покрытия')
+        reasons.append('No runnable steps for the selected chapter and scope')
     return {'format': 'screph.tour-preflight.v1', 'status': 'ready_for_lab_dispatch' if not reasons else 'blocked',
             'base_sha': BASE_SHA, 'python': sys.version, 'platform': platform_name,
             'modules': modules, 'source_files': files, 'registered': registered, 'reasons': reasons,
@@ -50,8 +50,8 @@ def preflight(repo: Path, *, preset: str, chapter: str, scope: str, platform_nam
             'gates': document['gates'],
             'ffmpeg': bool(shutil.which('ffmpeg')), 'ffprobe': bool(shutil.which('ffprobe')),
             'no_install': True, 'no_training': True, 'no_provider_requests': True,
-            'live_checks_pending': ['capability element-selection', 'русские ресурсы', 'геометрия окна',
-                                    'видимость контролов', 'accepted CV result', 'Runtime completion receipt']}
+            'live_checks_pending': ['capability element-selection', 'Russian resources', 'window geometry',
+                                    'control visibility', 'accepted CV result', 'Runtime completion receipt']}
 
 
 def batch_command(repo: Path, root: Path, *, preset: str, chapter: str, scope: str, seed: int,
@@ -72,11 +72,11 @@ def batch_command(repo: Path, root: Path, *, preset: str, chapter: str, scope: s
 
 def create_workspace(root: Path) -> None:
     if root.exists():
-        raise FileExistsError('Корень запуска должен быть новым: существующие config/workspace не переиспользуются')
+        raise FileExistsError('Choose a new run directory. Existing configuration and workspace directories cannot be reused.')
     for parent in (root, *root.parents):
         junction = getattr(parent, 'is_junction', lambda: False)
         if parent.is_symlink() or junction():
-            raise ValueError('Symlink/junction в пути workspace не допускается')
+            raise ValueError('The workspace path cannot contain a symbolic link or junction.')
     root.mkdir(parents=True, exist_ok=False)
     (root / 'workspace').mkdir()
     (root / 'config').mkdir()
@@ -98,13 +98,16 @@ def main(argv=None) -> int:
     parser.add_argument('--reduced-motion', action='store_true')
     parser.add_argument('--pause-between-steps', action='store_true')
     parser.add_argument('--pace', choices=('natural', 'slow'), default='natural')
-    parser.add_argument('--script-runtime-path', default='', help='Готовый Python для запуска программы агента в Canvas → Screph Code; без установки')
+    parser.add_argument(
+        '--script-runtime-path', default='',
+        help="Use an existing Python interpreter for the agent's program in the Canvas to Screph Code workflow",
+    )
     parser.add_argument('--preflight', action='store_true')
     parser.add_argument('--prepare-only', action='store_true')
     args = parser.parse_args(argv)
     repo = Path(__file__).resolve().parents[2]
     if not 0 <= args.seed <= 2147483647:
-        parser.error('seed должен быть от 0 до 2147483647')
+        parser.error('seed must be between 0 and 2147483647')
     try:
         checks = preflight(repo, preset=args.preset, chapter=args.chapter, scope=args.scope, platform_name=args.platform)
     except (ValueError, OSError) as exc:
@@ -129,7 +132,7 @@ def main(argv=None) -> int:
                             pause_between_steps=args.pause_between_steps, pace=args.pace,
                             script_runtime_path=args.script_runtime_path)
     write_json(root / 'launch.json', {'argv': command, 'owner': 'application_test_lab.batch',
-                                    'cancel': 'ScrephTourCancel или штатный Test Lab cancel; не убивать оболочку'})
+                                    'cancel': 'Use ScrephTourCancel or the Test Lab cancel command. Keep the shell running.'})
     if args.prepare_only:
         print(subprocess.list2cmdline(command))
         return 0
@@ -151,7 +154,7 @@ def main(argv=None) -> int:
             if encoding['status'] != 'passed' or encoding.get('website_duration_ok') is False:
                 receipt['status'] = 'failed'
         else:
-            receipt['encoding'] = {'status': 'failed', 'error': 'Нет movie.json при запрошенной видеозаписи'}
+            receipt['encoding'] = {'status': 'failed', 'error': 'Video recording was requested, but movie.json is missing.'}
             receipt['status'] = 'failed'
     write_json(root / 'launch-receipt.json', receipt)
     print(json.dumps(receipt, ensure_ascii=False, indent=2))

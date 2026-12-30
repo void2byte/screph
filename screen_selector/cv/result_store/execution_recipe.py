@@ -18,7 +18,7 @@ from screen_selector.cv.methods.core.presentation_policy import (
 )
 
 
-RECIPE_SCHEMA_VERSION = 2
+RECIPE_SCHEMA_VERSION = 3
 
 
 def _package_version(*names: str) -> str:
@@ -267,10 +267,13 @@ class CVExecutionRecipeEdge:
     source_output: str
     target_node_id: str
     target_input: str
+    input_order: int = 0
 
     def __post_init__(self) -> None:
         if not all((self.source_node_id, self.source_output, self.target_node_id, self.target_input)):
             raise ValueError("recipe edge fields must be non-empty")
+        if type(self.input_order) is not int or self.input_order < 0:
+            raise ValueError("recipe input_order must be a non-negative integer")
         if self.source_node_id == self.target_node_id:
             raise ValueError("recipe node cannot reference itself")
 
@@ -278,6 +281,7 @@ class CVExecutionRecipeEdge:
         return {
             "source_node_id": self.source_node_id, "source_output": self.source_output,
             "target_node_id": self.target_node_id, "target_input": self.target_input,
+            "input_order": self.input_order,
         }
 
 
@@ -309,10 +313,9 @@ class CVExecutionRecipeGraph:
                 sorted(
                     self.edges,
                     key=lambda edge: (
-                        edge.source_node_id,
-                        edge.source_output,
                         edge.target_node_id,
                         edge.target_input,
+                        edge.input_order,
                     ),
                 )
             ),
@@ -475,9 +478,14 @@ class CVExecutionRecipeGraph:
             for upstream_id in node.input_ids:
                 if upstream_id in node_set:
                     graph[upstream_id].append(node.node_id)
+        positions = set()
         for edge in self.edges:
             if edge.source_node_id not in node_set or edge.target_node_id not in node_set:
                 raise ValueError("recipe edge references missing upstream node")
+            position = (edge.target_node_id, edge.target_input, edge.input_order)
+            if position in positions:
+                raise ValueError(f"duplicate recipe input position {position}")
+            positions.add(position)
             graph[edge.source_node_id].append(edge.target_node_id)
         visiting, visited = set(), set()
         def visit(node_id):
@@ -505,7 +513,7 @@ class CVExecutionRecipeGraph:
             )
         if int(self.schema_version) >= 2:
             if not self.root_node_id or self.root_node_id not in node_set:
-                raise ValueError("recipe v2 requires exactly one root output node")
+                raise ValueError("recipe requires exactly one root output node")
             if str(self.declared_output_contract.get("root_node_id") or "") != (
                 self.root_node_id
             ):
@@ -564,6 +572,8 @@ class CVExecutionRecipeGraph:
             node["steps"] = tuple(steps)
             nodes.append(CVExecutionRecipeNode(**node))
         data["nodes"] = tuple(nodes)
+        if any("input_order" not in item for item in data.get("edges", ())):
+            raise ValueError("recipe edges require input_order")
         data["edges"] = tuple(CVExecutionRecipeEdge(**item) for item in data.get("edges", ()))
         data["resources"] = resources(data.get("resources", ()))
         graph = cls(**data)
@@ -732,6 +742,7 @@ class CVExecutionRecipeBuilder:
                 edge.source_output,
                 ancestor_map[edge.target_node_id],
                 edge.target_input,
+                edge.input_order,
             )
             for edge in ancestor.edges
         )
@@ -785,6 +796,7 @@ class CVExecutionRecipeBuilder:
                     edge.source_output,
                     target_id,
                     edge.target_input,
+                    edge.input_order,
                 )
             )
         resources = {

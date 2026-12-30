@@ -14,6 +14,7 @@ from screen_selector.selector.domain.models import (
 )
 from screen_selector.selector.domain.selection_subject import SelectionSubject
 from screen_selector.selector.ui.canvas.controller import (CanvasController)
+from screen_selector.selector.ui.canvas.actions.object_mutations import project_mutation_gateway
 
 from screen_selector.selector.application.undo.canvas.elements import (CanvasElementCreationCommand, CanvasElementDeletionCommand, CanvasElementStateCommand)
 from screen_selector.selector.application.undo.canvas.features import (CanvasFeaturePresenceCommand, CanvasFeatureStateCommand)
@@ -80,6 +81,10 @@ class _FrameIndex:
 
     def restore_snapshot(self, payload):
         self.value = dict(payload or {})
+
+
+def _writable_project():
+    return SimpleNamespace(require_project_mutation_allowed=lambda: None, trigger_auto_save=lambda: None)
 
 
 def test_canvas_snapshot_round_trip_includes_frame_bound_index() -> None:
@@ -185,6 +190,7 @@ def test_cv_style_create_element_records_graph_and_cache_as_one_command() -> Non
         tree_modules_registry=[],
         feature_operation_history=[],
         main_window_logic=SimpleNamespace(project_undo_service=service),
+        data_manager=_writable_project(),
         update_view=lambda: None,
     )
     canvas.element_controller = SimpleNamespace(
@@ -270,6 +276,7 @@ def test_element_creation_delta_does_not_copy_unrelated_large_graph() -> None:
         markup_groups_cache={},
         edges_map=graph_manager.edge_objects,
         main_window_logic=SimpleNamespace(project_undo_service=service),
+        data_manager=_writable_project(),
         update_view=lambda: None,
     )
     canvas.element_controller = SimpleNamespace(
@@ -303,6 +310,7 @@ def test_element_creation_undo_rejects_untracked_incident_graph_change() -> None
         markup_groups_cache={},
         edges_map=graph_manager.edge_objects,
         main_window_logic=SimpleNamespace(project_undo_service=service),
+        data_manager=_writable_project(),
         update_view=lambda: None,
     )
     canvas.element_controller = SimpleNamespace(
@@ -846,7 +854,7 @@ def test_nonhierarchy_relation_creation_uses_one_edge_delta() -> None:
         features_cache={},
         edges_map=graph_manager.edge_objects,
         main_window_logic=SimpleNamespace(project_undo_service=service),
-        data_manager=SimpleNamespace(trigger_auto_save=lambda: None),
+        data_manager=_writable_project(),
         edges_changed_signal=_Signal(),
         update_view=lambda: None,
         require_objects_unlocked=lambda *_args, **_kwargs: True,
@@ -986,10 +994,14 @@ def test_consecutive_checkpoints_share_unchanged_objects() -> None:
         {f"e{index}": {"name": f"n{index}", "properties": {"path": [index]}} for index in range(50)}
     )
     service = ProjectUndoService(project_generation=3)
-    gateway = CanvasProjectMutationGateway(canvas, service)
+    canvas.data_manager = _writable_project()
+    canvas.mutation_scope = SimpleNamespace(active=False)
+    canvas.main_window_logic = SimpleNamespace(project_undo_service=service)
 
-    assert gateway.run(lambda: canvas.elements_cache["e0"].update(name="first"), label="Правка 1")
-    assert gateway.run(lambda: canvas.elements_cache["e1"].update(name="second"), label="Правка 2")
+    assert project_mutation_gateway(canvas).run(
+        lambda: canvas.elements_cache["e0"].update(name="first"), label="Правка 1")
+    assert project_mutation_gateway(canvas).run(
+        lambda: canvas.elements_cache["e1"].update(name="second"), label="Правка 2")
     first, second = service.stack.command(0), service.stack.command(1)
 
     assert first._before["elements"]["e7"] is first._after["elements"]["e7"]
@@ -1010,3 +1022,72 @@ def test_consecutive_checkpoints_share_unchanged_objects() -> None:
     canvas.elements_cache["e7"]["properties"]["path"].append("live")
     assert first._after["elements"]["e7"]["properties"]["path"] == [7]
     assert second._after["elements"]["e7"]["properties"]["path"] == [7]
+
+
+def test_checkpoint_branches_from_applied_macro_and_never_from_redo() -> None:
+    canvas = _Canvas()
+    canvas.elements_cache["stable"] = {"name": "stable"}
+    service = ProjectUndoService(project_generation=3)
+    gateway = CanvasProjectMutationGateway(canvas, service)
+    with service.transaction("First turn"):
+        assert gateway.run(lambda: canvas.elements_cache.update(first={}), label="First")
+    first = service.stack.command(0).child(0)
+    assert gateway.run(lambda: canvas.elements_cache.update(discarded={}), label="Discarded")
+    assert service.stack.command(1)._before["elements"] is first._after["elements"]
+    assert service.undo().ok
+    assert gateway.run(lambda: canvas.elements_cache.update(branch={}), label="Branch")
+    assert not service.can_redo and "discarded" not in canvas.elements_cache
+    assert service.stack.command(1)._before["elements"] is first._after["elements"]
+
+    stable = first._after["elements"]["stable"]
+    assert service.move_to(0).ok
+    assert gateway.run(lambda: canvas.elements_cache.update(other={}), label="Other")
+    assert service.stack.command(0)._before["elements"]["stable"] is not stable
+    assert service.undo().ok and canvas.elements_cache == {"stable": {"name": "stable"}}
+
+
+@pytest.mark.parametrize("generation", [3, 4])
+def test_checkpoint_sharing_stops_at_canvas_and_document_boundaries(generation) -> None:
+    service = ProjectUndoService(project_generation=3)
+    left, right = _Canvas(), _Canvas()
+    left.elements_cache["same"] = {"name": "same"}
+    right.elements_cache["same"] = {"name": "same"}
+    assert CanvasProjectMutationGateway(left, service).run(
+        lambda: left.elements_cache.update(first={}), label="First")
+    gateway = CanvasProjectMutationGateway(right, service)
+    assert gateway.run(lambda: right.elements_cache.update(second={}), label="Second")
+    old_value = service.stack.command(1)._after["elements"]["same"]
+    assert old_value is not service.stack.command(0)._after["elements"]["same"]
+    service.reset_for_document(generation, initially_clean=True)
+    assert gateway.run(lambda: right.elements_cache.update(third={}), label="Third")
+    assert service.stack.count() == 1
+    assert service.stack.command(0)._before["elements"]["same"] is not old_value
+
+
+def test_checkpoint_reads_the_replaced_snapshot_after_source_remap() -> None:
+    canvas = _Canvas()
+    canvas.elements_cache["a"] = {"source": "original"}
+    service = ProjectUndoService(project_generation=3)
+    gateway = CanvasProjectMutationGateway(canvas, service)
+    assert gateway.run(lambda: canvas.elements_cache.update(b={}), label="First")
+    first = service.stack.command(0)
+    original = first._after["elements"]
+
+    def remap(subject):
+        if subject.get("source") != "original":
+            return False
+        subject["source"] = "published"
+        return True
+
+    plan = service.prepare_source_remap(remap)
+    remap(canvas.elements_cache["a"])
+    plan.commit()
+    assert first._after["elements"] is not original
+    boundary = gateway.begin_checkpoint()
+    canvas.elements_cache["b"]["name"] = "changed"
+    assert gateway.record_checkpoint_applied(boundary, label="Second")
+    assert service.stack.command(1)._before["elements"] is first._after["elements"]
+    assert service.undo().ok and service.undo().ok
+    assert canvas.elements_cache == {"a": {"source": "published"}}
+    assert service.redo().ok and service.redo().ok
+    assert canvas.elements_cache == {"a": {"source": "published"}, "b": {"name": "changed"}}

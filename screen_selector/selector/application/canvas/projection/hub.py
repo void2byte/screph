@@ -54,11 +54,7 @@ class CanvasProjectionHub(QObject):
         self._source_revision = 0
         self._context_revision = 0
         self._snapshot: BorrowedCanvasRenderView | None = None
-        self._display_image = None
-        self._display_active = False
-        self._display_source_revision = -1
         self._presentation_display_owner = None
-        self._legacy_display_owner = None
         self._layer_stack = None
         self._profile_line = None
         self._measurements: tuple[object, ...] = ()
@@ -104,44 +100,15 @@ class CanvasProjectionHub(QObject):
 
         self._overlay_registry.register_definition(definition)
 
-    @property
-    def display_channel(self) -> str:
-        if self._presentation_display_owner is not None:
-            return "presentation"
-        if self._legacy_display_owner is not None:
-            return "legacy_global"
-        return "unclaimed"
-
     def claim_presentation_display_owner(self, owner: object) -> None:
         """Make pane presentations the sole display-raster authority."""
 
         if owner is None:
             raise ValueError("presentation display owner is required")
-        if self._legacy_display_owner is not None:
-            raise RuntimeError(
-                "Legacy global display is already active on this canvas projection"
-            )
         existing = self._presentation_display_owner
         if existing is not None and existing is not owner:
             raise RuntimeError("Canvas presentation display already has another owner")
         self._presentation_display_owner = owner
-        self._display_image = None
-        self._display_active = False
-        self._display_source_revision = self._source_revision
-
-    def claim_legacy_display_owner(self, owner: object) -> None:
-        """Reserve the compatibility display channel for one legacy adapter."""
-
-        if owner is None:
-            raise ValueError("legacy display owner is required")
-        if self._presentation_display_owner is not None:
-            raise RuntimeError(
-                "Pane presentations already own display rasters on this canvas projection"
-            )
-        existing = self._legacy_display_owner
-        if existing is not None and existing is not owner:
-            raise RuntimeError("Legacy global display already has another owner")
-        self._legacy_display_owner = owner
 
     def pane_ids(self) -> tuple[str, ...]:
         return tuple(self._panes)
@@ -503,25 +470,20 @@ class CanvasProjectionHub(QObject):
         self._context = context
         self._source_revision = source_revision
         self._context_revision = context_revision
-        if source_changed:
-            self._display_image = None
-            self._display_active = False
-            self._display_source_revision = source_revision
-            if (
-                self._snapshot is not None
-                and self._snapshot.source_revision != source_revision
-            ):
-                self._snapshot = None
+        if (
+            source_changed
+            and self._snapshot is not None
+            and self._snapshot.source_revision != source_revision
+        ):
+            self._snapshot = None
         projection_changed = source_changed or context_changed
         if projection_changed:
             self._clear_source_bound_overlays()
         for state in self._panes.values():
             state.dirty = True
-            if self._pane_visible(state):
-                if self._apply_source(state):
-                    self._apply_display(state)
-                    if projection_changed:
-                        self._apply_overlays(state)
+            if self._pane_visible(state) and self._apply_source(state):
+                if projection_changed:
+                    self._apply_overlays(state)
         self.source_published.emit(source_revision, context_revision)
         return True
 
@@ -552,38 +514,6 @@ class CanvasProjectionHub(QObject):
                 else:
                     self._apply_current(state)
         self.snapshot_published.emit(snapshot)
-        return True
-
-    def _publish_legacy_display_image(
-        self,
-        owner: object,
-        image: object | None,
-        *,
-        active: bool,
-        source_revision: int | None = None,
-    ) -> bool:
-        if owner is not self._legacy_display_owner:
-            raise RuntimeError(
-                "Legacy canvas display publication requires the claimed adapter"
-            )
-        if self._presentation_display_owner is not None:
-            raise RuntimeError(
-                "Legacy and presentation display channels cannot be active together"
-            )
-        revision = (
-            self._source_revision if source_revision is None else int(source_revision)
-        )
-        if revision != self._source_revision:
-            return False
-        self._display_image = image
-        self._display_active = bool(active)
-        self._display_source_revision = revision
-        for state in self._panes.values():
-            if self._pane_visible(state):
-                if not self._apply_display(state):
-                    state.dirty = True
-            else:
-                state.dirty = True
         return True
 
     def publish_layer_stack(self, stack: object) -> None:
@@ -660,9 +590,6 @@ class CanvasProjectionHub(QObject):
                 and not self._snapshot_matches_current(state)
                 and not self._apply_snapshot(state, self._snapshot)
             ):
-                state.dirty = True
-                return False
-            if not self._apply_display(state):
                 state.dirty = True
                 return False
             if self._layer_stack is not None:
@@ -898,31 +825,6 @@ class CanvasProjectionHub(QObject):
             feature_count=len(snapshot.features),
             accepted=False,
         )
-
-    def _apply_display(self, state: _PaneProjection) -> bool:
-        if self._presentation_display_owner is not None:
-            return True
-        if self._display_source_revision != self._source_revision:
-            return True
-        setter = getattr(state.view, "apply_shared_display_image", None)
-        if callable(setter):
-            applied = setter(
-                self._display_image,
-                active=self._display_active,
-                source_revision=self._source_revision,
-            )
-            if applied is False:
-                logger.warning(
-                    "Canvas shared display image rejected by view: "
-                    "source_revision=%s",
-                    self._source_revision,
-                )
-                return False
-            return True
-        setter = getattr(state.view, "set_display_image", None)
-        if callable(setter):
-            setter(self._display_image, active=self._display_active)
-        return True
 
     @staticmethod
     def _pane_visible(state: _PaneProjection) -> bool:

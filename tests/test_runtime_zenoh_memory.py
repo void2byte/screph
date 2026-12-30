@@ -21,9 +21,8 @@ SENDER = f"""
 import json, os, sys
 from runtime.transport import zenoh_link as link
 from screph_client.framing import Parts
-link.IMAGE_POOL_BYTES = {POOL}
 job = json.loads(sys.stdin.readline())
-peer = link.Requester(link.LOOPBACK, job["port"], job["ticket"], job["local"], job["trust"], image_sender=True)
+peer = link.Requester(link.LOOPBACK, job["port"], job["ticket"], job["local"], job["trust"], image_pool_bytes={POOL})
 for number in range(3):
     peer.exchange(Parts(b"head", bytes([number + 1]) * {FRAME}), 20, None, limit=1024)
 if job["crash"]:
@@ -122,15 +121,14 @@ def test_a_receiver_releases_the_shared_memory_of_finished_peers():
     assert len(peers) == 3
 
 
-def test_a_closed_requester_that_received_frames_holds_no_memory(monkeypatch):
-    monkeypatch.setattr(link, "IMAGE_POOL_BYTES", POOL)
+def test_a_closed_requester_that_received_frames_holds_no_memory():
     # Both ends live here, so this process has one metadata segment of its own from now on.
     link._lib().shm.ShmProvider.default_backend(4096).alloc(16)
     before = _regions()
     ticket, port = uuid4().hex, link.free_port(link.LOOPBACK)
     owner, caller = link.identity(link.LOOPBACK), link.identity(link.LOOPBACK)
     source = link.Responder(link.LOOPBACK, port, ticket, owner, caller["certificate_base64"],
-                            client=link.LOOPBACK, limit=1024, image_sender=True)
+                            client=link.LOOPBACK, limit=1024, image_pool_bytes=POOL)
     stopped = Event()
     worker = Thread(target=source.serve, args=(lambda _: Parts(b"head", bytes(FRAME)), stopped), daemon=True)
     worker.start()

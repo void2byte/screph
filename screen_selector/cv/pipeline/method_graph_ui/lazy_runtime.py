@@ -46,11 +46,12 @@ from .graph_runtime import (
     _analyze_method_flow_runtime_with_plan,
 )
 from .catalog import graph_spec_cv_mode
+from .execution_scope import collect_dependency_ids
 from .reference_inputs import REFERENCE_IMAGE_PORTS
 from .control_contracts import CONDITIONAL_KINDS, PREDICATE_KINDS, evaluate_predicate
 from .data_operation_contracts import DATA_OPERATIONS, evaluate_data_operation
 from .composition_contracts import COMPOSITION_NODES
-from .composition_runtime import CompositionFailure, GraphBudget, GraphBudgetExceeded, GraphInvocation, execute_composition
+from .composition_runtime import CompositionFailure, GraphBudget, GraphBudgetExceeded, GraphInvocation, NestedExecution, execute_composition
 from ...programmable.values import CVValuePayload
 from .compiler import (
     CompiledGraphEdge,
@@ -140,7 +141,7 @@ def run_lazy_method_flow_on_frame_traced(
     checkpoint=None,
     python_executable: str | None = None,
     invocation: GraphInvocation | None = None,
-) -> Tuple[CVFrame, list[dict[str, Any]]]:
+) -> Tuple[CVFrame, list[dict[str, Any]]] | NestedExecution:
     plan = compiled_plan or compile_graph_spec(spec)
     if compiled_plan is not None and (
         plan.authoring_spec_id != str(spec.spec_id or "")
@@ -158,6 +159,7 @@ def run_lazy_method_flow_on_frame_traced(
         spec,
         plan,
         frame=frame,
+        target_ids=tuple(entry["node_id"] for entry in invocation.targets) if invocation else None,
     )
     result = frame.clone()
     result.metrics = dict(result.metrics or {})
@@ -171,6 +173,8 @@ def run_lazy_method_flow_on_frame_traced(
         }
     )
     if not runtime.executable:
+        if invocation is not None:
+            raise ValueError("; ".join(runtime.issues))
         result.metrics.update(
             {
                 "error": "Processing graph is not executable yet.",
@@ -205,6 +209,8 @@ def run_lazy_method_flow_on_frame_traced(
         str(node.node_id or ""): node
         for node in plan.nodes
     }
+    deferred = {}
+    failed_ports: dict[tuple[str, str], str] = {}
     incoming_edges: Dict[str, list[CompiledGraphEdge]] = {
         node_id: []
         for node_id in nodes_by_id
@@ -216,10 +222,10 @@ def run_lazy_method_flow_on_frame_traced(
         ).append(edge)
     node_outputs: Dict[str, Dict[str, Any]] = {}
     node_output_frames: Dict[str, Dict[str, CVFrame]] = {}
-    node_frames: Dict[str, CVFrame] = {}
     node_output_states: Dict[str, Dict[str, Any]] = {}
     node_result_statuses: Dict[str, str] = {}
     sink_payloads: Dict[str, Dict[str, Any]] = {}
+    evaluated_edges: list[CompiledGraphEdge] = []
     def _edge_frame(edge: CompiledGraphEdge) -> CVFrame | None:
         return node_output_frames.get(edge.source_node_id, {}).get(edge.source_port_key)
 
@@ -237,10 +243,12 @@ def run_lazy_method_flow_on_frame_traced(
                 continue
             # Reuse the bounded edge preview. Trace identities must be unique
             # within the stage even when multiple edges share the same port.
-            for edge in _incoming_port_edges(node.id, port.key):
+            for index, edge in enumerate(_incoming_port_edges(node.id, port.key)):
                 entry = edge_payloads.get(edge.id)
                 if entry is None:
                     continue
+                value = node_outputs[edge.source_node_id].get(edge.source_port_key)
+                shape = list(getattr(value, "shape", ()))
                 payloads.append({
                     **entry,
                     "port_key": f"{port.key}[{edge.id}]",
@@ -248,6 +256,8 @@ def run_lazy_method_flow_on_frame_traced(
                     "optional": port.optional,
                     "available": bool(entry.get("active")),
                     "debug": {**entry["debug"], "edge_id": edge.id, "target_port_key": port.key,
+                              "value_index": index, "input_order": edge.input_order, "shape": shape,
+                              "is_coordinate_anchor": coordinate_anchors.get(node.id) == edge.id,
                               "source_node_id": edge.source_node_id, "source_port_key": edge.source_port_key},
                 })
         return payloads
@@ -289,6 +299,7 @@ def run_lazy_method_flow_on_frame_traced(
         base_frame.base_image = base_frame.working_image
 
     executing_nodes: set[str] = set()
+    coordinate_anchors: dict[str, str] = {}
     def _incoming_port_edges(
         node_id: str,
         target_key: str,
@@ -338,6 +349,7 @@ def run_lazy_method_flow_on_frame_traced(
             "image",
             "preview",
             "values",
+            "transform",
         ):
             if dict(payload or {}).get(port_key) is not None:
                 frame_value = _input_frame_for(node, port_key)
@@ -355,7 +367,8 @@ def run_lazy_method_flow_on_frame_traced(
     ) -> Any:
         source_node_id = str(edge.source_node_id or "")
         source_port_key = str(edge.source_port_key or "")
-        source_map = _execute_node(source_node_id)
+        source_map = _read_output(source_node_id, source_port_key)
+        evaluated_edges.append(edge)
         value = source_map.get(source_port_key)
         source_frame = _edge_frame(edge)
         entry = _build_edge_payload_entry(
@@ -375,6 +388,8 @@ def run_lazy_method_flow_on_frame_traced(
             ),
         )
         source_state = dict(node_output_states.get(source_node_id) or {})
+        if (source_node_id, source_port_key) in failed_ports:
+            source_state = {"state": "error", "reason": failed_ports[source_node_id, source_port_key]}
         resolved_state = str(state or source_state.get("state") or "carried").strip()
         resolved_branch = str(branch or source_state.get("branch") or "").strip()
         resolved_reason = str(reason or source_state.get("reason") or "").strip()
@@ -461,35 +476,27 @@ def run_lazy_method_flow_on_frame_traced(
 
         if node_type == "source_point_prompt":
             point_prompt = base_frame.get_point_prompt()
+            if point_prompt is None:
+                return _reject_control(node, {}, translate("CVMessages", "Нужна точка для ручного выделения."),
+                                       code="method_flow_point_prompt_required")
             output_map = {"point": point_prompt}
             node_outputs[node.id] = output_map
-            node_output_frames[node.id] = (
-                {"point": base_frame} if point_prompt is not None else {}
-            )
+            node_output_frames[node.id] = {"point": base_frame}
             _record_node_output_state(
                 node.id,
                 state="carried",
-                active=point_prompt is not None,
                 reason="Point prompt source evaluated.",
             )
-            summary = "Point prompt is not attached."
-            badge = "NO-POINT"
-            debug = {"point_prompt": None}
-            if point_prompt is not None:
-                summary = f"Point prompt at ({point_prompt.x}, {point_prompt.y})."
-                badge = "POINT"
-                debug = {"point_prompt": (int(point_prompt.x), int(point_prompt.y))}
             _append_runtime_trace(
                 trace,
                 node,
                 trace_role="source",
                 family="source",
-                runtime_summary=summary,
-                runtime_badge=badge,
-                debug=debug,
+                runtime_summary=f"Point prompt at ({point_prompt.x}, {point_prompt.y}).",
+                runtime_badge="POINT",
+                debug={"point_prompt": (int(point_prompt.x), int(point_prompt.y))},
                 output_payloads=_node_payloads(node, True, output_map),
                 runtime_state="source",
-                state_reason="" if point_prompt is not None else "Point prompt is not attached.",
             )
             return output_map
 
@@ -612,8 +619,6 @@ def run_lazy_method_flow_on_frame_traced(
         input_frame = _input_frame_for(node, *inputs)
         output_frame = input_frame.apply_result(CVResult(values=outputs["values"], replace_derived_payloads=True)) if input_frame is not None else None
         node_output_frames[node.id] = {key: output_frame for key in outputs} if output_frame is not None else {}
-        if output_frame is not None:
-            node_frames[node.id] = output_frame
         _record_node_output_state(node.id, state="executed", reason="CV result condition evaluated.")
         _append_runtime_trace(
             trace, node, trace_role="control", family="control",
@@ -627,22 +632,35 @@ def run_lazy_method_flow_on_frame_traced(
 
     def _execute_data_operation(node: CompiledGraphNode) -> Dict[str, Any]:
         inputs = _resolve_connected_inputs(node)
+        frames = {
+            (edge.id if port.multi_input else port.key): _edge_frame(edge)
+            for port in node.inputs for edge in _incoming_port_edges(node.id, port.key)
+        }
+        sources = _incoming_port_edges(node.id, "detections")
+        if node.node_type == "collect_detections" and sources:
+            coordinate_anchors[node.id] = sources[0].id
         if node.node_type != "extract_value":
-            mismatch = _frame_coherence_mismatch({key: _input_frame_for(node, key) for key in inputs})
+            mismatch = _frame_coherence_mismatch(frames)
             if mismatch is not None:
                 return _reject_control(node, inputs,
                     f"{node.title}: inputs have incompatible coordinates or sources. Align both inputs before this operation.",
                     code="method_flow_data_operation_incoherent", debug={"coherence_mismatch": mismatch})
         try:
-            outputs = evaluate_data_operation(node.node_type, node.params, inputs)
+            if node.node_type in {"collect_detections", "place_roi_masks"}:
+                if any(frame is None for frame in frames.values()):
+                    raise ValueError("A connected input has no coordinate frame.")
+                outputs = evaluate_data_operation(
+                    node.node_type, node.params, inputs, input_frames=frames,
+                    source_ports=[(edge.source_node_id, edge.source_port_key) for edge in sources],
+                )
+            else:
+                outputs = evaluate_data_operation(node.node_type, node.params, inputs)
         except (ValueError, TypeError) as exc:
             return _reject_control(node, inputs, f"{node.title}: {exc}", code="method_flow_data_operation_invalid")
         input_frame = _input_frame_for(node, *inputs)
         output_frame = input_frame.apply_result(CVResult(**outputs, replace_derived_payloads=True)) if input_frame is not None else None
         node_outputs[node.id] = outputs
         node_output_frames[node.id] = {key: output_frame for key in outputs} if output_frame is not None else {}
-        if output_frame is not None:
-            node_frames[node.id] = output_frame
         _record_node_output_state(node.id, state="executed", reason="Explicit CV data operation completed.")
         _append_runtime_trace(trace, node, trace_role="control", family="control",
             runtime_summary=str(dict(node.params)), runtime_badge="DATA" if node.node_type == "extract_value" else "COMBINE",
@@ -656,6 +674,7 @@ def run_lazy_method_flow_on_frame_traced(
         input_frames = {key: _input_frame_for(node, key) for key in inputs}
         try:
             composed = execute_composition(node.node_type, node.params, inputs, input_frames, panel=panel,
+                defer_outputs=True,
                 checkpoint=checkpoint, python_executable=python_executable, invocation=invocation, budget=composition_budget)
         except GraphBudgetExceeded as exc:
             if invocation is not None:
@@ -670,7 +689,6 @@ def run_lazy_method_flow_on_frame_traced(
             return outputs
         node_outputs[node.id] = composed.outputs
         node_output_frames[node.id] = composed.frames
-        node_frames[node.id] = next(iter(composed.frames.values()), base_frame)
         _record_node_output_state(node.id, state="executed", reason=composed.stop_reason)
         _append_runtime_trace(trace, node, trace_role="control", family="composition",
             runtime_summary=composed.stop_reason, runtime_badge="ROI" if node.node_type == "roi_map" else "SCHEME",
@@ -680,7 +698,51 @@ def run_lazy_method_flow_on_frame_traced(
             qimg=_build_preview_from_payload(composed.outputs), runtime_state="executed")
         trace[-1]["nested_runs"] = composed.runs
         trace[-1]["nested_runs_omitted"] = composed.omitted
+        if composed.request is not None:
+            deferred[node.id] = (composed.request, trace[-1])
         return composed.outputs
+
+    def _read_output(node_id, key):
+        outputs = _execute_node(node_id)
+        if node_id not in deferred or key in outputs or (node_id, key) in failed_ports:
+            return outputs
+        request, entry = deferred[node_id]
+        try:
+            request(key)
+        except (CompositionFailure, GraphBudgetExceeded) as exc:
+            if invocation is not None and isinstance(exc, GraphBudgetExceeded):
+                raise
+            failed_ports[node_id, key] = str(exc)
+            issue = CVIssue(str(exc), source="graph_subgraph",
+                            status=exc.status if isinstance(exc, CompositionFailure) else CVResultStatus.RUNTIME_ERROR,
+                            code="method_flow_nested_output_failed", details={"node_id": node_id, "output_key": key})
+            metrics.setdefault("cv_issues", []).append(issue.to_data())
+            metrics.setdefault("issues", []).append(issue.message)
+            entry["debug"].setdefault("issues", []).append(issue.to_data())
+            entry["runtime_state"] = "error"
+        else:
+            node = nodes_by_id[node_id]
+            entry["output_payloads"] = preview_budget.capture_entry({
+                "output_payloads": _node_payloads(node, True, outputs)
+            })["output_payloads"]
+        return outputs
+
+    def _path_issues(producer, key, issues, *, sink_id=None):
+        if not issues:
+            return []
+        path = collect_dependency_ids((producer,), evaluated_edges)
+        ports = {(edge.source_node_id, edge.source_port_key) for edge in evaluated_edges if edge.target_node_id in path}
+        ports.add((producer, key))
+        found = []
+        for issue in issues:
+            details = issue.get("details") or {}
+            node_id = details.get("node_id")
+            if node_id not in path and node_id != sink_id:
+                continue
+            if "output_key" in details and (node_id, details["output_key"]) not in ports:
+                continue
+            found.append(issue)
+        return found
 
     def _execute_if_node(node: CompiledGraphNode) -> Dict[str, Any]:
         node_type = str(node.node_type or "")
@@ -802,6 +864,8 @@ def run_lazy_method_flow_on_frame_traced(
         port, = node.inputs
         inputs = _resolve_connected_inputs(node)
         edges = _incoming_port_edges(node.id, port.key)
+        if edges:
+            coordinate_anchors[node.id] = edges[0].id
         rasters = inputs[port.key]
         missing = [edge for edge, raster in zip(edges, rasters) if raster is None]
         if missing:
@@ -839,7 +903,6 @@ def run_lazy_method_flow_on_frame_traced(
         output_frame = input_frame.apply_result(CVResult(**outputs, replace_derived_payloads=True))
         node_outputs[node.id] = outputs
         node_output_frames[node.id] = {port.kind: output_frame}
-        node_frames[node.id] = output_frame
         policy = "mean" if port.kind == "image" else "maximum"
         summary = f"Pixelwise {policy} of {len(rasters)} {port.key}."
         _record_node_output_state(node.id, state="merged", reason=summary)
@@ -965,6 +1028,10 @@ def run_lazy_method_flow_on_frame_traced(
 
     def _execute_method_node(node: CompiledGraphNode) -> Dict[str, Any]:
         input_values = _resolve_connected_inputs(node)
+        if any(port.kind == "point_prompt" and port.key in input_values and input_values[port.key] is None
+               for port in node.inputs):
+            return _reject_control(node, input_values, translate("CVMessages", "Нужна точка для ручного выделения."),
+                                   code="method_flow_point_prompt_required")
         reference_binding = REFERENCE_IMAGE_PORTS.get(node.node_type)
         reference_port = reference_binding[0] if reference_binding is not None else ""
         reference_frame = _input_frame_for(node, reference_port) if reference_port else None
@@ -1107,6 +1174,11 @@ def run_lazy_method_flow_on_frame_traced(
         else:
             frame_ports.sort(key=lambda port: port.kind != "image")
         payload_frame = _input_frame_for(node, *(port.key for port in frame_ports))
+        if payload_frame is not None:
+            coordinate_anchors[node.id] = next(
+                edge.id for port in frame_ports for edge in _incoming_port_edges(node.id, port.key)
+                if _edge_frame(edge) is payload_frame
+            )
         fallback_frame = payload_frame or base_frame
 
         step_frame = _build_method_frame(fallback_frame, node, input_values)
@@ -1224,8 +1296,6 @@ def run_lazy_method_flow_on_frame_traced(
             step_id=str(node.id or ""),
             step_type=str(node.node_type or ""),
         )
-        node_frames[node.id] = out_frame
-
         if result_value.port_outputs is not None:
             output_map = dict(result_value.port_outputs)
         else:
@@ -1289,7 +1359,7 @@ def run_lazy_method_flow_on_frame_traced(
         )
         if result_issues:
             metrics.setdefault("cv_issues", []).extend(
-                [issue.to_data() for issue in result_issues]
+                [{**issue.to_data(), "details": {**(issue.details or {}), "node_id": node.id}} for issue in result_issues]
             )
             for issue in result_issues:
                 if issue.message:
@@ -1485,6 +1555,25 @@ def run_lazy_method_flow_on_frame_traced(
         finally:
             executing_nodes.discard(normalized_id)
 
+    if invocation is not None:
+        # Named results can live in unrelated coordinate systems. Never collapse
+        # them into a single CVFrame or remap a crop at this boundary.
+        invocation.budget.step()
+
+        def read_target(target):
+            producer, port = target["node_id"], target["port"]
+            value = _read_output(producer, port).get(port)
+            carrier = node_output_frames.get(producer, {}).get(port)
+            issues = [issue for issue in _path_issues(producer, port, metrics.get("cv_issues", ()))
+                      if is_problem_status(issue["status"])]
+            if not issues and (value is None or carrier is None):
+                issues.append(CVIssue(f'Nested output "{target["key"]}" is absent.',
+                    status=CVResultStatus.USER_CONFIG_ERROR, code="method_flow_nested_output_absent",
+                    details={"node_id": producer, "port": port}).to_data())
+            return value, carrier, issues
+
+        return NestedExecution(read_target, trace, edge_payloads)
+
     output_binding = plan.output_binding
     result_sink_payload: Dict[str, Any] = {}
     preview_sink_payload: Dict[str, Any] = {}
@@ -1505,7 +1594,7 @@ def run_lazy_method_flow_on_frame_traced(
             {},
         )
         payload = result_sink_payload
-        if _payload_has_visible_result(payload) and (node_frames or invocation is not None):
+        if _payload_has_visible_result(payload):
             payload_frame = _sink_payload_frame(result_sink, payload)
             final_frame = payload_frame.clone() if payload_frame is not None else base_frame.clone()
             if payload.get("image") is not None:
@@ -1522,6 +1611,10 @@ def run_lazy_method_flow_on_frame_traced(
             final_frame.elements = payload.get("elements")
             final_frame.values = payload.get("values")
             final_frame.data["declared_result_kinds"] = [key for key, value in payload.items() if value is not None]
+            if payload.get("transform") is not None:
+                final_frame.data["frame_transform_2d"] = payload["transform"]
+            if payload.get("image") is base_frame.working_image and payload.get("image") is not None:
+                metrics["method_flow_returned_source"] = True
             final_frame.text = payload.get("text")
             final_frame.preview_qimg = _build_preview_from_payload(payload, reference_image=final_frame.working_image if final_frame is not None else base_frame.working_image)
             if final_frame.preview_qimg is None:
@@ -1533,29 +1626,10 @@ def run_lazy_method_flow_on_frame_traced(
                         else base_frame.working_image
                     ),
                 )
-        elif _payload_has_visible_result(payload):
-            error_message = (
-                translate(
-                    "CVMessages",
-                    "Processing graph returned only source data. Добавьте и подключите "
-                    "хотя бы один узел операции перед «Выходом результата».",
-                )
-            )
-            metrics["error"] = error_message
-            metrics.setdefault("warnings", []).append(error_message)
-            logger.warning(
-                "Method-flow runtime: visible sink payload without executed methods "
-                "node_id=%s trace_steps=%s sink_keys=%s",
-                str(getattr(result_sink, "id", "") or ""),
-                len(trace),
-                sorted(str(key) for key, value in dict(payload or {}).items() if value is not None),
-            )
-            final_frame = _build_empty_visible_result_frame(
-                base_frame,
-                metrics,
-                trace,
-                error_message=error_message,
-            )
+        elif metrics.get("cv_issues"):
+            # An upstream failure already carries the precise producer and reason.
+            final_frame = CVFrame(artifacts=dict(base_frame.artifacts), prompt=dict(base_frame.prompt))
+            metrics["error"] = metrics["cv_issues"][0]["message"]
         else:
             warning = (
                 "Processing graph result_output produced no visible payloads; "
@@ -1600,14 +1674,21 @@ def run_lazy_method_flow_on_frame_traced(
         )
 
     selected_preview_qimg = None
+    preview_issues = []
     if preview_sink is not None:
+        # Preview shares cached producers and the trace, with independent diagnostics.
+        primary_metrics = metrics
+        metrics = {"pipeline_steps": primary_metrics["pipeline_steps"]}
         _execute_node(str(preview_sink.id or ""))
+        preview_issues = [issue for issue in metrics.get("cv_issues", ()) if is_problem_status(issue["status"])]
+        metrics = primary_metrics
         preview_sink_payload = sink_payloads.get(
             str(preview_sink.id or ""),
             {},
         )
         payload = preview_sink_payload
-        preview_qimg = _build_preview_from_payload(payload, reference_image=final_frame.working_image if final_frame is not None else base_frame.working_image)
+        preview_frame = _sink_payload_frame(preview_sink, payload) or base_frame
+        preview_qimg = _build_preview_from_payload(payload, reference_image=preview_frame.working_image)
         if preview_qimg is None:
             preview_qimg = _build_contours_preview_qimage(
                 payload.get("contours"),
@@ -1617,7 +1698,11 @@ def run_lazy_method_flow_on_frame_traced(
                     else base_frame.working_image
                 ),
             )
-        selected_preview_qimg = preview_qimg
+        if not preview_issues and not _payload_has_visible_result(payload):
+            preview_issues.append(CVIssue("Preview output has no payload.", status=CVResultStatus.USER_CONFIG_ERROR,
+                                          code="method_flow_preview_absent", details={"node_id": preview_sink.id}).to_data())
+        if not preview_issues:
+            selected_preview_qimg = preview_qimg
 
     metrics["method_flow_nodes"] = len(trace)
     metrics["method_flow_methods"] = len(
@@ -1634,6 +1719,7 @@ def run_lazy_method_flow_on_frame_traced(
         and final_frame.elements is None
         and final_frame.text is None
         and final_frame.values is None
+        and final_frame.data.get("frame_transform_2d") is None
         and final_frame.preview_qimg is None
     ):
         logger.warning(
@@ -1659,13 +1745,18 @@ def run_lazy_method_flow_on_frame_traced(
         metrics,
         trace,
         allow_preview_fallback=False,
-        remap_to_base=invocation is None,
     )
-    if selected_preview_qimg is not None:
+    if selected_preview_qimg is not None and not is_problem_status(finalized_frame.normalized_status()):
         finalized_frame.preview_qimg = selected_preview_qimg
     values_by_sink_port = {}
     producer_statuses = {}
+    issues_by_port = {}
+    all_issues = [*metrics.get("cv_issues", ()), *preview_issues]
     for payload_binding in plan.result_binding.payloads:
+        issues_by_port[payload_binding.key] = _path_issues(
+            payload_binding.producer_id, payload_binding.producer_port, all_issues,
+            sink_id=output_binding.preview_node_id if payload_binding.channel == "preview" else output_binding.result_node_id,
+        )
         channel_payload = (
             preview_sink_payload
             if payload_binding.channel == "preview"
@@ -1694,7 +1785,15 @@ def run_lazy_method_flow_on_frame_traced(
             plan.result_binding,
             values_by_sink_port=values_by_sink_port,
             producer_statuses=producer_statuses,
+            issues_by_sink_port=issues_by_port,
             overall_status=finalized_frame.normalized_status().value,
         )
     )
+    outcome = finalized_frame.metrics["compiled_result_outcome"]
+    if preview_issues:
+        finalized_frame.metrics["method_flow_preview_issues"] = preview_issues
+        outcome["preview_state"] = "error"
+        finalized_frame.metrics.setdefault("warnings", []).append(
+            translate("CVMessages", "Предпросмотр недоступен. {reason}").format(reason=preview_issues[0]["message"])
+        )
     return finalized_frame, trace

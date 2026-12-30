@@ -35,7 +35,7 @@ class CanvasRegionsAgentAdapter:
     def __init__(self, canvas, *, frames, element_commands, check_policy):
         self.frames = frames
         self.check_policy = check_policy
-        self.commands = CanvasRegionProposalService(canvas, source=frames.source, element_commands=element_commands)
+        self.commands = CanvasRegionProposalService(canvas, element_commands=element_commands)
 
     def preview(self, request, spec):
         return self._run(request, spec, apply=False)
@@ -68,12 +68,11 @@ class CanvasRegionsAgentAdapter:
                 return ActionResult(status=ActionStatus.APPLIED, kind=spec.kind, competence="canvas", output_payload=output)
             image_id = request.input_payload["image_id"]
             regions = request.input_payload["regions"]
-            frame = self.frames.reference(image_id)
             if apply:
                 output = self.commands.apply(request.preview_token, image_id, regions)
                 return ActionResult(status=ActionStatus.APPLIED, kind=spec.kind, competence="canvas", output_payload=output,
                     message=QCoreApplication.translate("AgentCanvasRegions", "Рамки созданы и проверены. Импорт в датасет выполняется отдельным действием."))
-            token, preview = self.commands.prepare(frame, regions)
+            token, preview = self.commands.prepare(self.frames.delivered(image_id), regions)
             return ActionResult(status=ActionStatus.PREVIEW, kind=spec.kind, competence="canvas",
                 preview_payload=preview, preview_token=token, requires_confirmation=True,
                 message=QCoreApplication.translate("AgentCanvasRegions", "Найденных рамок: {count}. Проверьте геометрию, классы и назначение перед применением.").format(count=preview["count"]))

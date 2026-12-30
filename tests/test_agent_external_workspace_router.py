@@ -72,8 +72,9 @@ def test_same_process_interleaves_two_endpoints_and_revokes_only_exact_lease(tmp
         with application_endpoint(tmp_path / "b") as (path_b, _config_b, requests_b):
             publish(router, A, path_a)
             publish(router, B, path_b)
-            rows, output = stdio(router, [call(A, request_id="a1"), call(B, request_id="b1"),
-                                          call(A, request_id="a2")])
+            rows, output = stdio(router, [call(A, name="screph_call", request_id="a1"),
+                                          call(B, name="screph_call", request_id="b1"),
+                                          call(A, name="screph_call", request_id="a2")])
             order = [row["id"] for row in rows]  # each connection keeps its own order
             assert sorted(order) == ["a1", "a2", "b1"] and order.index("a1") < order.index("a2")
             assert [request["id"] for request in requests_a] == ["a1", "a2"]
@@ -213,11 +214,14 @@ def test_client_named_in_the_handshake_is_named_to_the_application(tmp_path):
     from ai_agent.external.connection import write_connection
     router = setup_router(tmp_path)
     activity = ExternalAgentActivity()
-    names = []
+    names = {}
+    indicator = threading.Lock()
 
-    def observe(_name, _arguments, received):
-        activity.record_call("screph_context", received.client)
-        names.append(activity.snapshot()["current_client"])  # What the MCP indicator shows.
+    def observe(_name, arguments, received):
+        # Reads can arrive in either order. Sample the indicator for this call.
+        with indicator:
+            activity.record_call("screph_context", received.client)
+            names[arguments["source"]] = activity.snapshot()["current_client"]
         return {}
 
     with AuthenticatedLoopbackMcpServer(server_name="router-test", call_tool=observe,
@@ -226,12 +230,14 @@ def test_client_named_in_the_handshake_is_named_to_the_application(tmp_path):
         path = tmp_path / "private" / "connection.json"
         write_connection(path, server.config)
         publish(router, A, path)
+        modern = call(A, request_id=2, arguments={"source": "metadata"})
+        modern["params"]["_meta"] = MODERN_META
         rows, _ = stdio(router, [
             {"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
                 "protocolVersion": "2025-11-25", "clientInfo": {"name": "codex-mcp-client", "version": "1"}}},
-            call(A), {**call(A, request_id=2), "params": {**call(A)["params"], "_meta": MODERN_META}}])
+            call(A, arguments={"source": "handshake"}), modern])
         assert all("result" in row and not row["result"].get("isError") for row in rows), rows
-    assert names == ["codex-mcp-client", "router-test"]
+    assert names == {"handshake": "codex-mcp-client", "metadata": "router-test"}
 
 
 def test_copied_router_runs_with_stdlib_only_and_exact_selected_endpoint(tmp_path):
@@ -268,17 +274,20 @@ def test_changes_queue_per_connection_and_presence_names_only_used_connections(t
     try:
         for identity, application in applications.items():
             publish(router, identity, application.descriptor)
-        release = first.hold["screph_context"] = threading.Event()
+        release = first.hold["screph_call"] = threading.Event()
         agent = StdioClient(router)
         agent.send("initialize", 0, protocolVersion="2025-11-25")
-        agent.tool(1, "screph_context", connection_id=A)
-        agent.tool(2, "screph_call", connection_id=A, name="canvas.inspect", arguments={})
+        agent.tool(1, "screph_call", connection_id=A, name="canvas.inspect", arguments={})
+        agent.tool(2, "screph_finish", connection_id=A, answer="Done")
         wait_until(lambda: first.calls)
         agent.tool(3, "screph_call", connection_id=B, name="canvas.inspect", arguments={})
         assert agent.payload(3) == {"done": "screph_call"}
-        assert [call.name for call in first.calls] == ["screph_context"]
+        agent.tool(4, "screph_context", connection_id=A)
+        assert agent.payload(4) == {"done": "screph_context"}
+        assert [call.name for call in first.calls] == ["screph_call", "screph_context"]
         release.set()
-        assert agent.payload(2) == {"done": "screph_call"}
+        assert agent.payload(1) == {"done": "screph_call"}
+        assert agent.payload(2) == {"done": "screph_finish"}
         wait_until(lambda: first.signals and second.signals)
         session = first.calls[0].session
         assert len(session) == 32 and second.calls[0].session == session

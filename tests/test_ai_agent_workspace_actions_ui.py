@@ -20,6 +20,8 @@ from ai_agent import (
 from ai_agent.permissions import AgentPolicy
 from ai_agent.ui.action_card import AgentActionRecordCard
 from ai_agent.ui.workspace import AgentWorkspaceWindow
+from tests.dialogue_list_support import shown_rows
+from tests.settings_test_double import SettingsPatchTestDouble
 
 _APP = QApplication.instance() or QApplication([])
 
@@ -43,7 +45,7 @@ def _wait_for_workspace_idle(window):
     )
 
 
-class _FakeSettingsManager:
+class _FakeSettingsManager(SettingsPatchTestDouble):
     def __init__(self):
         self.values = {}
 
@@ -134,6 +136,7 @@ class _FakeWorkspaceActionRuntime:
 class _FakeProposedActionsRuntime(_FakeWorkspaceActionRuntime):
     def __init__(self):
         super().__init__()
+        self.settings_manager.set_setting("codex_agent.permission_mode", "confirm")
         self.action_router.policy = AgentPolicy(codegen_review_enabled=False)
 
     def accept_user_task(self, text, *, source, context=None):
@@ -267,7 +270,7 @@ def test_agent_workspace_action_record_card_emits_actions():
     card.show_record(approval_record)
 
     assert card.apply_btn.isEnabled()
-    assert card.apply_btn.text() == "Подтвердить"
+    assert card.apply_btn.text() == "Применить"
     assert card.reject_btn.isEnabled()
     assert not card.revert_btn.isVisible()
     card.apply_btn.click()
@@ -382,28 +385,29 @@ def test_history_combines_message_search_and_optional_cross_project_diagnostics(
     qtbot.addWidget(window)
     window.show()
     panel = window.views.history_panel
-    assert panel.details.isHidden() and not hasattr(window.views, "sessions_view")
+    records = panel.support.records
+    assert panel.support.isHidden() and not hasattr(window.views, "sessions_view")
     assert [window.views.tabs.tabText(i) for i in range(window.views.tabs.count())] == [
         "Чат", window.views.tabs.tabText(1), "Действия", "Хронология", "Контекст", "Артефакты", "Настройки"]
-    panel.details_button.click()
-    assert "current_session" in panel.details.toPlainText()
-    assert "other_session" not in panel.details.toPlainText()
-    panel.all_projects.click()
-    assert "other_session" in panel.details.toPlainText()
+    window.views.support_button.click()
+    assert "current_session" in records.toPlainText()
+    assert "other_session" not in records.toPlainText()
+    panel.support.all_projects.click()
+    assert "other_session" in records.toPlainText()
+    panel.search_button.click()
     panel.search.setText("login alpha")
     panel.search.returnPressed.emit()
-    qtbot.waitUntil(lambda: "Фрагмент совпадения" in panel.details.toPlainText(), timeout=10000)
-    assert "current_session" in panel.details.toPlainText()
-    assert "other_session" not in panel.details.toPlainText()
-    assert panel.entries.count() == 1
-    assert "Alpha login button" in panel.entries.item(0).text()
-    assert "current_session" not in panel.entries.item(0).text()
+    qtbot.waitUntil(lambda: "Фрагмент совпадения" in records.toPlainText(), timeout=10000)
+    assert "current_session" in records.toPlainText()
+    assert "other_session" not in records.toPlainText()
+    text, = shown_rows(panel).values()
+    assert "Alpha login button" in text and "current_session" not in text
     panel.search.setText("CV состояние")
-    qtbot.waitUntil(lambda: "other_session" in panel.details.toPlainText(), timeout=10000)
-    assert panel.entries.count() == 0  # Another scope is available only in the read-only records.
-    panel.details_button.click()
+    qtbot.waitUntil(lambda: "other_session" in records.toPlainText(), timeout=10000)
+    assert not shown_rows(panel)  # Another scope is available only in the read-only records.
+    panel.support.close()
     panel.search.clear()
-    assert panel.details.isHidden() and window.store is current_store
+    assert window.store is current_store
 
 
 def test_workspace_action_cards_approve_and_reject_confirmation_records(tmp_path):
@@ -541,7 +545,7 @@ def test_workspace_restart_requires_new_preview_before_apply(tmp_path):
     )
 
     recovered_card = window.views.actions_list.card_at(0)
-    assert recovered_card.apply_btn.text() == "Повторить preview"
+    assert recovered_card.apply_btn.text() == "Подготовить заново"
     recovered_card.apply_btn.click()
 
     assert len(runtime.previewed_requests) == 1
@@ -585,7 +589,7 @@ def test_workspace_context_change_immediately_marks_pending_preview_stale(
     )
     window.submit_task_text("предложи действия")
     assert _wait_for_workspace_idle(window)
-    assert window.views.actions_list.card_at(0).apply_btn.text() == "Подтвердить"
+    assert window.views.actions_list.card_at(0).apply_btn.text() == "Применить"
 
     window.set_invocation_context(
         _build_context_snapshot(subject_id="node_2")
@@ -593,7 +597,7 @@ def test_workspace_context_change_immediately_marks_pending_preview_stale(
 
     assert (
         window.views.actions_list.card_at(0).apply_btn.text()
-        == "Повторить preview"
+        == "Подготовить заново"
     )
 
 
@@ -671,7 +675,7 @@ def test_workspace_links_response_proposed_actions_to_action_cards(tmp_path):
     assert "Settings preview" in artifacts_text
     assert "screph://settings/updates" in artifacts_text
     assert window.views.actions_list.card_count() == 3
-    assert window.views.actions_list.card_at(0).apply_btn.text() == "Подтвердить"
+    assert window.views.actions_list.card_at(0).apply_btn.text() == "Применить"
     assert window.views.actions_list.card_at(1).apply_btn.text() == "Применить"
     assert "codegen_review" in window.views.actions_list.card_at(2).policy_label.text()
     assert not window.views.actions_list.card_at(2).apply_btn.isVisible()

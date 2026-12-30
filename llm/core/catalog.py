@@ -35,21 +35,41 @@ class LLMModelCatalogService:
                     for item in state.models]
         if profile.kind == "proxy":
             models = self._list_proxy_models(profile)
-        elif _is_ollama_profile(profile):
+        elif profile.id != "custom_openai_compat" and _is_ollama_profile(profile):
             models = self._list_ollama_models(profile)
+        elif profile.api_base:
+            # Never send the credentials of a custom server to a vendor inferred from its model ID.
+            models = self._list_openai_compatible_models(profile)
         elif _is_gemini_profile(profile):
             models = self._list_gemini_models(profile)
         elif _is_anthropic_profile(profile):
             models = self._list_anthropic_models(profile)
         elif _is_openrouter_profile(profile):
             models = self._list_openrouter_models(profile)
-        elif profile.api_base:
-            models = self._list_openai_compatible_models(profile)
         elif _is_openai_profile(profile):
             models = self._list_openai_models(profile)
         else:
             models = []
-        return _append_manual_fallback(models, profile.model)
+        return models
+
+    def describe_model(self, profile: LLMProfile, model_id: str) -> tuple[str, str]:
+        """Get optional display and billing metadata without changing the requested route."""
+        try:
+            models = self.list_models(profile)
+        except Exception:
+            # An explicit alias can be usable even when the server has no /models API.
+            return model_id, ""
+        for item in models:
+            if item.id == model_id:
+                metadata = item.metadata or {}
+                canonical = (
+                    metadata.get("model_canonical_name")
+                    or metadata.get("canonical_model")
+                    or metadata.get("canonical_model_name")
+                    or ""
+                )
+                return str(item.label or model_id).strip() or model_id, str(canonical).strip()
+        return model_id, ""
 
     def _list_openai_models(self, profile: LLMProfile) -> list[LLMModelInfo]:
         api_key = self.profile_service.get_api_key(profile.id)
@@ -285,21 +305,6 @@ def _parse_openrouter_models(payload: dict[str, Any]) -> list[LLMModelInfo]:
     return result
 
 
-def _append_manual_fallback(models: list[LLMModelInfo], profile_model: str) -> list[LLMModelInfo]:
-    profile_model = str(profile_model or "").strip()
-    result = list(models)
-    if profile_model and all(item.id != profile_model for item in result):
-        result.append(
-            LLMModelInfo(
-                id=profile_model,
-                label=profile_model,
-                source="profile_manual",
-                metadata={"editable": True},
-            )
-        )
-    return result
-
-
 def _models_url(api_base: str) -> str:
     base = str(api_base or "").strip().rstrip("/")
     if not base:
@@ -349,11 +354,4 @@ def _is_openrouter_profile(profile: LLMProfile) -> bool:
 
 
 def _is_ollama_profile(profile: LLMProfile) -> bool:
-    model = str(profile.model or "").lower()
-    api_base = str(profile.api_base or "").lower()
-    return (
-        model.startswith("ollama/")
-        or profile.id == "ollama_local"
-        or "11434" in api_base
-        or "/api/tags" in api_base
-    )
+    return profile.id == "ollama_local" or profile.model.lower().startswith(("ollama/", "ollama_chat/"))

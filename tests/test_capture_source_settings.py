@@ -51,6 +51,7 @@ from screen_selector.capture.domain.external_sources import (
     serialize_media_source_specs,
 )
 from screen_selector.capture.domain.frame_manager import FrameManager
+from tests.capture_series import begin_test_series
 from screen_selector.capture.domain.media_source_history import (
     MediaSourceHistoryStore,
     media_source_project_key,
@@ -1090,10 +1091,12 @@ def test_model_timeline_thumbnail_request_returns_real_requester_result(
 
 def test_model_delete_frame_ranges_remaps_frame_bound_metadata(
     qapp,
+    tmp_path,
     isolated_capture_settings_runtime,
 ):
     del qapp
     model = ScreenCaptureModel(settings_manager=isolated_capture_settings_runtime)
+    begin_test_series(model.frame_manager, tmp_path)
     for index in range(6):
         image = QImage(16, 16, QImage.Format.Format_RGB32)
         image.fill(QColor(20 + index, 40, 80))
@@ -1186,10 +1189,12 @@ def test_model_delete_frame_ranges_remaps_frame_bound_metadata(
 
 def test_model_delete_frame_ranges_can_detach_bound_action_records(
     qapp,
+    tmp_path,
     isolated_capture_settings_runtime,
 ):
     del qapp
     model = ScreenCaptureModel(settings_manager=isolated_capture_settings_runtime)
+    begin_test_series(model.frame_manager, tmp_path)
     for index in range(5):
         image = QImage(16, 16, QImage.Format.Format_RGB32)
         image.fill(QColor(20 + index, 40, 80))
@@ -1240,10 +1245,12 @@ def test_model_delete_frame_ranges_can_detach_bound_action_records(
 
 def test_model_delete_frame_ranges_can_keep_invalid_bound_action_records(
     qapp,
+    tmp_path,
     isolated_capture_settings_runtime,
 ):
     del qapp
     model = ScreenCaptureModel(settings_manager=isolated_capture_settings_runtime)
+    begin_test_series(model.frame_manager, tmp_path)
     for index in range(5):
         image = QImage(16, 16, QImage.Format.Format_RGB32)
         image.fill(QColor(20 + index, 40, 80))
@@ -1390,9 +1397,10 @@ def test_playback_controller_tracks_direct_frame_manager_current_frame_changes(
     assert playback.current_frame_index == 1
 
 
-def test_frame_manager_deletes_captured_frame_ranges(qapp):
+def test_frame_manager_deletes_captured_frame_ranges(qapp, tmp_path):
     del qapp
     frame_manager = FrameManager()
+    begin_test_series(frame_manager, tmp_path)
     colors = [QColor(20 + index * 30, 40, 80) for index in range(5)]
     for color in colors:
         image = QImage(16, 16, QImage.Format.Format_RGB32)
@@ -1866,6 +1874,7 @@ def test_video_uncached_frames_fail_export_explicitly(
     tmp_path,
     qapp,
     isolated_capture_settings_runtime,
+    caplog,
 ):
     video_path = _create_test_video(tmp_path / "clip.avi", count=3)
     frame_manager = FrameManager()
@@ -1883,6 +1892,8 @@ def test_video_uncached_frames_fail_export_explicitly(
     )
     assert frame_manager.get_frame_array(1) is None
     assert "Видео-кадр ещё не декодирован" in frame_manager.last_external_source_error
+    assert "Video frame has not been decoded yet: frame=2 source=clip.avi caller=get_frame_array" in caplog.text
+    assert frame_manager.last_external_source_error not in caplog.text
 
     assert export_controller.export_png(str(tmp_path / "export")) is False
     assert errors

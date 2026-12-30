@@ -361,6 +361,22 @@ def _build_structural_catalog() -> Dict[str, GraphNodeDescriptor]:
             category="composition", category_label="Вложенные схемы и ROI", default_params=composition_defaults(node_type),
             search_aliases=aliases, badge="ROI → results" if node_type == "roi_map" else "SCHEME",
             runtime_note="Вложенная схема с закреплённой версией, явным интерфейсом и ограничениями выполнения.")
+    catalog["collect_detections"] = _make_descriptor(
+        "collect_detections", "Собрать объекты", role=GraphNodeRole.CONTROL,
+        category="composition", category_label="Вложенные схемы и ROI",
+        inputs=(GraphPortSpec("detections", "detections", "Объекты", multi_input=True),),
+        outputs=(GraphPortSpec("detections", "detections", "Объекты"),),
+        default_params=control_defaults("collect_detections"), badge="N × detections",
+        search_aliases=("собрать находки", "объединить объекты", "collect", "merge detections"),
+        runtime_note="Сохраняет порядок входов и происхождение объектов, включая совпадающие рамки.")
+    catalog["place_roi_masks"] = _make_descriptor(
+        "place_roi_masks", "Разместить маски ROI", role=GraphNodeRole.CONTROL,
+        category="composition", category_label="Вложенные схемы и ROI",
+        inputs=(GraphPortSpec("image", "image", "Изображение"), GraphPortSpec("values", "values", "Результаты ROI")),
+        outputs=(GraphPortSpec("mask", "mask", "Маска"), GraphPortSpec("values", "values", "Данные")),
+        default_params=control_defaults("place_roi_masks"), badge="ROI → mask",
+        search_aliases=("вернуть маски", "собрать маски", "положение", "place", "reproject"),
+        runtime_note="Возвращает маски объектов на родительское изображение по геометрии выбранного выхода.")
     for node_type, title, kind, category, aliases in (
         ("mask_combine", "Операции с масками", "mask", "Маски и изображения",
          ("маска", "объединить", "пересечение", "вычесть", "xor", "union", "intersection", "subtract")),

@@ -12,16 +12,14 @@ from settings_core import (
 )
 
 
+ROLE_KEYS = ("agent", "cv", "codegen", "test", "semantic_selection", "model_training")
+
+
 LLM_DEFAULTS: dict[str, Any] = {
     "llm": {
         "profiles": {},
         "roles": {
-            "agent": {"profile_id": "", "model_id": ""},
-            "cv": {"profile_id": "", "model_id": ""},
-            "codegen": {"profile_id": "", "model_id": ""},
-            "test": {"profile_id": "", "model_id": ""},
-            "semantic_selection": {"profile_id": "", "model_id": ""},
-            "model_training": {"profile_id": "", "model_id": ""},
+            role: {"profile_id": "", "model_id": ""} for role in ROLE_KEYS
         },
     }
 }

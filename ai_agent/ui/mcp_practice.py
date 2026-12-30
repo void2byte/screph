@@ -32,7 +32,7 @@ _dialog: "McpPracticeDialog | None" = None
 def page_locale() -> str:
     """Russian page for the Russian interface, English otherwise (Chinese uses English)."""
     try:
-        from translation_manager import get_translation_manager
+        from i18n.translation_manager import get_translation_manager
 
         language = str(get_translation_manager().current_language or "ru")
     except (ImportError, ValueError):

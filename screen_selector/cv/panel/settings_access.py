@@ -202,7 +202,6 @@ def _load_value(
             )
         ),
         report_missing_backend=False,
-        retry_without_expected_type_on_type_error=True,
     )
 
 
@@ -906,6 +905,35 @@ def load_cv_panel_method_params_snapshot_for_panel(panel: Any) -> dict[str, dict
     return deepcopy(payload)
 
 
+def _save_nested_entry(
+    panel: Any,
+    *,
+    key: str,
+    entry: str,
+    value: Mapping[str, Any],
+    context: str,
+) -> bool:
+    settings_manager = _settings_manager_for_panel(panel)
+    if settings_manager is None:
+        _report_missing_backend_once(context)
+        return False
+    try:
+        current = BOUNDARY.load_value(
+            settings_manager,
+            key=key,
+            default=_local_default(key, {}),
+            expected_type=dict,
+            context=context,
+            raise_on_error=True,
+        )
+    except Exception:
+        # The boundary reported the failed read. Never replace sibling entries.
+        return False
+    payload = _normalize_nested_mapping(current, key=key, context=context)
+    payload[entry] = dict(value)
+    return _persist_value(settings_manager, key=key, value=payload, context=context)
+
+
 def save_cv_panel_method_params_for_panel(
     panel: Any,
     mode: str,
@@ -920,26 +948,11 @@ def save_cv_panel_method_params_for_panel(
         scope.save_method_params(mode_key, dict(params or {}))
         return True
     context = "CVPanel.method_params.save"
-    settings_manager = _settings_manager_for_panel(panel)
-    if settings_manager is None:
-        _report_missing_backend_once(context)
-        return False
-    payload = _normalize_nested_mapping(
-        _load_value(
-            settings_manager,
-            key=METHOD_PARAMS_KEY,
-            default=_local_default(METHOD_PARAMS_KEY, {}),
-            expected_type=dict,
-            context=context,
-        ),
+    return _save_nested_entry(
+        panel,
         key=METHOD_PARAMS_KEY,
-        context=context,
-    )
-    payload[mode_key] = dict(params or {})
-    return _persist_value(
-        settings_manager,
-        key=METHOD_PARAMS_KEY,
-        value=payload,
+        entry=mode_key,
+        value=params or {},
         context=context,
     )
 
@@ -984,25 +997,10 @@ def save_cv_panel_step_settings_window_geometry_for_panel(
     )
     if normalized is None:
         return False
-    settings_manager = _settings_manager_for_panel(panel)
-    if settings_manager is None:
-        _report_missing_backend_once(context)
-        return False
-    payload = _normalize_nested_mapping(
-        _load_value(
-            settings_manager,
-            key=PIPELINE_STEP_SETTINGS_WINDOW_KEY,
-            default=_local_default(PIPELINE_STEP_SETTINGS_WINDOW_KEY, {}),
-            expected_type=dict,
-            context=context,
-        ),
+    return _save_nested_entry(
+        panel,
         key=PIPELINE_STEP_SETTINGS_WINDOW_KEY,
-        context=context,
-    )
-    payload[step_key] = normalized
-    return _persist_value(
-        settings_manager,
-        key=PIPELINE_STEP_SETTINGS_WINDOW_KEY,
-        value=payload,
+        entry=step_key,
+        value=normalized,
         context=context,
     )

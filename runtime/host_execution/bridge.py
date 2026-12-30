@@ -15,6 +15,7 @@ from runtime.host_capture import console as capture
 from runtime.host_capture._interactive import relay_connection, require_console, worker_connection
 from runtime.host_capture.protocol import CaptureError, number, parse, token
 from runtime.host_capture.zenoh_owner import serve_exchange
+from runtime.transport.zenoh_link import FRAME_POOLS
 
 from .ledger import journal_directory
 from .owner import ExecutionNode
@@ -208,7 +209,9 @@ def main(endpoint, validate, start, *, review=None, window_query=None):
     job = modes.add_parser("worker")
     job.add_argument("--ticket", required=True)
     job.add_argument("--relay-pid", type=int, required=True)
-    modes.add_parser("relay").add_argument("lane", choices=(*LANES, "frames"))
+    relay_parser = modes.add_parser("relay")
+    relay_parser.add_argument("lane", choices=(*LANES, "frames"))
+    relay_parser.add_argument("--image-pool-bytes", type=int, choices=FRAME_POOLS)
     args = parser.parse_args()
     if args.mode == "worker":
         from screph_process.platform_support import raise_process_priority
@@ -218,7 +221,9 @@ def main(endpoint, validate, start, *, review=None, window_query=None):
         with worker_connection(args.ticket, args.relay_pid) as pipe:
             worker(pipe, validate, start)
     else:
+        require(args.image_pool_bytes is None or (endpoint == "window" and args.lane == "frames"),
+                "window.invalid_image_pool")
         with ExitStack() as stack:
             contact = WorkerContact()
             serve_exchange(relay(stack, args.lane, endpoint, validate, review, contact=contact, window_query=window_query),
-                           image_sender=args.lane == "frames", active_lease=contact.active)
+                           image_pool_bytes=args.image_pool_bytes, active_lease=contact.active)

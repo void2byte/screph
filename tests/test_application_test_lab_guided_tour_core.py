@@ -142,6 +142,16 @@ def test_concat_and_subtitle_actual_timing():
     assert '00:00:02,500 --> 00:00:03,750' in srt
 
 
+def test_launcher_help_supports_redirected_windows_output():
+    result = subprocess.run(
+        [sys.executable, "scripts/dev/run_screph_tour.py", "--help"],
+        env={**os.environ, "PYTHONIOENCODING": "cp1251"},
+        capture_output=True, encoding="cp1251", timeout=30, check=True,
+    )
+    assert "--script-runtime-path" in result.stdout
+    assert "Canvas" in result.stdout and "Screph Code" in " ".join(result.stdout.split())
+
+
 def test_launcher_delegates_to_existing_lab(tmp_path):
     cmd=batch_command(tmp_path,tmp_path/'run',preset='website',chapter='all',scope='connected',seed=1,
                       platform_name='windows',video=True,reduced_motion=False)
@@ -198,7 +208,7 @@ def test_writer_backpressure_fails_instead_of_dropping_frames(tmp_path, monkeypa
         writer.submit('frames/000000.png',2,2,bytes(16))
         assert entered.wait(2)
         writer.submit('frames/000001.png',2,2,bytes(16))
-        with pytest.raises(RuntimeError, match='переполнена'):
+        with pytest.raises(RuntimeError, match='Recording queue is full'):
             writer.submit('frames/000002.png',2,2,bytes(16))
     finally:
         release.set()

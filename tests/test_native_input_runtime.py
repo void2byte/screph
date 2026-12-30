@@ -1,4 +1,4 @@
-from tests.input_safety_test_support import isolated_input_safety, input_dispatch_ticket
+from tests.input_safety_test_support import assert_move_dispatch, isolated_input_safety, input_dispatch_ticket
 """Native runtime integration with synthetic devices; never installs or sends input."""
 
 import threading
@@ -152,6 +152,18 @@ class Loopback(DriverTransport):
         return ACK_PACKET.pack(magic, version, command, sequence, 0)
 
 
+def test_driver_move_checks_dispatch_once_per_write(isolated_input_safety):
+    transport = Loopback()
+    owner = NativeDriverInputEmulator("vhf", transport=transport)
+    transport.open()
+    owner._connected = True
+    try:
+        assert_move_dispatch(isolated_input_safety, owner, lambda: sum(
+            cmd == DriverCommand.MOVE_RELATIVE for cmd, _ in transport.requests))
+    finally:
+        owner.cleanup()
+
+
 def test_heartbeat_failure_revokes_input_keeps_release_available_and_joins_on_close(monkeypatch):
     monkeypatch.setattr(driver_transport, "HEARTBEAT_INTERVAL_SECONDS", 0.01)
     transport = Loopback()
@@ -206,6 +218,7 @@ def test_generated_program_public_api_selects_native_driver_and_obeys_passive_pr
 
     monkeypatch.delenv("AM_CONTROL_FILE", raising=False)
     monkeypatch.setattr(wrapper, "load_input_emulation_settings", lambda **_kw: dict(settings))
+    monkeypatch.setattr("screph_input.settings.load_input_emulation_settings", wrapper.load_input_emulation_settings)
     monkeypatch.setattr(native_driver, "create_driver_transport", create)
     monkeypatch.setattr(driver_devices, "probe_driver_device_paths", lambda _id: (available, "missing endpoint"))
     monkeypatch.setattr(NativeDriverInputEmulator, "_load_mouse_tracks", lambda _self: None)

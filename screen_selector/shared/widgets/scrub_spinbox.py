@@ -22,6 +22,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ui_common.widget_events import watch_widget_events
+
 
 _LINEAR_TARGET_FULL_RANGE_PX = 360.0
 _LINEAR_MIN_PX_PER_STEP = 2.0
@@ -629,16 +631,13 @@ class GlobalSpinBoxScrubFilter(QObject):
                 self._clear_gesture()
                 return False
 
+        # Only inspect concrete input wrappers. Querying unrelated events
+        # during nested language changes has crashed PySide on Windows.
+        if not isinstance(event, QMouseEvent):
+            return False
+        # Do not walk editor parents during widget construction or teardown.
         spin = self._spinbox_for_editor(obj)
         if spin is None:
-            return False
-        # This filter is installed on QApplication, so it observes every Qt
-        # event in the process.  In particular, installing/removing a
-        # translator dispatches plain QEvent(LanguageChange) instances through
-        # nested modal event loops.  Asking PySide for type() on those unrelated
-        # wrappers has caused reproducible native access violations on Windows.
-        # Restrict native event inspection to concrete mouse input events.
-        if not isinstance(event, QMouseEvent):
             return False
         event_type = event.type()
         if event_type == QEvent.Type.MouseButtonPress:
@@ -665,7 +664,13 @@ def install_global_spinbox_scrubbing(
     if isinstance(installed, GlobalSpinBoxScrubFilter):
         return installed
     scrub_filter = GlobalSpinBoxScrubFilter(application)
-    application.installEventFilter(scrub_filter)
+    watch_widget_events(
+        application, scrub_filter,
+        QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick,
+        QEvent.Type.MouseMove, QEvent.Type.MouseButtonRelease,
+        QEvent.Type.FocusAboutToChange, QEvent.Type.FocusIn, QEvent.Type.FocusOut,
+        QEvent.Type.Hide,
+    )
     setattr(application, _GLOBAL_SCRUB_FILTER_ATTR, scrub_filter)
     return scrub_filter
 

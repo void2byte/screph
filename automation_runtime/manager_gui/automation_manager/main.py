@@ -104,7 +104,7 @@ def main() -> None:
     logger = logging.getLogger("automation_manager")
     logger.info("Starting Automation Manager (pid=%s, exe=%s)", os.getpid(), sys.executable)
     from settings_modules.settings_manager import SettingsManager
-    from translation_manager import get_translation_manager
+    from i18n.translation_manager import get_translation_manager
     import automation_runtime.manager_gui.automation_manager.config as config
     from automation_runtime.manager_gui.automation_manager.window import (
         AutomationManagerWindow,

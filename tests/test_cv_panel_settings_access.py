@@ -209,6 +209,34 @@ def test_cv_panel_settings_save_helpers_use_flat_keys():
     assert manager.saved[SHOW_LLM_DEBUG_PANEL_KEY] is True
 
 
+def test_panel_updates_stop_when_existing_entries_cannot_be_read():
+    class Backend(_FakeSettingsManager):
+        def get_setting(self, key, default=None, expected_type=None):
+            reads.append((key, expected_type))
+            if expected_type is not None:
+                raise TypeError("cannot decode mapping")
+            return default
+
+    reads = []
+    backend = Backend()
+    panel = SimpleNamespace(mw=SimpleNamespace(settings_manager=backend))
+    reporter = get_settings_issue_reporter()
+    reporter.clear()
+    try:
+        assert save_cv_panel_method_params_for_panel(panel, "Edges", {"k": 3}) is False
+        assert save_cv_panel_step_settings_window_geometry_for_panel(
+            panel, "ocr", {"x": 30, "y": 40, "w": 520, "h": 520}
+        ) is False
+        assert reads == [(METHOD_PARAMS_KEY, dict), (PIPELINE_STEP_SETTINGS_WINDOW_KEY, dict)]
+        assert backend.saved == {}
+        assert [(issue.key, issue.reason) for issue in reporter.issues()] == [
+            (METHOD_PARAMS_KEY, "read_failed"),
+            (PIPELINE_STEP_SETTINGS_WINDOW_KEY, "read_failed"),
+        ]
+    finally:
+        reporter.clear()
+
+
 def test_cv_panel_method_params_helpers_use_root_mapping():
     manager = _FakeSettingsManager(
         {

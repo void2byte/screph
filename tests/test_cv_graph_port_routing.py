@@ -1,6 +1,7 @@
 """Editing, compiling, tracing and executing typed CV graph ports together."""
 
 import sys
+from itertools import permutations
 from types import SimpleNamespace
 
 import numpy as np
@@ -8,7 +9,14 @@ import pytest
 
 from screen_selector.cv.methods.core.types import CVFrame
 from screen_selector.cv.pipeline.method_graph_ui.catalog import build_graph_node
-from screen_selector.cv.pipeline.method_graph_ui.edit_ops import connect_graph_nodes, update_graph_node
+from screen_selector.cv.pipeline.method_graph_ui.clipboard import (
+    build_selection_clipboard_package, clipboard_text_to_package, package_to_clipboard_text, paste_clipboard_package,
+)
+from screen_selector.cv.pipeline.method_graph_ui.compiler import compile_graph_spec
+from screen_selector.cv.pipeline.method_graph_ui.edit_ops import (
+    connect_graph_nodes, move_graph_edge, ordered_input_edges, reconnect_graph_edge, update_graph_node,
+)
+from screen_selector.cv.pipeline.method_graph_ui.history import MethodFlowHistory
 from screen_selector.cv.pipeline.method_graph_ui.graph_runtime import run_method_flow_on_frame_traced
 from screen_selector.cv.pipeline.method_graph_ui.models import (
     GraphOutputBinding, GraphSpec, deserialize_graph_spec, new_graph_edge, serialize_graph_spec,
@@ -94,9 +102,9 @@ def test_repeated_threshold_nodes_keep_numeric_metrics_by_id():
     graph = _graph(*(build_graph_node("threshold_mask", node_id=key, params={"method": "fixed", "threshold": t})
                      for key, t in (("dark", 10), ("middle", 15), ("light", 20))),
                    build_graph_node("merge_mask", node_id="max"))
-    for key in ("dark", "middle", "light"):
+    for order, key in enumerate(("dark", "middle", "light")):
         graph.edges.extend([new_graph_edge("src", "image", key, "image"),
-                            new_graph_edge(key, "mask", "max", "masks")])
+                            new_graph_edge(key, "mask", "max", "masks", input_order=order)])
     graph.edges.append(new_graph_edge("max", "mask", "out", "mask"))
     frame, _ = _run(graph)
     evidence = _frame_evidence(frame, SimpleNamespace())
@@ -159,6 +167,106 @@ def _code(source):
     return build_graph_node("python_code", node_id="script", params=params)
 
 
+def _copy_graph(graph, destination=None):
+    package = build_selection_clipboard_package(graph, node_ids=[n.id for n in graph.nodes])
+    package.edges.reverse()
+    destination = destination or _graph()
+    result = paste_clipboard_package(destination, clipboard_text_to_package(package_to_clipboard_text(package)))
+    assert result.ok, result.message
+    assert len(result.edges) == len(package.edges)
+    return destination, result.node_id_map
+
+
+def test_input_order_survives_every_id_permutation_copy_and_undo(monkeypatch):
+    from screen_selector.cv.programmable import code_process
+
+    calls = []
+
+    def observe(source, inputs, **kwargs):
+        frames = inputs["frames"]
+        calls.append([(f.shape[0], int(f[0, 0, 0])) for f in frames])
+        return {"picture": frames[0].copy()}
+
+    monkeypatch.setattr(code_process, "execute_code", observe)
+    for high, small, low in permutations(("a", "m", "z")):
+        graph = _graph(
+            build_graph_node("preprocess_brightness_contrast", node_id=high, params={"alpha": 1.0, "beta": 80}),
+            build_graph_node("preprocess_resize", node_id=small, params={"mode": "scale", "scale": 0.5}),
+            build_graph_node("preprocess_brightness_contrast", node_id=low, params={"alpha": 1.0, "beta": 20}),
+            _code('INPUTS = {"frames": "image+"}\nOUTPUTS = {"picture": "image"}\n'
+                  'def process(inputs): return {"picture": inputs["frames"][0]}'),
+        )
+        for source in (high, small, low):
+            assert _connect(graph, "src", source, "image").ok
+            assert _connect(graph, source, "script", "frames").ok
+        graph.edges.append(new_graph_edge("script", "picture", "out", "image"))
+        copy, mapping = _copy_graph(graph)
+        frame, _ = _run(copy)
+        assert not frame.issue_data()
+        assert calls[-1] == [(12, 95), (6, 15), (12, 35)]
+        np.testing.assert_array_equal(frame.image, 95)
+
+    second, ids = _copy_graph(copy)
+    script = ids[mapping["script"]]
+    order = ordered_input_edges(second, script, "frames")
+    history = MethodFlowHistory()
+    history.reset(second)
+    before = compile_graph_spec(second).plan_digest
+    assert move_graph_edge(second, order[-1].id, 0).ok
+    assert history.record(second, message="Reorder")
+    assert compile_graph_spec(second).plan_digest != before
+    np.testing.assert_array_equal(_run(second)[0].image, 35)
+    np.testing.assert_array_equal(_run(history.undo())[0].image, 95)
+
+
+def test_input_order_rewire_and_disabled_slots():
+    graph = _mean_graph()
+    slot = ordered_input_edges(graph, "avg", "images")[1]
+    slot.enabled = False
+    assert [edge.input_order for edge in compile_graph_spec(graph).edges if edge.target_node_id == "avg"] == [0, 2]
+    graph.nodes.append(build_graph_node("preprocess_grayscale", node_id="other"))
+    assert _connect(graph, "src", "other", "image").ok
+    result = reconnect_graph_edge(graph, slot.id, source_node_id="other", source_port_key="image",
+                                  target_node_id="avg", target_port_key="images")
+    assert result.ok and not result.edge.enabled and result.edge.input_order == 1
+    assert result.edge.id == slot.id
+    result.edge.enabled = True
+    assert [edge.source_node_id for edge in compile_graph_spec(graph).edges
+            if edge.target_node_id == "avg"] == ["src", "other", "b"]
+
+
+def test_paste_preserves_disabled_wires_contours_modes_and_preview_binding():
+    graph = _graph(
+        build_graph_node("preprocess_grayscale", node_id="a"),
+        build_graph_node("canny", node_id="b"),
+        build_graph_node("extract_contours", node_id="shapes"),
+        build_graph_node("preview_output", node_id="first"),
+        build_graph_node("preview_output", node_id="second"),
+    )
+    graph.output_binding = GraphOutputBinding("out", "second")
+    assert _connect(graph, "src", "a", "image").ok
+    assert _connect(graph, "a", "b", "image").ok
+    graph.edges.extend([
+        new_graph_edge("src", "image", "b", "image", enabled=False, input_order=1),
+        new_graph_edge("src", "image", "first", "image"),
+        new_graph_edge("a", "image", "second", "image"),
+        new_graph_edge("b", "mask", "shapes", "mask"),
+        new_graph_edge("src", "image", "shapes", "image", enabled=False),
+        new_graph_edge("shapes", "contours", "out", "contours"),
+    ])
+    copy, mapping = _copy_graph(graph)
+    assert copy.output_binding == GraphOutputBinding("out", mapping["second"])
+    assert compile_graph_spec(copy).compatible
+    assert [(edge.source_node_id, edge.enabled) for edge in ordered_input_edges(copy, mapping["b"], "image")] == [
+        (mapping["a"], True), ("src", False),
+    ]
+    assert ordered_input_edges(copy, mapping["shapes"], "mask")[0].enabled
+    assert not ordered_input_edges(copy, mapping["shapes"], "image")[0].enabled
+    destination = _graph(build_graph_node("preview_output", node_id="mine"))
+    destination.output_binding = GraphOutputBinding("out", "mine")
+    assert _copy_graph(graph, destination)[0].output_binding.preview_node_id == "mine"
+
+
 def test_failed_mask_does_not_run_contours_on_the_original_image():
     from ai_agent.adapters.cv import CVAgentAdapter, _build_runtime_trace_summary
     from screen_selector.cv.programmable.failure_evidence import project_frame_code_failures
@@ -183,7 +291,7 @@ def process(inputs):
     assert "private message" not in str(projected)
 
 
-def test_python_multi_port_receives_a_list_in_stable_source_order_and_keeps_null_values():
+def test_python_multi_port_receives_a_list_in_authored_order_and_keeps_null_values():
     graph = _graph(
         build_graph_node("preprocess_brightness_contrast", node_id="bright", params={"alpha": 1.0, "beta": 30}),
         build_graph_node("python_code", node_id="data", params=_code("""INPUTS = {}
@@ -194,14 +302,14 @@ def process(inputs):
 OUTPUTS = {"picture": "image", "summary": "text"}
 def process(inputs):
     assert "missing" not in inputs
-    assert inputs["measurements"] == [None, [0, False]]
+    assert inputs["measurements"] == [[0, False], None]
     frames = inputs["frames"]
-    return {"picture": frames[0] - frames[1], "summary": str(len(frames))}"""),
+    return {"picture": frames[1] - frames[0], "summary": str(len(frames))}"""),
     )
     graph.edges = [
         new_graph_edge("src", "image", "bright", "image"),
         new_graph_edge("data", "z", "script", "measurements"),
-        new_graph_edge("data", "a", "script", "measurements"),
+        new_graph_edge("data", "a", "script", "measurements", input_order=1),
         new_graph_edge("script", "picture", "out", "image"),
         new_graph_edge("script", "summary", "out", "text"),
     ]
@@ -236,9 +344,9 @@ def process(inputs):
         new_graph_edge("small", "image", "script", "thumbnail"),
         new_graph_edge("src", "image", "script", "full"),
         new_graph_edge("script", "bright", "avg", "images"),
-        new_graph_edge("script", "dark", "avg", "images"),
+        new_graph_edge("script", "dark", "avg", "images", input_order=1),
         new_graph_edge("script", "first", "max", "masks"),
-        new_graph_edge("script", "second", "max", "masks"),
+        new_graph_edge("script", "second", "max", "masks", input_order=1),
         new_graph_edge("avg", "image", "out", "image"),
         new_graph_edge("max", "mask", "out", "mask"),
     ]

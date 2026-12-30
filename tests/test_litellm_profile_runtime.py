@@ -346,16 +346,8 @@ def test_runtime_builds_proxy_litellm_request_and_parses_usage_cost():
 
 
 def test_runtime_uses_vlm_transport_timeout_for_image_requests_without_override():
-    class SecretReader:
-        @staticmethod
-        def get_api_key(_profile_id):
-            return "sk-test"
-
-    runtime = LiteLLMRuntime(
-        profile_service=SecretReader(),
-        usage_store=NoopUsageStore(),
-    )
-    kwargs = runtime._completion_kwargs(
+    kwargs = LiteLLMRuntime._completion_kwargs(
+        api_key="sk-test",
         request=LLMInvokeRequest(
             profile_id="proxy",
             feature="test",

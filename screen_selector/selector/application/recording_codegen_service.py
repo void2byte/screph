@@ -109,6 +109,12 @@ def prepare_recording_codegen(handler, recording_dir: Path, location) -> None:
     ):
         _report_mode_disabled(handler)
         return
+    mode = code_tool_service._get_configured_code_tool_mode(handler)
+    if not mode or mode == "none":
+        code_tool_service._publish_dispatch_result(
+            handler, code_tool_service._unavailable_code_tool_result(mode),
+        )
+        return
     from ide_interaction.agent_handoff_v2.capture_resources import build_recording_delivery_resources
 
     canonical = location.canonical_path
@@ -116,7 +122,6 @@ def prepare_recording_codegen(handler, recording_dir: Path, location) -> None:
     epoch = int(getattr(handler, "_code_tool_handoff_epoch", 0) or 0)
     revision = code_tool_service._path_revision_token(canonical)
     file_state = _project_file_state(canonical)
-    mode = code_tool_service._get_configured_code_tool_mode(handler)
     jobs = handoff_jobs(handler.main_window_ref)
     handler._recording_codegen_pending = True
 

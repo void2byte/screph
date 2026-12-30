@@ -1,16 +1,16 @@
 from __future__ import annotations
 
+import atexit
 import json
 import logging
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Optional
+from typing import Any
 
 
 logger = logging.getLogger(__name__)
 
-_SERVER: Optional[ThreadingHTTPServer] = None
-_ENDPOINT: Optional[str] = None
+_RUNNING: tuple[ThreadingHTTPServer, threading.Thread] | None = None
 _LOCK = threading.Lock()
 
 
@@ -67,26 +67,43 @@ class _BridgeLogHandler(BaseHTTPRequestHandler):
         self._send_json(200, {"ok": True})
 
 
-def get_codex_bridge_log_endpoint() -> Optional[str]:
-    global _ENDPOINT
-    global _SERVER
+def start_codex_bridge_log_server() -> str | None:
+    """Share one process listener so delayed VS Code callbacks survive handoff."""
+    global _RUNNING
     with _LOCK:
-        if _ENDPOINT:
-            return _ENDPOINT
-        try:
-            server = ThreadingHTTPServer(("127.0.0.1", 0), _BridgeLogHandler)
-            server.daemon_threads = True
-            thread = threading.Thread(
-                target=server.serve_forever,
-                name="ScrephCodexBridgeLogServer",
-                daemon=True,
-            )
-            thread.start()
-        except Exception:
-            logger.exception("Failed to start the Screph log sink for the Codex bridge")
-            return None
-        _SERVER = server
-        host, port = server.server_address
-        _ENDPOINT = f"http://{host}:{port}/codex-bridge-log"
-        logger.info("Screph log sink for the Codex bridge started: %s", _ENDPOINT)
-        return _ENDPOINT
+        if _RUNNING is None:
+            try:
+                server = ThreadingHTTPServer(("127.0.0.1", 0), _BridgeLogHandler)
+                try:
+                    thread = threading.Thread(
+                        target=server.serve_forever,
+                        kwargs={"poll_interval": 0.05},
+                        name="ScrephCodexBridgeLogServer",
+                        daemon=True,
+                    )
+                    thread.start()
+                except BaseException:
+                    server.server_close()
+                    raise
+            except (OSError, RuntimeError):
+                logger.exception("Failed to start the Screph log sink for the Codex bridge")
+                return None
+            _RUNNING = server, thread
+        host, port = _RUNNING[0].server_address
+        return f"http://{host}:{port}/codex-bridge-log"
+
+
+def stop_codex_bridge_log_server() -> None:
+    """Stop accepting callbacks and release the process listener and its thread."""
+    global _RUNNING
+    with _LOCK:
+        if _RUNNING is None:
+            return
+        server, thread = _RUNNING
+        server.shutdown()
+        server.server_close()
+        thread.join()
+        _RUNNING = None
+
+
+atexit.register(stop_codex_bridge_log_server)

@@ -12,6 +12,26 @@ from screen_selector.cv.result_store.execution_recipe import (
 )
 
 
+@pytest.mark.parametrize("text", ["ab", "я", "界"])
+def test_binding_budget_measures_canonical_utf8_bytes(text):
+    import json
+    from screen_selector.cv.authoring_json import MAX_AUTHORING_BYTES
+    from screen_selector.cv.deferred_binding import FORMAT, validate_binding
+
+    binding = {
+        "format": FORMAT, "mode": "Pipeline", "ui_mode": "pipeline_graph", "cv_mode": "general",
+        "params": {}, "pipeline": {}, "graph": {"comment": ""}, "full_image": False,
+        "source_ref": "x", "source_sha256": "", "presentation_id": "", "presentation_recipe_hash": "",
+    }
+    overhead = len(json.dumps(binding, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+    repeats, extra = divmod(MAX_AUTHORING_BYTES - overhead, len(text.encode("utf-8")))
+    binding["graph"]["comment"] = text * repeats + "x" * extra
+    assert validate_binding(binding) == binding
+    binding["graph"]["comment"] += "x"
+    with pytest.raises(ValueError, match="524289 > 524288"):
+        validate_binding(binding)
+
+
 def _descriptor(key):
     support = "exact_mask" if key == "threshold" else "exact_image"
     output = CVDataKind.MASK if support == "exact_mask" else CVDataKind.IMAGE
@@ -117,6 +137,7 @@ def test_recipe_graph_missing_upstream_and_cycle_fail_closed():
     payload["edges"].append({
         "source_node_id": "pipeline", "source_output": "image",
         "target_node_id": "source", "target_input": "image",
+        "input_order": 0,
     })
     with pytest.raises(ValueError, match="cycle"):
         CVExecutionRecipeGraph.from_dict(payload)

@@ -146,7 +146,7 @@ def _leave_without_autosave(manager):
     """Closing Screph always autosaves the project, in the GUI thread. For this 1.3 GB copy that
     outlasts the session's shutdown deadline, and the copy is thrown away: give up the write and
     let a background one stop at its next checkpoint, as ``save_auto_save_now`` itself does."""
-    def discard():
+    def discard(*, skip_unchanged: bool = False):
         manager._cancel_focus_autosave()
         manager._autosave_rerun_requested = False
         manager._autosave_generation += 1

@@ -103,7 +103,15 @@ def normalize_step_params(
     *,
     cv_mode: AppMode | str = AppMode.GENERAL,
 ) -> Dict[str, Any]:
-    definition = get_step_definitions_from_registry(cv_mode=cv_mode).get(step_type)
+    from ..methods.core.registry import get_method_by_step_type
+
+    method = get_method_by_step_type(step_type, cv_mode=cv_mode)
+    # Lookup trims user input. Persisted step keys must still match exactly.
+    definition = (
+        method.get_step_definition()
+        if method is not None and str(method.step_type).strip() == step_type
+        else None
+    )
     remapped = remap_step_param_aliases(step_type, params)
     if definition is None:
         mode = str(getattr(cv_mode, "value", cv_mode))

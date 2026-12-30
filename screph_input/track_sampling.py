@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import math
 
+from .input_devices.protocol import MOTION_MAX_STEP, MOTION_MIN_INTERVAL_SECONDS
+
 MAX_PACED_SAMPLES = 100_000
 MAX_PACED_INTERVAL_MS = 8.0
 
 
-def paced_samples(points, times, *, time_factor=1.0, max_step=3.0,
-                  min_interval_ms=6.0, max_interval_ms=MAX_PACED_INTERVAL_MS):
+def paced_samples(points, times, *, time_factor=1.0, max_step=MOTION_MAX_STEP,
+                  min_interval_ms=MOTION_MIN_INTERVAL_SECONDS * 1000, max_interval_ms=MAX_PACED_INTERVAL_MS):
     """Return relative-time samples; preserve anchors and the measured polyline.
 
     Equal clock ticks have no recoverable internal timing. Retain their final

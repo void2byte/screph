@@ -28,6 +28,7 @@ from .conversion import (
 from .parameter_validation import validate_graph_node_params
 from .composition_projection import semantic_node_params
 from .models import (
+    graph_edge_order_key,
     GraphNodeRole,
     GraphOutputBinding,
     GraphSpec,
@@ -44,7 +45,7 @@ from ..spec_identity import (
 from screph_process.messages import translate
 
 
-COMPILED_GRAPH_PLAN_SCHEMA_VERSION = "0.3.0"
+COMPILED_GRAPH_PLAN_SCHEMA_VERSION = "0.4.0"
 
 
 @dataclass(frozen=True)
@@ -71,14 +72,16 @@ class CompiledGraphEdge:
     source_port_key: str
     target_node_id: str
     target_port_key: str
+    input_order: int
 
     @property
     def id(self) -> str:
         return self.edge_id
 
-    def to_digest_payload(self) -> dict[str, str]:
+    def to_digest_payload(self) -> dict[str, Any]:
         return {
             "edge_id": self.edge_id,
+            "input_order": self.input_order,
             "source_node_id": self.source_node_id,
             "source_port_key": self.source_port_key,
             "target_node_id": self.target_node_id,
@@ -318,6 +321,7 @@ def compiled_graph_linear_projection_payload(
 
     edges = [
         {
+            "input_order": edge.input_order,
             "source": _endpoint(
                 edge.source_node_id,
                 edge.source_port_key,
@@ -401,10 +405,10 @@ def _count_linear_method_links(spec: GraphSpec) -> tuple[Dict[str, int], Dict[st
     )
 
 
-def compile_graph_spec(spec: GraphSpec) -> CompiledGraphPlan:
+def compile_graph_spec(spec: GraphSpec, *, target_ids: tuple[str, ...] | None = None) -> CompiledGraphPlan:
     return _compile_graph_spec_with_validation(
         spec,
-        analyze_graph_spec(spec),
+        analyze_graph_spec(spec, target_ids=target_ids),
     )
 
 
@@ -889,6 +893,7 @@ def _compile_graph_spec_with_validation(
             source_port_key=str(edge.source_port_key or ""),
             target_node_id=str(edge.target_node_id or ""),
             target_port_key=str(edge.target_port_key or ""),
+            input_order=edge.input_order,
         )
         for edge in sorted(
             (
@@ -896,13 +901,7 @@ def _compile_graph_spec_with_validation(
                 for edge in active_graph_edges(spec)
                 if edge.source_node_id in enabled_nodes and edge.target_node_id in enabled_nodes
             ),
-            key=lambda item: (
-                str(item.source_node_id or ""),
-                str(item.source_port_key or ""),
-                str(item.target_node_id or ""),
-                str(item.target_port_key or ""),
-                str(item.id or ""),
-            ),
+            key=graph_edge_order_key,
         )
     )
     compiled_nodes_tuple = tuple(compiled_nodes)

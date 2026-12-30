@@ -8,7 +8,7 @@ from voice_control.settings_access import get_voice_setting
 
 # Import of the secrets system
 try:
-    from secrets_config import secrets
+    from utils.secrets_config import secrets
 
     _SECRETS_AVAILABLE = True
 except ImportError:

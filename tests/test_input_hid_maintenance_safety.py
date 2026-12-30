@@ -46,8 +46,12 @@ def fixture_tab(monkeypatch):
     monkeypatch.setattr(ui, "input_emulator", wrapper)
     monkeypatch.setattr(ui, "load_input_emulation_settings", lambda **_kwargs: dict(wrapper.settings))
     monkeypatch.setattr(ui.threading, "Thread", QueuedThread)
+    def abort(diagnostic, message=None):
+        logs.append(diagnostic)
+        errors.append(message if message is not None else diagnostic)
+
     tab = SimpleNamespace(_hid_bootloader_thread=None, _flash_request=None,
-        tr=lambda text: text, _append_log=logs.append, _abort_flash_preflight=errors.append,
+        tr=lambda text: text, _append_log=logs.append, _abort_flash_preflight=abort,
         _port_snapshot=lambda: {}, _bootloader_wait_timer=SimpleNamespace(start=lambda: None, stop=lambda: None),
         _find_bootloader_port=lambda: scans.append("scan") or "")
     return tab, wrapper, logs, errors, scans
@@ -113,3 +117,5 @@ def test_hid_maintenance_rejects_settings_changed_while_queued(monkeypatch, isol
     ui.InputEmulationSettingsTab._on_bootloader_wait_timeout(tab)
     assert wrapper.effects == 0 and scans == []
     assert len(errors) == 1 and "Настройки ввода изменились" in errors[0]
+    assert "Input settings changed" in logs[-1]
+    assert all(line.isascii() for line in logs)

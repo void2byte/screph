@@ -36,6 +36,7 @@ class AgentContextSnapshot:
     # The work is run by an agent which the person connected, not by Screph's own.
     # The program sets it by who opened the task; the agent itself never names it.
     connected_agent: bool = False
+    agent_name: str = ""  # of a connected agent, as people know it; set together with ``connected_agent``
 
 
 @dataclass(frozen=True)
@@ -99,6 +100,8 @@ class ActionResult:
     warnings: tuple[str, ...] = ()
     error_code: str = ""
     requires_confirmation: bool = False
+    # What the history of the project has recorded meanwhile: ``SubjectRef``. For the person, not for the agent.
+    changes: tuple[Any, ...] = ()
 
     @classmethod
     def failed(

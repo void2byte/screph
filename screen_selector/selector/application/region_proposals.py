@@ -1,4 +1,7 @@
-"""Reviewed, source-bound region batches through the canonical Canvas owner."""
+"""Reviewed, source-bound region batches through the canonical Canvas owner.
+
+A region belongs to the frame the agent was given: the person may look at another one meanwhile.
+"""
 
 from collections import OrderedDict
 from copy import deepcopy
@@ -11,7 +14,6 @@ from jsonschema import Draft202012Validator
 from screen_selector.cv.markup_types import active_markup_type_catalog_for_owner, quick_create_markup_type_ref, resolve_markup_type_ref
 from screen_selector.selector.application.creation_tools import CreationSpec, learning_handoff_properties_for_creation_mode
 from screen_selector.selector.application.element_commands import ElementCommandError
-from screen_selector.selector.application.canvas.source_identity import source_properties
 from screen_selector.selector.domain.geometry import GeometryBounds, GeometryKind, GeometryV1
 from screen_selector.selector.domain.models import ScreenElement
 from screen_selector.selector.domain.selection_area import mark_as_selection_area
@@ -19,6 +21,7 @@ from screen_selector.selector.persistence.serializers import screen_element_from
 from utils.qt_threading import require_qt_gui_thread
 
 
+from .agent_region_review import WAITING
 from .region_proposal_schema import MAX_REGIONS, REGIONS_SCHEMA
 
 
@@ -40,9 +43,8 @@ class _PreparedRegions:
 
 
 class CanvasRegionProposalService:
-    def __init__(self, canvas, *, source, element_commands):
+    def __init__(self, canvas, *, element_commands):
         self.canvas = canvas
-        self.source = source
         self.element_commands = element_commands
         self._prepared = OrderedDict()
 
@@ -64,7 +66,6 @@ class CanvasRegionProposalService:
         self._require_gui()
         if self.canvas._project_mutation_gateway() is None:
             raise ElementCommandError("history_unavailable", "Project history is unavailable.")
-        self.source.require_current(frame_ref["source"])
         # JSON is both the immutable request comparison and the finite-number gate.
         arguments = json.dumps(regions, sort_keys=True, allow_nan=False, separators=(",", ":"))
         if not Draft202012Validator(REGIONS_SCHEMA).is_valid(regions):
@@ -88,7 +89,6 @@ class CanvasRegionProposalService:
             raise ElementCommandError("preview_expired", "Prepare the region batch again.")
         if image_id != plan.frame_ref["id"] or plan.arguments != json.dumps(regions, sort_keys=True, allow_nan=False, separators=(",", ":")):
             raise ElementCommandError("preview_mismatch", "The region batch changed after review.")
-        self.source.require_current(plan.frame_ref["source"])
         self.element_commands.require_turn_revision(plan.revision)
         if self.canvas._project_mutation_gateway() is None:
             raise ElementCommandError("history_unavailable", "Project history is unavailable.")
@@ -132,7 +132,7 @@ class CanvasRegionProposalService:
                                             catalog)
             markup_type = self._markup_type(catalog, type_value or "REGION")
         width, height = frame["width"], frame["height"]
-        common = dict(source_size=(width, height), source_revision=self.canvas.geometry_source_revision_token())
+        common = dict(source_size=(width, height), source_revision=frame["origin"]["revision"])
         if row["shape"] == "polygon":
             geometry = GeometryV1(GeometryKind.POLYGON, points=tuple(tuple(p) for p in row["points"]), **common)
         else:
@@ -141,12 +141,12 @@ class CanvasRegionProposalService:
         if bounds.left < 0 or bounds.top < 0 or bounds.right > width or bounds.bottom > height or min(bounds.width, bounds.height) < 1:
             raise ElementCommandError("invalid_geometry", "Regions must fit inside the original source image and span at least one pixel.")
         props = learning_handoff_properties_for_creation_mode(spec.mode)
-        props.update(source_properties(self.canvas))
+        props.update(frame["origin"]["properties"])
         props.update(markup_type.to_dict())
         props["agent_region"] = {
             "schema": "screph.agent-region.v1", "purpose": row["purpose"],
             "class_label": row.get("class_label", ""), "source": deepcopy(frame["source"]),
-            "source_sha256": frame["sha256"], "image_id": frame["id"], "review_state": "candidate",
+            "source_sha256": frame["sha256"], "image_id": frame["id"], "review_state": WAITING,
         }
         element = ScreenElement(0, 0, 1, 1,
             name=row["name"], description_human=row.get("description", ""),

@@ -13,9 +13,10 @@ from llm.core.usage import LLMUsageEvent
 from llm.core.access import LLMAccessStatus
 from ai_agent.runtime import AIAgentRuntime
 from settings_core.stores import set_nested
+from tests.settings_test_double import SettingsPatchTestDouble
 
 
-class _Settings:
+class _Settings(SettingsPatchTestDouble):
     def __init__(self, values):
         self.values = {"ai_agent.enabled": True, **dict(values)}
 
@@ -76,6 +77,31 @@ def test_readiness_reports_configured_role_without_exposing_key(tmp_path):
     assert result.preview_payload["ready"] is True
     assert result.preview_payload["selection"]["has_api_key"] is True
     assert "api_key" not in result.preview_payload["selection"]["profile"]
+
+
+def test_readiness_checks_account_snapshot_without_reading_keys_or_refreshing(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from llm.core.chatgpt import ChatGPTModel, ChatGPTState
+    from llm.core.contracts import LLMProfile
+
+    adapter = _adapter(tmp_path, with_key=False)
+    profiles = adapter.profile_service
+    profiles.save_profile(LLMProfile("chatgpt_account", "ChatGPT", "chatgpt", "chosen"))
+    profiles.set_role_selection("agent", "chatgpt_account", "chosen")
+    account = SimpleNamespace(snapshot=ChatGPTState())
+    monkeypatch.setattr("llm.core.chatgpt.get_chatgpt_service", lambda _: account)
+
+    def forbidden(*_):
+        raise AssertionError("Account diagnostics should not read API keys")
+
+    monkeypatch.setattr(profiles, "profile_has_api_key", forbidden)
+    assert not adapter._role_row("agent")["ready"]
+    account.snapshot = ChatGPTState("ready", models=(ChatGPTModel("other", "Other", ("text",)),))
+    assert not adapter._role_row("agent")["ready"]
+    account.snapshot = ChatGPTState("ready", models=(ChatGPTModel("chosen", "Chosen", ("text",)),))
+    assert adapter._role_row("agent")["ready"]
+    profiles.set_role_selection("cv", "chatgpt_account", "chosen")
+    assert not adapter._role_row("cv")["ready"]
 
 
 def test_usage_summary_uses_local_store_filters(tmp_path):

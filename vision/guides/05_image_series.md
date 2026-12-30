@@ -66,11 +66,14 @@ text annotations come first, in alphabetical order, then numbers in ascending or
     returns to the image where the element was created.
 
 5.  **Add the image**: Select the processing or "No processing" on the "Computer vision" tab and
-    click "Add current view to series". Wait for the new card. If you change the image or the
-    processing settings earlier, the result may not be added.
+    click "Add current view to series". Wait for the new card. When processing runs in the background,
+    the result stays with the element you chose. Changing the selection does not redirect
+    it. Deleting the element or changing its geometry, source or processing can prevent
+    the result from being saved.
     *   The first click replaces the automatic image "0". To keep that image, change its
         annotation first.
-    *   The next images get the annotations "1", "2" and so on.
+    *   Each subsequent image gets the first unused number starting at "1".
+        A number becomes available again if you remove its card or replace the number with text.
 
 6.  **Describe the image**: Right-click the card outside its images, choose `Edit annotation`
     and describe the state it shows.

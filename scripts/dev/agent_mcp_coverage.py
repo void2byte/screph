@@ -177,7 +177,7 @@ def _prerequisites(spec):
                     "required_input_keys": list((spec.input_schema or {}).get("required", ())),
                     "current_owner_scope_and_revisions": True}
     if spec.adapter_key == "canvas_regions" or spec.kind in {
-            "canvas.inspect_crop", "canvas.create_feature", "cv.inspect_run_image"}:
+            "canvas.inspect_crop", "canvas.create_feature", "canvas.refresh_feature_assets", "cv.inspect_run_image"}:
         requirements["approved_task_image"] = "canvas_frame"
     if spec.kind == "cv.sequence.inspect_frame":
         requirements["approved_task_image"] = "sequence_frame"

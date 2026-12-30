@@ -10,7 +10,7 @@ from ui_common.agent_dialogs import DialogAccessError, install_agent_dialogs
 
 
 def test_destroying_the_session_view_stops_its_worker(qtbot, monkeypatch):
-    import translation_manager
+    from i18n import translation_manager
     monkeypatch.setattr(translation_manager, "get_translation_manager", lambda _: SimpleNamespace(register_widget=lambda _: None))
     stopped = []
     session = SimpleNamespace(settings=None, done=False, stop=lambda: stopped.append(True),
@@ -24,7 +24,7 @@ def test_destroying_the_session_view_stops_its_worker(qtbot, monkeypatch):
 
 
 def test_a_draft_starts_only_while_the_agents_may_work(qtbot, monkeypatch, stop):  # noqa: F811
-    import translation_manager
+    from i18n import translation_manager
     monkeypatch.setattr(translation_manager, "get_translation_manager", lambda _: SimpleNamespace(register_widget=lambda _: None))
     session = SimpleNamespace(settings=None, done=False, stop=lambda: None, snapshot=lambda: {
         "usage": None, "model": "fixture", "status": "draft", "result": "", "message": "", "approval": None})
@@ -39,7 +39,7 @@ def test_a_draft_starts_only_while_the_agents_may_work(qtbot, monkeypatch, stop)
 
 
 def test_dialog_answers_the_displayed_proposal_and_disables_repeated_click(qtbot, qapp, monkeypatch):
-    import translation_manager
+    from i18n import translation_manager
     monkeypatch.setattr(translation_manager, "get_translation_manager", lambda _: SimpleNamespace(register_widget=lambda _: None))
     answers = []
     shown = {"request_id": "first", "thread_id": "thread", "turn_id": "turn", "command": "echo first"}

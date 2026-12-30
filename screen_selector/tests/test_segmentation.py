@@ -8,6 +8,8 @@ We test:
 - SegmentClickHandler: contour search and click handling
 """
 
+import ast
+
 import pytest
 import numpy as np
 import tempfile
@@ -17,6 +19,7 @@ from unittest.mock import MagicMock, patch
 import cv2
 
 # Import the modules under test
+from screen_selector.cv import segmentation
 from screen_selector.cv.segmentation.services import (
     SegmentExtractionService,
     SegmentPersistenceService,
@@ -27,6 +30,23 @@ from screen_selector.cv.segmentation.models import (
     ExtractedSegment,
     SegmentationContext,
 )
+
+
+def test_segmentation_modules_do_not_import_from_partial_package():
+    """Public re-exports may not exist yet while __init__ loads its modules."""
+    violations = []
+    for path in Path(segmentation.__file__).parent.glob("*.py"):
+        if path.name == "__init__.py":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
+        for node in tree.body:
+            if not isinstance(node, ast.ImportFrom):
+                continue
+            if (node.level, node.module) in {(1, None), (0, segmentation.__name__)}:
+                for alias in node.names:
+                    if alias.name in segmentation.__all__ or alias.name == "*":
+                        violations.append((path.name, node.lineno, alias.name))
+    assert not violations
 
 
 class TestSegmentExtractionService:

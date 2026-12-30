@@ -46,7 +46,8 @@ class ConversationStore:
                 or type(row["native_images_sent"]) is not bool
                 or not all(isinstance(row.get(key), str) and len(row[key]) <= 512
                            for key in ("model_id", "profile_id", "native_thread_id", "scope", "project_path",
-                                       "scope_project_path", *external))):
+                                       "scope_project_path", *external))
+                or not isinstance(row.setdefault("chat", {}), dict)):
             raise ValueError("Invalid conversation backend binding")
         return row
 
@@ -73,11 +74,18 @@ class ConversationStore:
                     raise ValueError("Start a new conversation to change its Codex provider")
             self.write({**row, "backend_id": backend_id, "model_id": str(model_id), "profile_id": str(profile_id)})
 
-    def bind_external(self, conversation_id: str, *, agent: str, client_session: str):
-        """Whose conversation this is; the record of every change stays among its messages."""
+    def bind_external(self, conversation_id: str, *, agent: str, client_session: str,
+                      chat: Mapping[str, str] | None = None):
+        """Whose conversation this is; the record of every change stays among its messages.
+
+        ``chat``: the own chat of that agent, see ``ConversationService.remember_chat``. None leaves the known one.
+        """
         with self.lock():
-            self.write({**self.read(), "backend_id": "external", "conversation_id": conversation_id,
-                        "agent": agent, "client_session": client_session})
+            row = self.read()
+            self.write({**row, "backend_id": "external", "conversation_id": conversation_id, "agent": agent,
+                        "client_session": client_session,
+                        "chat": {key: str(value)[:512] for key, value in chat.items()} if chat is not None
+                        else row.get("chat", {})})
 
     @contextmanager
     def lock(self):

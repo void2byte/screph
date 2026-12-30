@@ -575,8 +575,8 @@ def finalize_window_state_after_show(mw) -> None:
         if mw.isVisible():
             _ensure_usable_layout(mw, service)
 
-    QTimer.singleShot(0, _apply_visible_layout)
-    QTimer.singleShot(100, _ensure_visible_layout)
+    QTimer.singleShot(0, mw, _apply_visible_layout)
+    QTimer.singleShot(100, mw, _ensure_visible_layout)
 
 
 def load_window_state(mw):
@@ -642,25 +642,9 @@ def load_window_state(mw):
 
         if layout_state.info_tab is not None:
             mw.info_dock_tabs.set_current(layout_state.info_tab)
-        if layout_state.geometry is not None:
-            try:
-                restored_geometry = mw.restoreGeometry(layout_state.geometry)
-                if restored_geometry is False:
-                    raise ValueError("Qt rejected the saved window geometry.")
-            except Exception as exc:
-                _report_layout_default_fallback(
-                    "geometry_restore_failed",
-                    QCoreApplication.translate(
-                        "SelectorMessages",
-                        "Не удалось восстановить геометрию окна селектора. Используется "
-                        "геометрия по умолчанию.",
-                    ),
-                    str(exc),
-                )
-                _mark_window_maximized(mw)
-        else:
-            _mark_window_maximized(mw)
 
+        # Restore docks before restoreGeometry can maximize the hidden window.
+        # Otherwise Qt replays the saved corners on first show, undoing setCorner.
         restore_saved_layout = layout_state.version == _LAYOUT_VERSION
         if restore_saved_layout and layout_state.state is not None:
             try:
@@ -698,6 +682,25 @@ def load_window_state(mw):
             )
             service.clear_window_layout_state(keep_geometry=True)
             restore_saved_layout = False
+
+        if layout_state.geometry is not None:
+            try:
+                restored_geometry = mw.restoreGeometry(layout_state.geometry)
+                if restored_geometry is False:
+                    raise ValueError("Qt rejected the saved window geometry.")
+            except Exception as exc:
+                _report_layout_default_fallback(
+                    "geometry_restore_failed",
+                    QCoreApplication.translate(
+                        "SelectorMessages",
+                        "Не удалось восстановить геометрию окна селектора. Используется "
+                        "геометрия по умолчанию.",
+                    ),
+                    str(exc),
+                )
+                _mark_window_maximized(mw)
+        else:
+            _mark_window_maximized(mw)
 
         _apply_dock_sizes(
             mw,

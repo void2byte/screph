@@ -283,34 +283,42 @@ class ApplicationShutdownBarrier(QObject):
                                  if entry.error_code),
         }
 
-    def eventFilter(self, watched, event):
-        # Some borrowed PySide wrappers are unrelated model item types.
-        if not isinstance(watched, QObject) or not isinstance(event, QEvent):
-            return False
-        if (self._confirming and event.type() == QEvent.Type.Close
-                and isinstance(watched, QWidget) and watched.isWindow()
-                and watched is not self._confirmation_notice):
+    def _filter_window_close(self, watched, event):
+        if self._confirming:
             # A queued Close can arrive in the warning's nested event loop.
             # No owner may start irreversible cleanup before the answer.
+            if watched is self._confirmation_notice:
+                return False
             event.ignore()
             return True
-        if (event.type() == QEvent.Type.Close and isinstance(watched, QWidget)
-                and watched.isWindow() and not self._admitting and not self._quitting
-                and not self._confirming):
-            if (self._last_window_exit_enabled and self._is_user_window(watched)
-                    and self._is_last_window(watched)):
-                event.ignore()
-                already_pending = self._pending_close is not None
-                self._pending_close = watched
-                if not already_pending:
-                    QTimer.singleShot(0, self._close_last_window)
-                return True
-            if not self._confirm_tasks(watched):
-                event.ignore()
-                return True
-        if watched is not self.parent() or event.type() != QEvent.Type.Quit:
+        if self._admitting:
             return False
-        if self._admitting or self._quitting or self._confirming:
+        if (self._last_window_exit_enabled and self._is_user_window(watched)
+                and self._is_last_window(watched)):
+            event.ignore()
+            already_pending = self._pending_close is not None
+            self._pending_close = watched
+            if not already_pending:
+                QTimer.singleShot(0, self._close_last_window)
+            return True
+        if not self._confirm_tasks(watched):
+            event.ignore()
+            return True
+        return False
+
+    def eventFilter(self, watched, event):
+        # Foreign wrappers can reach this filter. Only look up the native
+        # parent for application events, never for every child of a window.
+        if not isinstance(event, QEvent):
+            return False
+        if isinstance(watched, QWidget):
+            if self._quitting or event.type() != QEvent.Type.Close or not watched.isWindow():
+                return False
+            return self._filter_window_close(watched, event)
+        if (not isinstance(watched, QCoreApplication) or watched is not self.parent()
+                or event.type() != QEvent.Type.Quit):
+            return False
+        if self._quitting or self._admitting or self._confirming:
             return True
         if not self._resources and not self._task_watches and not self._last_window_exit_enabled:
             return False

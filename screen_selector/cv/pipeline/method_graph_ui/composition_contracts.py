@@ -9,15 +9,47 @@ import uuid
 from collections.abc import Mapping
 
 from ..compiled_values import materialize_compiled_value
-from .models import GraphPortSpec, deserialize_graph_spec, graph_spec_semantic_payload
+from .models import GraphPortSpec, deserialize_graph_spec, graph_spec_semantic_payload, semantic_json_numbers
 from screph_process.messages import translate
 
 COMPOSITION_NODES = ("graph_subgraph", "roi_map", "graph_repeat")
 INPUT_KINDS = ("image", "mask", "contours", "detections", "elements", "text", "values", "bool")
 OUTPUT_KINDS = INPUT_KINDS[:-1]
-DEFINITION_SCHEMA = "screph.cv.graph_definition.v1"
+DEFINITION_SCHEMA = "screph.cv.graph_definition.v2"
 MAX_DEFINITION_DEPTH = 4
 MAX_DEFINITION_NODES = 512
+COMPOSITION_LIMITS = {
+    "timeout_ms": (1, 600000),
+    "max_iterations": (1, 1000),
+    "max_items": (1, 1000),
+    "padding": (0, 4096),
+}
+
+
+def composition_parameters(node_type):
+    from ...methods.core.schema import Choice, ParamDef
+
+    defaults = composition_defaults(node_type)
+    if not defaults:
+        return ()
+    params = []
+    for name, value in defaults.items():
+        if name in COMPOSITION_LIMITS:
+            minimum, maximum = COMPOSITION_LIMITS[name]
+            params.append(ParamDef(name, name, "int", value, min_value=minimum, max_value=maximum))
+        elif name in {"arguments", "stop_condition"}:
+            params.append(ParamDef(name, name, "json", value))
+        elif name in {"kind", "on_error"}:
+            options = INPUT_KINDS if name == "kind" else ("stop", "collect")
+            params.append(ParamDef(name, name, "choice", value, choices=tuple(Choice(k, k) for k in options)))
+        elif name == "name":
+            params.append(ParamDef(name, name, "str", value))
+    return tuple(params)
+
+
+def _valid_limit(name, value):
+    minimum, maximum = COMPOSITION_LIMITS[name]
+    return type(value) is int and minimum <= value <= maximum
 
 
 def composition_defaults(node_type):
@@ -70,7 +102,7 @@ def definition_digest(definition):
         raise ValueError("Graph definition contains an invalid GraphSpec.")
     semantic = {key: definition[key] for key in ("schema", "id", "revision", "inputs", "outputs", "parameters")}
     semantic["graph"] = graph_spec_semantic_payload(graph)
-    return hashlib.sha256(json.dumps(semantic, sort_keys=True, ensure_ascii=False, allow_nan=False,
+    return hashlib.sha256(json.dumps(semantic_json_numbers(semantic), sort_keys=True, ensure_ascii=False, allow_nan=False,
                                      separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
@@ -103,6 +135,22 @@ def copy_definition(definition):
     value, graph = validate_definition(definition)
     return publish_definition(graph, inputs=value["inputs"], outputs=value["outputs"], parameters=value["parameters"],
                               title=value["title"], independent=True)
+
+
+def compile_definition_body(graph, outputs):
+    """Validate the union of the named producers' dependencies as a single plan."""
+    from .compiler import compile_graph_spec
+
+    plan = compile_graph_spec(graph, target_ids=tuple(entry["node_id"] for entry in outputs))
+    if not plan.compatible:
+        raise ValueError("Nested graph is invalid: " + "; ".join(plan.issues))
+    producers = {node.id: node for node in plan.nodes}
+    for entry in outputs:
+        producer = producers.get(entry["node_id"])
+        if producer is None or not any(port.key == entry["port"] and port.kind == entry["kind"]
+                                       for port in producer.outputs):
+            raise ValueError(f'Nested output "{entry["key"]}" does not match the compiled producer.')
+    return plan
 
 
 def validate_definition(definition, *, compile_body=True):
@@ -142,16 +190,14 @@ def validate_definition(definition, *, compile_body=True):
         input_sources.add(source.id)
     if any(node.enabled and node.node_type in {"source_image", "graph_input"} and node.id not in input_sources for node in graph.nodes):
         raise ValueError("Every nested source must be declared in the interface.")
-    sink = nodes.get(graph.output_binding.result_node_id) if graph.output_binding else None
-    if sink is None or not sink.enabled or sink.node_type != "result_output":
-        raise ValueError("Nested graph needs an explicit result output.")
-    output_ports = set()
     for entry in value["outputs"]:
-        if set(entry) != {"key", "label", "kind", "port"} or entry["kind"] not in OUTPUT_KINDS or entry["port"] != entry["kind"] or not isinstance(entry["label"], str):
-            raise ValueError("Nested outputs must bind distinct standard CV result channels.")
-        if entry["port"] in output_ports or not any(edge.enabled and edge.target_node_id == sink.id and edge.target_port_key == entry["port"] for edge in graph.edges):
-            raise ValueError("Nested output is duplicate or not connected to its result.")
-        output_ports.add(entry["port"])
+        if (set(entry) != {"key", "label", "kind", "node_id", "port"} or entry["kind"] not in OUTPUT_KINDS
+                or not all(isinstance(entry[field], str) for field in ("node_id", "port", "label"))):
+            raise ValueError("Invalid nested output declaration.")
+        producer = nodes.get(entry["node_id"])
+        if producer is None or not producer.enabled or not any(
+                port.key == entry["port"] and port.kind == entry["kind"] for port in producer.outputs):
+            raise ValueError(f'Nested output "{entry["key"]}" must address an enabled producer port of the declared kind.')
     parameter_targets = set()
     for entry in value["parameters"]:
         if set(entry) != {"key", "label", "node_id", "parameter"} or not isinstance(entry["label"], str):
@@ -168,10 +214,7 @@ def validate_definition(definition, *, compile_body=True):
     if definition_digest(value) != value["digest"]:
         raise ValueError("Graph definition digest does not match its pinned contents.")
     if compile_body:
-        from .compiler import compile_graph_spec
-        plan = compile_graph_spec(graph)
-        if not plan.compatible:
-            raise ValueError("Nested graph is invalid: " + "; ".join(plan.issues))
+        compile_definition_body(graph, value["outputs"])
     return value, graph
 
 
@@ -187,7 +230,7 @@ def validate_composition_params(node_type, params, *, compile_body=True):
         if values["kind"] not in INPUT_KINDS:
             raise ValueError("Unknown graph input type.")
         return values
-    definition, graph = validate_definition(values["definition"], compile_body=compile_body)
+    definition, graph = validate_definition(values["definition"], compile_body=False)
     if values["binding"] not in ("copy", "reference") or not isinstance(values["arguments"], dict):
         raise ValueError("Choose an independent copy or a pinned reference and valid arguments.")
     keys = {entry["key"] for entry in definition["parameters"]}
@@ -200,7 +243,7 @@ def validate_composition_params(node_type, params, *, compile_body=True):
             if type(replacement) is not type(original) and not (type(original) in (int, float) and type(replacement) in (int, float)):
                 raise ValueError("Graph argument type does not match the exposed parameter.")
             node.params[entry["parameter"]] = replacement
-    if type(values["timeout_ms"]) is not int or not 1 <= values["timeout_ms"] <= 600000:
+    if not _valid_limit("timeout_ms", values["timeout_ms"]):
         raise ValueError("Graph timeout must be 1–600000 milliseconds.")
     if node_type in ("roi_map", "graph_repeat"):
         if [(entry["key"], entry["kind"]) for entry in definition["inputs"] if entry["key"] != "item"] != [("image", "image")]:
@@ -208,12 +251,12 @@ def validate_composition_params(node_type, params, *, compile_body=True):
         if any(entry["key"] == "item" and entry["kind"] != "values" for entry in definition["inputs"]):
             raise ValueError("The item context input must use values.")
     if node_type == "roi_map":
-        if type(values["max_items"]) is not int or not 1 <= values["max_items"] <= 1000:
+        if not _valid_limit("max_items", values["max_items"]):
             raise ValueError("ROI limit must be 1–1000; excessive input is an error, not truncation.")
-        if type(values["padding"]) is not int or not 0 <= values["padding"] <= 4096 or values["on_error"] not in ("stop", "collect"):
+        if not _valid_limit("padding", values["padding"]) or values["on_error"] not in ("stop", "collect"):
             raise ValueError("Choose a valid ROI padding and failure policy.")
     if node_type == "graph_repeat":
-        if type(values["max_iterations"]) is not int or not 1 <= values["max_iterations"] <= 1000:
+        if not _valid_limit("max_iterations", values["max_iterations"]):
             raise ValueError("Iteration limit must be 1–1000.")
         if not any(entry["key"] == "image" and entry["kind"] == "image" for entry in definition["outputs"]):
             raise ValueError("Repeated body requires an image output named image.")
@@ -225,9 +268,7 @@ def validate_composition_params(node_type, params, *, compile_body=True):
             if not any(entry["key"] == "values" and entry["kind"] == "values" for entry in definition["outputs"]):
                 raise ValueError("A stop condition requires a body output named values.")
     if compile_body:
-        from .compiler import compile_graph_spec
-        if not compile_graph_spec(graph).compatible:
-            raise ValueError("Exposed arguments produce an invalid nested graph.")
+        compile_definition_body(graph, definition["outputs"])
     return values
 
 
@@ -256,10 +297,11 @@ def default_definition(node_type="graph_subgraph", *, cv_mode="general"):
             new_graph_edge("source", "image", "edges", "image"), new_graph_edge("edges", "mask", "coverage", "mask"),
             new_graph_edge("coverage", "values", "result", "values"), new_graph_edge("edges", "mask", "result", "mask")],
             output_binding=GraphOutputBinding(result_node_id="result"), cv_mode=cv_mode)
-        outputs = [{"key": kind, "label": label, "kind": kind, "port": kind} for kind, label in (("values", translate(
+        outputs = [{"key": kind, "label": label, "kind": kind, "port": kind, "node_id": producer}
+                   for producer, kind, label in (("coverage", "values", translate(
             "CVMessages",
             "Доля границ",
-        )), ("mask", translate(
+        )), ("edges", "mask", translate(
             "CVMessages",
             "Границы",
         )))]
@@ -268,7 +310,7 @@ def default_definition(node_type="graph_subgraph", *, cv_mode="general"):
         operation = build_graph_node("preprocess_gamma", node_id="gamma", params={"gamma": 1.1}, position=(380, 80), cv_mode=cv_mode)
         graph = GraphSpec(nodes=[source, operation, output], edges=[new_graph_edge("source", "image", "gamma", "image"),
                          new_graph_edge("gamma", "image", "result", "image")], output_binding=GraphOutputBinding(result_node_id="result"), cv_mode=cv_mode)
-        outputs = [{"key": "image", "label": "Изображение", "kind": "image", "port": "image"}]
+        outputs = [{"key": "image", "label": "Изображение", "kind": "image", "node_id": "gamma", "port": "image"}]
         parameters = [{"key": "gamma", "label": translate("CVMessages", "Гамма"), "node_id": "gamma", "parameter": "gamma"}]
     return publish_definition(graph, inputs=[{"key": "image", "label": "Изображение", "kind": "image", "node_id": "source"}],
                               outputs=outputs, parameters=parameters, title=translate(

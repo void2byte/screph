@@ -63,14 +63,14 @@ def test_capture_scope_restores_source_when_presentation_is_cancelled(qtbot, mon
 
 @pytest.mark.parametrize("fail_point", [False, True])
 def test_agent_context_uses_real_details_menu_and_restores_host(qtbot, fail_point):
-    from PySide6.QtWidgets import QLabel, QTabWidget, QVBoxLayout, QWidget
-    from ai_agent.ui.workspace_page_menu import WorkspacePageMenu
+    from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+    from ai_agent.ui.workspace_page_menu import WorkspacePageMenu, WorkspaceTabs
     from application_test_lab.program_overview.agent_context import present_agent_context
 
     window = QWidget()
     qtbot.addWidget(window)
     layout = QVBoxLayout(window)
-    tabs = QTabWidget(window)
+    tabs = WorkspaceTabs(window)
     tabs.addTab(QWidget(), "Chat")
     label = QLabel("Current Canvas and project", window)
     button = WorkspacePageMenu(tabs, (), (label,), window)

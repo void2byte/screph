@@ -313,7 +313,7 @@ def test_agent_can_read_and_explicitly_acknowledge_only_its_own_incident(tmp_pat
 
 
 @pytest.mark.parametrize("interrupt", ["stop", "stale", "order", "watch-stop", "none"])
-def test_observation_stages_share_one_capture_boundary_and_stop(tmp_path, interrupt):
+def test_observation_stages_share_one_capture_boundary_and_stop(tmp_path, interrupt, request):
     from runtime.host_capture.protocol import Binding
     from runtime.host_execution.application import WindowRun
     from runtime.host_execution.protocol import Refused
@@ -342,6 +342,7 @@ def test_observation_stages_share_one_capture_boundary_and_stop(tmp_path, interr
     path = run.directory / "history.sqlite3"
     sequence = ObservationSequence(placement, camera, stages=stages, history_path=path, versions={"demo": "1"},
                                    context={}, checkpoint=run.checkpoint)
+    request.addfinalizer(sequence.close)
     assert sequence.sample(1, timeout=1).reason == "observed"
     later = replace(ref, sequence=2, frame_id="frame-2", captured_at_ns=100 if interrupt == "stale" else 101)
     camera.packet = replace(camera.packet, frame_ref=later)
@@ -427,6 +428,33 @@ def test_frame_view_borrows_pixels_without_padding_or_alpha_and_keeps_source_ide
     assert frame.evidence()["frame_id"] == frame.frame_ref.frame_id
     with pytest.raises(ValueError, match="invalid_bgr_layout"):
         FrameView(replace(camera.packet, pixel_format="rgb8"))
+
+
+def test_frame_view_rechecks_its_owner_even_after_caching_the_checksum():
+    from runtime.program.frames import FrameInvalidated, FrameView
+    from runtime.sources import SourceContractError
+    from runtime.sources.contracts import pixel_owner_valid
+
+    class Buffer(bytes):
+        valid = True
+
+    pixel_owner_valid.register(Buffer, lambda owner: owner.valid)
+    camera = Camera()
+    owner = Buffer(camera.packet.pixels)
+    packet = replace(camera.packet, pixels=memoryview(owner))
+    view = FrameView(packet)
+    assert packet.pixels_valid and view.evidence()["xxh3_128"] == packet.pixel_checksum
+    owner.valid = False
+    assert not packet.pixels_valid
+    with pytest.raises(SourceContractError):
+        replace(packet)
+    with pytest.raises(FrameInvalidated):
+        FrameView(packet)
+    with pytest.raises(FrameInvalidated):
+        _ = view.image
+    with pytest.raises(FrameInvalidated):
+        view.evidence()
+    assert camera.packet.pixels_valid
 
 
 def test_frame_markup_trace_exposes_only_the_current_readers_requests():

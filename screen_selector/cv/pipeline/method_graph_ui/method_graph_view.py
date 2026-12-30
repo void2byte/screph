@@ -34,6 +34,7 @@ from .graph_layout import (
     nearest_free_translation,
 )
 from .validation import analyze_graph_spec
+from .edit_ops import CONNECTION_CYCLE, DUPLICATE_CONNECTION, OCCUPIED_INPUT
 from .comment_frames import CommentFrameSpec, get_comment_frames, update_comment_frame
 from .models import (
     GraphEdgeSpec,
@@ -1185,6 +1186,16 @@ class CVMethodGraphViewWidget(QWidget):
         else:
             QToolTip.hideText()
 
+    def _drag_impact(self, request):
+        previewer = getattr(self._controller, "_preview_connection_drag_impact", None)
+        if callable(previewer):
+            try:
+                return previewer(*request, edge_id=str(self._drag_connection.get("edge_id") or ""),
+                                 reconnect=self._drag_connection.get("mode") == "detach")
+            except Exception:
+                logger.debug("Connection preview unavailable for %s", request, exc_info=True)
+        return None
+
     def _build_drag_preview_tooltip(
         self,
         *,
@@ -1205,6 +1216,26 @@ class CVMethodGraphViewWidget(QWidget):
         target_item = self._node_items.get(str(target_node_id or ""))
         source_title = getattr(getattr(source_item, "node", None), "title", source_node_id) or source_node_id
         target_title = getattr(getattr(target_item, "node", None), "title", target_node_id) or target_node_id
+        incoming = [edge for edge in self._graph_spec.edges
+                    if edge.target_node_id == target_node_id and edge.target_port_key == target_port_key
+                    and edge.id != (self._drag_connection or {}).get("edge_id")]
+        if impact is not None and not impact.ok:
+            if impact.message == DUPLICATE_CONNECTION:
+                return QCoreApplication.translate(
+                    "CVMethodGraphView", "Связь {source}:{port} → {target}:{input} уже существует."
+                ).format(source=source_title, port=source_port_key, target=target_title, input=target_port_key)
+            if impact.message == OCCUPIED_INPUT:
+                edge = next((edge for edge in incoming if edge.enabled), None)
+                if edge is not None:
+                    item = self._node_items.get(edge.source_node_id)
+                    return QCoreApplication.translate(
+                        "CVMethodGraphView", "Вход {target}:{input} занят. Подключён {source}:{port}."
+                    ).format(target=target_title, input=target_port_key,
+                             source=getattr(getattr(item, "node", None), "title", "") or edge.source_node_id,
+                             port=edge.source_port_key)
+            if impact.message == CONNECTION_CYCLE:
+                return QCoreApplication.translate("CVMethodGraphView", "Эта связь создаст цикл в схеме.")
+            return impact.message or QCoreApplication.translate("CVMethodGraphView", "Это соединение недопустимо.")
         lines = [
             QCoreApplication.translate('CVMethodGraphView', "Перетащите, чтобы соединить {source}:{source_port} -> {target}:{target_port}").format(
                 source=source_title,
@@ -1213,8 +1244,13 @@ class CVMethodGraphViewWidget(QWidget):
                 target_port=target_port_key,
             ),
         ]
-        if impact is None or not bool(getattr(impact, "ok", True)):
+        if impact is None:
             return "\n".join(lines)
+        ports = getattr(getattr(target_item, "node", None), "inputs", ())
+        if any(port.key == target_port_key and port.multi_input for port in ports):
+            lines.append(QCoreApplication.translate(
+                "CVMethodGraphView", "Подключений после добавления: {count}. Существующие связи сохранятся."
+            ).format(count=1 + sum(edge.enabled for edge in incoming)))
         warnings = list(getattr(impact, "warnings", ()) or ())
         notes = list(getattr(impact, "notes", ()) or ())
         if warnings:
@@ -1292,25 +1328,10 @@ class CVMethodGraphViewWidget(QWidget):
                     invalid_reason = QCoreApplication.translate('CVMethodGraphView', "Это соединение недопустимо.")
                     preview_mode = "invalid"
                 else:
-                    previewer = getattr(self._controller, "_preview_connection_drag_impact", None)
-                    if callable(previewer):
-                        try:
-                            impact = previewer(
-                                request[0],
-                                request[1],
-                                request[2],
-                                request[3],
-                                edge_id=str(self._drag_connection.get("edge_id") or ""),
-                                reconnect=bool(drag_mode == "detach"),
-                            )
-                        except Exception as exc:
-                            logger.debug(
-                                "method_graph_view: connection impact preview failed target_node_id=%s",
-                                target_node_id,
-                                exc_info=exc,
-                            )
-                            impact = None
-                    if impact is not None and bool(getattr(impact, "has_semantic_changes", False)):
+                    impact = self._drag_impact(request)
+                    if impact is not None and not impact.ok:
+                        preview_mode = "invalid"
+                    elif impact is not None and impact.has_semantic_changes:
                         preview_mode = "warn"
                 logger.debug(
                     "drag preview target node_id=%s hovered_port=%s selected_port=%s exact=%s mode=%s",
@@ -1531,6 +1552,11 @@ class CVMethodGraphViewWidget(QWidget):
             "yes" if request is not None else "no",
             drag_mode,
         )
+        if request is not None:
+            impact = self._drag_impact(request)
+            if impact is not None and not impact.ok:
+                self._controller.set_status_message(self._build_drag_preview_tooltip(request=request, impact=impact))
+                request = None
         self._cancel_connection_drag()
         if request is not None and drag_mode == "detach" and edge_id:
             self.connectionReconnectRequested.emit(edge_id, *request)

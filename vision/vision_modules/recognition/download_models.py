@@ -116,16 +116,16 @@ def main():
     Main function for running the script from the command line.
     """
     parser = argparse.ArgumentParser(
-        description="Загрузка моделей YOLO для распознавания элементов UI"
+        description="Download YOLO models for UI element detection"
     )
     parser.add_argument(
-        "--model", type=str, default="yolov5s", help="Название модели для загрузки"
+        "--model", type=str, default="yolov5s", help="Name of the model to download"
     )
-    parser.add_argument("--save-dir", type=str, help="Директория для сохранения модели")
+    parser.add_argument("--save-dir", type=str, help="Directory to save the model in")
     parser.add_argument(
         "--ui-model",
         action="store_true",
-        help="Создать модель для распознавания элементов UI",
+        help="Create a model for UI element detection",
     )
 
     args = parser.parse_args()

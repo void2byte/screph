@@ -164,14 +164,12 @@ def test_free_task_search_prepare_confirm_delete_and_undo(commands):
     assert "2" not in state.canvas.elements_cache
 
 
-@pytest.mark.parametrize("change", ["geometry", "source", "replacement", "lock"])
+@pytest.mark.parametrize("change", ["geometry", "replacement", "lock"])
 def test_review_rejects_stale_project_and_consumes_token(commands, change):
     query = _small_query(commands.service)
     token, _ = commands.service.prepare(query["query_ref"], "delete", {})
     if change == "geometry":
         commands.canvas.elements_cache["2"].name = "changed"
-    elif change == "source":
-        commands.canvas._source_revision += 1
     elif change == "replacement":
         from copy import deepcopy
         commands.canvas.elements_cache["2"] = deepcopy(commands.canvas.elements_cache["2"])
@@ -253,22 +251,19 @@ def test_query_page_rejects_query_ref_from_another_turn(commands):
 
 
 @pytest.mark.parametrize(("change", "code"), [
-    ("source", "agent.canvas.turn_stale"),
     ("history", "agent.canvas.turn_stale"),
     # A read compares the project identity; the query's own exact revision
     # still refuses content changed outside the history.
     ("name", "agent.canvas.stale_query"),
 ])
-def test_query_page_rejects_stale_turn_after_name_or_source_change(commands, change, code):
+def test_query_page_rejects_stale_turn_after_a_change(commands, change, code):
     session = commands.runtime.create_tool_session(commands.request, commands.context)
     first = session.invoke("canvas.query_elements", {})
     query_ref = first.payload["output"]["query_ref"]
     if change == "name":
         commands.canvas.elements_cache["2"].name = "Changed while reading pages"
-    elif change == "history":
-        commands.history._project_generation += 1
     else:
-        commands.canvas._source_revision += 1
+        commands.history._project_generation += 1
 
     blocked = session.invoke(
         "canvas.read_query_page", {"query_ref": query_ref, "offset": 0}
@@ -516,7 +511,7 @@ def test_a_read_restates_the_project_once_and_a_capture_read_not_at_all(commands
     assert len(seen) >= count  # a preparation compares the whole content
 
 
-def test_selector_source_guard_remains_active_after_switching_to_capture(commands):
+def test_the_project_guard_stays_after_switching_to_capture_and_another_frame_does_not_matter(commands):
     from screen_selector.capture.domain.frame_manager import FrameManager
     from tests.test_ai_agent_capture_memory import binding_for
 
@@ -524,7 +519,9 @@ def test_selector_source_guard_remains_active_after_switching_to_capture(command
     session = commands.runtime.create_tool_session(commands.request, commands.context)
     assert session.invoke("agent.use_competence", {"competence": "capture"}).payload["status"] == "applied"
     assert session.invoke("capture.explain_state", {}).payload["status"] == "applied"
-    commands.canvas._source_revision += 1
+    commands.canvas._source_revision += 1  # the person looks at another frame
+    assert session.invoke("capture.explain_state", {}).payload["status"] == "applied"
+    commands.history._project_generation += 1
     result = session.invoke("capture.explain_state", {})
     assert result.payload["status"] == "blocked"
     assert result.payload["error_code"] == "agent.canvas.turn_stale"

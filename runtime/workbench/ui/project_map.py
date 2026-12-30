@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 
 from application_plugins.window_kinds import mark_window
 from runtime.program.control import ProgramControl
-from runtime.program.history import HistoryView
+from runtime.program.history import ActivityReader, HistoryView
 from ..activity import ProjectLink, read_activity
 from .activity_details import ActivityDetails
 from .observed_frame import ObservedFrame, verified_image
@@ -43,6 +43,37 @@ def _column(parent):
     return layout
 
 
+class _MapJobs:
+    """Serialize map work and reader disposal on one thread, even on parent destruction."""
+
+    def __init__(self, source):
+        self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="project-map")
+        self._pending = []
+        self.reader = ActivityReader(source) if source is not None else None
+
+    def submit(self, fn, *args, **kwargs):
+        self._pending = [job for job in self._pending if not job.done()]
+        job = self._pool.submit(fn, *args, **kwargs)
+        self._pending.append(job)
+        return job
+
+    def set_source(self, source):
+        if self.reader is not None:
+            # Cleanup must survive cancellation of queued reads, images and catalogs.
+            self._pool.submit(self.reader.close)
+        self.reader = ActivityReader(source) if source is not None else None
+
+    def close(self):
+        if self._pool is None:
+            return
+        for job in self._pending:
+            job.cancel()
+        self._pending.clear()
+        self.set_source(None)
+        self._pool.shutdown(wait=False)
+        self._pool = None
+
+
 class ProjectMapWindow(QMainWindow):
     """Pass a control only to a dedicated view of the same run."""
 
@@ -58,13 +89,13 @@ class ProjectMapWindow(QMainWindow):
         self.control, self.project = control, project
         self._frame_provider, self._picture_job = frame_provider, None
         self._picture_key, self._image = None, QImage()
-        self._source, self.activity = source, None
+        self.activity = None
         self._before, self._step, self._pages = None, None, []
         self._version = 0
         self._job = self._catalog_job = self._catalog = None
-        self._stage, self._cursor = 0, None
-        self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="project-map")
-        self.destroyed.connect(lambda *_, pool=self._pool: pool.shutdown(wait=False, cancel_futures=True))
+        self._stage, self._refresh = 0, True
+        self._jobs = _MapJobs(source)
+        self.destroyed.connect(lambda *_, jobs=self._jobs: jobs.close())
         self._build()
         self.retranslate_ui()
         self._timer = QTimer(self)
@@ -216,9 +247,11 @@ class ProjectMapWindow(QMainWindow):
     def open_history(self, path: Path):
         if self.control is not None:
             raise ValueError("program.control_bound")
-        self._source, self.activity, self._catalog = Path(path), None, None
+        self._jobs.set_source(Path(path))
+        self.activity, self._catalog = None, None
         self._step, self._before, self._pages = None, None, []
-        self.follow.setChecked(True)
+        with QSignalBlocker(self.follow):
+            self.follow.setChecked(True)
         self._render()
         self._reload()
 
@@ -253,7 +286,7 @@ class ProjectMapWindow(QMainWindow):
 
     def _reload(self):
         self._version += 1
-        self._cursor = None
+        self._refresh = True
         self._tick()
 
     def _tick(self):
@@ -271,7 +304,7 @@ class ProjectMapWindow(QMainWindow):
         if self._catalog_job and self._catalog_job[0].done():
             future, scope, source = self._catalog_job
             self._catalog_job = None
-            if self.activity and self.activity.scope == scope and self._source is source:
+            if self.activity and self.activity.scope == scope and self._jobs.reader is source:
                 try:
                     self._catalog = future.result()
                     self._render_elements()
@@ -292,20 +325,20 @@ class ProjectMapWindow(QMainWindow):
                         if not self.activity or self.activity.scope != activity.scope:
                             self._catalog = None
                         self.activity = activity
-                        self._source = activity.view
-                        self._cursor = activity.page["seq"]
+                        self._refresh = False
                         if not self.follow.isChecked() and self._step is None:
                             self._step = activity.step_id
                         self.message.clear()
                         self._render()
                 except Exception:
-                    self.activity, self._catalog, self._source = None, None, None
+                    self._jobs.set_source(None)
+                    self.activity, self._catalog = None, None
                     self._render()
                     self.message.setText(self.tr("Не удалось прочитать журнал. Проверьте его целостность и версию."))
                 return
-        if self._source:
-            self._job = (self._pool.submit(read_activity, self._source, step_id=self._step,
-                                           before=self._before, unchanged_since=self._cursor), self._version)
+        if self._jobs.reader is not None:
+            self._job = (self._jobs.submit(read_activity, self._jobs.reader, step_id=self._step,
+                                           before=self._before, refresh=self._refresh), self._version)
 
     def _permit(self, action):
         action(self._displayed)
@@ -339,13 +372,13 @@ class ProjectMapWindow(QMainWindow):
                 self.after.setChecked(False)
         self.headline.setText(self.tr("Выберите журнал запуска, чтобы увидеть его шаги.") if not a else
                               self.tr("Запуск {run}  ·  Событий {n}  ·  {access}").format(
-                                  run=a.view.run_id[:12], n=a.page["seq"],
+                                  run=a.run_id[:12], n=a.page["seq"],
                                   access=self.tr("Управление") if self.control else self.tr("Только просмотр")))
-        self.headline.setToolTip(a.view.run_id if a else "")
-        self.refresh.setEnabled(self._source is not None)
+        self.headline.setToolTip(a.run_id if a else "")
+        self.refresh.setEnabled(self._jobs.reader is not None)
         self.older.setEnabled(bool(a and a.page["older"]))
         self.newer.setEnabled(bool(self._pages))
-        self.follow.setEnabled(self._source is not None)
+        self.follow.setEnabled(self._jobs.reader is not None)
         labels = self.details.labels(a) if a else ["—"] * 6
         for index, title in enumerate(self.details.titles()):
             node = self.stages.button(index)
@@ -434,12 +467,12 @@ class ProjectMapWindow(QMainWindow):
     def _load_image(self, provider, frame):
         if self._picture_job:
             self._picture_job[0].cancel()
-        self._picture_job = self._pool.submit(verified_image, provider, frame), self._picture_key
+        self._picture_job = self._jobs.submit(verified_image, provider, frame), self._picture_key
 
     def _display_frame(self):
         observation = self._observation()
         frame = observation.get("frame")
-        key = (self.activity.view.run_id, self.activity.step_id, frame["xxh3_128"]) if frame else None
+        key = (self.activity.run_id, self.activity.step_id, frame["xxh3_128"]) if frame else None
         if key != self._picture_key:
             self._picture_key, self._image = key, QImage()
             if frame and self._frame_provider:
@@ -466,7 +499,7 @@ class ProjectMapWindow(QMainWindow):
             self._render_elements()
         else:
             scope = self.activity.scope
-            self._catalog_job = (self._pool.submit(self.project.catalog, *scope), scope, self._source)
+            self._catalog_job = (self._jobs.submit(self.project.catalog, *scope), scope, self._jobs.reader)
             self._actions()
 
     def _reveal(self):
@@ -475,5 +508,5 @@ class ProjectMapWindow(QMainWindow):
 
     def closeEvent(self, event):
         self._timer.stop()
-        self._pool.shutdown(wait=False, cancel_futures=True)
+        self._jobs.close()
         super().closeEvent(event)

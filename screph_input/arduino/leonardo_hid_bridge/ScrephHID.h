@@ -36,13 +36,14 @@ public:
 
     bool pressKey(uint16_t arduinoKey);
     bool releaseKey(uint16_t arduinoKey);
-    void releaseAllKeys();
+    bool releaseAllKeys();
 
-    void moveMouse(int8_t x, int8_t y, int8_t wheel = 0);
-    void pressMouse(uint8_t buttons);
-    void releaseMouse(uint8_t buttons);
-    void releaseAllMouse();
-    void releaseAllInput();
+    bool moveMouse(int8_t x, int8_t y, int8_t wheel = 0);
+    bool pressMouse(uint8_t buttons);
+    bool releaseMouse(uint8_t buttons);
+    bool releaseAllMouse();
+    bool releaseAllInput();
+    bool needsRelease() const { return keyboardPending || mousePending; }
     bool hasActiveInput() const;
 
 protected:
@@ -53,8 +54,8 @@ protected:
 
 private:
     bool translateArduinoKey(uint16_t arduinoKey, uint8_t &usage, uint8_t &modifier);
-    void sendKeyboardReport();
-    void sendMouseReport(int8_t x, int8_t y, int8_t wheel);
+    bool sendKeyboardReport();
+    bool sendMouseReport(int8_t x, int8_t y, int8_t wheel);
 
 #if SCREPH_FEATURE_CONTROL
     uint8_t inputEndpoint() const { return pluggedEndpoint; }
@@ -83,6 +84,9 @@ private:
     uint8_t keyboardIdle;
     uint8_t mouseIdle;
     uint8_t keyboardLeds;
+    // The host may still see a held key or button after a failed release.
+    bool keyboardPending = false;
+    bool mousePending = false;
 #if SCREPH_FEATURE_CONTROL
     uint8_t featureRequest[SCREPH_CONTROL_REPORT_SIZE];
     uint8_t featureResponse[SCREPH_CONTROL_REPORT_SIZE];

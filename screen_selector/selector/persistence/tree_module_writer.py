@@ -6,7 +6,6 @@ import json
 import keyword
 import logging
 import re
-import shutil
 import uuid
 from functools import lru_cache
 from pathlib import Path
@@ -14,17 +13,20 @@ from typing import Any, Dict, Iterable
 
 from jsonschema import Draft202012Validator, ValidationError
 
-from project_core.paths import ArtifactPathError, ArtifactRefError
+from project_core.paths import ArtifactPathError, ArtifactRefError, MAX_ARTIFACT_SEGMENT_LENGTH
 from project_core.storage import ArtifactStore
 from screen_selector.selector.persistence.serializers import (
     PROJECT_JSON_ROLE_TREE_MODULE,
 )
 from screen_selector.selector.persistence.tree_module_models import (
+    TreeModuleError,
     TreeModuleValidationError,
     TreeModuleWriteError,
     TreeModuleWriteResult,
 )
+from screen_selector.selector.persistence.tree_module_files import TreeModuleFiles
 from screph_process.messages import translate
+from utils.file_publication import write_text_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -53,38 +55,36 @@ class TreeModuleWriter:
         self.project_json_path = Path(raw_project_path).resolve()
         self.project_dir = self.project_json_path.parent
         self.artifact_root_ref = str(artifact_root_ref or "").strip()
-        self.artifact_root_path = (self.project_dir / self.artifact_root_ref).resolve()
-        self.modules_root = (self.artifact_root_path / "modules").resolve()
+        self.modules_root = self.project_dir / self.artifact_root_ref / "modules"
 
     def write(
         self,
         *,
         module_slug: str,
         payload: Dict[str, Any],
+        files: TreeModuleFiles | None = None,
     ) -> TreeModuleWriteResult:
+        if files is None:
+            files = TreeModuleFiles(self.project_dir, self.artifact_root_ref)
         try:
             slug = sanitize_module_slug(module_slug)
-            self._validate_path_inside_project(self.modules_root)
-            module_dir = (self.modules_root / slug).resolve()
-            self._validate_path_inside_project(module_dir)
-            module_dir.mkdir(parents=True, exist_ok=True)
+            module_dir = self.modules_root / slug
             module_json_path = module_dir / "module.json"
             module_payload = copy.deepcopy(payload)
             self.validate_payload(module_payload)
-            self._materialize_assets_if_needed(module_dir, module_payload)
+            self._materialize_assets_if_needed(module_dir, module_payload, files)
             self.validate_payload(module_payload)
-            self._write_json_atomic(module_json_path, module_payload)
+            files.write(module_json_path, self._json_text(module_payload).encode("utf-8"))
             self.validate_payload(
                 json.loads(module_json_path.read_text(encoding="utf-8"))
             )
             module = dict(module_payload.get("module") or {})
             class_name = _python_class_name(str(module.get("class_name") or ""))
             class_file_path = module_dir / f"{class_name}.py"
-            self._write_class_stub(class_file_path, class_name)
-            self._write_readme(
+            files.write(class_file_path, self._class_stub(class_name).encode("utf-8"))
+            files.write(
                 module_dir / "README.md",
-                module_payload,
-                class_file_path.name,
+                self._readme(module_payload, class_file_path.name).encode("utf-8"),
             )
             module_dir_ref = _rel_posix(module_dir, self.project_dir)
             module_json_ref = _rel_posix(module_json_path, self.project_dir)
@@ -125,20 +125,20 @@ class TreeModuleWriter:
                 class_file_ref=class_file_ref,
                 registry_entry=registry_entry,
             )
-        except (TreeModuleValidationError, TreeModuleWriteError) as exc:
-            logger.error("Tree module write failed: %s", exc, exc_info=True)
-            return TreeModuleWriteResult(
-                ok=False,
-                error=str(exc),
-                user_message=getattr(exc, "user_message", str(exc)),
-                details=getattr(exc, "details", {}),
-            )
         except Exception as exc:
-            logger.exception("Unexpected tree module write failure")
+            logger.exception("Tree module write failed")
+            conflicts = files.rollback()
+            details = dict(exc.details) if isinstance(exc, TreeModuleError) else {}
+            if conflicts:
+                details["rollback_conflicts"] = conflicts
             return TreeModuleWriteResult(
                 ok=False,
                 error=str(exc),
-                user_message=translate("SelectorMessages", "Не удалось записать модуль дерева."),
+                user_message=(
+                    exc.user_message if isinstance(exc, TreeModuleError)
+                    else translate("SelectorMessages", "Не удалось записать модуль дерева.")
+                ),
+                details=details,
             )
 
     @classmethod
@@ -186,51 +186,17 @@ class TreeModuleWriter:
         schema = json.loads(schema_path.read_text(encoding="utf-8"))
         return Draft202012Validator(schema)
 
-    def _validate_path_inside_project(self, path: Path) -> None:
-        try:
-            path.resolve().relative_to(self.project_dir.resolve())
-        except ValueError as exc:
-            raise TreeModuleWriteError(
-                f"Tree module path escapes project directory: {path}",
-                user_message=translate(
-                    "SelectorMessages",
-                    "Путь модуля выходит за пределы папки проекта.",
-                ),
-                details={"path": str(path)},
-            ) from exc
-
     @staticmethod
-    def _write_json_atomic(path: Path, payload: Dict[str, Any]) -> None:
-        tmp_path = path.with_name(f"{path.name}.tmp")
-        try:
-            raw = json.dumps(
-                payload,
-                ensure_ascii=False,
-                indent=2,
-                sort_keys=True,
-                allow_nan=False,
-            )
-            tmp_path.write_text(raw + "\n", encoding="utf-8")
-            tmp_path.replace(path)
-        except Exception as exc:
-            try:
-                if tmp_path.exists():
-                    tmp_path.unlink()
-            except Exception:
-                logger.debug("Could not remove temp tree module file", exc_info=True)
-            raise TreeModuleWriteError(
-                f"Could not write tree module JSON: {exc}",
-                user_message=translate(
-                    "SelectorMessages",
-                    "Не удалось записать JSON модуля дерева.",
-                ),
-                details={"path": str(path)},
-            ) from exc
+    def _json_text(payload: Dict[str, Any]) -> str:
+        return json.dumps(
+            payload, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False,
+        ) + "\n"
 
     def _materialize_assets_if_needed(
         self,
         module_dir: Path,
         payload: Dict[str, Any],
+        files: TreeModuleFiles,
     ) -> None:
         slice_policy = dict(payload.get("slice_policy") or {})
         asset_mode = str(slice_policy.get("asset_mode") or "refs_only")
@@ -258,7 +224,6 @@ class TreeModuleWriter:
                 ),
             )
         target_dir = module_dir / "assets"
-        target_dir.mkdir(parents=True, exist_ok=True)
         for index, asset in enumerate(assets):
             if not isinstance(asset, dict):
                 raise TreeModuleWriteError(
@@ -270,11 +235,11 @@ class TreeModuleWriter:
                     details={"asset_index": index},
                 )
             source_path = self._resolve_project_asset_path(asset)
-            digest = hashlib.sha256(source_path.read_bytes()).hexdigest()
+            data = source_path.read_bytes()
+            digest = hashlib.sha256(data).hexdigest()
             target_name = f"{digest[:12]}_{_safe_filename(source_path.name)}"
-            target_path = (target_dir / target_name).resolve()
-            self._validate_path_inside_project(target_path)
-            shutil.copy2(source_path, target_path)
+            target_path = target_dir / target_name[:MAX_ARTIFACT_SEGMENT_LENGTH]
+            files.write(target_path, data)
             asset["self_contained"] = True
             asset["module_asset_ref"] = _rel_posix(target_path, self.project_dir)
             asset["module_asset_sha256"] = digest
@@ -313,8 +278,8 @@ class TreeModuleWriter:
         return source_path
 
     @staticmethod
-    def _write_class_stub(path: Path, class_name: str) -> None:
-        raw = f'''from __future__ import annotations
+    def _class_stub(class_name: str) -> str:
+        return f'''from __future__ import annotations
 
 import json
 from pathlib import Path
@@ -354,14 +319,12 @@ class {class_name}:
             if isinstance(item, dict)
         ]
 '''
-        path.write_text(raw, encoding="utf-8")
 
     @staticmethod
-    def _write_readme(
-        path: Path,
+    def _readme(
         payload: Dict[str, Any],
         class_file_name: str,
-    ) -> None:
+    ) -> str:
         module = dict(payload.get("module") or {})
         lines = [
             f"# {module.get('name') or module.get('class_name') or 'Tree Module'}",
@@ -374,7 +337,7 @@ class {class_name}:
             f"- Tree hash: `{module.get('tree_hash') or ''}`",
             "",
         ]
-        path.write_text("\n".join(lines), encoding="utf-8")
+        return "\n".join(lines)
 
 
 def follow_copied_modules(
@@ -419,7 +382,7 @@ def follow_copied_modules(
                 # Opening the project reports such a module to the user.
                 logger.warning("Tree module JSON cannot be decoded: %s", path)
             else:
-                TreeModuleWriter._write_json_atomic(path, followed(payload))
+                write_text_atomic(path, TreeModuleWriter._json_text(followed(payload)), overwrite=True)
         result.append(current)
     return result
 
@@ -446,7 +409,7 @@ def sanitize_module_slug(value: str) -> str:
             f"Reserved tree module slug: {raw}",
             user_message=translate("SelectorMessages", "Имя папки модуля зарезервировано Windows."),
         )
-    return raw[:80]
+    return raw[:80].rstrip("-_")
 
 
 def _python_class_name(value: str) -> str:

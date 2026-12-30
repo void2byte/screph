@@ -248,20 +248,20 @@ def test_canvas_revision_serializes_each_object_once(relations, monkeypatch):  #
     element = next(iter(canvas.elements_cache.values()))
     element.name = "renamed"
     renamed = elements.capture_turn_revision()
-    assert renamed.digest != first.digest and renamed.markup_digest != first.markup_digest
+    assert renamed.digest != first.digest
     changed = {key for key, value in renamed.state_parts if dict(first.state_parts)[key] != value}
     assert changed == {"objects"}
 
 
-def test_canvas_revision_separates_the_source_from_the_markup(relations, monkeypatch):  # noqa: F811
+def test_canvas_revision_does_not_depend_on_the_shown_frame(relations, monkeypatch):  # noqa: F811
     canvas, _history, elements, *_ = relations
     before = elements.capture_turn_revision()
     monkeypatch.setattr(canvas, "geometry_source_revision_token", lambda: "another-source")
 
     after = elements.capture_turn_revision()
 
-    assert after.digest != before.digest
-    assert after.markup_digest == before.markup_digest
+    assert after.matches(before)
+    assert after.shown_frame != before.shown_frame
 
 
 def test_readers_of_one_scope_share_one_canvas_revision(relations, monkeypatch):  # noqa: F811

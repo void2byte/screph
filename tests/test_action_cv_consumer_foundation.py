@@ -250,37 +250,7 @@ def test_reader_reports_ram_frames_without_durable_paths(tmp_path):
 
 
 def test_reader_reads_automation_context_when_top_level_sidecars_are_absent(tmp_path):
-    image_path = tmp_path / "automation_context" / "frames" / "frame.png"
-    image_path.parent.mkdir(parents=True)
-    image_path.write_bytes(b"present")
-    raw_dir = tmp_path / "automation_context" / "raw"
-    raw_dir.mkdir()
-    _write_json(
-        tmp_path / "automation_context" / "manifest.json",
-        {
-            "schema_version": 1,
-            "artifacts": {
-                "raw_events": "raw/events_000001.jsonl",
-                "frame_index": "frames/frame_index.jsonl",
-            },
-        },
-    )
-    _write_jsonl(
-        raw_dir / "events_000001.jsonl",
-        [
-            {
-                "event_id": "evt_000001",
-                "action_id": "act_000001",
-                "type": "key_down",
-                "key": "A",
-                "time_ms": 42,
-            }
-        ],
-    )
-    _write_jsonl(
-        tmp_path / "automation_context" / "frames" / "frame_index.jsonl",
-        [_frame_row("action", 0, image_path, event_type="key_down")],
-    )
+    _session_with_automation_context(tmp_path)
 
     result = ActionBundleReader(
         tmp_path,
@@ -350,22 +320,7 @@ def test_reader_reconstructs_events_from_task_trace_when_raw_events_disabled(tmp
 
 
 def test_reader_requires_current_top_level_sidecars_by_default(tmp_path):
-    raw_dir = tmp_path / "automation_context" / "raw"
-    frames_dir = tmp_path / "automation_context" / "frames"
-    raw_dir.mkdir(parents=True)
-    frames_dir.mkdir(parents=True)
-    _write_json(
-        tmp_path / "automation_context" / "manifest.json",
-        {
-            "schema_version": 1,
-            "artifacts": {
-                "raw_events": "raw/events_000001.jsonl",
-                "frame_index": "frames/frame_index.jsonl",
-            },
-        },
-    )
-    _write_jsonl(raw_dir / "events_000001.jsonl", [])
-    _write_jsonl(frames_dir / "frame_index.jsonl", [])
+    _session_with_automation_context(tmp_path)
 
     result = ActionBundleReader(tmp_path).read()
 
@@ -525,69 +480,35 @@ def test_cli_json_dry_run_outputs_summary_without_writing(tmp_path, capsys):
     assert not (tmp_path / "action_cv").exists()
 
 
-@pytest.mark.parametrize(
-    "legacy_flag",
-    ["--import-legacy-automation-context", "--legacy-input"],
-)
-def test_cli_accepts_explicit_legacy_automation_import_aliases(
-    tmp_path,
-    capsys,
-    legacy_flag,
+@pytest.mark.parametrize("flag", ["--legacy-input", "--leg", "--import-legacy"])
+def test_cli_rejects_removed_or_abbreviated_import_flags_before_write(
+    tmp_path, capsys, flag
 ):
-    image_path = tmp_path / "automation_context" / "frames" / "frame.png"
-    image_path.parent.mkdir(parents=True)
-    image_path.write_bytes(b"legacy-frame")
-    raw_dir = tmp_path / "automation_context" / "raw"
-    raw_dir.mkdir()
-    _write_json(
-        tmp_path / "automation_context" / "manifest.json",
-        {
-            "schema_version": 1,
-            "artifacts": {
-                "raw_events": "raw/events_000001.jsonl",
-                "frame_index": "frames/frame_index.jsonl",
-            },
-        },
-    )
-    _write_jsonl(
-        raw_dir / "events_000001.jsonl",
-        [
-            {
-                "event_id": "evt_000001",
-                "action_id": "act_000001",
-                "type": "key_down",
-                "key": "A",
-                "time_ms": 42,
-            }
-        ],
-    )
-    _write_jsonl(
-        tmp_path / "automation_context" / "frames" / "frame_index.jsonl",
-        [_frame_row("action", 0, image_path, event_type="key_down")],
-    )
+    with pytest.raises(SystemExit) as exc:
+        action_cv_cli_main([str(tmp_path), "--write", flag])
 
-    exit_code = action_cv_cli_main([str(tmp_path), legacy_flag, "--json"])
-    payload = json.loads(capsys.readouterr().out)
+    assert exc.value.code == 2
+    assert flag in capsys.readouterr().err
+    assert not (tmp_path / "action_cv").exists()
 
-    assert exit_code == 0
-    assert payload["stats"]["actions_total"] == 1
-    assert payload["source_paths"]["automation_manifest"] == (
+
+def test_cli_requires_explicit_automation_context_import(tmp_path, capsys):
+    _session_with_automation_context(tmp_path)
+    args = [str(tmp_path), "--json", "--fail-on-error"]
+
+    assert action_cv_cli_main(args) == 1
+    default = json.loads(capsys.readouterr().out)
+    assert default["stats"]["actions_total"] == 0
+    assert "automation_manifest" not in default["source_paths"]
+
+    assert action_cv_cli_main([*args, "--import-legacy-automation-context"]) == 0
+    imported = json.loads(capsys.readouterr().out)
+    assert imported["stats"]["actions_total"] == 1
+    assert imported["source_paths"]["automation_manifest"] == (
         "automation_context/manifest.json"
     )
-    diagnostic_codes = {item["code"] for item in payload["diagnostics"]}
-    if legacy_flag == "--legacy-input":
-        assert "deprecated_cli_alias_used" in diagnostic_codes
-        diagnostic = next(
-            item
-            for item in payload["diagnostics"]
-            if item["code"] == "deprecated_cli_alias_used"
-        )
-        assert diagnostic["details"]["canonical"] == (
-            "--import-legacy-automation-context"
-        )
-        assert diagnostic["details"]["remove_after_schema_version"] == "0.2.0"
-    else:
-        assert "deprecated_cli_alias_used" not in diagnostic_codes
+    assert imported["materializations"][0]["status"] == "would_copy"
+    assert not (tmp_path / "action_cv").exists()
 
 
 def test_deterministic_runner_writes_candidates_overlay_and_run_artifacts(tmp_path):
@@ -3027,6 +2948,40 @@ class _FakeConsumerCommandPanel:
 
     def set_consumer_command_result(self, payload):
         self.consumer_command_results.append(dict(payload or {}))
+
+
+def _session_with_automation_context(tmp_path):
+    image_path = tmp_path / "automation_context" / "frames" / "frame.png"
+    image_path.parent.mkdir(parents=True)
+    image_path.write_bytes(b"present")
+    raw_dir = tmp_path / "automation_context" / "raw"
+    raw_dir.mkdir()
+    _write_json(
+        tmp_path / "automation_context" / "manifest.json",
+        {
+            "schema_version": 1,
+            "artifacts": {
+                "raw_events": "raw/events_000001.jsonl",
+                "frame_index": "frames/frame_index.jsonl",
+            },
+        },
+    )
+    _write_jsonl(
+        raw_dir / "events_000001.jsonl",
+        [
+            {
+                "event_id": "evt_000001",
+                "action_id": "act_000001",
+                "type": "key_down",
+                "key": "A",
+                "time_ms": 42,
+            }
+        ],
+    )
+    _write_jsonl(
+        tmp_path / "automation_context" / "frames" / "frame_index.jsonl",
+        [_frame_row("action", 0, image_path, event_type="key_down")],
+    )
 
 
 def _session_with_single_action(tmp_path):

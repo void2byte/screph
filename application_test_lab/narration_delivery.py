@@ -68,7 +68,7 @@ def clip_entry(text, clips):
     from .narration import normalized_text, text_key
     entry = clips.get(text_key(text))
     if not isinstance(entry, dict) or normalized_text(entry.get("text", "")) != normalized_text(text):
-        raise RuntimeError(f"Нет готовой озвучки для описания: {text[:120]}")
+        raise RuntimeError(f"No prepared narration for description: {text[:120]}")
     filename, digest = entry.get("file"), entry.get("sha256")
     if (not isinstance(filename, str) or not filename or Path(filename).name != filename
             or "/" in filename or "\\" in filename or ":" in filename
@@ -140,7 +140,7 @@ def prepare_narration(*, resource_root=None, asset_root=None, destination=None, 
         if not verified(path, entry):
             origin = descriptor.get("base_url")
             if not isinstance(origin, str) or not origin.strip():
-                raise RuntimeError(f"Источник загрузки готовой озвучки не настроен ({locale}). Подготовьте материалы или настройте поставку озвучки.")
+                raise RuntimeError(f"No narration download source is configured for this locale ({locale}). Prepare the assets or configure narration delivery.")
             assert_supported_download_url(origin, allow_file_url=allow_file_url, label="Narration origin")
             if urlsplit(origin).query or urlsplit(origin).fragment:
                 raise ValueError("Narration origin must be a directory URL without query or fragment")

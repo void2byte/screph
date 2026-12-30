@@ -435,7 +435,7 @@ def test_showing_an_object_goes_to_its_frame_and_changes_nothing(stage):
     undo = window.project_undo_service
 
     def project():
-        return (ElementCommandService(canvas).capture_turn_revision().markup_digest, undo.navigation_revision,
+        return (ElementCommandService(canvas).capture_turn_revision().digest, undo.navigation_revision,
                 undo.stack.count(), undo.is_clean, sorted(canvas.hidden_element_ids))
 
     before = project()

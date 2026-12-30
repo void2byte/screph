@@ -1,18 +1,23 @@
 from __future__ import annotations
 
-from tests.platform_action_helpers import apply_previewed
-
 from types import SimpleNamespace
 
 import pytest
+from PySide6.QtGui import QPixmap
 
 from ai_agent import AIAgentRuntime, AgentContextSnapshot
 from ai_agent.action_registry import build_default_action_registry
 from ai_agent.adapters.tree_modules import TreeModulesAgentAdapter
 from ai_agent.contracts import ActionRequest, ActionStatus
-
-
+from screen_selector.selector.application.undo.project_undo_service import ProjectUndoService
+from screen_selector.selector.domain.models import ScreenElement
+from tests.platform_action_helpers import apply_previewed
 from tests.settings_test_double import MutableSettingsTestDouble
+from tests.test_selector_canvas_selection_area_multi_selection import _make_controller
+
+_LOGIN_ROOT_ID = "1"
+_NEW_ROOT_ID = "2"
+
 
 class _Settings(MutableSettingsTestDouble):
     def get_setting(self, _key, default=None, **_kwargs):
@@ -21,29 +26,35 @@ class _Settings(MutableSettingsTestDouble):
         return default
 
 
-def _canvas(tmp_path):
+@pytest.fixture
+def canvas(tmp_path, qtbot):
+    controller, view, login, _ = _make_controller()
+    qtbot.addWidget(view)
+    controller.main_window_logic.project_undo_service = ProjectUndoService(project_generation=0)
+    controller.image_source = QPixmap(100, 100)
+    controller.data_manager = SimpleNamespace(trigger_auto_save=lambda: None)
+    assert login.id == _LOGIN_ROOT_ID
+    element = ScreenElement(50, 5, 90, 40, id=_NEW_ROOT_ID, uuid_val="root_key")
+    element.properties["geometry_source_revision"] = controller.geometry_source_revision_token()
+    assert controller.graph_manager.add_element(element) == _NEW_ROOT_ID
     project = tmp_path / "project"
     project.mkdir()
     project_json = project / "project.json"
     project_json.write_text('{"json_role":"canonical_project"}', encoding="utf-8")
-    return SimpleNamespace(
-        current_project_file_path=str(project_json),
-        data_manager=object(),
-        main_window=object(),
-        elements_cache={"root_new": SimpleNamespace(uuid_val="root_key")},
-        tree_modules_registry=[
-            {
-                "module_id": "module_login",
-                "root_element_id": "root_login",
-                "module_slug": "login",
-                "module_json_ref": "artifacts/modules/login/module.json",
-                "freshness": "fresh",
-            }
-        ],
-    )
+    controller.current_project_file_path = str(project_json)
+    controller.tree_modules_registry = [
+        {
+            "module_id": "module_login",
+            "root_element_id": _LOGIN_ROOT_ID,
+            "module_slug": "login",
+            "module_json_ref": "artifacts/modules/login/module.json",
+            "freshness": "fresh",
+        }
+    ]
+    return controller
 
 
-def test_create_agent_task_preview_does_not_write(monkeypatch, tmp_path):
+def test_create_agent_task_preview_does_not_write(monkeypatch, canvas):
     calls = []
 
     class _Service:
@@ -61,7 +72,7 @@ def test_create_agent_task_preview_does_not_write(monkeypatch, tmp_path):
         "screen_selector.selector.application.tree_module_service.TreeModuleService",
         _Service,
     )
-    adapter = TreeModulesAgentAdapter(canvas_controller=_canvas(tmp_path))
+    adapter = TreeModulesAgentAdapter(canvas_controller=canvas)
     spec = build_default_action_registry().get("tree_module.create_agent_task")
 
     result = adapter.preview(
@@ -78,9 +89,8 @@ def test_create_agent_task_preview_does_not_write(monkeypatch, tmp_path):
     assert calls == [("prompt", "module_login")]
 
 
-def test_create_agent_task_apply_uses_tree_module_service(monkeypatch, tmp_path):
+def test_create_agent_task_apply_uses_tree_module_service(monkeypatch, tmp_path, canvas):
     calls = []
-    canvas = _canvas(tmp_path)
 
     class _Service:
         def __init__(self, **_kwargs):
@@ -114,15 +124,15 @@ def test_create_agent_task_apply_uses_tree_module_service(monkeypatch, tmp_path)
     )
 
     assert result.status is ActionStatus.APPLIED
-    assert calls == ["root_login"]
+    assert calls == [_LOGIN_ROOT_ID]
     assert result.output_payload["write_result"]["agent_task_ref"].endswith(
         "agent_task.md"
     )
 
 
-def test_runtime_routes_create_agent_task(tmp_path):
+def test_runtime_routes_create_agent_task(canvas):
     runtime = AIAgentRuntime(settings_manager=_Settings())
-    runtime.attach("selector_canvas", _canvas(tmp_path))
+    runtime.attach("selector_canvas", canvas)
     context = AgentContextSnapshot(
         source="tree_module",
         competence="tree_modules",
@@ -143,7 +153,7 @@ def test_runtime_routes_create_agent_task(tmp_path):
     )
 
 
-def test_copy_agent_context_preview_and_apply(monkeypatch, tmp_path):
+def test_copy_agent_context_preview_and_apply(monkeypatch, canvas):
     copied = []
 
     class _Service:
@@ -161,7 +171,7 @@ def test_copy_agent_context_preview_and_apply(monkeypatch, tmp_path):
         "screen_selector.selector.application.tree_module_service.TreeModuleService",
         _Service,
     )
-    adapter = TreeModulesAgentAdapter(canvas_controller=_canvas(tmp_path))
+    adapter = TreeModulesAgentAdapter(canvas_controller=canvas)
     spec = build_default_action_registry().get("tree_module.copy_agent_context")
     request = ActionRequest(
         kind=spec.kind,
@@ -176,12 +186,12 @@ def test_copy_agent_context_preview_and_apply(monkeypatch, tmp_path):
     assert preview.preview_payload["character_count"] == 24
     assert applied.status is ActionStatus.APPLIED
     assert applied.output_payload["character_count"] == 24
-    assert copied == ["root_login"]
+    assert copied == [_LOGIN_ROOT_ID]
 
 
-def test_runtime_prioritizes_copy_context_over_summary(tmp_path):
+def test_runtime_prioritizes_copy_context_over_summary(canvas):
     runtime = AIAgentRuntime(settings_manager=_Settings())
-    runtime.attach("selector_canvas", _canvas(tmp_path))
+    runtime.attach("selector_canvas", canvas)
     context = AgentContextSnapshot(
         source="tree_module",
         competence="tree_modules",
@@ -202,8 +212,8 @@ def test_runtime_prioritizes_copy_context_over_summary(tmp_path):
     )
 
 
-@pytest.mark.parametrize("root", ["root_new", "root_key"])
-def test_create_tree_module_preview_and_apply(monkeypatch, tmp_path, root):
+@pytest.mark.parametrize("root", [_NEW_ROOT_ID, "root_key"])
+def test_create_tree_module_preview_and_apply(monkeypatch, tmp_path, canvas, root):
     calls = []
 
     class _Service:
@@ -228,7 +238,7 @@ def test_create_tree_module_preview_and_apply(monkeypatch, tmp_path, root):
         "screen_selector.selector.application.tree_module_service.TreeModuleService",
         _Service,
     )
-    adapter = TreeModulesAgentAdapter(canvas_controller=_canvas(tmp_path))
+    adapter = TreeModulesAgentAdapter(canvas_controller=canvas)
     spec = build_default_action_registry().get("tree_module.create")
     request = ActionRequest(
         kind=spec.kind,
@@ -249,7 +259,7 @@ def test_create_tree_module_preview_and_apply(monkeypatch, tmp_path, root):
     assert applied.status is ActionStatus.APPLIED
     assert calls == [
         {
-            "root_element_id": "root_new",
+            "root_element_id": _NEW_ROOT_ID,
             "name": "New Module",
             "class_name": "NewModule",
             "description": "",
@@ -258,23 +268,23 @@ def test_create_tree_module_preview_and_apply(monkeypatch, tmp_path, root):
     ]
 
 
-def test_create_tree_module_refuses_a_missing_root_before_confirmation(tmp_path):
+def test_create_tree_module_refuses_a_missing_root_before_confirmation(canvas):
     spec = build_default_action_registry().get("tree_module.create")
-    result = TreeModulesAgentAdapter(canvas_controller=_canvas(tmp_path)).preview(ActionRequest(
+    result = TreeModulesAgentAdapter(canvas_controller=canvas).preview(ActionRequest(
         kind=spec.kind, input_payload={"root_element_id": "gone", "name": "M", "class_name": "M"}), spec)
     assert result.status is ActionStatus.BLOCKED
     assert result.error_code == "agent.canvas.missing_subject" and "gone" in result.output_payload["reason"]
 
 
-def test_create_tree_module_rejects_invalid_asset_mode(tmp_path):
-    adapter = TreeModulesAgentAdapter(canvas_controller=_canvas(tmp_path))
+def test_create_tree_module_rejects_invalid_asset_mode(canvas):
+    adapter = TreeModulesAgentAdapter(canvas_controller=canvas)
     spec = build_default_action_registry().get("tree_module.create")
 
     result = adapter.preview(
         ActionRequest(
             kind=spec.kind,
             input_payload={
-                "root_element_id": "root_new",
+                "root_element_id": _NEW_ROOT_ID,
                 "name": "New Module",
                 "class_name": "NewModule",
                 "asset_mode": "external_assets",
@@ -287,14 +297,14 @@ def test_create_tree_module_rejects_invalid_asset_mode(tmp_path):
     assert result.error_code == "agent.tree_module.asset_mode_invalid"
 
 
-def test_runtime_routes_create_tree_module_without_existing_binding(tmp_path):
+def test_runtime_routes_create_tree_module_without_existing_binding(canvas):
     runtime = AIAgentRuntime(settings_manager=_Settings())
-    runtime.attach("selector_canvas", _canvas(tmp_path))
+    runtime.attach("selector_canvas", canvas)
     context = AgentContextSnapshot(
         source="tree_module",
         competence="tree_modules",
         subject_type="element",
-        subject_id="root_new",
+        subject_id=_NEW_ROOT_ID,
         metadata={"name": "New Module", "class_name": "NewModule"},
     )
 
@@ -305,11 +315,11 @@ def test_runtime_routes_create_tree_module_without_existing_binding(tmp_path):
     )
 
     assert response.proposed_actions[0].kind == "tree_module.create"
-    assert response.proposed_actions[0].input_payload["root_element_id"] == "root_new"
+    assert response.proposed_actions[0].input_payload["root_element_id"] == _NEW_ROOT_ID
     assert response.diagnostics["code"] == "agent.tree_module.create_suggested"
 
 
-def test_bulk_refresh_preview_and_apply(monkeypatch, tmp_path):
+def test_bulk_refresh_preview_and_apply(monkeypatch, canvas):
     calls = []
 
     class _Service:
@@ -341,7 +351,7 @@ def test_bulk_refresh_preview_and_apply(monkeypatch, tmp_path):
         "screen_selector.selector.application.tree_module_service.TreeModuleService",
         _Service,
     )
-    adapter = TreeModulesAgentAdapter(canvas_controller=_canvas(tmp_path))
+    adapter = TreeModulesAgentAdapter(canvas_controller=canvas)
     spec = build_default_action_registry().get("tree_module.bulk_refresh_stale")
     request = ActionRequest(kind=spec.kind, input_payload={})
 
@@ -357,13 +367,13 @@ def test_bulk_refresh_preview_and_apply(monkeypatch, tmp_path):
     assert calls == ["update"]
 
 
-def test_bulk_refresh_reports_partial_failure(monkeypatch, tmp_path):
+def test_bulk_refresh_reports_partial_failure(monkeypatch, canvas):
     class _Service:
         def __init__(self, **_kwargs):
             pass
 
         def modules_needing_refresh(self):
-            return [{"module_id": "module_login", "root_element_id": "root_login"}]
+            return [{"module_id": "module_login", "root_element_id": _LOGIN_ROOT_ID}]
 
         def update_stale_modules(self):
             return SimpleNamespace(
@@ -379,7 +389,7 @@ def test_bulk_refresh_reports_partial_failure(monkeypatch, tmp_path):
         "screen_selector.selector.application.tree_module_service.TreeModuleService",
         _Service,
     )
-    adapter = TreeModulesAgentAdapter(canvas_controller=_canvas(tmp_path))
+    adapter = TreeModulesAgentAdapter(canvas_controller=canvas)
     spec = build_default_action_registry().get("tree_module.bulk_refresh_stale")
 
     result = apply_previewed(adapter, ActionRequest(kind=spec.kind, input_payload={}), spec)
@@ -390,7 +400,7 @@ def test_bulk_refresh_reports_partial_failure(monkeypatch, tmp_path):
     assert result.output_payload["failed_count"] == 1
 
 
-def test_runtime_routes_bulk_refresh_without_module_id(tmp_path, monkeypatch):
+def test_runtime_routes_bulk_refresh_without_module_id(canvas, monkeypatch):
     class _Service:
         def __init__(self, **_kwargs):
             pass
@@ -403,7 +413,7 @@ def test_runtime_routes_bulk_refresh_without_module_id(tmp_path, monkeypatch):
         _Service,
     )
     runtime = AIAgentRuntime(settings_manager=_Settings())
-    runtime.attach("selector_canvas", _canvas(tmp_path))
+    runtime.attach("selector_canvas", canvas)
     context = AgentContextSnapshot(
         source="tree_module",
         competence="tree_modules",
@@ -424,7 +434,7 @@ def test_runtime_routes_bulk_refresh_without_module_id(tmp_path, monkeypatch):
     )
 
 
-def test_remove_registry_binding_preserves_files(monkeypatch, tmp_path):
+def test_remove_registry_binding_preserves_files(monkeypatch, canvas):
     calls = []
 
     class _Service:
@@ -439,7 +449,7 @@ def test_remove_registry_binding_preserves_files(monkeypatch, tmp_path):
         "screen_selector.selector.application.tree_module_service.TreeModuleService",
         _Service,
     )
-    adapter = TreeModulesAgentAdapter(canvas_controller=_canvas(tmp_path))
+    adapter = TreeModulesAgentAdapter(canvas_controller=canvas)
     spec = build_default_action_registry().get("tree_module.remove_registry_binding")
     request = ActionRequest(
         kind=spec.kind,
@@ -455,10 +465,10 @@ def test_remove_registry_binding_preserves_files(monkeypatch, tmp_path):
     applied = apply_previewed(adapter, request, spec)
     assert applied.status is ActionStatus.APPLIED
     assert applied.output_payload["files_preserved"] is True
-    assert calls == ["root_login"]
+    assert calls == [_LOGIN_ROOT_ID]
 
 
-def test_remove_registry_binding_reports_service_failure(monkeypatch, tmp_path):
+def test_remove_registry_binding_reports_service_failure(monkeypatch, canvas):
     class _Service:
         def __init__(self, **_kwargs):
             pass
@@ -474,7 +484,7 @@ def test_remove_registry_binding_reports_service_failure(monkeypatch, tmp_path):
         "screen_selector.selector.application.tree_module_service.TreeModuleService",
         _Service,
     )
-    adapter = TreeModulesAgentAdapter(canvas_controller=_canvas(tmp_path))
+    adapter = TreeModulesAgentAdapter(canvas_controller=canvas)
     spec = build_default_action_registry().get("tree_module.remove_registry_binding")
 
     result = apply_previewed(adapter,
@@ -490,9 +500,9 @@ def test_remove_registry_binding_reports_service_failure(monkeypatch, tmp_path):
     assert result.message == "Project save failed"
 
 
-def test_runtime_routes_remove_registry_binding(tmp_path):
+def test_runtime_routes_remove_registry_binding(canvas):
     runtime = AIAgentRuntime(settings_manager=_Settings())
-    runtime.attach("selector_canvas", _canvas(tmp_path))
+    runtime.attach("selector_canvas", canvas)
     context = AgentContextSnapshot(
         source="tree_module",
         competence="tree_modules",

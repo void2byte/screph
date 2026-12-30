@@ -24,7 +24,6 @@ class SnapshotProjectCommand(ProjectCommand):
             CommandMetadata(
                 label=label,
                 project_generation=generation,
-                origin="user",
                 estimated_bytes=len(repr(after).encode("utf-8", "replace")),
             )
         )

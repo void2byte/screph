@@ -8,7 +8,7 @@ import pytest
 
 from screph_input.input_devices import motion, relative_input, emergency
 from screph_input.input_devices.errors import InputCancelled, InputEmulationError
-from screph_input.input_devices.protocol import FLAG_MOVE
+from screph_input.input_devices.protocol import DIRECT_MOVE_MAX_STEP, FLAG_MOVE
 from tests.input_safety_test_support import isolated_input_safety, input_dispatch_ticket
 
 
@@ -65,6 +65,25 @@ class Plant(relative_input.RelativeInputEmulator):
         self._check_cancelled()
         self.now += seconds
         self._check_cancelled()
+
+
+@pytest.mark.parametrize("start,step", [
+    ((-100, 30), (5, -5)),
+    ((-100, 1049), (5, 5)),
+    ((-31, 400), (5, 4)),
+    ((-1890, 400), (-5, 4)),
+])
+def test_full_reports_reach_the_screen_edge_without_triggering_interference(
+        isolated_input_safety, monkeypatch, start, step):
+    plant = Plant(monkeypatch)
+    plant.position[:] = start
+    rect = plant.list_monitors()[0]["rect"]
+    plan = motion._constrain_commands([(*step, 4)] * 6, start, rects=(rect,))
+    plant._send_movement_commands(plan, start)
+    expected = tuple(value + 6 * delta for value, delta in zip(start, step))
+    assert max(abs(a - b) for a, b in zip(plant.get_cursor_position(), expected)) <= 1
+    assert all(3 <= dt <= 8 for _, _, dt in plan.commands)
+    assert all(motion._contains(rect, pos) for pos in plant.observed)
 
 
 def recorded_plan():
@@ -299,6 +318,22 @@ def test_ack_without_cursor_response_aborts_after_one_report_without_resending(m
     assert "('test-display', (-1920, 0, 0, 1080))" in str(failure.value)
 
 
+def test_endpoint_correction_waits_for_cursor_delivery_before_another_report(monkeypatch):
+    plant = Plant(monkeypatch, delivery_delay=.035)
+    target = START[0] + 3, START[1]
+    assert plant._finish_movement(target)
+    assert len(plant.reports) == 2
+    assert not plant.pending
+    assert plant._cursor_is_close(plant.get_cursor_position(), target)
+
+
+def test_endpoint_correction_never_repeats_an_unobserved_report(monkeypatch):
+    plant = Plant(monkeypatch, stuck=True)
+    with pytest.raises(InputEmulationError, match='did not respond'):
+        plant._finish_movement((START[0] + 3, START[1]))
+    assert len(plant.reports) == 1
+
+
 def test_repeated_near_timeout_feedback_cannot_stretch_whole_track_indefinitely(monkeypatch):
     plant = Plant(monkeypatch, delivery_delay=.115)
     with pytest.raises(InputEmulationError, match='replay deadline'):
@@ -325,6 +360,35 @@ def test_final_ack_drift_is_checked_before_leaving_recorded_path(monkeypatch):
     with pytest.raises(InputEmulationError, match='diverged from recorded trajectory'):
         plant._send_movement_commands([(2, 0, 6)], START)
     assert len(plant.reports) == 1
+
+
+@pytest.mark.parametrize("gain", [1., 1.25, 2.])
+def test_direct_reports_narrow_on_observed_scaling_without_retrying_a_move(monkeypatch, gain):
+    plant = Plant(monkeypatch, gain=gain, fractional=gain > 1, delivery_delay=.012)
+    plant.free_move_max_step = DIRECT_MOVE_MAX_STEP
+    track = next(t for t in motion._load_tracks() if t.direct_distance >= math.hypot(*DELTA))
+    plant._tracks = (track,)
+    plant.set_mouse_speed_factor(1 / 10.4)
+    monkeypatch.setattr(motion.desktop, 'list_monitors', plant.list_monitors)
+    monkeypatch.setattr(plant, 'refresh_windows_mouse_tuning', lambda **_: None)
+    plan = plant._commands_for_delta(DELTA, START)
+    assert max(max(abs(x), abs(y)) for x, y, _ in plan.commands) > 5
+    plant._send_movement_commands(plan, START)
+    assert not plant.pending
+    assert bool(plant.last_movement_diagnostic.get('narrowed_reports')) is (gain > 1)
+    target = tuple(a + b for a, b in zip(START, DELTA))
+    assert plant._finish_movement(target)
+    assert max(abs(a - b) for a, b in zip(plant.get_cursor_position(), target)) <= 1
+    assert all(t2 - t1 >= .012 - 1e-9 for (t1, *_), (t2, *_) in zip(plant.reports, plant.reports[1:]))
+
+
+def test_larger_direct_steps_do_not_expand_the_interference_corridor(monkeypatch, isolated_input_safety):
+    plant = Plant(monkeypatch)
+    plant.free_move_max_step = DIRECT_MOVE_MAX_STEP
+    plant.after_delivery = lambda: plant.position.__setitem__(0, plant.position[0] + 11)
+    with pytest.raises(InputEmulationError, match='diverged from recorded trajectory'):
+        plant._send_movement_commands([(3, 0, 2), (9, 0, 2)], START)
+    assert len(plant.reports) == 1 and isolated_input_safety.pause.requested.is_set()
 
 
 @pytest.mark.parametrize('when', ['after_path', 'before_correction'])
@@ -385,7 +449,7 @@ def test_single_drag_curve_reuses_observed_waypoints_and_final_settle(monkeypatc
     target = (START[0] + 180, START[1])
     path = plant.prepare_drag_path(*target, .7)
     assert path.start == START and path.end == target and not plant.reports
-    assert isinstance(path.commands, tuple)
+    assert isinstance(path.screen_plan.commands, tuple)
     with pytest.raises(FrozenInstanceError):
         path.end = START
     assert plant.replay_drag_path(path)
@@ -406,6 +470,72 @@ def test_drag_curve_validates_negative_monitor_gap_between_report_endpoints(monk
     assert not plant.reports
 
 
+def test_single_display_skips_seam_and_crossing_work_for_move_and_drag(monkeypatch):
+    plant = drag_plant(monkeypatch)
+    monitors = plant.list_monitors()
+    calls = []
+
+    def inventory():
+        calls.append(None)
+        return monitors
+
+    def unexpected(*args, **kwargs):
+        pytest.fail('A single display has no shared edges or crossings')
+
+    monkeypatch.setattr(plant, 'list_monitors', inventory)
+    monkeypatch.setattr(relative_input, '_shared_monitor', unexpected)
+    for name in ('_shared_monitor', '_away_from_seams', '_screen_segment', '_deep_crossings'):
+        monkeypatch.setattr(motion, name, unexpected)
+    path = plant.prepare_drag_path(START[0] + 900, START[1], .7)
+    assert len(calls) == 1
+    plan = motion._constrain_commands(path.screen_plan.commands, START, rects=(monitors[0]['rect'],))
+    assert plan == path.screen_plan
+    assert not plant.reports
+
+
+def test_cross_display_drag_uses_one_layout_and_rechecks_before_replay(monkeypatch):
+    plant = drag_plant(monkeypatch)
+    monitors = [{'id': 'left', 'rect': (-1920, 0, -900, 1080)},
+                {'id': 'right', 'rect': (-900, 0, 0, 1080)}]
+    calls = []
+
+    def inventory():
+        calls.append(None)
+        return monitors
+
+    monkeypatch.setattr(plant, 'list_monitors', inventory)
+    path = plant.prepare_drag_path(START[0] + 180, START[1], .7)
+    assert len(calls) == 1
+    assert not path.screen_plan.transitions
+    monitors.pop()
+    with pytest.raises(InputEmulationError, match='layout changed'):
+        plant.replay_drag_path(path)
+    assert not plant.reports
+
+
+def test_drag_cannot_use_another_monitor_when_one_is_selected(monkeypatch):
+    plant = drag_plant(monkeypatch)
+    plant._active_monitor_id = 'left'
+    monkeypatch.setattr(plant, 'list_monitors', lambda: [
+        {'id': 'left', 'rect': (-1920, 0, -900, 1080)},
+        {'id': 'right', 'rect': (-900, 0, 0, 1080)}])
+    with pytest.raises(InputEmulationError, match='outside the selected monitor'):
+        plant.prepare_drag_path(START[0] + 180, START[1], .7)
+    assert not plant.reports
+
+
+def test_drag_keeps_the_selected_rectangle_on_overlapping_displays(monkeypatch):
+    plant = drag_plant(monkeypatch)
+    plant._active_monitor_id = 'selected'
+    selected = (-1200, 0, 0, 695)
+    monkeypatch.setattr(plant, 'list_monitors', lambda: [
+        {'id': 'other', 'rect': (-1920, 0, 0, 1080)},
+        {'id': 'selected', 'rect': selected}])
+    path = plant.prepare_drag_path(START[0] + 180, START[1], .7)
+    assert path.screen_plan.confined_monitor == selected
+    assert all(motion._contains(selected, p) for p in waypoints(path.screen_plan.commands))
+
+
 def test_drag_curve_follows_the_outer_edge_of_a_negative_coordinate_monitor(monkeypatch):
     plant = drag_plant(monkeypatch)
     monkeypatch.setattr(plant, 'list_monitors', lambda: [
@@ -415,7 +545,7 @@ def test_drag_curve_follows_the_outer_edge_of_a_negative_coordinate_monitor(monk
     path = plant.prepare_drag_path(*target, .7)
     y = START[1]
     saved_y = []
-    for _, dy, _ in path.commands:
+    for _, dy, _ in path.screen_plan.commands:
         y += dy
         saved_y.append(y)
     assert max(saved_y) == 694
@@ -444,12 +574,12 @@ def test_drag_near_the_top_edge_uses_the_same_projection_as_cursor_motion(monkey
     path = plant.prepare_drag_path(*target, .8)
 
     assert path.start == start and path.end == target
-    assert path.commands != tuple(original)
+    assert path.screen_plan.commands != tuple(original)
     assert path.screen_plan == cursor_plan
     assert cursor_plan.confined_monitor == primary
     assert not cursor_plan.transitions
     x, y = start
-    for dx, dy, _ in path.commands:
+    for dx, dy, _ in path.screen_plan.commands:
         x, y = x + dx, y + dy
         assert 0 <= x < 1920 and 0 <= y < 1080
     assert (x, y) == target
@@ -459,11 +589,12 @@ def test_drag_near_the_top_edge_uses_the_same_projection_as_cursor_motion(monkey
 def test_zero_duration_drag_is_fastest_paced_recording_without_burst(monkeypatch):
     plant = drag_plant(monkeypatch)
     path = plant.prepare_drag_path(START[0] + 180, START[1], 0)
-    assert path.commands and all(row[2] >= 3 - 1e-9 for row in path.commands)
-    assert sum(row[2] for row in path.commands) == pytest.approx(108)
-    assert all(max(abs(row[0]),abs(row[1]))<=5 for row in path.commands)
-    assert sum(row[0] for row in path.commands) == 180
-    assert any(row[1] > 0 for row in path.commands) and any(row[1] < 0 for row in path.commands)
+    commands = path.screen_plan.commands
+    assert commands and all(row[2] >= 3 - 1e-9 for row in commands)
+    assert sum(row[2] for row in commands) == pytest.approx(108)
+    assert all(max(abs(row[0]),abs(row[1]))<=5 for row in commands)
+    assert sum(row[0] for row in commands) == 180
+    assert any(row[1] > 0 for row in commands) and any(row[1] < 0 for row in commands)
     assert not plant.reports
 
 

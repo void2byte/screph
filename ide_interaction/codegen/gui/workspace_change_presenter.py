@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from PySide6.QtCore import QT_TRANSLATE_NOOP
+
 from collections.abc import Callable
 from pathlib import Path
 
@@ -44,7 +46,10 @@ class CodegenWorkspaceChangePresenter:
             before_exists = bool(raw_change.get("before_exists", True))
             after_exists = bool(raw_change.get("after_exists", True))
             recovery_error = str(raw_change.get("recovery_error") or "")
-            title_path = Path(path_text).name if path_text else self._translate("файл")
+            title_path = Path(path_text).name if path_text else self._translate(QT_TRANSLATE_NOOP(
+                "CodegenWidget",
+                "файл",
+            ))
             self._add_change_entry(
                 title=self._translate("Screph Code: {kind} — {path}").format(
                     kind=kind,
@@ -65,7 +70,10 @@ class CodegenWorkspaceChangePresenter:
             if status == "applied":
                 applied_count += 1
                 self._record_edit(
-                    edit_message=self._translate("Изменение Screph Code: {path}").format(
+                    edit_message=self._translate(QT_TRANSLATE_NOOP(
+                        "CodegenWidget",
+                        "Изменение Screph Code: {path}",
+                    )).format(
                         path=title_path
                     ),
                     before_code=before_text,
@@ -86,22 +94,31 @@ class CodegenWorkspaceChangePresenter:
             self._append_chat(
                 "Changes",
                 self._translate(
-                    "Изменения Screph Code сохранены в разделах «Изменения» и «История»: {count}."
+                    QT_TRANSLATE_NOOP(
+                        "CodegenWidget",
+                        "Изменения Screph Code сохранены в разделах «Изменения» и «История»: {count}.",
+                    )
                 ).format(count=applied_count),
             )
         if history_conflict_count:
             self._append_chat(
                 "Error",
                 self._translate(
-                    "История {count} файлов содержит внешние изменения; "
-                    "автоматический откат заблокирован. Подробности сохранены в Changes."
+                    QT_TRANSLATE_NOOP(
+                        "CodegenWidget",
+                        "История {count} файлов содержит внешние изменения; "
+                        "автоматический откат заблокирован. Подробности сохранены в Changes.",
+                    )
                 ).format(count=history_conflict_count),
             )
         if recovery_issue_count:
             self._append_chat(
                 "Error",
                 self._translate(
-                    "Безопасный откат не завершён для {count} файлов; "
-                    "подробности сохранены в Changes."
+                    QT_TRANSLATE_NOOP(
+                        "CodegenWidget",
+                        "Безопасный откат не завершён для {count} файлов; "
+                        "подробности сохранены в Changes.",
+                    )
                 ).format(count=recovery_issue_count),
             )

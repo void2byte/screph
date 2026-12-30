@@ -1,25 +1,10 @@
-"""Where template response maps are computed in this process.
+"""Template response maps on the processor and qualified OpenCL devices.
 
-Without a selection every map is computed by ``cv2.matchTemplate`` on the
-processor. A composition root (the recognition server) may select one OpenCL
-device from the computer's compute profile: a small document with the
-operator's ``policy`` and the last hardware benchmark.
-
-Policy:
-
-* ``cpu`` - the processor only;
-* ``auto`` - the device the benchmark verified and selected; the processor
-  when there is no current benchmark or the device does not start. A device
-  that fails later is switched off for the process;
-* ``opencl:<device name>`` - exactly that device; a device that cannot start
-  or fails is an error, never a silent processor run.
-
-A selected device takes the requests the benchmark's cost models predict to be
-faster there and leaves the rest (small areas, large templates) to the
-processor. A device selected by name that the current benchmark did not
-measure takes every map its kernel can hold.
-
-:meth:`TemplateCompute.status` always names the device in use and why.
+An unconfigured process uses cv2.matchTemplate. In auto mode the server
+opens verified GPUs from this machine's calibration. Each map goes to the
+fastest eligible executor with a meaningful predicted gain over the CPU.
+Failed devices leave the pool until restart. A named device is strict on
+failure and takes every supported map unless calibrated. CPU is explicit.
 """
 from __future__ import annotations
 
@@ -27,6 +12,7 @@ from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
+from statistics import median
 import threading
 
 import numpy as np
@@ -136,7 +122,8 @@ def open_correlator(device: opencl_runtime.OpenCLDevice):
         template = pixels[20:33, 40:61].copy()
         expected = cv2.matchTemplate(pixels, template, cv2.TM_CCOEFF_NORMED)
         actual = correlator.correlate(pixels, template)
-        if (actual.shape != expected.shape or int(np.argmax(actual)) != int(np.argmax(expected))
+        if (actual.shape != expected.shape or not np.isfinite(actual).all()
+                or int(np.argmax(actual)) != int(np.argmax(expected))
                 or float(np.max(np.abs(actual - expected))) > PROBE_TOLERANCE):
             raise TemplateComputeError(f"{device.key} did not reproduce the processor result on the probe image")
     except Exception:
@@ -206,86 +193,135 @@ class _DeviceLanes:
             channel.close()
 
 
+def measured_times(cells):
+    """Keep actual medians for identical geometry, including repeats across a project set."""
+    samples = {}
+    for cell in cells:
+        shape = (*cell["area"], *cell["template"])
+        times = samples.setdefault(shape, {})
+        for key, ms in cell["ms"].items():
+            if not np.isfinite(ms) or ms < 0:
+                raise TemplateComputeError("Invalid benchmark time")
+            times.setdefault(key, []).append(ms)
+    return {shape: {key: median(series) for key, series in times.items()} for shape, times in samples.items()}
+
+
+def ranked_devices(processor_ms, predictions, measured=None):
+    """Fastest first, preserving the benchmark's preferred device on ties."""
+    if measured:
+        processor_ms = measured[PROCESSOR]
+        predictions = [(key, measured[key]) for key, _ in predictions if key in measured]
+    return [key for key, ms in sorted(predictions, key=lambda item: item[1])
+            if device_is_worth(processor_ms, ms)]
+
+
+@dataclass(frozen=True)
+class _Route:
+    correlator: object
+    model: CostModel | None
+
+
 class TemplateCompute:
-    """The resolved selection of one process: at most one device and, under ``auto``, its cost models."""
+    """Process-wide selection with independent buffers and counters per device."""
 
     def __init__(self, policy: str, *, correlator=None, processor_model: CostModel | None = None,
-                 device_model: CostModel | None = None, note: str = ""):
+                 device_model: CostModel | None = None, measurements=None, note: str = ""):
         self.policy = policy_name(policy)
-        self._correlator = correlator
-        self._models = (processor_model, device_model) if processor_model and device_model else None
+        self._processor = processor_model
+        self._measurements = measurements or {}
+        self._routes = {}
+        self._maps = {}
+        if correlator is not None:
+            self._add(correlator, device_model)
         self.note = note
+        self.count_maps = True
         self.device_maps = 0
         self.processor_maps = 0
         self._switch = threading.Lock()
 
+    def _add(self, correlator, model):
+        key = correlator.device.key
+        self._routes[key] = _Route(correlator, model)
+        self._maps[key] = 0
+
     @property
     def device_key(self) -> str:
-        correlator = self._correlator
-        return PROCESSOR if correlator is None else correlator.device.key
+        """Preferred active device. Individual requests may use any measured route."""
+        return next(iter(self._routes), PROCESSOR)
 
     def share_device(self, lanes: int) -> None:
         """Before serving, allow up to one independent OpenCL queue per active CV worker."""
-        with self._switch:
-            if lanes > 1 and self._correlator is not None and not isinstance(self._correlator, _DeviceLanes):
-                self._correlator = _DeviceLanes(self._correlator, lanes)
+        if lanes > 1:
+            with self._switch:
+                for key, route in self._routes.items():
+                    if not isinstance(route.correlator, _DeviceLanes):
+                        self._routes[key] = _Route(_DeviceLanes(route.correlator, lanes), route.model)
+
+    def _choices(self, routes, search, template):
+        if search.dtype != np.uint8 or template.dtype != np.uint8:
+            return ()
+        eligible = [(key, route.model) for key, route in routes.items()
+                    if route.correlator.accepts(search.shape, template.shape)]
+        if not eligible or self._processor is None:
+            return [key for key, _ in eligible]
+        height, width = search.shape[:2]
+        th, tw = template.shape[:2]
+        sizes = (height * width, (height - th + 1) * (width - tw + 1), th * tw)
+        return ranked_devices(self._processor.predict(*sizes),
+                              ((key, model.predict(*sizes)) for key, model in eligible),
+                              self._measurements.get((width, height, tw, th)))
 
     def scores(self, search: np.ndarray, template: np.ndarray):
-        """The device's response map, or None when the processor computes this request."""
-        correlator = self._correlator
-        if correlator is None:
+        """Return a device map or None for the caller's processor implementation."""
+        routes = self._routes
+        if routes:
+            for key in self._choices(routes, search, template):
+                correlator = routes[key].correlator
+                try:
+                    result = correlator.correlate(search, template)
+                except (OSError, RuntimeError) as error:
+                    reason = f"{key} failed: {type(error).__name__}: {error}"[:300]
+                    if self.policy != POLICY_AUTO:
+                        raise TemplateComputeError(reason) from error
+                    self._switch_off(key, reason)
+                    continue
+                if self.count_maps:
+                    with self._switch:
+                        self.device_maps += 1
+                        self._maps[key] += 1
+                watched = getattr(_watch, "devices", None)
+                if watched is not None:
+                    watched.add(key)
+                return result
+        if self.count_maps:
             with self._switch:
                 self.processor_maps += 1
-            return None
-        if (search.dtype != np.uint8 or template.dtype != np.uint8
-                or not correlator.accepts(search.shape, template.shape)):
-            with self._switch:
-                self.processor_maps += 1
-            return None
-        if self._models is not None:
-            height, width = search.shape[:2]
-            th, tw = template.shape[:2]
-            sizes = (height * width, (height - th + 1) * (width - tw + 1), th * tw)
-            if not device_is_worth(self._models[0].predict(*sizes), self._models[1].predict(*sizes)):
-                with self._switch:
-                    self.processor_maps += 1
-                return None
-        try:
-            result = correlator.correlate(search, template)
-        except (opencl_runtime.OpenCLError, OSError, RuntimeError) as error:
-            reason = f"{correlator.device.key} failed: {type(error).__name__}: {error}"[:300]
-            if self.policy != POLICY_AUTO:
-                raise TemplateComputeError(reason) from error
-            self._switch_off(correlator, reason)
-            with self._switch:
-                self.processor_maps += 1
-            return None
-        with self._switch:
-            self.device_maps += 1
-        watched = getattr(_watch, "devices", None)
-        if watched is not None:
-            watched.add(correlator.device.key)
-        return result
+        return None
 
-    def _switch_off(self, correlator, reason: str) -> None:
+    def _switch_off(self, key, reason: str) -> None:
         with self._switch:
-            if self._correlator is correlator:
-                self._correlator = None
-                self.note = reason + "; the processor computes until the process restarts"
+            routes = self._routes.copy()
+            route = routes.pop(key, None)
+            if route is None:
+                return
+            self._routes = routes
+            self.note = reason + " (disabled until the process restarts)"
         try:
-            correlator.close()
-        except Exception:
+            route.correlator.close()
+        except (OSError, RuntimeError):
             pass
 
     def status(self) -> dict:
-        return {"policy": self.policy, "device": self.device_key, "note": self.note,
-                "device_maps": self.device_maps, "processor_maps": self.processor_maps}
+        with self._switch:
+            return {"policy": self.policy, "device": self.device_key, "note": self.note,
+                    "devices": list(self._routes), "maps_by_device": self._maps.copy(),
+                    "device_maps": self.device_maps, "processor_maps": self.processor_maps}
 
     def close(self) -> None:
         with self._switch:
-            correlator, self._correlator = self._correlator, None
-        if correlator is not None:
-            correlator.close()
+            routes, self._routes = self._routes, {}
+        for route in routes.values():
+            route.correlator.close()
 
 
 def resolve(profile: dict, *, facts: dict | None = None) -> TemplateCompute:
@@ -298,6 +334,7 @@ def resolve(profile: dict, *, facts: dict | None = None) -> TemplateCompute:
         from vision import compute_inventory
         facts = compute_inventory.inventory()
     current = bool(benchmark) and benchmark.get("fingerprint") == facts["fingerprint"]
+    measurements = measured_times(benchmark.get("cells", ())) if current else {}
 
     def models(key):
         try:
@@ -316,6 +353,7 @@ def resolve(profile: dict, *, facts: dict | None = None) -> TemplateCompute:
             return TemplateCompute(policy, correlator=correlator, note="selected by name; no current benchmark "
                                    "of this device, so it takes every map its kernel holds")
         return TemplateCompute(policy, correlator=correlator, processor_model=pair[0], device_model=pair[1],
+                               measurements=measurements,
                                note="selected by name; requests are chosen by the benchmark's cost models")
     if not benchmark:
         return TemplateCompute(policy, note="no hardware benchmark on this computer yet")
@@ -325,15 +363,27 @@ def resolve(profile: dict, *, facts: dict | None = None) -> TemplateCompute:
     selected = benchmark.get("selected")
     if not selected:
         return TemplateCompute(policy, note="the hardware benchmark found no device faster than the processor")
-    pair = models(selected)
-    if pair is None:
-        return TemplateCompute(policy, note="the hardware benchmark holds no cost models: run it again")
-    try:
-        correlator = open_correlator(opencl_runtime.device(selected))
-    except (opencl_runtime.OpenCLUnavailable, opencl_runtime.OpenCLError, TemplateComputeError, OSError) as error:
-        return TemplateCompute(policy, note=f"{selected} did not start: {error}"[:300])
-    return TemplateCompute(policy, correlator=correlator, processor_model=pair[0], device_model=pair[1],
-                           note="selected by the hardware benchmark")
+    compute = TemplateCompute(policy, measurements=measurements)
+    failures = []
+    executors = benchmark.get("executors", {})
+    present = {row["key"] for row in facts["opencl_devices"] if row["kind"] == "gpu"}
+    for key in dict.fromkeys((selected, *executors)):
+        entry = executors.get(key, {})
+        if key not in present or entry.get("verified") is not True or not entry.get("faster_cells"):
+            continue
+        pair = models(key)
+        if pair is None:
+            continue
+        try:
+            correlator = open_correlator(opencl_runtime.device(key))
+        except (RuntimeError, OSError) as error:
+            failures.append(f"{key} did not start: {error}"[:300])
+            continue
+        compute._processor = pair[0]
+        compute._add(correlator, pair[1])
+    compute.note = (" | ".join(failures) or ("selected by the hardware benchmark" if compute._routes
+                                            else "no verified GPU with current cost models"))
+    return compute
 
 
 _active: TemplateCompute | None = None

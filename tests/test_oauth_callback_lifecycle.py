@@ -14,7 +14,7 @@ from gui.oauth_callback import (
     OAuthCallbackCoordinator,
     OAuthCallbackStatus,
 )
-import main
+from runtime.startup import session
 from utils.secret_types import SecretReadResult
 
 
@@ -219,7 +219,7 @@ def test_main_callback_process_propagates_terminal_exit_code():
             return Result()
 
     assert (
-        main._handle_oauth_callback_process(
+        session.handle_oauth_callback(
             App(),
             "screph://oauth/callback?code=one",
         )

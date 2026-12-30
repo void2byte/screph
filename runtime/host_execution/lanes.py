@@ -9,7 +9,8 @@ from .protocol import LIMIT, invoke, reply_limit, require
 from .session import ExecutionSession, opening_lane
 
 
-def open_lanes(target, run_id, *, slot, release, approval, validate, encoding="zstd", optional=None):
+def open_lanes(target, run_id, *, slot, release, approval, validate, encoding="zstd", optional=None,
+               image_pool_bytes=None):
     with ExitStack() as opening:
         def abandon(channel):
             try:
@@ -21,6 +22,8 @@ def open_lanes(target, run_id, *, slot, release, approval, validate, encoding="z
         def open_lane(name):
             limit = reply_limit("open") if name == "commands" else LIMIT
             options = {} if name == "frames" else {"response_limit": limit}
+            if name == "frames" and image_pool_bytes is not None:
+                options["image_pool_bytes"] = image_pool_bytes
             with opening_lane(name):
                 channel = target.channel(name, **options)
                 opening.callback(abandon, channel)

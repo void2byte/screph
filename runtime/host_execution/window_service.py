@@ -184,7 +184,7 @@ def serve_once(access, lane, stopped, *, ready=None, presentation=None):
     require(access.owner, "window.wrong_peer")
     with ExitStack() as stack:
         peer = link.Responder(*access.lane(lane), client=access.binding.caller if access.loopback else None,
-                              limit=LIMIT, image_sender=lane == "frames")
+                              limit=LIMIT)
         stack.callback(peer.close)
         contact = WorkerContact()
         dispatch = _session(stack, access, lane, contact=contact, presentation=presentation)

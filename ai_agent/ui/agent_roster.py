@@ -17,7 +17,7 @@ from PySide6.QtCore import QCoreApplication, QObject, QTimer, Signal, Slot
 from PySide6.QtWidgets import QApplication
 from shiboken6 import isValid
 
-from ai_agent.backends.contracts import API_KEY, CHATGPT_ACCOUNT, CODEX, OWN_APPLICATION
+from ai_agent.backends.contracts import API_KEY, CHATGPT_ACCOUNT, CODEX, OPENCODEX, OWN_APPLICATION
 from ai_agent.conversations.controller import default_payment
 from ai_agent.conversations.coordination import LiveDialogue, conversation_coordinator
 from ai_agent.conversations.service import conversation_service
@@ -30,7 +30,7 @@ from ui_common.agents_stop import agents_stop_port
 
 from .action_card import action_title
 from .agent_messages import AgentMessages, MessageRecipient, agent_messages
-from .message_captions import age, clock
+from .message_captions import age, clock, short_name
 from .screph_dialogues import (
     agents_places, default_model_issue, open_agent_settings, open_agents_window, open_model_connections)
 
@@ -39,23 +39,32 @@ translate = QCoreApplication.translate
 
 WAITS, WORKS, FREE, AWAY = GROUPS = ("waits", "works", "free", "away")
 STOP, RESUME, SETTINGS = "stop", "resume", "settings"  # the command of a row
+STOPPED, FAILED = "stopped", "failed"  # the state of a row
 SCREPH = "screph"  # the row of the Screph agent when it has no dialogue of its own in the list
 
 REFRESH_MS = 350
 LOOK_AGAIN_MS = 3000  # "2 min ago" and "away since" change without any event
 
 
+def dialogue_key(session_id: str, conversation_id: str = "") -> str:
+    """One identity for a dialogue in the list and on the timeline."""
+    return f"agent:{conversation_id}" if conversation_id else f"screph:{session_id}"
+
+
 @dataclass(frozen=True)
 class AgentRow:
     key: str
     group: str
-    name: str
+    name: str                   # of its chat in Claude Code or Codex, otherwise of the program
     title: str                  # the first line: who, and the dialogue
     detail: str                 # the second line: what is happening
     place: str = ""             # where the agent works and who pays; the first line may not have it
     command: str = ""
     new_answer: bool = False    # the person has not seen the answer yet
+    state: str = ""             # what the group does not tell: the person has stopped it, or its work broke off
     parent: str = ""            # the key of the agent that ordered this work
+    subject: str = ""           # the name of the dialogue alone; without one the row is known by the agent
+    program: str = ""           # when ``name`` is the one of the chat
     open: Callable = field(default=lambda window: None, compare=False)
     act: Callable = field(default=lambda: None, compare=False)
 
@@ -100,7 +109,7 @@ def agent_rows(facts: AgentFacts, commands: "AgentCommands") -> tuple[AgentRow, 
         rows.append(_closed_row())
     parents = {id(item.parent) for item in facts.dialogues if item.parent is not None}
     own = [item for item in facts.dialogues if not item.conversation_id and _in_list(facts, item, parents)]
-    keys.update({id(item.window): f"screph:{item.key}" for item in own})
+    keys.update({id(item.window): dialogue_key(item.key) for item in own})
     own = [_screph_row(facts, item, keys, commands) for item in own] or [_idle_row(facts, commands)]
     return _nested([*own, *rows, *(_code_row(facts, key, agent) for key, agent in facts.code.items())])
 
@@ -114,6 +123,12 @@ def _in_list(facts: AgentFacts, dialogue: LiveDialogue, parents: set[int]) -> bo
         or _is_new(facts, dialogue.key, max(dialogue.answered_at, dialogue.failed_at)))
 
 
+def review_summary(count: int) -> AgentsSummary:
+    """While the agents themselves have nothing to say: nobody has looked at what they have made or changed."""
+    return AgentsSummary(translate("AgentsButton", "Проверить: {count}").format(count=count),
+                         translate("AgentsButton", "Показать по очереди, что агент сделал и изменил на Canvas"))
+
+
 def agents_summary(rows: Sequence[AgentRow], *, all_stopped: bool) -> AgentsSummary:
     waits = [row for row in rows if row.group == WAITS and not row.parent]
     works = [row for row in rows if row.group == WORKS and not row.parent]
@@ -122,13 +137,29 @@ def agents_summary(rows: Sequence[AgentRow], *, all_stopped: bool) -> AgentsSumm
     elif all_stopped:
         caption = translate("AgentsButton", "Агенты остановлены")
     elif len(works) == 1:
-        caption = translate("AgentsButton", "{agent} работает").format(agent=works[0].name)
+        caption = translate("AgentsButton", "{agent} работает").format(agent=short_name(works[0].name, 14))
     elif works:
         caption = translate("AgentsButton", "Работают: {count}").format(count=len(works))
     else:
         caption = translate("AgentsButton", "Агенты")
     lines = [f"{row.title}: {row.detail}" for row in (*waits, *works)][:8]
     return AgentsSummary(caption, "\n".join(lines) or translate("AgentsButton", "Открыть окно «Агенты»"), bool(waits))
+
+
+def _region_reviews() -> list:
+    """Of the Selectors on the screen."""
+    reviews = (getattr(window, "agent_region_review", None) for kind, window in agents_places() if kind == "selector")
+    return [review for review in reviews if review is not None and review.fresh]
+
+
+def open_region_review(requester=None):
+    """For the button while its caption speaks of the review."""
+    reviews = _region_reviews()
+    if not reviews:
+        return open_agents_window(requester)
+    review = next((item for item in reviews if item.parent() is requester), reviews[0])
+    review.start()
+    return review.parent()
 
 
 def _connected_row(facts: AgentFacts, agent: MessageRecipient, window: LiveDialogue | None,
@@ -138,9 +169,10 @@ def _connected_row(facts: AgentFacts, agent: MessageRecipient, window: LiveDialo
     own_name = agent.chat_name or (agent.title if agent.conversation_id else "")
     named = agent.agent == CODEX.title or not own_name
     row = AgentRow(
-        key=f"agent:{agent.conversation_id or agent.session}", group=FREE, name=agent.agent,
-        title=" · ".join(filter(None, (agent.agent, place if named else "",
-                                       own_name))),
+        key=dialogue_key(agent.session, agent.conversation_id or agent.session), group=FREE, name=agent.name,
+        title=" · ".join(filter(None, (agent.name, agent.agent if agent.chat_name else "", place if named else "",
+                                       "" if agent.chat_name else own_name))),
+        subject=own_name, program=agent.agent if agent.chat_name else "",
         detail=agent.hint, place=place, new_answer=_is_new(facts, agent.conversation_id, agent.answered_at),
         open=partial(commands.open_connected, agent))
     if window is not None and window.state in ("decision", "question"):
@@ -150,7 +182,7 @@ def _connected_row(facts: AgentFacts, agent: MessageRecipient, window: LiveDialo
     stopped = facts.all_stopped or agent.stopped
     if stopped:
         row = replace(row, detail=_stopped(agent.waiting), command="" if facts.all_stopped else RESUME,
-                      act=partial(commands.resume_connected, agent))
+                      act=partial(commands.resume_connected, agent), state=STOPPED)
     elif agent.state == "working" or window is not None and window.state == "working":
         return replace(row, group=WORKS, detail=_work(action_title(agent.detail), agent.since),
                        command=STOP if agent.conversation_id else "", act=partial(commands.stop_connected, agent))
@@ -167,9 +199,9 @@ def _screph_row(facts: AgentFacts, dialogue: LiveDialogue, keys: Mapping[int, st
     parent = keys.get(id(dialogue.parent), "") if dialogue.parent is not None else ""
     name, place = _screph_name(), _place(dialogue.payment)
     row = AgentRow(
-        key=f"screph:{dialogue.key}", group=FREE, name=name, detail=dialogue.hint, place=place, parent=parent,
+        key=dialogue_key(dialogue.key), group=FREE, name=name, detail=dialogue.hint, place=place, parent=parent,
         title=(dialogue.title or translate("AgentRoster", "Субагент")) if parent else
-        " · ".join(filter(None, (name, place, dialogue.title))),
+        " · ".join(filter(None, (name, place, dialogue.title))), subject=dialogue.title,
         new_answer=not parent and _is_new(facts, dialogue.key, dialogue.answered_at),
         open=partial(commands.open_dialogue, dialogue))
     if dialogue.state in ("decision", "question"):
@@ -178,13 +210,14 @@ def _screph_row(facts: AgentFacts, dialogue: LiveDialogue, keys: Mapping[int, st
         return replace(row, group=WORKS, detail=_work(dialogue.detail, dialogue.acted_at),
                        command=STOP if dialogue.stop else "", act=dialogue.stop or row.act)
     if facts.all_stopped or dialogue.state == "stopped":
-        return replace(row, detail=_stopped(dialogue.waiting), act=dialogue.resume or row.act,
+        return replace(row, detail=_stopped(dialogue.waiting), act=dialogue.resume or row.act, state=STOPPED,
                        command=RESUME if dialogue.resume and not facts.all_stopped else "")
     if dialogue.needs_model:
         return replace(row, group=AWAY, command=SETTINGS, act=open_model_connections)
     if dialogue.state == "failed" or not parent and _is_new(facts, dialogue.key, dialogue.failed_at):
         return replace(row, group=WAITS, detail=translate("AgentRoster", "работа прервалась, ответа нет"),
-                       new_answer=False, command=RESUME if dialogue.resume else "", act=dialogue.resume or row.act)
+                       new_answer=False, command=RESUME if dialogue.resume else "", act=dialogue.resume or row.act,
+                       state=FAILED)
     return row
 
 
@@ -198,7 +231,7 @@ def _idle_row(facts: AgentFacts, commands: "AgentCommands") -> AgentRow:
                         open=commands.open_screph, act=open_model_connections)
     return AgentRow(SCREPH, FREE, name, f"{name} · {place}",
                     _stopped(0) if facts.all_stopped else translate("AgentRoster", "свободен"), place,
-                    open=commands.open_screph)
+                    open=commands.open_screph, state=STOPPED if facts.all_stopped else "")
 
 
 def _closed_row() -> AgentRow:
@@ -245,7 +278,7 @@ def _screph_name() -> str:
 
 def _place(payment: str) -> str:
     return {API_KEY: translate("AgentRoster", "ключ API"), CHATGPT_ACCOUNT: translate("AgentRoster", "аккаунт ChatGPT"),
-            OWN_APPLICATION: translate("AgentRoster", "своё приложение")}[payment]
+            OPENCODEX: "OpenCodex", OWN_APPLICATION: translate("AgentRoster", "своё приложение")}[payment]
 
 
 def _ask(state: str, detail: str) -> str:
@@ -319,6 +352,8 @@ class AgentRoster(QObject):
     """One per program, in the GUI thread. Nothing here reads the disk."""
 
     changed = Signal()  # ``rows``
+    review_changed = Signal()  # of the frames which agents have made in some Selector
+    display_mode_changed = Signal()  # The menu can change this without opening Settings.
 
     def __init__(self, messages: AgentMessages | None = None) -> None:
         super().__init__(QCoreApplication.instance())
@@ -343,6 +378,7 @@ class AgentRoster(QObject):
                        self._messages.written, agents_stop_port().changed):
             signal.connect(self.schedule)
         self._messages.connected_read.connect(self._start)
+        self.review_changed.connect(self._start)
         agents_port().code_changed.connect(self._start)
         self.schedule()
 
@@ -370,9 +406,22 @@ class AgentRoster(QObject):
         """
         self._commands.open_connected(agent, window, then)
 
-    def connected_chats(self) -> dict[str, MessageRecipient]:
-        """The agents on the line whose chat in Claude Code is known, by that chat."""
-        return {agent.chat_id: agent for agent in self._messages.connected if agent.chat_id and agent.state != "away"}
+    def connected_agents(self) -> tuple[MessageRecipient, ...]:
+        """The agents on the line."""
+        return tuple(agent for agent in self._messages.connected if agent.state != "away")
+
+    def known_chats(self) -> dict[str, MessageRecipient]:
+        """Every own chat which has had a dialogue in this project, on the line or not, by that chat."""
+        known: dict[str, MessageRecipient] = {}
+        for agent in self._messages.connected:
+            if agent.chat_id and (agent.chat_id not in known or agent.state != "away"):
+                known[agent.chat_id] = agent
+        return known
+
+    def saw_answer(self, key: str) -> None:
+        """The person has read the answer of this row beside the character, without its dialogue."""
+        self._seen[key.partition(":")[2]] = datetime.now(timezone.utc).isoformat()
+        self.schedule()
 
     def _look_again(self) -> None:
         self._model_issue = None
@@ -389,7 +438,12 @@ class AgentRoster(QObject):
         facts = self._facts()
         rows = agent_rows(facts, self._commands)
         changed, self.rows = rows != self.rows, rows
-        agents_port().publish(agents_summary(rows, all_stopped=facts.all_stopped), open_agents_window)
+        summary = agents_summary(rows, all_stopped=facts.all_stopped)
+        quiet = not facts.all_stopped and all(row.parent or row.group not in (WAITS, WORKS) for row in rows)
+        if quiet and (count := sum(len(review.fresh) for review in _region_reviews())):
+            agents_port().publish(review_summary(count), open_region_review)
+        else:
+            agents_port().publish(summary, open_agents_window)
         if changed:
             self.changed.emit()
 

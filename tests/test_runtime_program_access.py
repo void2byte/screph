@@ -4,6 +4,7 @@ import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 from dataclasses import replace
+from functools import partial
 import json
 import sqlite3
 import subprocess
@@ -24,10 +25,17 @@ from tests.test_runtime_program import Camera, Counter, record
 ACTIONS = ("pause", "advance", "resume", "stop")
 
 
-def worker(path, *, paused=False, history=None, session="session", observe=False, clock=lambda: 105):
+@pytest.fixture
+def worker(request):
+    return partial(_worker, request)
+
+
+def _worker(request, path, *, paused=False, history=None, session="session", observe=False, clock=lambda: 105):
     camera, counter = Camera(), None if observe else Counter()
     camera.packet = replace(camera.packet, frame_ref=replace(camera.packet.frame_ref, session_id=session))
-    history = history or RunHistory(path, run_id=path.stem, versions={"recipe": "v1"}, fields=("count",))
+    if history is None:
+        history = RunHistory(path, run_id=path.stem, versions={"recipe": "v1"}, fields=("count",))
+        request.addfinalizer(history.close)
     gate = ProgramControl(history.run_id, paused=paused)
     program = ProgramSession(run_id=history.run_id, session_id=session, source=camera, executor=counter,
                              history=history, control=gate, clock_ns=clock,
@@ -58,7 +66,7 @@ def running(gate, program):
             gate.stop()
 
 
-def test_one_exact_pass_and_no_future_permission(tmp_path):
+def test_one_exact_pass_and_no_future_permission(tmp_path, worker):
     gate, program, camera, counter = worker(tmp_path / "r.db")
     with ProgramAccess(program, actions=ACTIONS) as access, ProgramAccess(program) as reader:
         assert access.state()["actions"] == list(ACTIONS)
@@ -95,7 +103,7 @@ def test_one_exact_pass_and_no_future_permission(tmp_path):
 
 
 @pytest.mark.parametrize("field", ["run_id", "session_id", "attachment_id"])
-def test_explicit_scope_and_reconnect(tmp_path, field):
+def test_explicit_scope_and_reconnect(tmp_path, field, worker):
     gate, program, _, counter = worker(tmp_path / "r.db", paused=True)
     with running(gate, program) as task, ProgramAccess(program) as observer:
         old = ProgramAccess(program, actions=("resume",))
@@ -119,7 +127,7 @@ def test_explicit_scope_and_reconnect(tmp_path, field):
             assert not counter.calls and observer.state()["mode"] == "stopped"
 
 
-def test_revoke_unconsumed_resume_and_do_not_wake_on_disconnect(tmp_path):
+def test_revoke_unconsumed_resume_and_do_not_wake_on_disconnect(tmp_path, worker):
     gate, program, camera, _ = worker(tmp_path / "r.db", paused=True)
     with running(gate, program) as task:
         access = ProgramAccess(program, actions=("resume",))
@@ -134,7 +142,7 @@ def test_revoke_unconsumed_resume_and_do_not_wake_on_disconnect(tmp_path):
         assert task.result(timeout=5).reason == "operator_stopped"
 
 
-def test_two_independent_runs_and_a_lost_device_receipt(tmp_path):
+def test_two_independent_runs_and_a_lost_device_receipt(tmp_path, worker):
     a, first, left, one = worker(tmp_path / "A.db", paused=True)
     b, second, right, two = worker(tmp_path / "B.db", paused=True)
     two.answer = "lost"
@@ -157,14 +165,14 @@ def test_two_independent_runs_and_a_lost_device_receipt(tmp_path):
         assert [e["phase"] for e in y.step(sent.step_id)["events"]][-2:] == ["receipt", "reconcile"]
 
 
-def test_slow_reader_and_pagination_restrict_sessions_in_one_run(tmp_path):
+def test_slow_reader_and_pagination_restrict_sessions_in_one_run(tmp_path, worker):
     path = tmp_path / "shared.db"
     history = RunHistory(path, run_id="shared", versions={"recipe": "v1"})
     _, p, _, _ = worker(path, history=history, session="a", observe=True)
     _, q, _, _ = worker(path, history=history, session="b")
     with pytest.raises(HistoryError, match="session_already_bound"):
         worker(path, history=history, session="a")
-    with ProgramAccess(p) as reader, closing(sqlite3.connect(path)) as slow:
+    with history, ProgramAccess(p) as reader, closing(sqlite3.connect(path)) as slow:
         slow.execute("BEGIN")
         assert slow.execute("SELECT COUNT(*) FROM events").fetchone()[0] == 0
         other = q.step(record, timeout=0)
@@ -189,7 +197,7 @@ def test_slow_reader_and_pagination_restrict_sessions_in_one_run(tmp_path):
 
 
 @pytest.mark.parametrize("seq", [2, 4])
-def test_gap_including_lost_tail_is_reported(tmp_path, seq):
+def test_gap_including_lost_tail_is_reported(tmp_path, seq, worker):
     path = tmp_path / "r.db"
     _, program, _, _ = worker(path)
     with ProgramAccess(program) as reader:
@@ -200,7 +208,7 @@ def test_gap_including_lost_tail_is_reported(tmp_path, seq):
             reader.events()
 
 
-def test_revoking_during_read_releases_worker_and_discards_response(tmp_path, monkeypatch):
+def test_revoking_during_read_releases_worker_and_discards_response(tmp_path, monkeypatch, worker):
     _, program, _, counter = worker(tmp_path / "r.db")
     started, release = Event(), Event()
     read = HistoryView.events
@@ -256,6 +264,7 @@ program.step(lambda _: Decision('observed'), timeout=0)
 with ProgramAccess(program) as reader:
     assert reader.state()['cursor'] == reader.events()['cursor'] == (3 if with_frame else 2)
     assert reader.state()['status'] == ('skipped' if with_frame else 'blocked')
+history.close()
 assert ('xxhash' in sys.modules) == with_frame
 assert not {'PySide6', 'mcp', 'ai_agent', 'cv2', 'numpy'}.intersection(sys.modules)
 """
@@ -263,7 +272,7 @@ assert not {'PySide6', 'mcp', 'ai_agent', 'cv2', 'numpy'}.intersection(sys.modul
                     "yes" if with_frame else "no"], check=True)
 
 
-def test_authenticated_mcp_for_one_controller_and_an_independent_reader(tmp_path):
+def test_authenticated_mcp_for_one_controller_and_an_independent_reader(tmp_path, worker):
     import httpx
     from mcp import ClientSession
     from mcp.client.streamable_http import streamable_http_client
@@ -312,7 +321,7 @@ def test_authenticated_mcp_for_one_controller_and_an_independent_reader(tmp_path
         assert reader.state()["mode"] == "stopped" and camera.reads == 1 and not counter.calls
 
 
-def test_receipts_remain_replayable_after_many_requests(tmp_path):
+def test_receipts_remain_replayable_after_many_requests(tmp_path, worker):
     gate, program, _, _ = worker(tmp_path / "r.db")
     with ProgramAccess(program, actions=ACTIONS) as access:
         for index in range(260):
@@ -325,7 +334,7 @@ def test_receipts_remain_replayable_after_many_requests(tmp_path):
         assert gate.state.mode == "stopped"
 
 
-def test_assignment_requires_audited_owner_and_distinct_session(tmp_path):
+def test_assignment_requires_audited_owner_and_distinct_session(tmp_path, worker):
     gate, program, _, _ = worker(tmp_path / "r.db")
     with pytest.raises(AccessError, match="audited_control_required"):
         ProgramAccess(HistoryView.open(tmp_path / "r.db"))

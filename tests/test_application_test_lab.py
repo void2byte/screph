@@ -190,10 +190,12 @@ def test_test_lab_window_renders_catalog_and_selection_profiles(qtbot, tmp_path)
 
 def test_main_exposes_generic_test_lab_without_legacy_demo_driver() -> None:
     repository_root = Path(__file__).resolve().parents[1]
-    source = (repository_root / "main.py").read_text(encoding="utf-8")
+    startup = repository_root / "runtime" / "startup"
+    options = (startup / "arguments.py").read_text(encoding="utf-8")
+    source = (startup / "session.py").read_text(encoding="utf-8")
 
-    assert "--application-test-lab" in source
-    assert "--application-test-session" in source
+    assert "--application-test-lab" in options
+    assert "--application-test-session" in options
     # Both startup paths (with and without the profiler) keep background services
     # off in a test session and in an instance started for an agent.
     background_services = [
@@ -204,9 +206,9 @@ def test_main_exposes_generic_test_lab_without_legacy_demo_driver() -> None:
         if keyword.arg == "startup_background_services_enabled"
     ]
     assert background_services == [
-        "not bool(test_session_name or args.agent_control_dir)"
-    ] * 2
-    assert "learning-demo-e2e" not in source
+        "not bool(self._lab or self._args.agent_control_dir)"
+    ]
+    assert "learning-demo-e2e" not in options
     assert not (repository_root / "learning_workspace" / "demo_e2e.py").exists()
 
 
@@ -238,7 +240,7 @@ def test_scenario_runner_records_and_releases_a_timed_out_execution(
     assert reports[0]["status"] == "failed"
     assert reports[0]["failed"] == 1
     assert reports[0]["requires_restart"]
-    assert "лимит времени" in reports[0]["results"][0]["summary"]
+    assert "Scenario timed out after" in reports[0]["results"][0]["summary"]
 
 
 def test_scenario_runner_reports_a_refused_start_as_blocked(qtbot, monkeypatch) -> None:

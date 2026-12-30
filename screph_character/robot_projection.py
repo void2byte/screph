@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 import math
 
 from PySide6.QtCore import QPointF
@@ -30,11 +31,11 @@ class YawProjection:
     def angle(self):
         return math.radians(max(-1.0, min(1.0, self.yaw)) * self.degrees)
 
-    @property
+    @cached_property
     def cosine(self):
         return math.cos(self.angle)
 
-    @property
+    @cached_property
     def sine(self):
         return math.sin(self.angle)
 

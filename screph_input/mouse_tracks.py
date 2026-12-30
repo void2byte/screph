@@ -30,6 +30,9 @@ class MouseTrack:
     points: tuple[tuple[int, int], ...]
     times: tuple[int, ...]
     button_rect: tuple[int, int, int, int] | None = None
+    # End vertex and original elapsed milliseconds of each measured edge.
+    # The origin (0, 0) is implicit. Unprocessed recordings use times directly.
+    recorded_clock: tuple[tuple[int, int], ...] = ()
 
     @property
     def direct_distance(self) -> float:
@@ -64,6 +67,19 @@ class MouseTrack:
             raise MouseTrackError(
                 "Track timestamps must be non-negative integer milliseconds"
             )
+        self.validate_motion()
+        if self.button_rect is not None:
+            if (
+                len(self.button_rect) != 4
+                or any(type(v) is not int for v in self.button_rect)
+                or min(self.button_rect[2:]) <= 0
+            ):
+                raise MouseTrackError(
+                    "Target rectangle must have positive integer dimensions"
+                )
+
+    def validate_motion(self) -> None:
+        """Shared checks after the XML or binary reader has verified types, ranges and counts."""
         if self.duration_ms <= 0 or any(
             a > b for a, b in zip(self.times, self.times[1:])
         ):
@@ -74,15 +90,15 @@ class MouseTrack:
             raise MouseTrackError("A mouse track cannot exceed 60 seconds")
         if self.direct_distance == 0:
             raise MouseTrackError("Track start and end must differ")
-        if self.button_rect is not None:
-            if (
-                len(self.button_rect) != 4
-                or any(type(v) is not int for v in self.button_rect)
-                or min(self.button_rect[2:]) <= 0
-            ):
-                raise MouseTrackError(
-                    "Target rectangle must have positive integer dimensions"
-                )
+        if self.recorded_clock:
+            index = elapsed = 0
+            for end, stamp in self.recorded_clock:
+                if (type(end) is not int or type(stamp) is not int or
+                        not index < end < len(self.points) or not elapsed < stamp <= 60_000):
+                    raise MouseTrackError("Invalid recorded clock anchor")
+                index, elapsed = end, stamp
+            if index != len(self.points) - 1 or any(a == b for a, b in zip(self.times, self.times[1:])):
+                raise MouseTrackError("Recorded clock does not match the sampled path")
 
 
 def load_mouse_tracks(path: Path) -> list[MouseTrack]:
@@ -114,7 +130,9 @@ def load_mouse_tracks(path: Path) -> list[MouseTrack]:
                     if rect_node is not None
                     else None
                 )
-                track = MouseTrack(tuple(points), tuple(times), rect)
+                clock = tuple(tuple(map(int, item.split(":"))) for item in
+                              click.findtext("RecordedClock", "").split())
+                track = MouseTrack(tuple(points), tuple(times), rect, clock)
                 track.validate()
                 tracks.append(track)
             except (ValueError, KeyError) as exc:
@@ -159,6 +177,9 @@ def save_mouse_tracks(path: Path, tracks: list[MouseTrack]) -> Path:
             y=str(track.points[-1][1]),
         )
         XML.SubElement(click, "ClickTime").text = str(track.times[-1])
+        if track.recorded_clock:
+            XML.SubElement(click, "RecordedClock").text = " ".join(
+                f"{end}:{stamp}" for end, stamp in track.recorded_clock)
         moves = XML.SubElement(click, "MouseMoves")
         for (x, y), elapsed in zip(track.points, track.times):
             move = XML.SubElement(moves, "MouseMove")

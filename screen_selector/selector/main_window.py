@@ -263,7 +263,7 @@ class MainWindow(QMainWindow):
         self.voice_binder = VoiceAnnotationBinder(self)
         self.voice_binder.connect()
 
-        self.tooltip_manager = TooltipManager(self.settings_manager)
+        self.tooltip_manager = TooltipManager(self.settings_manager, self)
         self.tooltip_manager.apply_global_style()
         self.tooltip_manager.install()
 

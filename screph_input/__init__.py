@@ -30,6 +30,7 @@ _EXPORTS: dict[str, tuple[str, str | None]] = {
     "scroll": (".input_controller", "scroll"),
     "type_text": (".input_controller", "type_text"),
     "close_input": (".input_controller", "close_input"),
+    "prepare_mouse_tracks": (".input_controller", "prepare_mouse_tracks"),
     "input_safety_status": (".input_controller", "input_safety_status"),
     "describe_input_safety_dialog": (".input_controller", "describe_input_safety_dialog"),
     "resolve_input_safety_dialog": (".input_controller", "resolve_input_safety_dialog"),

@@ -129,7 +129,13 @@ def test_real_javascript_theme_visibility_and_private_profile(qtbot, host, help_
     assert not any("format=" in path for path in help_server[1])
     assert javascript(qtbot, host._page, "document.documentElement.dataset.theme") == "dark"
     click_element(qtbot, host, "#counter")
-    assert javascript(qtbot, host._page, "window.clicks") == 1
+
+    # Chromium can answer a script query before processing the native mouse event.
+    # Send the click only once and wait for its effect in the renderer.
+    def counter_updated():
+        assert javascript(qtbot, host._page, "window.clicks") == 1
+
+    qtbot.waitUntil(counter_updated, timeout=10000)
     host.set_theme(False)
     assert javascript(qtbot, host._page, "[window.clicks,document.documentElement.dataset.theme]") == [1, "light"]
     host.set_active(False)

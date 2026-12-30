@@ -278,7 +278,7 @@ class ScenarioPlanRunner(QObject):
             duration_ms=max(
                 0, int((monotonic() - self._scenario_started_clock) * 1000)
             ),
-            summary="Проверка пройдена",
+            summary="Check passed",
             evidence=dict(evidence) if isinstance(evidence, dict) else {},
         )
         self._record(result)
@@ -435,10 +435,7 @@ class ScenarioPlanRunner(QObject):
             details += "\nCancellation also failed:\n" + traceback.format_exc()
         self._active = None
         definition = self._definitions[self._jobs[self._index][0]]
-        message = (
-            "Сценарий превысил лимит времени: "
-            f"{self._timeout_ms(definition) // 1000} с"
-        )
+        message = f"Scenario timed out after {self._timeout_ms(definition) // 1000} s"
         self._record(
             ScenarioResult(
                 scenario_id=self._jobs[self._index][0],

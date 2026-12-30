@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import stat
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,7 +16,7 @@ from screen_selector.selector.persistence.artifact_index_validator import (
 )
 from project_core.storage import ArtifactStore
 from .save_cancellation import AutosaveSuperseded
-from .project_location import MAX_PROJECT_JSON_BYTES
+from .project_location import MAX_PROJECT_JSON_BYTES, safe_project_path
 from screen_selector.selector.persistence.diagnostic_reports import DiagnosticsSummary
 from screen_selector.selector.persistence.feature_issue_projection import (
     feature_issue_projection_from_payload,
@@ -23,6 +24,74 @@ from screen_selector.selector.persistence.feature_issue_projection import (
 from screen_selector.selector.persistence.project_cv_store import ManifestIndex
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(init=False, repr=False)
+class CanonicalSaveReceipt:
+    """Exact document bytes for one save, including a commit followed by failure."""
+
+    before: bytes | None = None
+    published: bytes | None = None
+    package_committed: bool = False
+    conflict: bool = False
+    _target: Path | None = None
+
+    @classmethod
+    def for_existing_project(cls, path: Path) -> CanonicalSaveReceipt:
+        """Bind a derived-file operation to the project it started from."""
+        receipt = cls()
+        receipt.before = receipt._read(path)
+        if receipt.before is None:
+            raise FileNotFoundError(path)
+        return receipt
+
+    @staticmethod
+    def _read(path: Path) -> bytes | None:
+        path = safe_project_path(path)
+        try:
+            initial = path.stat()
+        except FileNotFoundError:
+            return None
+        if not stat.S_ISREG(initial.st_mode) or initial.st_size > MAX_PROJECT_JSON_BYTES:
+            raise ValueError(f"Expected a bounded regular project file: {path}")
+        with path.open("rb") as stream:
+            data = stream.read(initial.st_size + 1)
+            final = os.fstat(stream.fileno())
+        if (
+            len(data) != initial.st_size
+            or initial.st_mtime_ns != final.st_mtime_ns
+            or not os.path.samestat(initial, final)
+            or not os.path.samestat(final, path.stat())
+        ):
+            raise ValueError(f"Project changed while reading: {path}")
+        return data
+
+    def capture_before(self, path: Path) -> None:
+        if self._target is not None:
+            raise RuntimeError("A canonical save receipt belongs to one save only")
+        self._target = path
+        if self.before is None:
+            self.before = self._read(path)
+        else:
+            self._verify_current(path)
+
+    def _verify_current(self, path: Path) -> None:
+        try:
+            if self._read(path) != self.before:
+                raise ValueError(f"Project changed during save: {path}")
+        except (OSError, ValueError):
+            self.conflict = True
+            raise
+
+    def prepare_replace(self, path: Path, temporary: Path) -> bytes:
+        if self._target != path:
+            raise RuntimeError("Canonical save receipt does not match the target")
+        # Only the final temporary document contains the published validation report.
+        pending = self._read(temporary)
+        if pending is None:
+            raise FileNotFoundError(temporary)
+        self._verify_current(path)
+        return pending
 
 
 @dataclass(frozen=True)
@@ -72,6 +141,7 @@ class ProjectPackageWriter:
         source_images_write_report: Dict[str, Any],
         domain_write_report: Dict[str, Any] | None = None,
         timeline_selection_payload: Dict[str, Any] | None = None,
+        canonical_save: CanonicalSaveReceipt | None = None,
     ) -> ProjectPackageWriteResult:
         manifest_rel_path = ""
         manifest_index: ManifestIndex | None = None
@@ -135,10 +205,18 @@ class ProjectPackageWriter:
                 tmp_path = self._write_project_json_tmp(root_dict)
                 if publication is not None and callable(self.prepare_canonical_commit):
                     self.prepare_canonical_commit(publication, tmp_path)
+            pending = (
+                canonical_save.prepare_replace(Path(self.filepath), tmp_path)
+                if canonical_save is not None else None
+            )
             tmp_path.replace(self.filepath)
             canonical_published = True
+            if canonical_save is not None:
+                canonical_save.published = pending
             if publication is not None and callable(self.commit_artifacts):
                 self.commit_artifacts(publication)
+            if canonical_save is not None:
+                canonical_save.package_committed = True
             logger.info("Annotations saved to %s", self.filepath)
             return ProjectPackageWriteResult(
                 ok=True,

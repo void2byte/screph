@@ -22,7 +22,7 @@ def _wrapper(definition):
                              new_graph_edge("nested", "image", "result", "image")],
                       output_binding=GraphOutputBinding(result_node_id="result"))
     return publish_definition(graph, inputs=[{"key": "image", "label": "Input", "kind": "image", "node_id": "source"}],
-                              outputs=[{"key": "image", "label": "Output", "kind": "image", "port": "image"}])
+                              outputs=[{"node_id": "nested", "key": "image", "label": "Output", "kind": "image", "port": "image"}])
 
 
 def test_pinned_definition_detects_execution_changes_and_copy_has_independent_identity():
@@ -127,11 +127,11 @@ def test_repeat_contract_requires_image_feedback_and_values_for_stop_condition()
             "stop_condition": {"path": "/count", "operator": "ge", "expected": 2}})
 
 
-def test_disabled_sink_is_not_an_invocable_declared_output():
+def test_disabled_producer_is_not_an_invocable_declared_output():
     definition = default_definition()
-    next(node for node in definition["graph"]["nodes"] if node["id"] == "result")["enabled"] = False
+    next(node for node in definition["graph"]["nodes"] if node["id"] == "gamma")["enabled"] = False
     definition["digest"] = definition_digest(definition)
-    with pytest.raises(ValueError, match="explicit result"):
+    with pytest.raises(ValueError, match="enabled producer"):
         validate_definition(definition, compile_body=False)
 
 
@@ -144,8 +144,9 @@ def test_programmable_authority_and_publication_cannot_be_overridden_by_exposed_
         params = publish_source(params, 'def process(inputs):\n    return {"image": inputs["image"]}\n')
     operation_index = next(index for index, node in enumerate(graph.nodes) if node.id == "gamma")
     graph.nodes[operation_index] = build_graph_node(operation, node_id="gamma", params=params)
+    produced = graph.nodes[operation_index].outputs[0]
     with pytest.raises(ValueError, match="existing operation parameter"):
         publish_definition(graph,
             inputs=[{"key": "image", "label": "Input", "kind": "image", "node_id": "source"}],
-            outputs=[{"key": "image", "label": "Output", "kind": "image", "port": "image"}],
+            outputs=[{"node_id": "gamma", "key": "output", "label": "Output", "kind": produced.kind, "port": produced.key}],
             parameters=[{"key": "override", "label": "Override", "node_id": "gamma", "parameter": parameter}])

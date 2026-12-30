@@ -64,6 +64,7 @@ SELECTOR_USER_DEFAULTS: dict[str, Any] = {
         "graph_details": dict(GRAPH_DETAIL_DEFAULTS),
         "canvas": {
             "cursor_hints_enabled": True,
+            "cv_settings_shown": False,
         },
         "geometry_change": dict(GEOMETRY_CHANGE_DEFAULTS),
     },

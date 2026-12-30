@@ -148,6 +148,13 @@ class AIAgentSettingsAccess:
     def connected_agents_enabled(self) -> bool:
         return self._get_bool("ai_agent.connected_agents.enabled", True)
 
+    def adds_agent_records(self) -> bool:
+        """Whether agents get the record about Screph without a question, see ``external.agent_records``."""
+        return self._get_bool("ai_agent.connected_agents.add_records", False)
+
+    def offers_agent_records(self) -> bool:
+        return self._get_bool("ai_agent.connected_agents.offer_records", True)
+
     def codex_reasoning_effort(self) -> str:
         return self._get_str("ai_agent.agent.codex_reasoning_effort", DEFAULT_CODEX_REASONING_EFFORT)
 

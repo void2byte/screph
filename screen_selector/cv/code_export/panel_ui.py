@@ -287,7 +287,11 @@ class CVCodeInspector(QDialog):
                 names = sorted(self.bundle.files, key=lambda n: (n != "pipeline.py", n))
                 self.file_list.addItems(names)
                 self.file_list.setCurrentRow(0)
-                self.status.setPlainText(self.tr("Сгенерированный снимок. Эквивалентность ещё не проверена."))
+                status = self.tr("Сгенерированный снимок. Эквивалентность ещё не проверена.")
+                omitted = self.bundle.manifest.get("omitted_node_ids")
+                if omitted:
+                    status += "\n" + self.tr("Исключены шаги вне выбранных выходов: {nodes}").format(nodes=", ".join(omitted))
+                self.status.setPlainText(status)
             else:
                 self.status.setPlainText("\n".join(issue.code + ": " + issue.message for issue in self.bundle.issues))
         elif result.request.operation == "open_working_copy":

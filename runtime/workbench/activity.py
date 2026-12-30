@@ -4,10 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
-from pathlib import Path
 from typing import Callable
 
-from runtime.program.history import HistoryError, HistoryView
+from runtime.program.history import ActivityReader, HistoryError
 
 
 @dataclass(frozen=True)
@@ -20,7 +19,6 @@ class ProjectLink:
 
 @dataclass(frozen=True)
 class Activity:
-    view: HistoryView
     page: dict
     context: dict
     binding: dict
@@ -29,6 +27,10 @@ class Activity:
     receipt: dict
     result: dict
     used: frozenset[str]
+
+    @property
+    def run_id(self):
+        return self.page["run_id"]
 
     @property
     def scope(self):
@@ -40,9 +42,8 @@ class Activity:
         return events[0]["step_id"] if events else None
 
 
-def read_activity(source: HistoryView | Path, **selection) -> Activity | None:
-    view = source if isinstance(source, HistoryView) else HistoryView.open(source)
-    page = view.activity(**selection)
+def read_activity(reader: ActivityReader, **selection) -> Activity | None:
+    page = reader.read(**selection)
     if page is None:
         return None
     events = page["events"]
@@ -67,5 +68,5 @@ def read_activity(source: HistoryView | Path, **selection) -> Activity | None:
         elif phase in {"receipt", "reconcile"}:
             receipt = data
     result = events[-1]["data"] if events else {}
-    return Activity(view, page, context, start.get("binding", {}), observations, intent, receipt,
+    return Activity(page, context, start.get("binding", {}), observations, intent, receipt,
                     result, frozenset(used))

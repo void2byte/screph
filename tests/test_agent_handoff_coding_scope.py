@@ -198,7 +198,7 @@ def test_selector_forwards_only_supported_live_scope(qtbot, tmp_path, monkeypatc
     scope = _scope(tmp_path)
     received = []
     backend = SimpleNamespace(mode=mode, display_name="Fixture", send_generation_request=lambda **kw: received.append(kw))
-    monkeypatch.setattr(service, "_resolve_backend", lambda _: backend)
+    monkeypatch.setattr(service, "_resolve_backend", lambda _, *, selection=None: backend)
     def native(_handler, sender, *args, **kwargs):
         sender()
         return SimpleNamespace(status="starting")

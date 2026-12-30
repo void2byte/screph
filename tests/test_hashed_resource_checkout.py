@@ -37,7 +37,7 @@ def _resources():
     for record in catalog["licenses"] + catalog["images"]:
         records.append(((DEMO / record["relative_path"]).as_posix(),
                         record["size_bytes"], record["sha256"]))
-    notices = Path("third_party/icon_motion")
+    notices = Path("third_party_notices/icon_motion")
     sources = _json(notices / "sources.json")["files"]
     for repository, filename in (
         ("itshover/itshover", "itshover-LICENSE.txt"),

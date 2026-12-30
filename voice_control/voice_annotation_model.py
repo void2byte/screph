@@ -91,9 +91,7 @@ class VoiceAnnotationModel(QObject):
     def load_settings(self):
         if not self.settings_manager:
             logger.warning(
-                self.tr(
-                    "VoiceAnnotationModel: Менеджер настроек не предоставлен. Используются значения по умолчанию."
-                )
+                "VoiceAnnotationModel: no settings manager provided. Using defaults."
             )
             self.settings_loaded.emit()  # Report that the (default) settings are "loaded"
             return
@@ -105,22 +103,15 @@ class VoiceAnnotationModel(QObject):
             self.vosk_model_size = runtime_settings.vosk_model_size
 
             logger.info(
-                self.tr(
-                    "VoiceAnnotationModel: Настройки загружены: max_duration={}, auto_rec={}, audio_quality={}"
-                ).format(
-                    self.max_duration_sec,
-                    self.auto_recognition_enabled,
-                    self.audio_quality,
-                )
+                "VoiceAnnotationModel: loaded settings: max_duration=%s, auto_rec=%s, audio_quality=%s",
+                self.max_duration_sec,
+                self.auto_recognition_enabled,
+                self.audio_quality,
             )
             self.settings_loaded.emit()
         except Exception as e:
             # get_setting already logs errors, but a general log can be kept too
-            logger.error(
-                self.tr(
-                    "VoiceAnnotationModel: Ошибка при загрузке настроек (общая): {}"
-                ).format(e)
-            )
+            logger.error("VoiceAnnotationModel: failed to load settings: %s", e)
             # On error, the attributes keep the default values set in __init__
             self.settings_loaded.emit()  # Emit anyway so that the UI can continue working
 
@@ -131,4 +122,4 @@ class VoiceAnnotationModel(QObject):
         self.is_recognizing = False
         self.error_message = ""
         self.annotation_emitted_once = False
-        logger.debug(self.tr("VoiceAnnotationModel: Состояние сброшено."))
+        logger.debug("VoiceAnnotationModel: state reset.")

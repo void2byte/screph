@@ -31,6 +31,7 @@ class PendingCVCompute:
 
 
 class CVAutomaticCompute(QObject):
+    revision_changed = Signal()
     pending_changed = Signal(object)
     deferred = Signal(object)
     authored_apply = Signal(object)
@@ -79,6 +80,7 @@ class CVAutomaticCompute(QObject):
         self._simplified_request = is_simplified_mode(_settings_manager_for_panel(self.panel))
         self.clear_pending()
         self.timer.start()
+        self.revision_changed.emit()
 
     def _run(self) -> None:
         from screen_selector.cv.panel.params import run_auto_recalculate_result
@@ -98,6 +100,7 @@ class CVAutomaticCompute(QObject):
         self._queued_context, self._force_save = "", False
         self._simplified_request = False
         self.clear_pending()
+        self.revision_changed.emit()
 
     def clear_pending(self) -> None:
         if self.pending is not None:

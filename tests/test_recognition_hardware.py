@@ -120,7 +120,7 @@ def test_tune_stores_the_measurement_and_keeps_the_policy(home, monkeypatch):
     monkeypatch.setattr(compute_inventory, "inventory", lambda: FACTS)
     monkeypatch.setattr(opencl_runtime, "device", lambda key: key)
     monkeypatch.setattr(compute_benchmark, "run", lambda cases, **options: _measured())
-    assert recognition_hardware.status()["reason"] == "no hardware benchmark yet: run tune"
+    assert recognition_hardware.status()["reason"] == "automatic calibration at server start"
     recognition_hardware.select("cpu")
     stored = recognition_hardware.tune("builtin")
     assert stored["policy"] == "cpu" and stored["benchmark"]["selected"] == "opencl:Integrated"
@@ -143,7 +143,7 @@ def test_status_reads_the_stored_benchmark_against_the_current_setup(home, monke
     assert recognition_hardware.status()["reason"] == "no verified device was faster than the processor"
     template_compute.write_profile(path, {"policy": "auto", "benchmark": dict(_measured(), fingerprint="b" * 24)})
     report = recognition_hardware.status()
-    assert report["uses"] == "cpu" and report["benchmark"]["current"] is False and "run tune" in report["reason"]
+    assert report["uses"] == "cpu" and report["benchmark"]["current"] is False and "automatic" in report["reason"]
     template_compute.write_profile(path, {"policy": "opencl:Gone", "benchmark": None})
     report = recognition_hardware.status()
     assert report["uses"] is None and "will not start" in report["reason"]

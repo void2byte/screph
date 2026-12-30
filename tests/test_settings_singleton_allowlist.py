@@ -18,7 +18,7 @@ ACTIVE_SOURCE_ROOTS = (
     Path("vision"),
     Path("voice_control"),
     Path("main.py"),
-    Path("translation_manager.py"),
+    Path("i18n/translation_manager.py"),
 )
 
 EXCLUDED_DIR_NAMES = {
@@ -39,7 +39,8 @@ ALLOWED_SETTINGS_SINGLETON_CALLS = {
     "ide_interaction/codegen/gui_entry.py",
     "ide_interaction/codegen/main.py",
     "ide_interaction/window_commander/window_commander.py",
-    "main.py",
+    "runtime/startup/diagnostics.py",
+    "runtime/startup/modes.py",
     "runtime/dependencies/cli.py",
     "screen_selector/selector/app.py",
     "screen_selector/tray/app.py",

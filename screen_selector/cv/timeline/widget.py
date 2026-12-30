@@ -166,6 +166,7 @@ class CVAdvancedTimelineWidget(QWidget):
     pause_requested = Signal()
     stop_requested = Signal()
     go_to_frame_requested = Signal(int)
+    frame_activated = Signal(int)  # an explicit choice on the strip or a track, including the current frame
     go_to_timestamp_requested = Signal(int)
     playback_ranges_requested = Signal(object, str)
     playback_frame_filter_changed = Signal(object)
@@ -647,17 +648,13 @@ class CVAdvancedTimelineWidget(QWidget):
         self.timeline_canvas.scrubber_pressed.connect(self.scrubber_pressed.emit)
         self.timeline_canvas.scrubber_released.connect(self.scrubber_released.emit)
         self.timeline_canvas.scrubber_moved.connect(self.scrubber_moved.emit)
-        self.timeline_canvas.go_to_frame_requested.connect(
-            self._on_canvas_go_to_frame_requested
-        )
+        self.timeline_canvas.go_to_frame_requested.connect(self.activate_frame)
         self.timeline_canvas.frames_picked.connect(self._on_frames_picked)
         self.track_layer.frames_picked.connect(self._on_frames_picked)
         self.timeline_canvas.insertion_cursor_requested.connect(
             self._on_canvas_insertion_cursor_requested
         )
-        self.track_layer.go_to_frame_requested.connect(
-            self._on_canvas_go_to_frame_requested
-        )
+        self.track_layer.go_to_frame_requested.connect(self.activate_frame)
         self.track_layer.track_item_clicked.connect(self._on_track_item_clicked)
         self.track_layer.track_chosen_by_pointer.connect(self._on_track_chosen_by_pointer)
         self.track_layer.track_item_context_menu_requested.connect(
@@ -2090,20 +2087,26 @@ class CVAdvancedTimelineWidget(QWidget):
             or self._recording_state in {"starting", "recording"}
         )
 
-    def _on_canvas_go_to_frame_requested(self, frame_index: int) -> None:
+    def activate_frame(self, frame_index: int) -> None:
+        """An explicit choice of a frame, including a label drawn away from its cell."""
+        self._on_canvas_go_to_frame_requested(frame_index, activate=True)
+
+    def _on_canvas_go_to_frame_requested(self, frame_index: int, *, activate: bool = False) -> None:
         """A frame was chosen: it gets the accent even when it is already current."""
         if not self._navigation_allowed(frame_index):
             return
         self._cursor_accent = "frame"
-        self._request_frame(frame_index)
+        self._request_frame(frame_index, activate=activate)
         self._sync_insertion_cursor()
 
-    def _request_frame(self, frame_index: int) -> None:
+    def _request_frame(self, frame_index: int, *, activate: bool = False) -> None:
         trials = getattr(self, "frame_trials", None)
         if (getattr(self, "cv_frame_trials_available", False)
                 and trials is not None and trials.intercept_navigation(frame_index)):
             self.set_current_frame(frame_index)
             return
+        if activate:
+            self.frame_activated.emit(frame_index)
         self.set_current_frame(frame_index)
         self.go_to_frame_requested.emit(frame_index)
         self.timeline_changed.emit(frame_index)

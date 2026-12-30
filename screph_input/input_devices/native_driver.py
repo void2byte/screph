@@ -2,7 +2,7 @@
 
 from .capabilities import InputCapabilities, integer
 from .errors import InputEmulationError
-from .protocol import (FLAG_MOVE, FLAG_CLICK_LEFT, FLAG_CLICK_RIGHT, FLAG_SCROLL,
+from .protocol import (DIRECT_MOVE_MAX_STEP, FLAG_MOVE, FLAG_CLICK_LEFT, FLAG_CLICK_RIGHT, FLAG_SCROLL,
                        FLAG_KEYPRESS, FLAG_KEYRELEASE, FLAG_MOUSEPRESS, FLAG_MOUSERELEASE)
 from .relative_input import RelativeInputEmulator
 from screph_input.windows_native.driver_devices import create_driver_transport
@@ -14,6 +14,7 @@ class NativeDriverInputEmulator(RelativeInputEmulator):
     """One explicitly selected installed driver, with no install/input fallback."""
 
     capabilities = InputCapabilities(horizontal_scroll=True)
+    free_move_max_step = DIRECT_MOVE_MAX_STEP
 
     def __init__(self, backend_id: str, *, transport=None):
         super().__init__()
@@ -121,8 +122,7 @@ class NativeDriverInputEmulator(RelativeInputEmulator):
     def _send_command(self, flag, x=0, y=0, key=0, modifier=0):
         del modifier
         releasing = flag in (FLAG_KEYRELEASE, FLAG_MOUSERELEASE)
-        if not releasing:
-            self._check_cancelled()
+        self._check_transport_command(flag)
         if not self._connected or (self._cleanup_pending and not releasing):
             raise InputEmulationError("Native input driver is closed or cleanup is pending")
         if flag == FLAG_MOVE:

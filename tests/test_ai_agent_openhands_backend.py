@@ -15,9 +15,10 @@ from ai_agent.conversations.store import ConversationStore
 from llm.core.catalog import LLMModelCatalogService
 from llm.core.contracts import LLMProfile
 from llm.core.profiles import LLMProfileService
+from tests.settings_test_double import SettingsPatchTestDouble
 
 
-class Settings:
+class Settings(SettingsPatchTestDouble):
     def __init__(self):
         self.values = {}
 
@@ -61,7 +62,6 @@ def completions(monkeypatch):
     load_core_primitives()
     from openhands.sdk.llm import LLM
     from openhands.sdk.llm.llm_response import LLMResponse
-    from openhands.sdk.llm.utils.metrics import MetricsSnapshot
     from litellm.types.utils import ModelResponse, ModelResponseStream, StreamingChoices, Delta
 
     def forbidden(*_, **__):

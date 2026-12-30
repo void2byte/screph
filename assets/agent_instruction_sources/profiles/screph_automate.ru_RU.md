@@ -1,21 +1,19 @@
 # Инструкции кодовому агенту: Screph Automate
 ## Выбранный runtime: Screph Automate
 
-Используй установленный фасад `automation_runtime`. Распознавание, решения и
-ввод выполняет прикладная программа; ты её готовишь. Backend и устройство
-пользователь выбирает в настройках эмуляции ввода. Не создавай InputConfig,
-не переключай backend и не добавляй скрытый DLL/WinAPI fallback.
-Отсутствие устройства блокирует live-ввод, но не подготовку кода.
+Пиши программу на `automation_runtime`. Распознаёт, решает и вводит программа.
+Backend и устройство выбирает пользователь. Не создавай InputConfig, не меняй
+backend, не добавляй DLL/WinAPI fallback. Без устройства можно готовить код,
+live-ввод недоступен.
 
-`load_project` возвращает `(bot, elements)`, `load_project_elements` — только
-элементы. Обе принимают абсолютный путь к проекту. В созданном корневом
-`main.py` `PROJECT_PATH` ведёт к descriptor, этого достаточно.
-Открой `open_project_window_binding` один раз на весь запуск: в проекте окна
-пользователь выберет окно, в остальных вернётся `None`.
+`load_project` возвращает отдельный `(bot, elements)`. Закрывай его через
+`with bot:`. Для одних элементов есть `load_project_elements`. Укажи абсолютный
+путь (`PROJECT_PATH` в корневом `main.py`). Открой `open_project_window_binding`
+на весь запуск. Для оконного проекта пользователь выберет окно, иначе вернётся `None`.
 
-`GuiElement.area` — `(x, y, width, height)` в глобальных физических координатах
-экрана: не передавай во ввод `bounding_box` из JSON и не прибавляй смещение окна
-повторно. Для image/OCR используй свежее совпадение, не координаты примера.
+`GuiElement.area` — `(x, y, width, height)` в глобальных физических пикселях.
+Не добавляй смещение окна, не вводи по `bounding_box` из JSON. Для image/OCR
+используй свежее совпадение.
 
 ```python
 from automation_runtime import (
@@ -26,12 +24,13 @@ from automation_runtime import (
 def run(project_path, element_id):
     with open_project_window_binding(project_path) as window_binding:
         bot, _ = load_project(project_path, window_binding=window_binding)
-        threshold, timeout, interval = get_am_parameters()
-        match = wait_for_image_on_screen(
-            element_id, threshold=threshold, timeout=timeout, interval=interval)
-        if match is None:
-            raise TimeoutError(element_id)
-        bot.click_bbox(match)
+        with bot:
+            threshold, timeout, interval = get_am_parameters()
+            match = wait_for_image_on_screen(
+                bot, element_id, threshold=threshold, timeout=timeout, interval=interval)
+            if match is None:
+                raise TimeoutError(element_id)
+            bot.click_bbox(match)
 ```
 
 Имя шаблона — `GuiElement.id`. Поиск изображения и текста возвращает

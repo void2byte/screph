@@ -510,6 +510,7 @@ def test_testing_tab_can_start_again_after_finished_session(
             class _Handle:
                 def __init__(self):
                     self.session_id = session_id
+                    self.request = SimpleNamespace(consumer_request_id=consumer_request_id)
                     self.state = VoiceSessionState.LISTENING
                     self._callback = None
 
@@ -856,31 +857,48 @@ def test_main_window_defers_voice_test_widget_until_selected(monkeypatch):
     assert holder.voice_recognition_test is tab.widget(1)
 
 
-def test_voice_widget_reloads_changed_recognizer_settings_before_recording():
+def test_voice_widget_uses_updated_settings_at_next_session(qtbot):
+    from voice_control.screph_integration.session_runtime import ScrephVoiceSessionRuntime
+    from voice_control.session import VoiceSessionMode, VoiceSessionState
     from voice_control.voice_annotation_widget import VoiceAnnotationWidget
 
-    manager = _VoiceSettingsManager(
-        {"voice_recognition": {"recognizer_type": "yandex"}}
-    )
-    holder = SimpleNamespace(settings_manager=manager)
-    holder._current_recognizer_settings_fingerprint = MethodType(
-        VoiceAnnotationWidget._current_recognizer_settings_fingerprint,
-        holder,
-    )
-    holder._current_recognizer_secret_fingerprint = MethodType(
-        VoiceAnnotationWidget._current_recognizer_secret_fingerprint,
-        holder,
-    )
-    holder._recognizer_settings_fingerprint = (
-        holder._current_recognizer_settings_fingerprint()
-    )
-    reloads = []
-    holder.load_recognizer = lambda: reloads.append("reloaded")
+    manager = _VoiceSettingsManager({
+        "voice_recognition": {
+            "recognizer_type": "vosk",
+            "vosk": {"mode": "streaming", "max_duration": 30},
+        },
+    })
+    manager.capture_snapshot = lambda: manager
+    runtime = _minimal_voice_runtime(manager)
+    runtime.start_session = MethodType(ScrephVoiceSessionRuntime.start_session, runtime)
+    runtime._track_usage = lambda handle: handle
+    requests = []
 
-    manager.values["voice_recognition"]["recognizer_type"] = "openai"
-    VoiceAnnotationWidget._reload_recognizer_if_settings_changed(holder)
+    def start_session(request):
+        requests.append(request)
+        return SimpleNamespace(
+            request=request,
+            session_id=str(len(requests)),
+            state=VoiceSessionState.COMPLETED_EMPTY,
+            subscribe=lambda callback: SimpleNamespace(cancel=lambda: None),
+        )
 
-    assert reloads == ["reloaded"]
+    runtime.service = SimpleNamespace(start_session=start_session)
+    widget = VoiceAnnotationWidget(session_runtime=runtime)
+    qtbot.addWidget(widget)
+    widget.start_recording()
+    assert requests[0].mode is VoiceSessionMode.LIVE
+    assert widget.model.max_duration_sec == 30
+
+    manager.set_setting("voice_recognition.vosk.mode", "batch")
+    manager.set_setting("voice_recognition.vosk.max_duration", 12)
+    widget.apply_recognition_settings()
+    widget._on_settings_closed()
+    assert len(requests) == 1
+    assert widget.model.max_duration_sec == 12
+    widget.start_recording()
+    assert [request.mode for request in requests] == [VoiceSessionMode.LIVE, VoiceSessionMode.BATCH]
+    assert requests[1].max_audio_bytes == 12 * requests[1].audio_format.bytes_per_second
 
 
 def test_openai_settings_tab_shows_shared_key_hint():
@@ -1188,3 +1206,30 @@ def test_vosk_ram_usage_widget_uses_model_manager(tmp_path):
         manager.current_model_path = original_path
         widget.deleteLater()
         _APP.processEvents()
+
+
+@pytest.mark.parametrize("backend", ["pipeline", "rules", "missing"])
+def test_punctuation_loader_keeps_localized_text_out_of_logs(backend, monkeypatch, caplog):
+    import logging
+
+    from voice_control.ui.settings_tabs import punctuation_model_loader as loader
+    from voice_control.utils import punctuation_restorer
+
+    model = SimpleNamespace(
+        restore=lambda text: text,
+        _use_simple_rules=backend == "rules",
+        _pipeline=object() if backend == "pipeline" else None,
+    )
+    monkeypatch.setattr(punctuation_restorer, "PunctuationRestorer", lambda **kwargs: model)
+    worker = loader.PunctuationModelLoadingThread("")
+    loaded, errors = [], []
+    worker.model_loaded.connect(loaded.append)
+    worker.loading_error.connect(errors.append)
+    with caplog.at_level(logging.INFO, logger=loader.logger.name):
+        worker.run()
+
+    assert loaded == ([model] if backend == "pipeline" else [])
+    assert len(errors) == (0 if backend == "pipeline" else 1)
+    messages = [record.getMessage() for record in caplog.records if record.name == loader.logger.name]
+    assert len(messages) >= 2
+    assert all(message.isascii() for message in messages)

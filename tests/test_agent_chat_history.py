@@ -5,6 +5,9 @@ from types import SimpleNamespace
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QSplitter, QTextEdit, QWidget
 
+from ai_agent.ui.agent_list import AgentList
+from ai_agent.ui.dialogue_history import AgentHistoryPanel
+from tests.dialogue_list_support import click_dialogue, shown_rows
 from ui_common.agent_chat.history_panel import ChatHistoryPanel
 
 
@@ -37,85 +40,36 @@ def test_history_search_selection_and_new_use_public_controls(qtbot):
     assert panel.status.text() == "Нет совпадений."
 
 
-def test_image_processing_history_is_separate_and_collapsed_until_clicked(qtbot):
-    panel = ChatHistoryPanel()
-    qtbot.addWidget(panel)
-    panel.resize(340, 600)
-    panel.show()
-    rows = ROWS + [{"id": "roi-A", "title": "Площадь пластин", "category": "image_processing"}]
-    with qtbot.assertNotEmitted(panel.conversation_selected):
-        panel.render(rows, "first")
-    assert panel.entries.count() == 2
-    assert panel.image_entries.count() == 1
-    assert panel.image_group.isVisible()
-    assert not panel.image_group.isChecked()
-    assert panel.image_entries.isHidden()
-    qtbot.mouseClick(panel.image_group, Qt.MouseButton.LeftButton)
-    assert panel.image_entries.isVisible()
-    with qtbot.waitSignal(panel.conversation_selected) as signal:
-        item = panel.image_entries.item(0)
-        qtbot.mouseClick(panel.image_entries.viewport(), Qt.MouseButton.LeftButton,
-                         pos=panel.image_entries.visualItemRect(item).center())
-    assert signal.args == ["roi-A"]
-    panel.render(rows, "roi-A")
-    panel.retranslate_ui()
-    assert panel.image_group.isChecked()
-    assert panel.image_entries.currentItem().data(Qt.ItemDataRole.UserRole) == "roi-A"
-    assert panel.image_group.font().bold()
-    panel.set_busy(True)
-    assert not panel.image_entries.isEnabled()
-    assert panel.image_group.isEnabled()
-
-
-def test_search_finds_processing_history_without_implicitly_expanding(qtbot):
-    panel = ChatHistoryPanel()
-    qtbot.addWidget(panel)
-    panel.show()
-    panel.render(ROWS + [{"id": "roi-A", "title": "Пластины", "category": "image_processing"}], "roi-A")
-    panel.search.setText("пластины")
-    assert panel.entries.isHidden()
-    assert panel.image_group.isVisible()
-    assert panel.image_entries.count() == 1
-    assert panel.image_entries.isHidden()
-    assert panel.status.isHidden()
-    panel.search.setText("ничего подобного")
-    assert panel.image_group.isHidden()
-    assert panel.status.text() == "Нет совпадений."
-
-
-def test_busy_blocks_navigation_but_history_toggle_stays_available(qtbot):
+def test_the_column_folds_and_gives_its_width_to_the_chat(qtbot):
     host = QWidget()
     qtbot.addWidget(host)
     layout = QHBoxLayout(host)
     splitter = QSplitter(host)
     layout.addWidget(splitter)
-    panel = ChatHistoryPanel(splitter)
+    panel = AgentHistoryPanel(splitter)
+    panel.add_list(AgentList(SimpleNamespace(is_general=False, conversations=SimpleNamespace(shown=("first", ""))), None))
     chat = QTextEdit(splitter)
     splitter.addWidget(panel)
     splitter.addWidget(chat)
     splitter.setSizes([240, 560])
     host.resize(850, 500)
     host.show()
-    panel.render(ROWS, "first")
     panel.set_busy(True)
-    assert not panel.new_button.isEnabled()
-    assert not panel.entries.isEnabled()
-    assert panel.toggle_button.isEnabled()
-    with qtbot.assertNotEmitted(panel.new_requested), qtbot.assertNotEmitted(panel.conversation_selected):
-        qtbot.mouseClick(panel.new_button, Qt.MouseButton.LeftButton)
-        qtbot.mouseClick(panel.entries.viewport(), Qt.MouseButton.LeftButton,
-                         pos=panel.entries.visualItemRect(panel.entries.item(1)).center())
+    assert not panel.list.new_button.isEnabled() and panel.list.tree.isEnabled() and panel.toggle_button.isEnabled()
+    panel.search_button.click()
+    assert panel.search.isVisible()
     previous_chat_width = chat.width()
     qtbot.mouseClick(panel.toggle_button, Qt.MouseButton.LeftButton)
-    qtbot.waitUntil(lambda: not panel.body.isVisible())
+    parts = (panel.search, panel.search_button, panel.list.tree, panel.list.new_button, panel.list.title)
+    qtbot.waitUntil(lambda: not any(part.isVisible() for part in parts))
     assert panel.width() < 60
     assert chat.width() > previous_chat_width
-    assert panel.toggle_button.accessibleName() == "Показать историю"
+    assert panel.toggle_button.accessibleName() == "Показать список диалогов"
     qtbot.mouseClick(panel.toggle_button, Qt.MouseButton.LeftButton)
-    qtbot.waitUntil(panel.body.isVisible)
+    qtbot.waitUntil(lambda: all(part.isVisible() for part in parts))
     assert panel.width() >= 180
     panel.set_busy(False)
-    assert panel.new_button.isEnabled() and panel.entries.isEnabled()
+    assert panel.list.new_button.isEnabled()
 
 
 def test_workspace_history_preserves_backend_and_native_bindings(qtbot, tmp_path, monkeypatch):
@@ -147,20 +101,13 @@ def test_workspace_history_preserves_backend_and_native_bindings(qtbot, tmp_path
     data = binding.read()
     binding.write({**data, "native_thread_id": "native-fixture"})
     window.conversations.refresh()
-    assert any("Проверить первый проект" in panel.entries.item(i).text() for i in range(panel.entries.count()))
+    assert shown_rows(panel)[f"screph:{first}"].startswith("Проверить первый проект\nАгент Screph · ")
     window.skills_controller._use({"name": "fixture", "path": "C:/skills/fixture/SKILL.md"}, window.skills_controller._current_scope())
-    with qtbot.waitSignal(panel.conversation_selected):
-        item = next(panel.entries.item(i) for i in range(panel.entries.count())
-                    if panel.entries.item(i).data(Qt.ItemDataRole.UserRole) == first)
-        qtbot.mouseClick(panel.entries.viewport(), Qt.MouseButton.LeftButton,
-                         pos=panel.entries.visualItemRect(item).center())
+    click_dialogue(panel, f"screph:{first}", qtbot)
     assert window.store.session_id == first
     assert ConversationStore(window.store).read()["backend_id"] == "openhands"
     assert window.skills_controller.selected_paths("$fixture") == ()
-    item = next(panel.entries.item(i) for i in range(panel.entries.count())
-                if panel.entries.item(i).data(Qt.ItemDataRole.UserRole) == second)
-    qtbot.mouseClick(panel.entries.viewport(), Qt.MouseButton.LeftButton,
-                     pos=panel.entries.visualItemRect(item).center())
+    click_dialogue(panel, f"screph:{second}", qtbot)
     qtbot.waitUntil(lambda: window.store.session_id == second)
     assert ConversationStore(window.store).read()["native_thread_id"] == "native-fixture"
     assert window.views.conversation_controls.backend.currentData() == "codex"
@@ -171,7 +118,7 @@ def test_workspace_history_preserves_backend_and_native_bindings(qtbot, tmp_path
         target.parent.mkdir(parents=True, exist_ok=True)
         assert window.grab().save(str(target))
     window.views.set_chat_input_enabled(False, can_stop=True)
-    assert not panel.new_button.isEnabled() and panel.entries.isEnabled()  # other dialogues stay open to the person
+    assert panel.list.tree.isEnabled()  # other dialogues stay open to the person
     window.close()
 
 

@@ -260,7 +260,8 @@ def test_the_mark_reaches_every_kind_of_answer():
 def test_every_refusal_of_the_rules_is_explained():
     text = "".join(Path(module.__file__).read_text(encoding="utf-8") for module in (message_log, service_module))
     codes = set(re.findall(r'MessageRefused\(\s*"(\w+[^_"])"', text)) | {"message_answered", "message_withdrawn"}
-    for_the_person = {"question_unknown", "question_closed"}
+    # Only the person's composer pins a draft to the current dialogue holder.
+    for_the_person = {"question_unknown", "question_closed", "dialogue_changed"}
     shared = {code for code in codes if explanation("agent.control." + code)}
     assert codes - for_the_person - shared == set(_REFUSALS) - shared
     for code in shared:
@@ -272,3 +273,94 @@ def test_tools_fit_what_clients_accept():
     for tool in message_catalog():
         assert len(tool.description) < 1000
         assert not {"oneOf", "anyOf", "allOf"} & tool.input_schema.keys()  # refused by the Claude API
+
+
+def test_channel_reads_text_only_for_its_leader_without_delivery(service, call):
+    message = send(service)
+    code = message.split("-")[0]
+    assert call(INBOX, notify=True) == {"notifications": [
+        {"conversation_id": code, "message_id": message, "text": "Поправь рамку", "attachments": ""}]}
+    assert call(INBOX, client=OTHER, notify=True, conversation_id=code) == {"notifications": []}
+    assert call(INBOX, client=McpClient(), notify=True, conversation_id=code) == {"notifications": []}
+    assert service.pending(CLAUDE)["new"] == 1
+    assert call(INBOX, conversation_id=code)["events"][0]["message_id"] == message
+    assert call(INBOX, notify=True) == {"notifications": []}
+
+
+def test_codex_last_thread_per_instance_and_dialogue(tmp_path, monkeypatch):
+    from ai_agent.external import codex_wake
+    from runtime.agent_hosts.mcp_server import _client
+
+    calls = []
+    monkeypatch.setattr(codex_wake, "_queue", lambda settings, thread, notice, pictures: calls.append((thread, notice)))
+    ids = ["f" * 8 + "-0012-4312-9abc-" + c * 12 for c in "abc"]
+    headers = {"Mcp-Client-Name": "codex", "Screph-Client-Session": "a" * 32}
+    a, b, c = [_client(headers, {"threadId": key}) for key in ids]
+    assert a.codex_thread == ids[0] and b.codex_thread == ids[1]
+    assert not _client(headers, {"threadId": "a session name"}).codex_thread
+    assert not _client({"Mcp-Client-Name": "claude-code"}, {"threadId": ids[0]}).codex_thread
+    assert not _client(headers, {"sessionId": ids[0]}).codex_thread
+    left, right = [ConversationService(tmp_path / x, connected=lambda session: True) for x in ("L", "R")]
+    for item in (left, right):
+        item.project = ConversationProject(path="C:/projects/menu/menu.json")
+    first = codex_wake.CodexWake(left, "left-instance", lambda: "", None)
+    second = codex_wake.CodexWake(right, "right-instance", lambda: "", None)
+    try:
+        l1, l2, r = [svc.create(session=a.session, agent=a.name) for svc in (left, left, right)]
+        for router, code, client in [(first, l1, a), (first, l2, c), (second, r, a)]:
+            router.observe("screph_app_open_task", {}, client, {"conversation_id": code})
+        first.observe("screph_app_task_tool", {"tool": "screph_finish"}, b, {"status": "completed"}, l1)
+        first.observe("screph_app_status", {}, a, {"conversation_id": l1})
+        first.observe(INBOX, {"notify": True}, a, {"notifications": []})
+        first.observe("screph_app_task_tool", {}, c, {"status": "blocked"}, l1)
+        msg = left.send(l1, "private text")
+        first._worker.submit(lambda: None).result(5)
+        assert len(calls) == 1 and calls[0][0] == ids[1] and "left-instance" in calls[0][1]
+        assert msg in calls[0][1] and "private text" in calls[0][1]
+        left.edit(l1, msg, "other text")
+        left.send(l2, "for c")
+        first._worker.submit(lambda: None).result(5)
+        right.send(r, "only right")
+        second._worker.submit(lambda: None).result(5)
+        assert [x[0] for x in calls] == [ids[1], ids[2], ids[0]]
+        assert "right-instance" in calls[-1][1] and "left-instance" not in calls[-1][1]
+        first.work(l1, _client(headers), {})
+        left.send(l1, "owner without an address")
+        first._worker.submit(lambda: None).result(5)
+        assert len(calls) == 3
+    finally:
+        first.close()
+        second.close()
+        left.close()
+        right.close()
+
+
+def test_codex_worker_rechecks_user_control_before_waking(service, monkeypatch):
+    from ai_agent.external import codex_wake
+    from threading import Event
+
+    calls = []
+    monkeypatch.setattr(codex_wake, "_queue", lambda *args: calls.append(args))
+    owner = McpClient("codex", "d" * 32, codex_thread="62a59d93-d9b7-4547-bf0f-dc463080fbf5")
+    router = codex_wake.CodexWake(service, "app", lambda: "", None)
+    allow = Event()
+    try:
+        router._worker.submit(allow.wait, 5)
+        for action in ("withdraw", "stop", "inbox", "handover"):
+            code = service.create(session=owner.session, agent=owner.name)
+            router.work(code, owner, {})
+            msg = service.send(code, action)
+            if action == "withdraw":
+                service.withdraw(code, msg)
+            elif action == "stop":
+                service.stop(code)
+            elif action == "inbox":
+                service.inbox(owner, conversation_id=code)
+            else:
+                service.hand_over(code, session=OTHER.session, agent=OTHER.name)
+        allow.set()
+        router._worker.submit(lambda: None).result(5)
+        assert not calls
+    finally:
+        allow.set()
+        router.close()

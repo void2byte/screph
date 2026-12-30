@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from benchmarks.cv_quality import (
+from tools.benchmarks.cv_quality import (
     SYNTHETIC_FARNEBACK_DEV_REFERENCE_BACKGROUND_LOAD_PROFILE,
     SYNTHETIC_FARNEBACK_DEV_REFERENCE_WORKLOAD_ID,
     SYNTHETIC_FARNEBACK_PREVIEW_ENVIRONMENT_PROFILE_REF,

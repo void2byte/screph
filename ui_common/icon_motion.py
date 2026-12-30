@@ -31,6 +31,7 @@ from PySide6.QtWidgets import QApplication, QAbstractButton, QListWidget, QListW
 from . import icon_artwork as artwork
 from .icon_catalog import ASSET_GLYPHS, STANDARD_GLYPHS
 from .icon_sequence_motion import SequenceSpec, sequence_spec, sequence_svg_bytes
+from .widget_events import watch_widget_events
 
 
 @dataclass(frozen=True, slots=True)
@@ -253,7 +254,11 @@ def ensure_icon_motion_installed(app: QApplication | None = None) -> None:
     if _manager is not None and _manager.parent() is application:
         return
     _manager = _IconMotionManager(application)
-    application.installEventFilter(_manager)
+    watch_widget_events(
+        application, _manager, QEvent.Type.EnabledChange, QEvent.Type.Hide,
+        QEvent.Type.Enter, QEvent.Type.Leave, QEvent.Type.MouseButtonPress,
+        QEvent.Type.MouseButtonRelease, QEvent.Type.KeyPress, QEvent.Type.KeyRelease,
+    )
 
 
 def _registered_policy(icon: QIcon) -> _RegisteredIconMotion | None:

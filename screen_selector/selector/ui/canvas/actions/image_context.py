@@ -206,8 +206,10 @@ def build_selection_context_token(
         timeline_id = str(preview_timeline["timeline_id"])
         timeline_revision = int(preview_timeline["timeline_revision"])
         frame_index = int(preview_timeline["frame_index"])
-        source_ref = str(preview_timeline["source_ref"])
         frame_ref = str(preview_timeline["frame_ref"])
+        # The picture is named by the source on Canvas, the same name CV gives its input. It is not the name in
+        # the timeline once Canvas has gone to a saved object: the frame is then shown by its saved file.
+        source_ref = source_ref or str(preview_timeline["source_ref"])
     elif frame_manager is not None and frame_count > 0 and frame_index >= 0:
         try:
             placement = frame_manager.timeline_mapping_service().resolve_placement(

@@ -5,10 +5,12 @@ import json
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 
+from project_core.paths import resolve_project_artifact_root
 from project_core.storage import ArtifactRecord, ArtifactStore
+from project_core.storage_import import ImmutableImport
 from screen_selector.selector.domain.models import ImageAnnotationEntry, ScreenElement
 from screen_selector.cv.result_store.contracts import (
     ArtifactEnvelope,
@@ -25,7 +27,9 @@ from screen_selector.selector.persistence.artifact_refs import (
 )
 from screen_selector.selector.persistence.project_cv_store import (
     CvMetadataView,
+    ManifestIndex,
     build_project_artifact_rel_path,
+    collect_manifest_resource_refs,
 )
 from screen_selector.selector.persistence.write_report import WriteReport
 
@@ -40,6 +44,9 @@ class CvArtifactImportContext:
     selection_ids: set[str]
     run_ids: set[str]
     regions_dict: Dict[str, Any]
+    source_project_dir: str = ""
+    source_artifact_root_rel: str = ""
+    source_manifest: Callable[[], ManifestIndex | None] = lambda: None
 
 
 class CvArtifactImporter:
@@ -302,6 +309,75 @@ class CvArtifactImporter:
         )
         return extra_record
 
+    def _keep_unread_run(
+        self,
+        series_entry_data: Dict[str, Any],
+        write_report: WriteReport,
+    ) -> Dict[str, Any] | None:
+        """Carry a stored run over unchanged when the loader could not read it.
+
+        Loading only warns about such a run (for example, its recipe has another
+        version) and leaves the entry without metadata. Importing that entry
+        would replace the stored picture, recipe and data by an empty run.
+        """
+        run_id = str(series_entry_data.get("cv_run_id") or "").strip()
+        index = self.context.source_manifest() if run_id else None
+        run = index.runs_by_id.get(run_id) if index is not None else None
+        selection = index.selections_by_id.get(run.selection_id) if run is not None else None
+        if selection is None:
+            return None
+        if run_id not in self.context.run_ids:
+            try:
+                self._copy_stored_run(run, selection)
+            except (OSError, RuntimeError, ValueError) as exc:
+                write_report.warn("stored_cv_run_not_kept", cv_run_id=run_id, error=str(exc))
+                return None
+            if selection.selection_id not in self.context.selection_ids:
+                self.context.manifest.selections.append(selection)
+                self.context.selection_ids.add(selection.selection_id)
+            self.context.manifest.cv_runs.append(run)
+            self.context.run_ids.add(run_id)
+        output_kind = run.outputs.primary_output_kind
+        return self._project_entry(
+            series_entry_data,
+            run_id=run_id,
+            region_id=str(series_entry_data.get("region_id") or "").strip(),
+            primary_artifact_ref=next(
+                (asset.artifact_ref for asset in run.outputs.assets if asset.kind == output_kind), ""
+            ),
+            output_kind=output_kind,
+            config_snapshot_ref=run.config_snapshot_ref,
+            write_report=write_report,
+        )
+
+    def _copy_stored_run(self, run: CvRunRecord, selection: SourceSelection) -> None:
+        """Copy every file a stored run names; a damaged run raises before any copy."""
+        from screen_selector.cv.image_artifacts.writer import expand_image_refs
+
+        source = ArtifactStore(resolve_project_artifact_root(
+            self.context.source_project_dir, self.context.source_artifact_root_rel, require_exists=True,
+        ))
+        required = {ref: "" for ref in (run.config_snapshot_ref, run.execution_recipe_ref, run.metrics_ref) if ref}
+        required.update({asset.artifact_ref: asset.sha256 for asset in run.outputs.assets})
+        # The recipe names its resources only in its own file.
+        documents = [
+            json.loads(source.read_bytes(ref)) for ref in (run.config_snapshot_ref, run.execution_recipe_ref) if ref
+        ]
+        named = collect_manifest_resource_refs([selection, run, *documents]) | set(required)
+        present = {ref for ref in named if ref in required or source.has_artifact(ref)}
+        items = []
+        for ref in sorted(expand_image_refs(source, present)):
+            digest = source.current_digest(ref)
+            expected = required.get(ref, "").removeprefix("sha256:")
+            if digest is None or (expected and digest.removeprefix("sha256:") != expected):
+                raise ValueError(f"stored CV artifact is missing or changed: {ref}")
+            kept = self.context.artifact_store.current_digest(ref)
+            if kept is None:
+                items.append(ImmutableImport(ref, ref, digest))
+            elif kept != digest:
+                raise ValueError(f"another file already has the name of a stored CV artifact: {ref}")
+        self.context.artifact_store.import_files(source.root_dir, items, producer="data_manager")
+
     def import_entry(
         self,
         series_entry_obj: ImageAnnotationEntry,
@@ -322,6 +398,10 @@ class CvArtifactImporter:
             ),
         )
         write_report = WriteReport.create()
+        if not cv_metadata:
+            kept = self._keep_unread_run(series_entry_data, write_report)
+            if kept is not None:
+                return kept
         source_write_report = (
             dict(cv_metadata.get("write_report") or {})
             if isinstance(cv_metadata.get("write_report"), dict)
@@ -864,6 +944,28 @@ class CvArtifactImporter:
             )
             self.context.run_ids.add(run_id)
 
+        return self._project_entry(
+            series_entry_data,
+            run_id=run_id,
+            region_id=region_id,
+            primary_artifact_ref=primary_artifact_ref,
+            output_kind=resolved_primary_output_kind,
+            config_snapshot_ref=layout.config_snapshot_ref,
+            write_report=write_report,
+        )
+
+    def _project_entry(
+        self,
+        series_entry_data: Dict[str, Any],
+        *,
+        run_id: str,
+        region_id: str,
+        primary_artifact_ref: str,
+        output_kind: str,
+        config_snapshot_ref: str,
+        write_report: WriteReport,
+    ) -> Dict[str, Any]:
+        """Point the series entry and its region at the run in the new manifest."""
         artifact_dir_name = self.context.artifact_dir_name
         if primary_artifact_ref:
             series_entry_data["image_path"] = self._project_artifact_rel_path(
@@ -873,14 +975,15 @@ class CvArtifactImporter:
         else:
             series_entry_data.pop("image_path", None)
         series_entry_data["cv_run_id"] = run_id
-        if resolved_primary_output_kind:
-            series_entry_data["output_kind"] = resolved_primary_output_kind
+        if output_kind:
+            series_entry_data["output_kind"] = output_kind
         else:
             series_entry_data.pop("output_kind", None)
-        series_entry_data["cv_metadata_path"] = self._project_artifact_rel_path(
-            artifact_dir_name,
-            layout.config_snapshot_ref,
-        )
+        if config_snapshot_ref:
+            series_entry_data["cv_metadata_path"] = self._project_artifact_rel_path(
+                artifact_dir_name,
+                config_snapshot_ref,
+            )
         series_entry_data.pop("cv_metadata", None)
         series_entry_data["write_report"] = write_report.to_dict()
 
@@ -893,8 +996,8 @@ class CvArtifactImporter:
             }
             if series_entry_data.get("image_path"):
                 region_payload["image_path"] = series_entry_data["image_path"]
-            if resolved_primary_output_kind:
-                region_payload["output_kind"] = resolved_primary_output_kind
+            if output_kind:
+                region_payload["output_kind"] = output_kind
             self.context.regions_dict[region_id] = region_payload
 
         return series_entry_data

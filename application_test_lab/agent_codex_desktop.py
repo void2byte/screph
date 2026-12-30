@@ -128,10 +128,6 @@ class _TimedCallEvidence(DesktopCallEvidence):
         return True
 
 
-def _tr(text):
-    return QCoreApplication.translate("ApplicationTestLabCatalog", text)
-
-
 def task_prompt(target_id):
     # Ordinary user intent, not a test-specific MCP/continuation recipe. Initial
     # and expected coordinates exist only in the host evaluator.
@@ -162,7 +158,7 @@ class CodexDesktopExecution(LiveJourneyExecution):
 
     def start(self):
         if not self.parameters["allow_external_desktop"] or QApplication.platformName() != "windows":
-            self.blocked.emit(_tr("Нужны явный допуск Codex Desktop и видимая Windows-сессия."), "")
+            self.blocked.emit(QCoreApplication.translate("ApplicationTestLabCatalog", "Нужны явный допуск Codex Desktop и видимая Windows-сессия."), "")
             return
         self.deadlines = DesktopDeadlines(startup_seconds=self.parameters["operator_startup_seconds"],
             model_seconds=self.parameters["timeout_seconds"], review_seconds=self.parameters["operator_review_seconds"])
@@ -215,7 +211,7 @@ class CodexDesktopExecution(LiveJourneyExecution):
                 "handoff_path": str(bundle.instructions_path), "task_path": str(bundle.prompt_path),
                 "task_sha256": hashlib.sha256(bundle.prompt_path.read_bytes()).hexdigest(),
                 "handoff_sha256": hashlib.sha256(bundle.instructions_path.read_bytes()).hexdigest()}
-            self.checkpoint(_tr("Codex Desktop открыт: оператор нажимает Send в полученном черновике."))
+            self.checkpoint(QCoreApplication.translate("ApplicationTestLabCatalog", "Codex Desktop открыт: оператор нажимает Send в полученном черновике."))
         request_id = session.request.request_id
         if request_id != self.first_request:
             self.continued_request = request_id
@@ -253,7 +249,7 @@ class CodexDesktopExecution(LiveJourneyExecution):
                 if bundle is not None:
                     self.connection_path = bundle.connection_path
             try:
-                self.checkpoint(_tr("Остановка: отзыв внешнего подключения перед восстановлением Canvas."))
+                self.checkpoint(QCoreApplication.translate("ApplicationTestLabCatalog", "Остановка: отзыв внешнего подключения перед восстановлением Canvas."))
             except Exception as checkpoint_error:
                 # Report-writing failure must not interrupt lease revocation,
                 # callback drain or the ordinary fixture restoration below.
@@ -312,36 +308,31 @@ def prepare_agent_launcher(ex):
     # A fresh managed workspace keeps the external user's scope exactly one
     # disposable object; never clear arbitrary existing authored objects.
     if ex.canvas.elements_map or ex.canvas.features_map or ex.canvas.edges_map:
-        raise PrerequisiteUnavailable(_tr("Сценарий требует пустой Canvas в новой управляемой сессии Lab."))
+        raise PrerequisiteUnavailable(QCoreApplication.translate("ApplicationTestLabCatalog", "Сценарий требует пустой Canvas в новой управляемой сессии Lab."))
     previous = getattr(ex.selector, "ai_agent_workspace", None)
     # Ordinary close keeps the cached QWidget. A closed idle owner is reusable;
     # a user's visible workspace or an undrained lease is never ours to replace.
     if previous is not None and isValid(previous) and (
             previous.isVisible() or previous.is_chat_busy() or previous._chat_execution.external is not None):
-        raise PrerequisiteUnavailable(_tr("Закройте прежнее окно Агента и дождитесь отзыва его подключения."))
+        raise PrerequisiteUnavailable(QCoreApplication.translate("ApplicationTestLabCatalog", "Закройте прежнее окно Агента и дождитесь отзыва его подключения."))
     ex.preserve_setting("ai_agent.agent.execution_surface", "embedded")
     ex.audit.watch("agent_enabled_preference", lambda: ex.selector.settings_manager.get_setting("ai_agent.enabled"))
     ex.preserve_setting("ai_agent.enabled", True)
     yield ex.wait(ex.selector.agents_button.isVisible,
-                  _tr("В шапке окна разметки видна кнопка «Агенты»."), min(20, ex.remaining()))
+                  QCoreApplication.translate("ApplicationTestLabCatalog", "В шапке окна разметки видна кнопка «Агенты»."), min(20, ex.remaining()))
 
 
 def open_fresh_agent(ex):
     QTest.mouseClick(ex.selector.agents_button, Qt.MouseButton.LeftButton)
     yield ex.wait(lambda: getattr(ex.selector, "ai_agent_workspace", None) is not None,
-                  _tr("Кнопка открыла окно «Агенты»."), min(20, ex.remaining()))
+                  QCoreApplication.translate("ApplicationTestLabCatalog", "Кнопка открыла окно «Агенты»."), min(20, ex.remaining()))
     ex.window = window = ex.selector.ai_agent_workspace
     if window.is_chat_busy() or window._chat_execution.external is not None:
         raise AssertionError("Agent window unexpectedly contains an active task")
     previous_conversation = window.store.session_id
-    history = window.views.history_panel
-    if not history.new_button.isVisible():
-        QTest.mouseClick(history.toggle_button, Qt.MouseButton.LeftButton)
-    yield ex.wait(lambda: history.new_button.isVisible() and history.new_button.isEnabled(),
-                  _tr("Доступна штатная кнопка нового диалога."), min(10, ex.remaining()))
-    QTest.mouseClick(history.new_button, Qt.MouseButton.LeftButton)
+    window.conversations.new()
     yield ex.wait(lambda: window.store.session_id != previous_conversation and not window.is_chat_busy(),
-                  _tr("Создан новый диалог Screph перед передачей в Desktop."), min(10, ex.remaining()))
+                  QCoreApplication.translate("ApplicationTestLabCatalog", "Создан новый диалог Screph перед передачей в Desktop."), min(10, ex.remaining()))
     if window.store.load_messages(limit=1):
         raise AssertionError("New Desktop task inherited conversation messages")
     ex.final_evidence["fresh_conversation"] = {
@@ -354,12 +345,12 @@ def begin_desktop_handoff(ex, prompt):
     window = ex.window
     window.views.task_edit.setPlainText(prompt)
     ex.observer = _TimedCallEvidence(getattr(getattr(ex, "target", None), "id", ""), ex.deadlines)
-    ex.checkpoint(_tr("Черновик готов: штатная кнопка «Перейти в Codex»."))
+    ex.checkpoint(QCoreApplication.translate("ApplicationTestLabCatalog", "Черновик готов: штатная кнопка «Перейти в Codex»."))
     button = window.views.codex_desktop_btn
     if not button.isVisible() or not button.isEnabled():
         raise AssertionError("Codex Desktop UI button is unavailable")
     QTest.mouseClick(button, Qt.MouseButton.LeftButton)
-    yield ex.wait(ex.observe_transport, _tr("Реальное внешнее подключение готово; ожидается Desktop Send."), min(45, ex.remaining()))
+    yield ex.wait(ex.observe_transport, QCoreApplication.translate("ApplicationTestLabCatalog", "Реальное внешнее подключение готово; ожидается Desktop Send."), min(45, ex.remaining()))
 
 
 def _canvas_move(ex):
@@ -385,9 +376,9 @@ def _canvas_move(ex):
         ex.pre_review_unchanged = True
         return True
 
-    yield ex.wait(proposed, _tr("Desktop подготовил одно предложение; до подтверждения Canvas не изменён."), ex.deadlines.total_remaining())
+    yield ex.wait(proposed, QCoreApplication.translate("ApplicationTestLabCatalog", "Desktop подготовил одно предложение; до подтверждения Canvas не изменён."), ex.deadlines.total_remaining())
     ex.deadlines.begin_review()
-    ex.checkpoint(_tr("Оператор: проверьте и подтвердите перемещение в карточке Screph."))
+    ex.checkpoint(QCoreApplication.translate("ApplicationTestLabCatalog", "Оператор: проверьте и подтвердите перемещение в карточке Screph."))
 
     def reviewed():
         ex.remaining()
@@ -403,9 +394,9 @@ def _canvas_move(ex):
         ex.owner_receipt = {key: decisions[0][key] for key in ("kind", "decision", "status", "output")}
         return True
 
-    yield ex.wait(reviewed, _tr("Подтверждение пользователя вернуло настоящий owner receipt."), ex.deadlines.total_remaining())
+    yield ex.wait(reviewed, QCoreApplication.translate("ApplicationTestLabCatalog", "Подтверждение пользователя вернуло настоящий owner receipt."), ex.deadlines.total_remaining())
     ex.deadlines.end_review()
-    ex.checkpoint(_tr("Ожидание штатного continuation: новый request_id и повторное чтение Desktop."))
+    ex.checkpoint(QCoreApplication.translate("ApplicationTestLabCatalog", "Ожидание штатного continuation: новый request_id и повторное чтение Desktop."))
 
     def finished():
         ex.remaining()
@@ -417,7 +408,7 @@ def _canvas_move(ex):
         return (window._task_state.phase == "completed" and
                 any(row["name"] == "screph_finish" for row in ex.observer.snapshot()))
 
-    yield ex.wait(finished, _tr("Тот же Desktop turn завершил новый запрос Screph после повторного чтения."), ex.deadlines.total_remaining())
+    yield ex.wait(finished, QCoreApplication.translate("ApplicationTestLabCatalog", "Тот же Desktop turn завершил новый запрос Screph после повторного чтения."), ex.deadlines.total_remaining())
     rows = ex.observer.snapshot()
     assert not ex.observer.overflow, "External call evidence limit exceeded"
     verify_desktop_flow(rows, target_id=ex.target.id, before=ex.before, after=_bbox(ex),
@@ -431,7 +422,7 @@ def _canvas_move(ex):
     if not window.grab().save(str(agent_image)):
         raise RuntimeError("Could not capture completed Agent window")
     ex.final_evidence["agent_screenshot"] = str(agent_image)
-    ex.checkpoint(_tr("Подтверждены новый запрос и фактическая геометрия после перемещения."))
+    ex.checkpoint(QCoreApplication.translate("ApplicationTestLabCatalog", "Подтверждены новый запрос и фактическая геометрия после перемещения."))
     if ex.parameters.get("check_shared_workspace"):
         yield from _shared_workspace_followup(ex)
 
@@ -450,16 +441,11 @@ def _shared_workspace_followup(ex):
     QTest.mouseClick(window.views.codex_desktop_btn, Qt.MouseButton.LeftButton)
     yield ex.wait(lambda: session_a.closed.is_set() and session_a._cleanup_thread is not None
                   and not session_a._cleanup_thread.is_alive(),
-                  _tr("Первое подключение отозвано штатным возвратом в Screph."), 20)
+                  QCoreApplication.translate("ApplicationTestLabCatalog", "Первое подключение отозвано штатным возвратом в Screph."), 20)
     assert not bundle_a.connection_path.exists() and not bundle_a.registration_path.exists()
-    history = window.views.history_panel
-    if not history.new_button.isVisible():
-        QTest.mouseClick(history.toggle_button, Qt.MouseButton.LeftButton)
-    yield ex.wait(lambda: history.new_button.isVisible() and history.new_button.isEnabled(),
-                  _tr("Доступна штатная кнопка нового диалога."), 10)
-    QTest.mouseClick(history.new_button, Qt.MouseButton.LeftButton)
+    window.conversations.new()
     yield ex.wait(lambda: window.store.session_id != first_conversation,
-                  _tr("В Screph создан второй обычный диалог."), 10)
+                  QCoreApplication.translate("ApplicationTestLabCatalog", "В Screph создан второй обычный диалог."), 10)
     task_b = "Контрольный диалог B: прочитай текущий контекст Screph. Не изменяй объекты или настройки."
     window.views.task_edit.setPlainText(task_b)
     QTest.mouseClick(window.views.codex_desktop_btn, Qt.MouseButton.LeftButton)
@@ -471,7 +457,7 @@ def _shared_workspace_followup(ex):
         return bool(ex.session is not session_a and ex.session.bundle is not None
                     and window.views.reopen_codex_btn.isEnabled())
 
-    yield ex.wait(second_ready, _tr("Второй handoff открыт в общем workspace Screph; Send не требуется."), 30)
+    yield ex.wait(second_ready, QCoreApplication.translate("ApplicationTestLabCatalog", "Второй handoff открыт в общем workspace Screph; Send не требуется."), 30)
     bundle_b = ex.session.bundle
     ex.connection_path = bundle_b.connection_path
     assert bundle_a.workspace == bundle_b.workspace and bundle_b.workspace.name == "Screph"
@@ -489,18 +475,18 @@ def _shared_workspace_followup(ex):
         "task_b_sha256": hashlib.sha256(bundle_b.prompt_path.read_bytes()).hexdigest(),
         "task_a_unchanged": True, "reopen_b_preserved": True,
         "second_desktop_state": "draft_only_no_model_send"}
-    ex.checkpoint(_tr("Второй черновик Codex открыт в Screph; проверяется stdio изоляция A/B."))
+    ex.checkpoint(QCoreApplication.translate("ApplicationTestLabCatalog", "Второй черновик Codex открыт в Screph; проверяется stdio изоляция A/B."))
     probe = StdioProbe(bundle_a, bundle_b, expected_b_request_id=ex.session.request.request_id,
                        expected_b_task_text_hash=hashlib.sha256(task_b.encode("utf-8")).hexdigest())
     ex.shared_probe = probe
     ex.defer(probe.cancel)
     probe.start()
-    yield ex.wait(probe.done.is_set, _tr("Отозванный A отклонён, B читает свой контекст через shared stdio MCP."), 40)
+    yield ex.wait(probe.done.is_set, QCoreApplication.translate("ApplicationTestLabCatalog", "Отозванный A отклонён, B читает свой контекст через shared stdio MCP."), 40)
     if probe.error:
         raise AssertionError(probe.error)
     ex.final_evidence["shared_stdio_probe"] = probe.result
     assert _bbox(ex) == ex.expected
-    ex.checkpoint(_tr("Shared MCP проверен. Оставлено 60 секунд для наблюдения второго черновика Desktop без Send."))
+    ex.checkpoint(QCoreApplication.translate("ApplicationTestLabCatalog", "Shared MCP проверен. Оставлено 60 секунд для наблюдения второго черновика Desktop без Send."))
     yield ex.settle(60)
 
 

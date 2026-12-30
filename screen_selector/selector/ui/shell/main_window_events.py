@@ -5,7 +5,7 @@ from ui_common import notifications
 import logging
 
 from PySide6.QtCore import QCoreApplication, Qt
-from PySide6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from screen_selector.selector.ui.shell.window_state import save_window_state
 
@@ -331,6 +331,12 @@ def _handle_close_event(main_window, event) -> None:
         event.ignore()
         return
 
+    # Editors such as the feature name publish changes on editingFinished.
+    # Previously disabling the entire Selector implicitly moved focus away.
+    if not closing_for_update:
+        focus = QApplication.focusWidget()
+        if focus is not None and focus.window() is main_window:
+            focus.clearFocus()
     apply_or_save_dirty_cv_panel(main_window)
 
     frame_service = getattr(main_window, "frame_service", None)
@@ -346,15 +352,7 @@ def _handle_close_event(main_window, event) -> None:
                 else None
             )
             if callable(saver):
-                enabled_getter = getattr(main_window, "isEnabled", None)
-                was_enabled = enabled_getter() if callable(enabled_getter) else None
-                if was_enabled is not None:
-                    main_window.setEnabled(False)
-                try:
-                    ok, capture_autosave_path = saver()
-                finally:
-                    if was_enabled is not None:
-                        main_window.setEnabled(was_enabled)
+                ok, capture_autosave_path = saver(closing_window=main_window)
                 if not ok:
                     raise RuntimeError(str(capture_autosave_path or "unknown error"))
                 if capture_autosave_path:

@@ -50,7 +50,7 @@ def main():
         return
 
     # Testing with a token (it will have to be replaced with a real one)
-    token = input("Введите токен пользователя: ").strip()
+    token = input("Enter the user token: ").strip()
     if token:
         print(f"\n=== Testing with token: {token[:10]}... ===")
         balance_data = check_balance_with_token(token)

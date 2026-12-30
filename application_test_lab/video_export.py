@@ -123,7 +123,7 @@ class VideoExportQueue(QObject):
     def _process_error(self, error) -> None:
         if self._active is None or error != QProcess.ProcessError.FailedToStart:
             return
-        detail = self.process.errorString() or "Не удалось запустить экспорт видео"
+        detail = self.process.errorString() or "Could not start video export"
         self.status_changed.emit("failed", str(self._active), detail)
         self._active = None
         if not self._queued:
@@ -139,7 +139,7 @@ class VideoExportQueue(QObject):
         if exit_code == 0 and path is not None:
             self.status_changed.emit("passed", str(path), "")
         else:
-            detail = self._encoding_error(root) or self._output.strip()[-2000:] or f"Кодировщик завершился с кодом {exit_code}"
+            detail = self._encoding_error(root) or self._output.strip()[-2000:] or f"The encoder exited with code {exit_code}"
             self.status_changed.emit("failed", str(root), detail)
         self._active = None
         if not self._queued:

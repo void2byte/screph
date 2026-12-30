@@ -2359,6 +2359,10 @@ class CaptureAgentAdapter:
         return ActionResult(status=status, kind=spec.kind, competence=spec.competence,
                             output_payload={"state": "pending", "read_id": read_id, **facts})
 
+    def frame_read_placement(self, read_id):
+        """The exact frozen placement, even when the agent will not receive pixels."""
+        return self._frame_reads[read_id].placement
+
     def take_frame_read(self, read_id):
         """None while the worker reads; then ``(image, reason)``, which is forgotten here."""
         outcome = self._frame_reads[read_id].outcome()

@@ -56,6 +56,7 @@ def _render(robot):
     (-1., (1, 0), 1.), (1., (-1, 0), 1.),
     (-1., (-1, -1), 1.), (1., (1, -1), 1.),
     (0., (0, 1), .01), (0., (0, 1), .5),
+    (0., (0, 1), 0.), (.5, (.5, 1), 0.), (1., (-1, .4), 0.), (0., (1, 0), 0.),
 ])
 def test_boost_flame_and_tail_sparks_stay_inside_declared_bounds(qapp, yaw, direction, level):
     from PySide6.QtCore import QPointF, QRectF
@@ -74,6 +75,16 @@ def test_boost_flame_and_tail_sparks_stay_inside_declared_bounds(qapp, yaw, dire
         painted = QRectF(min(xs)-400, min(ys)-400,
                          max(xs)-min(xs)+1, max(ys)-min(ys)+1)
         assert robot.boundingRect().contains(painted)
+
+
+def test_exhaust_graph_is_rebuilt_all_the_time_and_loses_pieces():
+    from screph_character.robot_jetpack import exhaust_graph
+    frames = [exhaust_graph(80., 14., step/30, 0) for step in range(30)]
+    assert frames[7] == exhaust_graph(80., 14., 7/30, 0)
+    jets = [{link[:2] for link in links if link[0] < 14} for _, links in frames]
+    assert all(jets) and len({frozenset(jet) for jet in jets}) > 25
+    assert any(0 < gap < 1 for _, links in frames for *_, gap in links)  # smoke whose links tear
+    assert len(exhaust_graph(80., 14., 1., 0, small=True)[0]) < len(frames[0][0])/2
 
 
 def test_boost_is_long_warm_fire_with_deterministic_frame_and_restored_geometry(qapp):

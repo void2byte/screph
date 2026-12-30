@@ -46,7 +46,7 @@ def test_application_policy_reads_current_host_and_injection_wins(qapp, tmp_path
 def test_general_checkbox_applies_live_and_projection_does_not_write(qtbot, tmp_path, monkeypatch):
     from gui.agent_settings_bindings.application import GeneralBinding
     from gui.settings_tab import SettingsTab
-    from translation_manager import TranslationManager
+    from i18n.translation_manager import TranslationManager
 
     manager = SettingsManager(str(tmp_path / "settings.json"))
     translation = TranslationManager(manager)

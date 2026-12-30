@@ -7,7 +7,7 @@ from .catalog import build_graph_node
 from .compiler import compile_graph_spec
 from .models import GraphNodeRole, GraphOutputBinding, graph_spec_semantic_digest, new_graph_edge
 
-INSPECTABLE_KINDS = {"image", "mask", "contours", "detections", "elements", "text", "values"}
+INSPECTABLE_KINDS = {"image", "mask", "contours", "detections", "elements", "text", "values", "transform_2d"}
 
 
 def build_target_graph(spec, node_id, port_key):
@@ -34,7 +34,8 @@ def build_target_graph(spec, node_id, port_key):
     while sink.id in nodes:
         sink.id += "-output"
     graph.nodes.append(sink)
-    graph.edges.append(new_graph_edge(node_id, port_key, sink.id, port.kind))
+    sink_port = next(item.key for item in sink.inputs if item.kind == port.kind)
+    graph.edges.append(new_graph_edge(node_id, port_key, sink.id, sink_port))
     graph.output_binding = GraphOutputBinding(result_node_id=sink.id)
     graph.metadata["target_inspection"] = {"node_id": node_id, "port_key": port_key,
         "authored_digest": graph_spec_semantic_digest(spec)}

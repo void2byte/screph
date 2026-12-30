@@ -101,7 +101,7 @@ class CVEdgesPracticeExecution(LiveCVWorkflowExecution):
                                      screenshot=self._screenshot(f"guided-{index}")))
         if card.step != "review":
             raise RuntimeError(f"Two different real masks did not reach review: {card.step}")
-        from translation_manager import get_translation_manager
+        from i18n.translation_manager import get_translation_manager
         manager = get_translation_manager()
         language = manager.get_current_language()
         main = self.context.application.main_window

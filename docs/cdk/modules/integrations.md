@@ -1,6 +1,6 @@
 # ROS, CNC and welding processes
 
-Owners: `ros_integration`, `cnc_runtime`, `welding`.
+Owners: `ros_integration`, `cnc_runtime`, `mode_plugins.welding`.
 Contract: [integrations.json](integrations.json). Choosing a platform saves the target and
 the requirements; it does not connect an SDK, equipment or an agent.
 

@@ -48,11 +48,23 @@ class Events:
     def until(self, kind, timeout=30):
         end = time.monotonic() + timeout
         while time.monotonic() < end:
-            event = self.queue.get(timeout=max(.01, end - time.monotonic()))
+            try:
+                event = self.queue.get(timeout=max(.01, end - time.monotonic()))
+            except queue.Empty:
+                break
             if event['kind'] == kind:
                 return event
             assert event['kind'] not in ('error', 'terminal'), event
-        raise AssertionError(f'No {kind} event')
+        seen = [(event['kind'], event.get('status')) for event in self.all]
+        raise AssertionError(f'No {kind} event within {timeout}s. Events: {seen}')
+
+    def initial_stack(self):
+        # Adapter startup, initialize and launch have separate deadlines. A
+        # paused adapter can send the first stack without a running status.
+        self.until('launch')
+        self.until('capabilities')
+        assert self.until('status')['status'] == 'configuring'
+        return self.until('stack')
 
 
 def session_for(path, events, **kwargs):
@@ -67,7 +79,7 @@ def test_native_debugpy_breakpoints_steps_locals_and_clean_process_exit(tmp_path
     events = Events(); session = session_for(path, events, breakpoints={str(path): [5]})
     session.start()
     try:
-        first = events.until('stack')
+        first = events.initial_stack()
         assert first['reason'] == 'entry'
         session.command('continue')
         second = events.until('stack')
@@ -101,7 +113,7 @@ def test_native_stop_on_entry_does_not_execute_program_or_allow_late_commands(tm
     events = Events(); session = session_for(path, events)
     session.start()
     try:
-        events.until('stack')
+        assert events.initial_stack()['reason'] == 'entry'
         session.stop()
         assert session.command('continue') is False
         final = events.until('terminal')
@@ -121,7 +133,7 @@ def test_native_uncaught_exception_preserves_stack_and_output(tmp_path):
         adapter_command=(sys.executable,), options=DebugOptions(stop_on_entry=False)), on_event=events.receive)
     session.start()
     try:
-        stopped = events.until('stack')
+        stopped = events.initial_stack()
         assert stopped['reason'] == 'exception'
         assert stopped['frames'][0]['name'] == 'act' and stopped['frames'][0]['line'] == 2
         session.command('continue')

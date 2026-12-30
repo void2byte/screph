@@ -4,11 +4,14 @@ from tests.input_safety_test_support import isolated_input_safety
 
 import json
 import threading
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from PIL import Image
 
+import automation_runtime
+from automation_runtime.manager_gui import gui_automation
 from automation_runtime.manager_gui.gui_automation import core, projects
 from screph_input.actuation import (
     ActuationMode,
@@ -224,60 +227,105 @@ def test_session_cancel_interrupts_a_long_poll_wait():
     assert cancelled.is_set()
 
 
-def test_default_controller_replacement_closes_previous_resources():
-    class _Controller:
+@pytest.fixture
+def project_loader(tmp_path, monkeypatch):
+    from tests.test_automation_project_coordinates import _project_payload
+
+    class Capture:
         def __init__(self):
-            self.close_calls = 0
+            self.closes = 0
+
+        def capture_screen_numpy(self, region):
+            assert not self.closes
+            return np.zeros((6, 8, 3), dtype=np.uint8)
 
         def close(self):
-            self.close_calls += 1
+            self.closes += 1
 
-    first = _Controller()
-    second = _Controller()
-    core.close_default_controller()
-    try:
-        core.set_default_controller(first)
-        core.set_default_controller(second)
-        assert first.close_calls == 1
-        assert second.close_calls == 0
+    monkeypatch.setenv("AM_ACTUATION_MODE", "record")
+    monkeypatch.setenv("AM_GUI_SESSION_ID", "one-manager-run")
+    monkeypatch.setenv("AM_GUI_RUN_ID", "run")
+    monkeypatch.delenv("AM_CONTROL_FILE", raising=False)
+    monkeypatch.setattr(core, "create_screen_capture", lambda config: Capture())
+    monkeypatch.setattr(core, "TextRecognizer", _TextRecognizerStub)
+    payload = _project_payload(target={
+        "kind": "region", "coordinate_space": "screen_physical_px",
+        "rect": {"x": 0, "y": 0, "w": 1920, "h": 1080},
+    })
+    path = tmp_path / "project.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path
 
-        core.close_default_controller()
-        assert second.close_calls == 1
-    finally:
-        core.close_default_controller()
+
+def test_invalid_second_project_leaves_first_controller_open(project_loader):
+    path = project_loader
+    first, elements = automation_runtime.load_project(path)
+    with first:
+        assert elements[0].id == "button"
+        with pytest.raises(FileNotFoundError):
+            gui_automation.load_project(path.with_name("missing.json"))
+        assert first._screen_capture.closes == 0
+        assert first.capture_frame().sequence == 1
+    assert first._screen_capture.closes == 1
 
 
-def test_legacy_project_facade_tracks_default_project_identity(monkeypatch, tmp_path):
-    class _Controller:
-        def __init__(self, project_path):
-            self.project_path = str(project_path)
-            self.close_calls = 0
+@pytest.mark.parametrize("during_load", [True, False])
+def test_stop_before_context_entry_retains_pending_cleanup(project_loader, monkeypatch, during_load):
+    from screph_input.session import GuiAutomationCleanupError
 
-        def close(self):
-            self.close_calls += 1
+    calls = []
 
-    load_calls = []
+    def close():
+        calls.append("close")
+        if len(calls) <= 2:
+            raise RuntimeError("capture still busy")
 
-    def materialize(project_path, threshold=None, *, window_binding=None, project_files=None):
-        assert window_binding is None and project_files is None
-        load_calls.append((str(project_path), threshold))
-        return _Controller(project_path), []
+    monkeypatch.setattr(core, "create_screen_capture", lambda _: SimpleNamespace(close=close))
+    if during_load:
+        # Simulate STOP arriving before the loader can enter its ExitStack.
+        monkeypatch.setattr(GuiAutomationSession, "start_cancellation_monitor", GuiAutomationSession.cancel)
 
-    monkeypatch.setattr(projects, "load_project", materialize)
-    first_path = tmp_path / "first.json"
-    second_path = tmp_path / "second.json"
-    core.close_default_controller()
-    try:
-        first, _elements = core.load_project(first_path, threshold=0.9)
-        assert core.get_default_controller(str(first_path.resolve())) is first
-        assert load_calls == [(str(first_path), 0.9)]
+    with pytest.raises(RuntimeError, match="already closed") as failure:
+        bot, _ = automation_runtime.load_project(project_loader)
+        assert not during_load
+        bot.session.cancel()
+        with bot:
+            pytest.fail("An already cancelled controller must not be usable")
 
-        second = core.get_default_controller(str(second_path))
-        assert second is not first
-        assert first.close_calls == 1
-        assert load_calls[-1] == (str(second_path), None)
-    finally:
-        core.close_default_controller()
+    assert isinstance(failure.value.cleanup_error, GuiAutomationCleanupError)
+    failure.value.cleanup_owner.close()
+    assert calls == ["close"] * 3
+
+
+def test_each_load_owns_its_frames_and_cleanup_even_in_one_manager_run(project_loader):
+    path = project_loader
+    other = path.with_name("other.json")
+    other.write_bytes(path.read_bytes())
+    first, _ = automation_runtime.load_project(path)
+    with first:
+        packet = first.capture_frame()
+        for project in (other, path):
+            second, _ = gui_automation.load_project(project)
+            with second:
+                assert second is not first
+                assert second.capture_frame().frame_id != packet.frame_id
+                with pytest.raises(ValueError, match="another session"):
+                    second.find_image("button", frame=packet)
+                second.press_key("b")
+                assert not first.actuation_records
+            second.close()
+            assert second._screen_capture.closes == 1
+        assert first.capture_frame().sequence == 2
+    assert first._screen_capture.closes == 1
+
+
+def test_public_project_loaders_have_one_owner_and_no_implicit_api():
+    for package in (automation_runtime, gui_automation):
+        assert package.load_project is projects.load_project
+        for name in ("get_default_controller", "set_default_controller", "close_default_controller"):
+            assert name not in package.__all__
+            assert not hasattr(package, name)
+            assert not hasattr(core, name)
 
 
 @pytest.mark.parametrize("environment,argument,expected", [

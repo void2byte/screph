@@ -160,6 +160,9 @@ def test_project_bound_query_filters_list_and_guards_every_run_lookup():
         def get_run_input_snapshot(self, run_id):
             return snapshots[run_id]
 
+        def get_run_input_binding(self, run_id):
+            return snapshots[run_id]
+
         def get_run(self, run_id):
             return next(item for item in records if item.run_id == run_id)
 

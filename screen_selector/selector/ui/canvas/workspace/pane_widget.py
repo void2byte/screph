@@ -25,7 +25,7 @@ from ui_common.assets import load_icon
 def _interface_is_russian() -> bool:
     """Whether captions are shown in their source language."""
     try:
-        from translation_manager import get_translation_manager
+        from i18n.translation_manager import get_translation_manager
 
         return str(get_translation_manager().current_language or "ru").lower().startswith("ru")
     except Exception:
@@ -540,6 +540,14 @@ class CanvasPaneWidget(QWidget):
             self._top_row_layout.insertWidget(0, widget)
             widget.show()
         self._refresh_header_visibility()
+
+    def set_status_widget(self, widget: QWidget) -> None:
+        """Place a line that takes only the free room of the top row, before the scale."""
+        self._top_row_layout.insertWidget(self._top_row_layout.indexOf(self.scale_label), widget)
+
+    def add_row(self, widget: QWidget) -> None:
+        """Place a line of its own between the top row and the image."""
+        self.layout().insertWidget(1, widget)
 
     def _refresh_header_visibility(self) -> None:
         self.header.setVisible(

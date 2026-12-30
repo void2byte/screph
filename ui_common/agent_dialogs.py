@@ -20,6 +20,8 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
+from .widget_events import watch_widget_events
+
 
 MAX_TEXT = 32000
 MAX_FIELDS = 32
@@ -76,22 +78,26 @@ class AgentDialogRegistry(QObject):
         self._dialog_versions = weakref.WeakKeyDictionary()
         self._operations = OrderedDict()
         self._pending_dialogs = set()
-        application.installEventFilter(self)
+        watch_widget_events(
+            application, self, QEvent.Type.Polish, QEvent.Type.Show, QEvent.Type.Hide,
+        )
 
     def _thread(self):
         if QThread.currentThread() != self.thread():
             raise DialogAccessError("dialogs.gui_thread_required")
 
     def eventFilter(self, watched, event):
-        if isinstance(watched, QDialog) and event.type() in {QEvent.Type.Polish, QEvent.Type.Show, QEvent.Type.Hide}:
-            if event.type() == QEvent.Type.Polish:
-                for dialog_type, option in _NATIVE_DIALOG_OPTIONS:
-                    if isinstance(watched, dialog_type):
-                        watched.setOption(option, True)
-                        break
-            self._register(watched)
-            if event.type() in {QEvent.Type.Show, QEvent.Type.Hide}:
-                self._dialog_versions[watched] = self._dialog_versions.get(watched, 0) + 1
+        if not isinstance(watched, QDialog):
+            return False
+        kind = event.type()
+        if kind == QEvent.Type.Polish:
+            for dialog_type, option in _NATIVE_DIALOG_OPTIONS:
+                if isinstance(watched, dialog_type):
+                    watched.setOption(option, True)
+                    break
+        self._register(watched)
+        if kind in (QEvent.Type.Show, QEvent.Type.Hide):
+            self._dialog_versions[watched] = self._dialog_versions.get(watched, 0) + 1
         return False
 
     def _register(self, dialog):

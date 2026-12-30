@@ -641,7 +641,7 @@ def _pipeline_result_kinds(frame, mode_key: str) -> list[str]:
     if mode_key != "Pipeline":
         return []
     kinds = (getattr(frame, "data", None) or {}).get("declared_result_kinds") or ()
-    return [kind for kind in kinds if kind in RESULT_KINDS]
+    return [kind for kind in kinds if kind in (*RESULT_KINDS, "transform")]
 
 
 def _resolve_output_selection_state(panel, mode_key: str, *, series_kind: str) -> Dict[str, Any]:
@@ -844,6 +844,8 @@ def _build_result_payloads(panel, frame=None) -> Dict[str, Any]:
 
 def _frame_result_payloads(current_frame, *, fallback=None) -> Dict[str, Any]:
     payloads: Dict[str, Any] = {}
+    if "transform" in ((getattr(current_frame, "data", None) or {}).get("declared_result_kinds") or ()):
+        payloads["transform"] = current_frame.data["frame_transform_2d"]
     for key in ("detections", "elements", "values", "text"):
         value = getattr(current_frame, key, None)
         if value is None:
@@ -2341,7 +2343,7 @@ def _persist_cv_bundle(inputs: CVBundlePersistenceInput, *, checkpoint=None) -> 
     primary_asset = _output_asset_by_kind(output_assets, primary_output_kind)
     structured_primary = bool(
         declared_output_kinds
-        and primary_output_kind in {"contours", "detections", "elements", "text", "values"}
+        and primary_output_kind in {"contours", "detections", "elements", "text", "values", "transform"}
     )
     if primary_asset is None and not structured_primary:
         primary_output_kind, primary_asset = _first_output_asset(output_assets)
@@ -3450,7 +3452,7 @@ def save_preview_to_results(
             not declared_output_kinds
             or frame is None
             or any(
-                getattr(frame, kind, None) is None
+                (frame.data.get("frame_transform_2d") if kind == "transform" else getattr(frame, kind, None)) is None
                 for kind in declared_output_kinds
             )
         ):

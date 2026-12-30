@@ -574,7 +574,7 @@ class UIManager:
             message = self.tr(
                 "Панель инспектора изображения недоступна; лупа не может быть открыта."
             )
-            logger.error(message)
+            logger.error("Cannot open the magnifier because the image inspector panel is unavailable")
             updater = getattr(self.main_window_ref, "update_status_bar", None)
             if callable(updater):
                 updater(message)
@@ -601,7 +601,7 @@ class UIManager:
                 message = self.tr(
                     "Лупа недоступна: на холсте нет исходного изображения."
                 )
-                logger.info(message)
+                logger.info("Magnifier unavailable because the canvas has no source image")
                 updater = getattr(self.main_window_ref, "update_status_bar", None)
                 if callable(updater):
                     updater(message)

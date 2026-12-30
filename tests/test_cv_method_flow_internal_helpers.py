@@ -115,7 +115,7 @@ def test_serialize_graph_spec_writes_result_json_contract():
     payload = serialize_graph_spec(GraphSpec(metadata={"validation_errors": [{"code": "x"}]}))
 
     assert payload["json_role"] == "cv_pipeline_graph"
-    assert payload["schema_version_semver"] == "0.3.0"
+    assert payload["schema_version_semver"] == "0.4.0"
     assert payload["producer"] == "Screph"
     assert payload["spec_id"]
     assert payload["spec_kind"] == "method_graph"
@@ -135,5 +135,5 @@ def test_serialize_clipboard_package_writes_distinct_json_role():
     payload = serialize_clipboard_package(None)
 
     assert payload["json_role"] == "cv_method_flow_clipboard"
-    assert payload["schema_version_semver"] == "0.1.0"
+    assert payload["schema_version_semver"] == "0.2.0"
     assert payload["kind"] == "screph.method_flow.clipboard"

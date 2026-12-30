@@ -1,11 +1,18 @@
 from __future__ import annotations
 
+import pytest
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtWidgets import QComboBox, QLineEdit
 
+from ai_agent import AIAgentRuntime
 from ai_agent.adapters.user_input import UserInputAgentAdapter, user_input_specs
+from ai_agent.chat.contracts import AgentChatRequest
+from ai_agent.chat.workspace_store import AgentWorkspaceStore
 from ai_agent.contracts import ActionRequest, ActionStatus, AgentContextSnapshot
+from ai_agent.history import AgentHistoryStore
 from ai_agent.ui.user_input_request import AgentUserInputRequest
+from ai_agent.ui.workspace import AgentWorkspaceWindow
+from tests.test_ai_agent_chat_session_runtime import _FakeSettingsManager
 
 
 def _context(session_id="session"):
@@ -115,3 +122,38 @@ def test_popup_escape_cancels_request(qtbot):
     assert cancelled == ["escape"]
     popup.close()
     assert cancelled == ["escape"]
+
+
+@pytest.mark.parametrize("answered, status", [(False, "Отклонено"), (True, "Выполнено")])
+def test_card_of_a_closed_question_offers_nothing_to_apply(qtbot, tmp_path, monkeypatch, answered, status):
+    runtime = AIAgentRuntime(
+        settings_manager=_FakeSettingsManager({"ai_agent.enabled": True}),
+        history_store=AgentHistoryStore(history_path=tmp_path / "history.jsonl", mirror_project_history=False))
+    window = AgentWorkspaceWindow(runtime=runtime, context=_context(), store=AgentWorkspaceStore(
+        sessions_root=tmp_path / "sessions", session_id="session", mirror_project_history=False))
+    qtbot.addWidget(window)
+    monkeypatch.setattr(window, "_resume_after_confirmation", lambda: None)  # the model is not a part of this
+    request = _request([{"id": "scope", "question": "Which scope?"}], context=window.context)
+    record = window._append_action_result(phase="preview", result=runtime.preview_action(request),
+                                          source_record={}, request=request)
+    window._task_state.begin(AgentChatRequest("task", window.store.session_id, "Clean the scope"), {})
+    window._task_state.phase, window._task_state.pending_action_ids = "awaiting_confirmation", {request.request_id}
+    window._task_interaction.present(record)
+    window.views.tabs.setCurrentWidget(window.views.actions_scroll)
+    window._refresh_action_cards()
+    assert window.views.decisions.empty  # a question has a window of its own
+    card = window.views.actions_list.card_at(0)
+    assert "Готово к применению" in card.meta_label.text() and card.apply_btn.isEnabled()
+
+    popup = window._task_interaction._dialog
+    if answered:
+        popup.findChild(QLineEdit, "agent_user_input_text_scope").setText("Both")
+        popup.submit_button.click()
+    else:
+        popup.cancel_button.click()
+    window._refresh_action_cards()
+
+    card = window.views.actions_list.card_at(0)
+    assert card.record()["id"] == record["id"] and card.meta_label.text().endswith(status)
+    assert not card.apply_btn.isEnabled() and card.apply_btn.isHidden()
+    assert not window._task_state.pending_action_ids

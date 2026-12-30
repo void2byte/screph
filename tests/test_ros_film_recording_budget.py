@@ -22,7 +22,7 @@ def test_ros_recording_budget_reaches_png_writer(qapp, tmp_path, remaining, pass
         recording.writer.close()
         assert recording.writer.written == 1
     else:
-        with pytest.raises(RuntimeError, match="Превышен лимит размера кадров фильма"):
+        with pytest.raises(RuntimeError, match="Movie frame size limit exceeded"):
             recording.writer.close()
     assert not recording.writer.thread.is_alive()
     assert (tmp_path / "frames/000000.png").exists() is passes

@@ -12,7 +12,7 @@ class HoughLinesHeuristic(BaseHeuristic):
     """Heuristic for Hough Lines."""
 
     algorithm = "Hough-Lines"
-    description = "Автоподбор параметров для детекции линий"
+    description = "Tune line detection parameters"
 
     def analyze(self, image: np.ndarray, analysis: ImageAnalysis) -> HeuristicResult:
         h, w = image.shape[:2]
@@ -59,7 +59,7 @@ class HoughCirclesHeuristic(BaseHeuristic):
     """Heuristic for Hough Circles."""
 
     algorithm = "Hough-Circles"
-    description = "Автоподбор параметров для детекции окружностей"
+    description = "Tune circle detection parameters"
 
     def analyze(self, image: np.ndarray, analysis: ImageAnalysis) -> HeuristicResult:
         h, w = image.shape[:2]

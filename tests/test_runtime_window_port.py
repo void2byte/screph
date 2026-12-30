@@ -1,8 +1,10 @@
 """An external loop calls physical I/O directly. No application, OS input or live socket required."""
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from dataclasses import asdict, replace
 import json
+import sqlite3
 from threading import Event
 from time import perf_counter_ns
 from types import SimpleNamespace
@@ -22,7 +24,7 @@ from runtime.host_execution.window_identity import Surface
 from runtime.host_execution.drag import DRAG
 from runtime.host_execution.window_actions import CLICK, CTRL_CLICK, FOCUS, HOTKEY, KEY, MOVE, SCROLL, TEXT
 from runtime.host_execution.window_port import InputState, WindowResource, open_window, read_input_state, read_receipt
-from runtime.program.history import HistoryView, RunHistory
+from runtime.program.history import HistoryError, HistoryView, RunHistory
 from tests.test_runtime_host_capture import Tape, endpoint
 
 
@@ -118,7 +120,83 @@ def io(tmp_path, monkeypatch):
 
     monkeypatch.setattr(window_route, "open_lanes", launch)
     rig.open = lambda **kwargs: open_window(route, rig.resource, history=rig.history, stopped=rig.stop.is_set, **kwargs)
-    return rig
+    with rig.history:
+        yield rig
+
+
+@pytest.mark.parametrize("phase", ["capture", "observation", "before_claim", "intent"])
+def test_revoked_frame_stops_the_lease_before_return_or_input(io, monkeypatch, phase):
+    with io.open() as port:
+        read, event = port._link.read_next, port._event
+        buffers = []
+
+        def borrowed(timeout):
+            packet = read(timeout)
+            buffers.append(memoryview(packet.pixels))
+            result = replace(packet, pixels=buffers[-1])
+            if phase == "capture":
+                buffers[-1].release()
+            return result
+
+        def record(step, name, **fields):
+            event(step, name, **fields)
+            if phase == name:
+                buffers[-1].release()
+
+        monkeypatch.setattr(port._link, "read_next", borrowed)
+        monkeypatch.setattr(port, "_event", record)
+        if phase in ("capture", "observation"):
+            with pytest.raises(CaptureError, match="capture.frame_invalidated"):
+                port.capture()
+        else:
+            frame = port.capture()
+            if phase == "before_claim":
+                frame.packet.pixels.release()
+                # A newer valid frame cannot authorize an operation on the revoked one.
+                assert port.capture().packet.pixels_valid
+            with pytest.raises(Refused, match="execution.frame_invalidated"):
+                port.click_area((0, 0, 1, 1), frame=frame)
+        assert port.control().stopped
+    assert port.cleanup_complete and not io.device.calls
+    rows = HistoryView.open(io.history.path).events()["events"]
+    assert not any(row["phase"] == "receipt" for row in rows)
+    assert sum(row["phase"] == "intent" for row in rows) == int(phase == "intent")
+    if phase == "intent":
+        blocked, = [row["data"] for row in rows if row["phase"] == "decision"]
+        assert blocked["status"] == "blocked" and blocked["reason"] == "execution.frame_invalidated"
+
+
+@pytest.mark.parametrize("phase", ["intent", "receipt"])
+def test_failed_history_stops_the_lease_and_prevents_reopening(io, phase):
+    with closing(sqlite3.connect(io.history.path)) as db:
+        db.execute(f"CREATE TRIGGER stop BEFORE INSERT ON events WHEN NEW.phase='{phase}' "
+                   "BEGIN SELECT RAISE(FAIL,'disk'); END")
+    with pytest.raises(HistoryError, match="history.write_failed"):
+        with io.open() as port:
+            port.click_area((0, 0, 1, 1), frame=port.capture())
+    assert port.cleanup_complete and port.stop_report.reason == "execution.stopped"
+    assert io.device.calls == ([] if phase == "intent" else [CLICK])
+    assert io.history.closed
+    with pytest.raises(HistoryError, match="history.writer_stopped"):
+        with io.open():
+            pytest.fail("failed history reopened")
+    assert io.opens == 1
+    events = HistoryView.open(io.history.path).events()["events"]
+    assert events[-1]["phase"] == ("observation" if phase == "intent" else "intent")
+
+
+def test_interrupt_during_history_write_stops_without_masking_the_interrupt(io, monkeypatch):
+    def interrupt(path, expected):
+        assert path == io.history.path
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        with io.open() as port:
+            frame = port.capture()
+            monkeypatch.setattr("runtime.program.history._check_path", interrupt)
+            port.click_area((0, 0, 1, 1), frame=frame)
+    assert not io.device.calls and io.history.closed
+    assert port.cleanup_complete and port.stop_report.reason == "execution.stopped"
 
 
 def test_physical_calls_have_no_application_plan_or_literal_history(io, tmp_path):

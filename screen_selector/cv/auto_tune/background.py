@@ -15,6 +15,7 @@ from screen_selector.cv.async_ops.processing import CVApplyWorkerResult
 from screen_selector.cv.panel.execution_context import CVExecutionOwnerRequest, CVExecutionContextToken
 from screen_selector.cv.panel.roles import CVExecutionResourceClass
 from screen_selector.selector.application.background_cv_target import validate_background_target
+from screen_selector.selector.application.change_author import author_of_run, changing_as, screph_agent
 from ui_common.application_shutdown import application_shutdown_barrier
 from .background_capture import capture_background_input, editor_identity
 from .background_contracts import BackgroundCVReceipt, BackgroundCVStatus, canonical_json
@@ -166,6 +167,8 @@ class BackgroundAutoTuneController(QObject):
     def _schedule_processing(self, request_id, request, *, recommendation_json="", initiator="user"):
         self._validate(request_id)
         frozen = self._inputs[request_id]
+        # The model of Screph has chosen the parameters which it recommends.
+        author = screph_agent() if recommendation_json else author_of_run(initiator)
         self._requests[request_id] = request
         scheduler = self.panel.mw.cv_execution_scheduler
         owner = CVExecutionOwnerRequest(
@@ -179,7 +182,7 @@ class BackgroundAutoTuneController(QObject):
         scheduler.runs.begin(self.panel, request, target=frozen.target, initiator=initiator)
         try:
             if not scheduler.submit(owner, request,
-                    lambda result: self._job_finished(scheduler.runs, request_id, request, result, initiator),
+                    lambda result: self._job_finished(scheduler.runs, request_id, request, result, initiator, author),
                     current_revision=lambda key=request_id: self._revision(key)):
                 raise ValueError("CV scheduler rejected the background request")
         except Exception as exc:
@@ -335,9 +338,10 @@ class BackgroundAutoTuneController(QObject):
         except Exception as exc:
             self._terminal(request_id, "failed", str(exc))
 
-    def _job_finished(self, runs, request_id, request, result, initiator):
+    def _job_finished(self, runs, request_id, request, result, initiator, author):
         try:
-            self._processed(request_id, result, initiator)
+            with changing_as(author):
+                self._processed(request_id, result, initiator)
         finally:
             state = self._states.get(request_id)
             runs.finish(request, result, state.receipt if state is not None else None)

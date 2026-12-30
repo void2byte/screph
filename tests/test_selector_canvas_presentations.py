@@ -241,7 +241,7 @@ def test_display_transform_result_reports_assignment_rejection_without_mutation(
         )
     )
 
-    result = controller.try_set_display_transform_for_pane(
+    result = controller.set_display_transform_for_pane(
         "primary",
         DisplayTransform(channel="gray"),
     )

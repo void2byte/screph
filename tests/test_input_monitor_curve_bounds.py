@@ -12,7 +12,7 @@ def points(commands, start):
     x, y = start
     result = [start]
     for dx, dy, delay in commands:
-        assert max(abs(dx), abs(dy)) <= motion.HID_REPORT_MAX_MOVE_STEP and delay >= 3 - 1e-9
+        assert max(abs(dx), abs(dy)) <= motion.HID_REPORT_MAX_MOVE_STEP and delay >= 2 - 1e-9
         steps = max(abs(dx), abs(dy))
         result.extend((x + round(dx * i / steps), y + round(dy * i / steps))
                       for i in range(1, steps + 1))
@@ -87,6 +87,12 @@ def test_seam_expansion_cannot_exceed_sample_bound_in_later_ordinary_segments(mo
     with pytest.raises(InputEmulationError, match='too many paced samples'):
         motion._commands_on_screen([(0, 0), (-3, 3), (-3, 9), (-3, 12)],
                                    (0, 6, 18, 24), (1, 1078))
+
+
+@pytest.mark.parametrize('rects', [[RECTS[1]], RECTS])
+def test_target_lost_between_validation_and_planning_cannot_be_clipped(rects):
+    with pytest.raises(InputEmulationError, match='destination outside physical monitor'):
+        motion._constrain_commands([(3, 0, 5)], (1918, 100), rects=rects)
 
 
 def test_no_monitor_inventory_does_not_invent_desktop_bounds(monkeypatch):

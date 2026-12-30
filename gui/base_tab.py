@@ -3,7 +3,7 @@
 from PySide6.QtWidgets import QWidget, QVBoxLayout
 from PySide6.QtCore import QEvent
 import logging
-from translation_manager import get_translation_manager
+from i18n.translation_manager import get_translation_manager
 
 logger = logging.getLogger(__name__)
 

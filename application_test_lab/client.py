@@ -278,11 +278,11 @@ class ManagedScrephTestSession(QObject):
                 self.terminate(reason="shutdown_request_failed")
             self.state_changed.emit(
                 "stopping",
-                "Screph завершает тестовую сессию…",
+                self.tr("Screph завершает тестовую сессию…"),
             )
         else:
             self.terminate(reason="shutdown_without_connection")
-            self.state_changed.emit("stopping", "Завершаем процесс Screph…")
+            self.state_changed.emit("stopping", self.tr("Завершаем процесс Screph…"))
         self._shutdown_deadline.start()
 
     def _lifecycle_event(self, event, **fields):
@@ -321,13 +321,13 @@ class ManagedScrephTestSession(QObject):
     def _force_stop(self) -> None:
         if self.is_process_running:
             self.error_received.emit(
-                "Screph не завершился за отведённое время; процесс остановлен принудительно"
+                self.tr("Screph не завершился за отведённое время; процесс остановлен принудительно")
             )
             self.terminate(reason="shutdown_deadline")
 
     def _process_started(self) -> None:
         self._managed_pid = int(self.process.processId())
-        self.state_changed.emit("connecting", "Screph запущен; подключаем Test Lab…")
+        self.state_changed.emit("connecting", self.tr("Screph запущен; подключаем Test Lab…"))
         self._connect_timer.start()
         self._connect_deadline.start()
         self._try_connect()
@@ -340,7 +340,7 @@ class ManagedScrephTestSession(QObject):
             self._connect_timer.stop()
             self._connect_deadline.stop()
             self._shutdown_deadline.stop()
-            self.state_changed.emit("stopped", "Screph не удалось запустить")
+            self.state_changed.emit("stopped", self.tr("Screph не удалось запустить"))
             self._emit_process_finished(-1)
 
     def _try_connect(self) -> None:
@@ -355,7 +355,7 @@ class ManagedScrephTestSession(QObject):
     def _connected(self, hello: object) -> None:
         self._connect_timer.stop()
         self._connect_deadline.stop()
-        self.state_changed.emit("ready", "Screph подключён и готов к тестам")
+        self.state_changed.emit("ready", self.tr("Screph подключён и готов к тестам"))
         self.connected.emit(hello)
         self.client.request("catalog")
 
@@ -364,9 +364,9 @@ class ManagedScrephTestSession(QObject):
             return
         self._connect_timer.stop()
         self.error_received.emit(
-            f"Test Lab не подключился к Screph за {self._connect_deadline.interval() // 1000} с"
+            self.tr("Test Lab не подключился к Screph за {seconds} с").format(seconds=self._connect_deadline.interval() // 1000)
         )
-        self.state_changed.emit("stopping", "Останавливаем неподключившийся Screph…")
+        self.state_changed.emit("stopping", self.tr("Останавливаем неподключившийся Screph…"))
         self.terminate(reason="connection_deadline")
         self._shutdown_deadline.start()
 
@@ -389,7 +389,7 @@ class ManagedScrephTestSession(QObject):
         self._connect_deadline.stop()
         self._shutdown_deadline.stop()
         self.client.disconnect()
-        self.state_changed.emit("stopped", f"Screph завершён · код {int(exit_code)}")
+        self.state_changed.emit("stopped", self.tr("Screph завершён · код {code}").format(code=int(exit_code)))
         self._emit_process_finished(int(exit_code))
 
     def _emit_process_finished(self, exit_code: int) -> None:

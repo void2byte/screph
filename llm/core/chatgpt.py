@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import atexit
 import math
-import os
 import threading
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
@@ -30,6 +29,16 @@ class ChatGPTModel:
     default: bool = False
     reasoning_efforts: tuple[str, ...] = ()  # empty: Codex did not tell
     default_effort: str = ""
+
+
+def account_models_for_role(state: ChatGPTState, role: str) -> tuple[ChatGPTModel, ...]:
+    """Apply the account's declared input capabilities to a local snapshot."""
+    if not state.authenticated or role not in CHATGPT_ROLES:
+        return ()
+    return tuple(
+        model for model in state.models
+        if "text" in model.modalities and (role != "cv" or "image" in model.modalities)
+    )
 
 
 @dataclass(frozen=True)

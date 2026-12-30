@@ -18,6 +18,25 @@ For a `multi_input` port, repeat `connect` with different source outputs.
 `merge_mask.masks` takes the pixelwise maximum. Use `image_blend` for weights
 or `mask_combine` for binary operations on A and B.
 
+The order at each input comes from zero-based `input_order`, including
+disabled wires. To change it use `move_edge` with `edge_id` and `input_order`
+in `cv.patch_graph_spec`. Inspect both endpoint keys and order after copying.
+On insertion use `input_port_key` and `output_port_key` to distinguish equal kinds.
+
+Use `collect_detections` to retain every finding from aligned detectors,
+including overlapping boxes. Inspect `origin` for the node, port and local ID.
+Feed the findings and parent image into `roi_map`. Use `place_roi_masks` with
+that same image, the batch on `values` and the desired `mask_key`. Check
+processed, skipped and error counts. Test a shifted crop and an absent target.
+
+For a nested edit, read the current definition, then use `patch_definition`
+with `node_id`, `expected_revision` and body `operations`. Each declared output
+has its own `key`, `kind`, `label`, producer `node_id` and `port`. Two masks
+can have different coordinates. Check `output_spatial[key]` per ROI.
+Compare `cv.summarize_runtime_trace` with the selected trial or variant
+using its publication and frame index. Matching descriptions alone cannot
+establish pixel equality.
+
 For a VLM request (`ai_request`), set `params.instruction` and
 `params.contract` in `add_node` or `update_node`. Give each branch its own
 input and connect each key explicitly in the same patch. The graph

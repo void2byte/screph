@@ -108,8 +108,7 @@ def shotcut_project(ex):
     def finished():
         grant = getattr(window._delegated_execution, "grant", None)
         if grant is not None:
-            grant.max_actions = min(grant.max_actions, 48)
-            grant.duration_seconds = min(grant.duration_seconds, 1200)
+            grant.tighten_limits(max_actions=48, duration_seconds=1200)
         if monotonic() >= deadline:
             window.stop_task()
             raise RuntimeError("Shotcut authoring exceeded its finite 20-minute budget")

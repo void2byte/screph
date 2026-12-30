@@ -3182,7 +3182,7 @@ def test_feature_properties_widget_shows_repair_result_feedback():
 
         text = widget.issue_action_result_label.text()
         assert not widget.issue_action_result_label.isHidden()
-        assert "Результат восстановления: error" in text
+        assert widget.tr("Результат восстановления: {status}").format(status=widget.tr("error")) in text
         assert "Ошибка: writer_failed" in text
         assert "features/feat_repair_result/source_crop.png" in text
         assert "Ошибки записи: crop_write_failed" in text
@@ -3695,6 +3695,34 @@ def test_data_manager_refresh_feature_assets_rewrites_stale_assets(tmp_path):
     assert (tmp_path / "project_artifacts" / feature.asset_ref).exists()
     assert (tmp_path / "project_artifacts" / feature.mask_ref).exists()
     assert (tmp_path / "project_artifacts" / feature.preview_ref).exists()
+
+
+def test_refresh_feature_assets_preserves_original_and_reuses_changes(tmp_path):
+    from project_core.storage import ArtifactStore
+
+    image = QImage(6, 6, QImage.Format.Format_RGBA8888)
+    image.fill(QColor(20, 40, 60))
+    project = tmp_path / "project.json"
+    canvas = SimpleNamespace(
+        canvas_view=SimpleNamespace(base_pixmap=image), graph_manager=SimpleNamespace(),
+        main_window_logic=None, current_project_file_path=str(project),
+    )
+    manager = DataManager(canvas)
+    feature = ImagePrimitiveFeature(
+        id="feat_versions", kind=FeatureKind.REGION,
+        geometry=FeatureGeometry(type="rect", bbox={"x": 0, "y": 0, "w": 4, "h": 4}),
+    )
+    assert manager.refresh_feature_assets(feature, str(project)).ok
+    store = ArtifactStore(tmp_path / "project_artifacts")
+    original, mask = feature.asset_ref, feature.mask_ref
+    old_bytes = store.read_bytes(original)
+    image.fill(QColor(200, 150, 100))
+    assert manager.refresh_feature_assets(feature, str(project)).ok
+    changed = feature.asset_ref
+    assert changed != original and feature.mask_ref == mask
+    assert store.read_bytes(changed) != old_bytes and store.read_bytes(original) == old_bytes
+    assert manager.refresh_feature_assets(feature, str(project)).ok
+    assert feature.asset_ref == changed and feature.mask_ref == mask
 
 
 def test_data_manager_refresh_feature_assets_batch_reports_each_feature(tmp_path):

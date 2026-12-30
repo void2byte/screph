@@ -151,7 +151,7 @@ def python_code_authoring_contract(params: Mapping) -> dict:
                 "and OUTPUTS = {'low': 'mask', 'high': 'mask'}. Use literal strings, "
                 "append ? for optional inputs. Use image+ for a list of one or more images or image* for "
                 "an optional list. The same suffixes work for other input kinds. List order follows "
-                "source node ID, then output key. Omit a dictionary to use the editor for that side."
+                "the target port’s zero-based edge input_order. Omit a dictionary to use the editor for that side."
             ),
             "graph": "Zero inputs, list inputs or repeated input or output kinds require a graph. Give each port a unique key within its direction and connect it by key. Declare at least one output.",
             "inputs": "inputs is a dict of connected declared port keys; an unconnected optional input may be absent.",

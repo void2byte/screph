@@ -13,7 +13,7 @@ from typing import Optional
 
 import cv2
 import numpy as np
-from PySide6.QtCore import QCoreApplication, QEvent, Qt
+from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QShortcut, QKeySequence
 from PySide6.QtWidgets import (
     QMainWindow,
@@ -464,17 +464,11 @@ class AutomationManagerWindow(QMainWindow):
     def _ensure_runner(self) -> bool:
         path_text = self.script_path_edit.text().strip()
         if not path_text:
-            self.log_panel.log(QCoreApplication.translate(
-                "AutomationMessages",
-                "Укажите путь к скрипту",
-            ))
+            self.log_panel.log("Specify a script path")
             return False
         script_path = Path(path_text)
         if not script_path.exists():
-            self.log_panel.log(QCoreApplication.translate(
-                "AutomationMessages",
-                "Скрипт не найден: {script_path}",
-            ).format(script_path=script_path))
+            self.log_panel.log(f"Script not found: {script_path}")
             return False
         if self._control_client is not None and self._control_session is not None:
             try:
@@ -489,7 +483,7 @@ class AutomationManagerWindow(QMainWindow):
             ) == script_path.resolve(strict=False):
                 return True
             if bool(snapshot.state.get("running")):
-                self.log_panel.log(self.tr("Сначала остановите текущий скрипт"))
+                self.log_panel.log("Stop the current script first")
                 return False
         if self._control_client is not None:
             try:
@@ -547,7 +541,7 @@ class AutomationManagerWindow(QMainWindow):
             self._on_action_event, type=Qt.ConnectionType.QueuedConnection
         )
         self._apply_control_snapshot(snapshot)
-        self.log_panel.log(self.tr("Runner подключён"))
+        self.log_panel.log("Runner connected")
         return True
 
     def _submit_control_command(
@@ -558,7 +552,7 @@ class AutomationManagerWindow(QMainWindow):
         client = self._control_client
         session = self._control_session
         if client is None or session is None:
-            self.log_panel.log(self.tr("Control client не подключён"))
+            self.log_panel.log("Control client is not connected")
             return False
         try:
             snapshot = client.get_state(session)
@@ -575,9 +569,7 @@ class AutomationManagerWindow(QMainWindow):
             ack = client.submit(snapshot.session, command)
             if ack.status in {AckStatus.REJECTED, AckStatus.FAILED}:
                 details = str(ack.diagnostics.get("error") or ack.status.value)
-                self.log_panel.log(
-                    self.tr("Команда отклонена: {details}").format(details=details)
-                )
+                self.log_panel.log(f"Command rejected: {details}")
                 return False
             confirmed = client.get_state(snapshot.session)
             self._apply_control_snapshot(confirmed)
@@ -635,7 +627,7 @@ class AutomationManagerWindow(QMainWindow):
         # Reset and run
         logger.info("Start clicked script=%s params=%s", script_path, params)
         self.progress_bar.setValue(0)
-        self.log_panel.log(self.tr("Запуск скрипта"))
+        self.log_panel.log("Starting script")
         if not self._submit_control_command(
             START_CAPABILITY,
             {"params": params},
@@ -711,7 +703,7 @@ class AutomationManagerWindow(QMainWindow):
         self._apply_control_snapshot(snapshot)
         readiness = snapshot.state.get("launch_readiness")
         if not isinstance(readiness, Mapping):
-            self.log_panel.log(self.tr("Runtime не вернул готовность запуска."))
+            self.log_panel.log("The runtime did not report whether the script is ready to start.")
             return False
         ready = bool(readiness.get("ready"))
         if not ready:
@@ -744,7 +736,7 @@ class AutomationManagerWindow(QMainWindow):
             return
         logger.info("Stop clicked")
         self._stop_requested = True
-        self.log_panel.log(self.tr("Остановка скрипта"))
+        self.log_panel.log("Stopping script")
         if not self._submit_control_command(STOP_CAPABILITY, {}):
             self._stop_requested = False
             notifications.critical(
@@ -807,26 +799,18 @@ class AutomationManagerWindow(QMainWindow):
 
         backend = self._code_interaction_manager.get_backend()
         if backend is None:
-            self.log_panel.log(self.tr("Не задан режим работы с кодом"))
+            self.log_panel.log("No code editor configured")
             return
 
         if not self.code_mode_checkbox.isChecked():
-            self.log_panel.log(self.tr("Интеграция отключена"))
+            self.log_panel.log("Integration disabled")
             return
 
         workspace = output_dir or get_runtime_file("automation_runtime", "project")
         if backend.open(Path(workspace)):
-            self.log_panel.log(
-                self.tr("{tool} запущен").format(
-                    tool=(backend.display_name or self.tr("Инструмент"))
-                )
-            )
+            self.log_panel.log(f"Started {backend.display_name or 'the tool'}")
         else:
-            self.log_panel.log(
-                self.tr("Не удалось запустить {tool}").format(
-                    tool=(backend.display_name or self.tr("инструмент"))
-                )
-            )
+            self.log_panel.log(f"Could not start {backend.display_name or 'the tool'}")
 
     def _on_code_mode_toggled(self, checked: bool):
         if self._refreshing_code_controls:
@@ -888,17 +872,12 @@ class AutomationManagerWindow(QMainWindow):
         )
         summary = str(payload.get("summary") or "")
         details = str(payload.get("details") or summary)
-        logger.error("runner.runtime_dependency_error: %s\n%s", summary, details)
+        logger.error("runner.runtime_dependency_error: %s", summary)
 
-        self.log_panel.log(title)
+        self.log_panel.log("The Python runtime for the script is not ready.")
         if summary:
             self.log_panel.log(summary)
-        self.log_panel.log(
-            self.tr(
-                "Нажмите «Указать Python...» или используйте команды из "
-                "подробностей ошибки."
-            )
-        )
+        self.log_panel.log("Select a Python interpreter or run the commands in the error details.")
 
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Critical)
@@ -974,8 +953,9 @@ class AutomationManagerWindow(QMainWindow):
             message = self.tr("Выбранный путь не является файлом: {path}").format(
                 path=candidate
             )
-            logger.error(message)
-            self.log_panel.log(message)
+            diagnostic = f"The selected path is not a file: {candidate}"
+            logger.error(diagnostic)
+            self.log_panel.log(diagnostic)
             notifications.critical(self, self.tr("Python runtime"), message)
             return
 
@@ -987,8 +967,9 @@ class AutomationManagerWindow(QMainWindow):
             message = self.tr(
                 "Выбранный Python не подходит для скриптов:\n{error}"
             ).format(error=probe.error or probe.status)
-            logger.error("Selected automation Python failed probe: %s", message)
-            self.log_panel.log(message)
+            diagnostic = f"The selected Python interpreter failed validation: {probe.error or probe.status}"
+            logger.error(diagnostic)
+            self.log_panel.log(diagnostic)
             notifications.critical(self, self.tr("Python runtime"), message)
             return
 
@@ -1005,18 +986,13 @@ class AutomationManagerWindow(QMainWindow):
                 exc,
                 exc_info=True,
             )
-            self.log_panel.log(
-                self.tr(
-                    "Не удалось сохранить custom script.runtime, но путь применён "
-                    "для текущего запуска: {error}"
-                ).format(error=exc)
-            )
+            self.log_panel.log(f"Could not save the script.runtime path. Using it for this run only: {exc}")
 
         message = self.tr(
             "Automation scripts будут запускаться через:\n{path}\n\n{note}"
         ).format(path=candidate, note=persist_message)
         logger.info("Automation Python override selected: %s", candidate)
-        self.log_panel.log(message)
+        self.log_panel.log(f"Using Python for automation scripts: {candidate}")
         notifications.information(self, self.tr("Python runtime"), message)
 
     def _on_screen_updated(
@@ -1054,16 +1030,10 @@ class AutomationManagerWindow(QMainWindow):
         self, confidence: Optional[float], x: int, y: int, w: int, h: int
     ):
         # Text matches carry no measured confidence; never show them as 0%.
-        unmeasured = self.tr("Совпадение") + f": ({x}, {y}, {w}, {h})"
+        region = f"({x}, {y}, {w}, {h})"
+        message = f"Match: {region}" if confidence is None else f"Match {confidence:.1%} in region {region}"
+        self.log_panel.log(message)
         if self._last_screen_image is None:
-            self.log_panel.log(
-                unmeasured
-                if confidence is None
-                else QCoreApplication.translate(
-                    "AutomationMessages",
-                    "Обнаружено совпадение {confidence:.1%} в области ({x}, {y}, {w}, {h})",
-                ).format(confidence=confidence, x=x, y=y, w=w, h=h)
-            )
             return
         image = self._last_screen_image.copy()
         color = (0, 255, 0)
@@ -1082,19 +1052,6 @@ class AutomationManagerWindow(QMainWindow):
                 cv2.LINE_AA,
             )
         self.screen_preview.set_image(image, self.tr("Совпадение"))
-        self.log_panel.log(
-            unmeasured
-            if confidence is None
-            else self.tr(
-                "Совпадение {confidence:.1%} в области ({x}, {y}, {w}, {h})"
-            ).format(
-                confidence=confidence,
-                x=x,
-                y=y,
-                w=w,
-                h=h,
-            )
-        )
 
     def _on_progress_changed(self, current: int, total: int, label: str):
         logger.info("runner.progress: %s/%s label=%s", current, total, label)
@@ -1221,18 +1178,16 @@ class AutomationManagerWindow(QMainWindow):
         self.log_toolbar.stop_timer()
         manifest_path = self._last_control_state.get("manifest_path")
         if manifest_path is not None:
-            self.log_panel.log(
-                self.tr("Диагностика запуска: {path}").format(path=manifest_path)
-            )
+            self.log_panel.log(f"Run diagnostics: {manifest_path}")
         if self._stop_requested and not success:
             self.progress_bar.setValue(0)
             self._stop_requested = False
             return
         self.progress_bar.setValue(100 if success else 0)
         if success:
-            self.log_panel.log(self.tr("Скрипт завершён успешно"))
+            self.log_panel.log("Script completed successfully")
         else:
-            self.log_panel.log(self.tr("Скрипт завершён"))
+            self.log_panel.log("Script finished")
         self._stop_requested = False
 
     # ===== New handlers =====
@@ -1246,33 +1201,29 @@ class AutomationManagerWindow(QMainWindow):
         """Project validation."""
         script_path = self.script_path_edit.text().strip()
         if not script_path:
-            self.log_panel.log(self.tr("Укажите путь к скрипту для валидации"))
+            self.log_panel.log("Specify a script path to validate the project")
             return
 
         # A result folder also holds service JSON files; only the project role counts.
         project_files = script_project_files(Path(script_path))
         if not project_files:
-            self.log_panel.log(self.tr("Не найден JSON-файл проекта"))
+            self.log_panel.log("Project JSON file not found")
             return
 
         errors = []
         for project_json in project_files:
-            self.log_panel.log(
-                self.tr("Валидация проекта: {name}").format(name=project_json.name)
-            )
+            self.log_panel.log(f"Validating project: {project_json.name}")
             errors.extend(validate_project(str(project_json))[1])
 
         if not errors:
-            self.log_panel.log(self.tr("✅ Проект валиден"))
+            self.log_panel.log("✅ Project is valid")
             notifications.information(
                 self,
                 self.tr("Валидация"),
                 self.tr("Проект валиден!"),
             )
         else:
-            self.log_panel.log(
-                self.tr("❌ Найдено ошибок: {count}").format(count=len(errors))
-            )
+            self.log_panel.log(f"❌ Validation errors: {len(errors)}")
             for err in errors:
                 self.log_panel.log(f"  - {err}")
             notifications.warning(
@@ -1298,7 +1249,7 @@ class AutomationManagerWindow(QMainWindow):
         """Clearing the log."""
         self.log_panel.clear()
         self.actions_list.clear()
-        self.log_panel.log(self.tr("Лог очищен"))
+        self.log_panel.log("Log cleared")
 
     def _on_export_log(self, path: str):
         """Export the log to a file."""
@@ -1317,6 +1268,6 @@ class AutomationManagerWindow(QMainWindow):
                 f.write("\n=== Log ===\n")
                 f.write(self.log_panel.toPlainText())
 
-            self.log_panel.log(self.tr("Лог экспортирован: {path}").format(path=path))
+            self.log_panel.log(f"Log exported to {path}")
         except Exception as e:
-            self.log_panel.log(self.tr("Ошибка экспорта: {error}").format(error=e))
+            self.log_panel.log(f"Could not export the log: {e}")

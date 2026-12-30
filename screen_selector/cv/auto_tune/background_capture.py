@@ -6,6 +6,7 @@ from types import MappingProxyType
 from uuid import uuid4
 
 import numpy as np
+from PySide6.QtCore import QCoreApplication
 
 from llm.core.adapters.cv import CVLiteLLMClient
 from llm.core.profiles import LLMProfileService
@@ -37,32 +38,49 @@ def capture_background_input(panel, *, allow_no_processing=False, require_vlm=Fa
     from vision.sam.lifecycle import sam_settings_owner_key
     from screen_selector.selector.application.camera_calibration_source import calibration_binding_for_panel
 
-    if program_mode_projection_error(panel) or active_authoring_scope(panel) is not None:
-        raise ValueError("CV authoring context is unavailable")
+    # A person reads these reasons in the panel of the agent, in its chat and beside automatic tuning.
+    if program_mode_projection_error(panel):
+        raise ValueError(QCoreApplication.translate(
+            "CVROIChat", "Режим программы не восстановлен. Выберите его заново и повторите."))
+    if active_authoring_scope(panel) is not None:
+        raise ValueError(QCoreApplication.translate(
+            "CVROIChat", "Открыты «Варианты» или «Проверка на кадрах». Выключите их и повторите."))
     if get_current_algo_ui_mode(panel) != "single_method" and not (
         allow_no_processing and get_current_algo_ui_mode(panel) == "no_processing"
     ):
-        raise ValueError("Background tuning requires a single operation")
+        raise ValueError(QCoreApplication.translate(
+            "CVROIChat", "Агент обработки не работает с цепочкой и графом. Выберите в списке «Операция» пункт "
+            "«Без обработки», а после него, если нужно, одну операцию."))
     if panel.apply_to_full_image_chk.isChecked():
-        raise ValueError("Background tuning requires a selected ROI")
+        raise ValueError(QCoreApplication.translate(
+            "CVROIChat", "Включено «Всё изображение». Снимите этот флажок, выберите рамку и повторите."))
     ports = panel.context_ports
     if callable(ports.prepare_saved_input):
         ports.prepare_saved_input(panel)
     context = panel.current_selection_context_token()
-    if not context.element_id or not context.source_ref:
-        raise ValueError("Save the ROI source before starting background tuning")
+    if not context.element_id:
+        raise ValueError(QCoreApplication.translate(
+            "CVROIChat", "Рамка не выбрана. Выберите рамку на изображении и повторите."))
+    if not context.source_ref:
+        raise ValueError(QCoreApplication.translate(
+            "CVROIChat", "Источник рамки ещё не сохранён. Сохраните проект и повторите."))
     if getattr(panel, "_selection_context_status", "") == "editing":
-        raise ValueError("Finish editing the ROI geometry first")
+        raise ValueError(QCoreApplication.translate(
+            "CVROIChat", "Завершите изменение рамки и повторите."))
     mw = panel.mw
     element = mw.selection_manager.get_element_by_id(context.element_id)
     if element is None:
-        raise ValueError("The selected ROI no longer exists")
+        raise ValueError(QCoreApplication.translate(
+            "CVROIChat", "Выбранной рамки больше нет. Выберите другую рамку и повторите."))
     snapshot = ports.input.capture_selected_roi(panel)
     if snapshot is None or snapshot.presentation_id:
-        raise ValueError("Background tuning requires canonical ROI pixels")
+        raise ValueError(QCoreApplication.translate(
+            "CVROIChat", "Не удалось взять исходное изображение рамки. Покажите на холсте исходное изображение, "
+            "выберите рамку и повторите."))
     canonical = mw.canvas_controller.image_source.image.copy()
     if canonical.isNull():
-        raise ValueError("Canonical source pixels are unavailable")
+        raise ValueError(QCoreApplication.translate(
+            "CVROIChat", "Исходное изображение недоступно. Откройте его на холсте и повторите."))
     analysis, request, _ = prepare_tuning_images(panel)
     images = []
     total = canonical.sizeInBytes()
@@ -70,11 +88,15 @@ def capture_background_input(panel, *, allow_no_processing=False, require_vlm=Fa
         if (not isinstance(original, np.ndarray) or original.dtype != np.uint8
                 or original.ndim not in {2, 3}
                 or not 0 < original.shape[0] * original.shape[1] <= 24_000_000):
-            raise ValueError("CV input image exceeds the supported pixel budget")
+            raise ValueError(QCoreApplication.translate(
+                "CVROIChat", "Изображение рамки не подходит: в нём может быть до 24 млн точек. "
+                "Уменьшите рамку и повторите."))
         total += original.nbytes
         images.append(readonly_image_snapshot(original))
     if total > 128 * 1024 * 1024:
-        raise ValueError("Background CV input exceeds 128 MiB")
+        raise ValueError(QCoreApplication.translate(
+            "CVROIChat", "Изображение вместе с рамкой занимает больше 128 МБ. Уменьшите рамку или само изображение "
+            "и повторите."))
     snapshot = replace(snapshot, image=images[0])
     mode = get_current_algo_mode_key(panel)
     catalog = cv_method_catalog_mode_for_panel(panel)

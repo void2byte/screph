@@ -271,7 +271,7 @@ class CanvasPaintPipeline:
             return
         view.pixel_grid_renderer.draw(
             painter,
-            image=view._visible_image_for_sampling(),
+            image=view.visible_display_image(),
             scale=view.scale_factor,
             dirty_widget_rect=event.rect(),
             show_values=view.pixel_grid_values_enabled,

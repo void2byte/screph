@@ -56,6 +56,14 @@ from source pixels, use
 add the origin only once. The clickable inner disc of a button and its outer image may
 differ. An empty area is rejected.
 
+When hovering over another control could change the UI, request a detour in the
+same move with `actuator.move_to_area(target, pause_after=0.0, avoid=menu)`.
+Use one of the shapes above or a sequence in physical desktop pixels. On a
+window port, use `window.move_to_area(target, frame=f, avoid=menu)` with both
+areas in frame pixels. Click and drag calls do not accept `avoid`. The destination
+stays unchanged even if the pointer must cross the area near its edge. Check the
+actual UI on a fresh frame before the next action.
+
 A key together with a click is one operation `click_in_area(..., modifiers=('W',))`: the
 common owner presses it after the movement and the late check, holds it during the click
 and releases it on error as well. `CTRL`, `ALT`, `SHIFT`, `WIN` (in upper case), letters and

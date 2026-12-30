@@ -4,7 +4,7 @@ Segmentation operating modes: applying to the whole image and selecting segments
 
 import logging
 
-from . import SEGMENTATION_CLICK_MODES
+from .constants import SEGMENTATION_CLICK_MODES
 from screen_selector.cv.panel.constants import get_current_algo_mode_key
 from screen_selector.cv.panel.settings_access import (
     save_cv_panel_apply_to_full_image_for_panel,

@@ -98,7 +98,7 @@ def _facts(place: str, help_topic: str | None, report: UploadedReport | None) ->
         lines.insert(0, QCoreApplication.translate("SupportRequest", "Где: {place}").format(place=place))
     found = find_help_section(help_topic)
     if found is not None:
-        from translation_manager import get_translation_manager
+        from i18n.translation_manager import get_translation_manager
 
         title = found[1].title_for_language(get_translation_manager().get_current_language())
         lines.append(QCoreApplication.translate("SupportRequest", "Раздел справки: {title}").format(title=title))

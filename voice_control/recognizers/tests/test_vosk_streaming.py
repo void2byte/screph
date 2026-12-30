@@ -298,7 +298,7 @@ class TestVoskStreamingRecognizer(unittest.TestCase):
 class TestVoskStreamingIntegration(unittest.TestCase):
     """Integration tests (require a real Vosk model)."""
 
-    @unittest.skip("Требует реальную модель Vosk")
+    @unittest.skip("Requires a real Vosk model")
     def test_real_streaming(self):
         """Test of real streaming recognition."""
         # This test can be enabled when a real model is available

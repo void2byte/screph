@@ -6,16 +6,16 @@ from packaging.requirements import Requirement
 # requirements/runtime/dependencies/source/{cv,script,ml}.runtime.in. Project
 # locking remains independent; the shared uv cache only reuses package data.
 CV_REQUIREMENTS = (
-    "numpy==1.26.3",
-    "Pillow==10.2.0",
+    "numpy==1.26.4",
+    "Pillow==12.3.0",
     "opencv-python==4.9.0.80",
-    "pytesseract==0.3.10",
+    "pytesseract==0.3.13",
 )
 SCRIPT_REQUIREMENTS = (
     *CV_REQUIREMENTS,
     "PyAutoGUI==0.9.54",
     "mss==9.0.1",
-    "pywin32==306; sys_platform == 'win32'",
+    "pywin32==312; sys_platform == 'win32'",
 )
 AUTOMATION_REQUIREMENTS = (
     "defusedxml==0.7.1",
@@ -25,12 +25,13 @@ ML_REQUIREMENTS = (
     "torch==2.6.0",
     "torchvision==0.21.0",
     "pytorch-ignite==0.5.5",
-    "pywin32==312; sys_platform == 'win32'",
     "ultralytics==8.3.181",
     "ultralytics-thop==2.1.6",
+    "lap==0.5.12",
     "timm==1.0.26",
     "einops==0.8.1",
-    "transformers==4.41.2",
+    "transformers==4.45.2",
+    "tokenizers==0.20.3",
     "huggingface-hub==0.36.2",
     "jsonschema==4.26.0",
     "referencing==0.37.0",

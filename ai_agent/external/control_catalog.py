@@ -1,6 +1,6 @@
 """Finite local application-control contract, separate from task domain tools."""
 from runtime.agent_hosts.mcp_server import McpToolSpec
-from ai_agent.chat.task_grant import TASK_MODES
+from ai_agent.chat.task_grant import DEFAULT_TASK_MODE, TASK_MODES
 
 from .client import VCS_READS
 from .message_tools import INBOX, REPLY, RESOLVE, message_catalog
@@ -106,7 +106,7 @@ def control_catalog():
             "execution": {"enum": ["external", "embedded"],
                           "description": "Use external for independent MCP work. embedded starts Screph's model and requires the user's explicit instruction to involve it."},
             "mode": {"enum": list(TASK_MODES),
-                     "description": "manual asks for approval of changes. delegated with full_access works without questions or change prompts. The confirm setting still requires review. Neither mode authorizes an embedded model or changes execution=external."},
+                     "description": f"Leave it out: {DEFAULT_TASK_MODE} is the usual mode, where with full_access changes are made at once, without questions or change prompts. Use manual only when the person has asked to approve every change: nothing appears on their Canvas until they do. The confirm setting still requires review. Neither mode authorizes an embedded model or changes execution=external."},
             "artifact_consent": {"type": "boolean"},
             "output_root": {"type": "string", "maxLength": 4096},
             "code_scope": _schema({
@@ -116,7 +116,7 @@ def control_catalog():
                                          "uniqueItems": True,
                                          "items": {"type": "string", "minLength": 1, "maxLength": 512}}},
                 ("workspace", "primary_file", "write_allow_patterns"))},
-            ("idempotency_key", "objective", "execution", "mode", "artifact_consent"))),
+            ("idempotency_key", "objective", "execution", "artifact_consent"))),
         McpToolSpec("screph_app_task_status", "Read task readiness, exact connection and owner receipts.", _schema(identity, ("task_id",))),
         McpToolSpec("screph_app_task_tool", "Call one of the six task tools through its exact active lease. Read context/catalog first; preserve review, image consent and owner receipts. Never retry an unknown effect.", task_tool_schema()),
         McpToolSpec("screph_app_list_tasks", "List your tasks with their history references and views. Of the tasks of "

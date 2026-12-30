@@ -68,6 +68,8 @@ def control_parameters(node_type: str) -> tuple[ParamDef, ...]:
         return (field("value", "bool"),)
     if node_type == "logic_boolean":
         return (choice("operator", LOGIC_OPERATORS),)
+    if node_type == "place_roi_masks":
+        return (field("mask_key", "str", help="Key of the mask output in the ROI definition."),)
     if node_type == "mask_combine":
         return (choice("operation", MASK_OPERATIONS),)
     if node_type == "image_blend":

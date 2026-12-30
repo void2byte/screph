@@ -43,7 +43,7 @@ def script_python(settings, configured: str | Path) -> Path:
     except RuntimeError as exc:
         raise PrerequisiteUnavailable(str(exc)) from exc
     if len(command) != 1:
-        raise PrerequisiteUnavailable('Для демонстрации нужен выбранный Python без дополнительных аргументов')
+        raise PrerequisiteUnavailable('Select a Python interpreter without additional arguments for the demo')
     return Path(command[0]).resolve(strict=True)
 
 

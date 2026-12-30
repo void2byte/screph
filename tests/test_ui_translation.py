@@ -36,7 +36,7 @@ from screen_selector.capture.ui.ui_components_manager import (  # noqa: E402
     UIComponentsManager,
 )
 from settings_modules.settings_manager import SettingsManager  # noqa: E402
-from translation_manager import TranslationManager  # noqa: E402
+from i18n.translation_manager import TranslationManager  # noqa: E402
 
 
 class TranslationPreviewWindow(QMainWindow):

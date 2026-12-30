@@ -428,7 +428,7 @@ class PlaybackController(QObject):
         self._loop_playback = bool(loop)
         logger.info(
             "Loop playback: %s",
-            "включено" if self._loop_playback else "выключено",
+            "enabled" if self._loop_playback else "disabled",
         )
 
     @property

@@ -1,7 +1,7 @@
 """Visible footer choices stay on one row, whether the actual field is in place or under More."""
 
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtWidgets import QPushButton
+from PySide6.QtWidgets import QPushButton, QWidget
 
 from ui_common.agent_chat.composer import ChatSubmitButton
 from ui_common.agent_chat.controls import ChatChoiceCombo, ChatMenuButton
@@ -90,6 +90,7 @@ def test_connected_chat_stop_send_and_copy_phrase_while_the_agent_changes_state(
     chat.stop_button.show()
     chat.phrase_button.show()
     chat.attach_button.show()
+    chat.responder.hide()
     chat.resize(chat.minimumSizeHint().width(), chat.sizeHint().height())
     qtbot.waitExposed(chat)
     qtbot.waitUntil(row.more.isVisible)
@@ -126,3 +127,42 @@ def test_declared_visibility_and_active_stop_take_precedence_over_the_menu(qtbot
     stop.hide()
     qtbot.waitUntil(row.more.isHidden)
     assert_line(row, secondary, send)
+
+
+def test_the_row_gives_a_choice_the_width_of_its_new_text(qtbot):
+    """The dialogue sets its executor with blocked signals; the row must not keep the width of the old one."""
+    from types import SimpleNamespace
+
+    from ai_agent.ui.conversation_controls import ConversationControls
+    from ui_common.agent_chat.footer import ChatFooter
+
+    window = QWidget()
+    qtbot.addWidget(window)
+    settings = SimpleNamespace(get_setting=lambda _name, default=None: default)
+    controls = ConversationControls(settings, window)
+    footer = ChatFooter(window)
+    footer.add(controls.backend, priority=1)
+    footer.resize(500, 32)
+    controls.backend.setCurrentIndex(-1)
+    window.show()
+    qtbot.wait(20)
+    access = SimpleNamespace(state="ready", account=False)
+    controls.render({"backend_id": "openhands", "profile_id": "", "model_id": ""}, access)
+    qtbot.waitUntil(lambda: controls.backend.width() >= controls.backend.sizeHint().width(), timeout=2000)
+
+
+def test_a_control_added_later_stands_before_the_named_one(qtbot):
+    footer = ChatFooter(None)
+    qtbot.addWidget(footer)
+    send, microphone, tools, choice = (QPushButton(name, footer) for name in ("send", "microphone", "tools", "choice"))
+    footer.add(tools, leading=True)
+    footer.add(choice, priority=1)
+    footer.add(send)
+    footer.add(microphone, before=send)
+    footer.resize(600, 40)
+    footer.show()
+    for width in (600, 260, 600):  # the choice goes into the menu and comes back
+        footer.resize(width, 40)
+        qtbot.wait(20)
+        assert tools.x() < microphone.x() < send.x()
+    assert choice.mapTo(footer, QPoint()).x() < microphone.x()

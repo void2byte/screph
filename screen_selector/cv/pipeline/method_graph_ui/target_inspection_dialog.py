@@ -15,6 +15,7 @@ from ...panel.apply_handler import capture_apply_request
 from ...panel.input_scope import capture_input_scope
 from ..ui.step_previews import StepPreviewsPanel
 from .models import graph_spec_semantic_digest
+from .node_presentation import port_display_text
 from .payload_browser import StructuredPayloadBrowser
 from .payload_inspector import get_node_payload_preview_qimg, get_node_payload_tables
 from .target_execution import INSPECTABLE_KINDS, build_target_graph
@@ -24,6 +25,7 @@ class GraphTargetInspectionDialog(QDialog):
     def __init__(self, host, node):
         super().__init__(host)
         self.host, self.panel, self.node_id = host, host._panel, node.id
+        self._node = node
         self._running = False
         self._closed = False
         self._snapshot = None
@@ -44,7 +46,7 @@ class GraphTargetInspectionDialog(QDialog):
         self.ports.setObjectName("cvTargetOutputPort")
         for port in node.outputs:
             if port.kind in INSPECTABLE_KINDS:
-                self.ports.addItem(f"{port.label or port.key} · {port.kind}", port.key)
+                self.ports.addItem("", port.key)  # named by retranslate_ui
         self.port_label.setBuddy(self.ports)
         row.addWidget(self.port_label)
         row.addWidget(self.ports, 1)
@@ -193,6 +195,9 @@ class GraphTargetInspectionDialog(QDialog):
         super().done(result)
 
     def retranslate_ui(self):
+        for port in self._node.outputs:
+            if (index := self.ports.findData(port.key)) >= 0:
+                self.ports.setItemText(index, f"{port_display_text(self._node, port, is_output=True)} · {port.kind}")
         self.setWindowTitle(self.tr("Проверка выбранного выхода"))
         self.help.setText(self.tr("Выполняется выбранный выход и его зависимости на текущем входе панели. Остальные ветви схемы не запускаются. "
             "Просмотр таблиц и вложенных запусков использует записанные результаты; новый расчёт начинается только кнопкой ниже."))

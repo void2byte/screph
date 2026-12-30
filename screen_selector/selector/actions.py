@@ -37,12 +37,6 @@ def _default_managed_projects_dir() -> str:
     return os.fspath(ProjectPathService(get_runtime_file()).managed_projects_root)
 
 
-def _create_code_interaction_manager(settings_manager):
-    from ide_interaction.code_interaction import CodeInteractionManager
-
-    return CodeInteractionManager(settings_manager=settings_manager)
-
-
 class MainWindowActionHandler:
     def __init__(
         self, main_window_ref: "MainWindow", default_save_dir: Optional[str] = None
@@ -55,9 +49,6 @@ class MainWindowActionHandler:
         )
         self.code_tool_autostart_enabled = False
         self.last_exported_script_path: Optional[str] = None
-        self._code_interaction_manager = _create_code_interaction_manager(
-            getattr(main_window_ref, "settings_manager", None)
-        )
         self._save_profile = load_user_save_profile(
             self._settings_manager(),
             context="MainWindowActionHandler.__init__",
@@ -109,15 +100,6 @@ class MainWindowActionHandler:
         self.code_tool_autostart_enabled = bool(
             getattr(self._save_profile, "open_code_tool_after_save", False)
         )
-        code_tool_mode = str(getattr(self._save_profile, "code_tool_mode", "") or "").strip()
-        if code_tool_mode and code_tool_mode != "none":
-            try:
-                self._code_interaction_manager.set_mode(code_tool_mode)
-            except Exception:
-                logger.exception(
-                    "Failed to prepare the code editor backend for mode: %s",
-                    code_tool_mode,
-                )
 
     def _settings_manager(self):
         return getattr(self.main_window_ref, "settings_manager", None)

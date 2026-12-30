@@ -1,4 +1,4 @@
-import secrets_config
+from utils import secrets_config
 
 
 def test_get_openai_api_key_prefers_llm_profile_secret(monkeypatch):

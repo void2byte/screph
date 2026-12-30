@@ -62,6 +62,30 @@ def body():
         owner.stack.push(Command("edit"))
 ''',
 }
+# The collector runs in whichever thread allocates; here that is a worker.
+_COLLECTED_IN_A_WORKER = r'''
+import threading
+from PySide6.QtCore import QCoreApplication, QEvent, QThread
+
+{scenario}
+
+deleted_in = []
+def watched():
+    body()
+    for candidate in gc.get_objects():
+        if isinstance(candidate, QUndoStack):
+            candidate.destroyed.connect(
+                lambda *_: deleted_in.append(QThread.currentThread() == application.thread()),
+                Qt.ConnectionType.DirectConnection)
+
+
+watched()
+worker = threading.Thread(target=gc.collect)
+worker.start()
+worker.join()
+QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+print("deleted in the thread of the window", deleted_in, flush=True)
+'''
 _RUNNER = r'''
 import gc
 from PySide6.QtCore import QObject
@@ -86,6 +110,20 @@ def test_collector_reclaims_an_owner_whose_commands_are_younger_than_its_stack(s
     )
     assert completed.returncode == 0, completed.stdout + completed.stderr[-3000:]
     assert completed.stdout.split() == ["collected", "True"]
+
+
+@pytest.mark.parametrize("scenario", sorted(_SCENARIOS))
+def test_an_owner_reclaimed_in_a_worker_is_destroyed_in_its_own_thread(scenario):
+    runner = _RUNNER.partition("{scenario}")[0] + "from PySide6.QtCore import Qt\nfrom PySide6.QtGui import QUndoStack\n"
+    completed = subprocess.run(
+        [sys.executable, "-X", "faulthandler", "-c",
+         runner + "gc.disable()\n" + _COLLECTED_IN_A_WORKER.format(scenario=_SCENARIOS[scenario])],
+        cwd=Path(__file__).resolve().parents[1],
+        env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
+        capture_output=True, text=True, timeout=120, check=False,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr[-3000:]
+    assert completed.stdout.strip() == "deleted in the thread of the window [True]"
 
 
 class _Command(QUndoCommand):

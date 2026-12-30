@@ -21,6 +21,8 @@ from screen_selector.selector.domain.models import ScreenElement
 
 class _Settings:
     def __init__(self, **overrides):
+        self.fail_key = None
+        self.reads = []
         self.values = {
             "ide.send_to_ide_enabled": True,
             "ide.selected_ide": "codex_vscode",
@@ -31,7 +33,9 @@ class _Settings:
         }
 
     def get_setting(self, key, default=None, expected_type=None):
-        del expected_type
+        self.reads.append((key, expected_type))
+        if key == self.fail_key and expected_type is not None:
+            raise TypeError("setting conversion failed")
         return self.values.get(key, default)
 
 
@@ -123,6 +127,71 @@ def _window(qtbot, tmp_path, *, settings=None, element_id="new-element"):
 
 def _settle(qtbot, service):
     qtbot.waitUntil(lambda: not service._jobs._job.is_running and not service._jobs._queue and service._jobs._active is None, timeout=10000)
+
+
+def test_pearai_selection_reaches_only_the_requested_workspace(qtbot, tmp_path):
+    workspace = tmp_path / "pearai"
+    settings = _Settings(**{"ide.selected_ide": "pearai", "pearai.workspace": str(workspace)})
+    settings.fail_key = "codex_vscode.workspace"
+    window, element, _ = _window(qtbot, tmp_path, settings=settings)
+    sender = _V2Sender([(True, "")])
+    service = SelectionIdeHandoffService(window, sender_factories={"pearai": lambda: sender})
+    service.handle_element_created(element.id)
+    service.handle_annotation_updated(element.id, element.description_human)
+    _settle(qtbot, service)
+    assert [call["workspace"] for call in sender.calls] == [workspace]
+    assert not any(key.startswith("codex_vscode.") for key, _ in settings.reads)
+
+
+@pytest.mark.parametrize("target", ["pearai", "codex_vscode"])
+def test_selection_rechecks_active_launcher_before_dispatch(qtbot, tmp_path, target):
+    settings = _Settings(**{"ide.selected_ide": target, f"{target}.workspace": str(tmp_path)})
+    window, element, _ = _window(qtbot, tmp_path, settings=settings)
+    service = SelectionIdeHandoffService(window)
+    snapshot = service._snapshot_for_element(element.id, service._load_settings())
+    assert service._snapshot_is_current(snapshot)
+    original = settings.values.copy()
+    changes = {
+        f"{target}.workspace": str(tmp_path / "other"),
+        f"{target}.executable_path": "other.exe",
+        f"{target}.extra_args": "--new-window",
+        "ide.selected_ide": "trae",
+        "ide.send_to_ide_enabled": False,
+        "agent_handoff.default_projection_strategy": "minimal_contract",
+    }
+    if target == "codex_vscode":
+        changes["codex_vscode.readiness_fixed_delay_ms"] = 1500
+    for key, value in changes.items():
+        settings.values = {**original, key: value}
+        assert not service._snapshot_is_current(snapshot), key
+        settings.values = original
+        settings.fail_key = key
+        assert not service._snapshot_is_current(snapshot), key
+        settings.fail_key = None
+        assert service._snapshot_is_current(snapshot)
+
+
+@pytest.mark.parametrize("key", [
+    "ide.selected_ide", "ide.send_to_ide_enabled", "pearai.workspace", "codex_vscode.workspace"
+])
+def test_selection_read_failure_never_uses_another_target(qtbot, tmp_path, key):
+    target = "pearai" if key.startswith("pearai.") else "codex_vscode"
+    settings = _Settings(**{"ide.selected_ide": target, f"{target}.workspace": str(tmp_path)})
+    settings.fail_key = key
+    window, element, _ = _window(qtbot, tmp_path, settings=settings)
+    sender = _V2Sender([(True, "")])
+    service = SelectionIdeHandoffService(
+        window, sender_factories={name: lambda: sender for name in ("trae", "codex_vscode", "pearai")}
+    )
+    service.handle_element_created(element.id)
+    service.handle_annotation_updated(element.id, element.description_human)
+    _settle(qtbot, service)
+    assert not sender.calls
+    assert not service._senders
+    assert not service.pending_unmaterialized_count
+    assert [kind for name, kind in settings.reads if name == key] == [
+        bool if key == "ide.send_to_ide_enabled" else str
+    ]
 
 
 def test_new_element_waits_for_annotation_then_uses_typed_v2_boundary(

@@ -7,6 +7,7 @@ became of it. The rules and the file are those of ``ai_agent.conversations.servi
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Callable
 
 from project_core.locking import LockUnavailableError
 
@@ -32,6 +33,8 @@ class TaskConversation:
     # Who led the conversation when a client process came to the server of the task, by session of the client.
     _led_by: dict[str, str] = field(default_factory=dict, compare=False, repr=False)
 
+    on_work: Callable | None = field(default=None, compare=False, repr=False, kw_only=True)
+
     def __post_init__(self) -> None:
         leader = self.service.holder(self.id)["session"]
         self._led_by[leader] = leader
@@ -47,6 +50,8 @@ class TaskConversation:
 
     def marked(self, answer, client):
         """An answer of the task's own server, which a client can call beside the application's one."""
+        if self.on_work is not None:
+            self.on_work(self.id, client, answer)
         return marked(answer, self.service, client, self.id)
 
     def begin_change(self, client) -> None:

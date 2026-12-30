@@ -22,7 +22,7 @@ class _ConnectionCard(QWidget):
 
 def test_language_change_updates_codex_and_handoff_controls(qtbot, monkeypatch):
     from gui.ide_interaction_tab import IdeInteractionTab
-    import translation_manager
+    from i18n import translation_manager
 
     monkeypatch.setattr(translation_manager, "_translation_manager", None)
 

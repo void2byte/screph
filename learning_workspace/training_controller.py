@@ -45,7 +45,7 @@ from project_core import (
 )
 from runtime.dependencies import RuntimeDependencyService
 from runtime.qt_jobs import JobResult, JobStatus, QtJobController
-from screph_version import __version__ as SCREPH_VERSION
+from utils.screph_version import __version__ as SCREPH_VERSION
 from utils.runtime_detection import is_packaged_runtime
 from training_experiments import (
     FrozenVisionExperiment,

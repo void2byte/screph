@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
 )
 from PySide6.QtCore import Qt, Signal, QSignalBlocker
-from translation_manager import get_translation_manager
+from i18n.translation_manager import get_translation_manager
 
 from gui.base_tab import BaseTab
 from gui.settings_injection import require_settings_manager

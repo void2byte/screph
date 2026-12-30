@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tests.input_safety_test_support import isolated_input_safety, input_dispatch_ticket
+from tests.input_safety_test_support import assert_move_dispatch, isolated_input_safety, input_dispatch_ticket
 
 from contextlib import nullcontext
 import importlib
@@ -106,6 +106,16 @@ def _events(packet):
     values = list(struct.iter_unpack("<qqHHi", packet))
     assert all(value[:2] == (0, 0) for value in values)
     return [value[2:] for value in values]
+
+
+def test_uinput_move_checks_dispatch_once_per_write(isolated_input_safety, native_input):
+    transport = linux_uinput.LinuxUinputTransport()
+    transport.open()
+    owner = uinput_protocol.UinputInputEmulator(transport=transport)
+    try:
+        assert_move_dispatch(isolated_input_safety, owner, lambda: len(native_input.writes))
+    finally:
+        transport.close()
 
 
 def test_uinput_uapi_layout_and_create_precede_discovery_and_dispatch(native_input):
@@ -308,6 +318,16 @@ def native_serial(monkeypatch):
     ))
     monkeypatch.setitem(sys.modules, "termios", tty)
     return SimpleNamespace(calls=calls, writes=writes, closed=closed, applied=applied, os=fake_os, tty=tty)
+
+
+def test_linux_serial_move_checks_dispatch_once_per_write(isolated_input_safety, native_serial):
+    owner = arduino_protocol.ArduinoInputEmulator()
+    owner.serial = linux_serial.LinuxSerialConnection("/dev/ttyACM0")
+    owner.serial.open()
+    try:
+        assert_move_dispatch(isolated_input_safety, owner, lambda: len(native_serial.writes))
+    finally:
+        owner.serial.close()
 
 
 def test_linux_serial_exclusive_115200_8n1_and_partial_packet_is_not_retried(native_serial):

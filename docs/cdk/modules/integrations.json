@@ -4,7 +4,7 @@
   "owners": [
     "ros_integration",
     "cnc_runtime",
-    "welding"
+    "mode_plugins.welding"
   ],
   "summary": "Optional owners of external environments, file packages and reviewed pixel observations. Choosing a platform does not connect equipment.",
   "operations": [
@@ -101,7 +101,7 @@
         "write_reviewed_pixel_bundle"
       ],
       "signature": "export_bundle(path, review: Review, selection: dict, checkpoint=...) -> str; validate_bundle(path, review, selection)",
-      "access": "from welding.platform_export import export_bundle, validate_bundle; from welding.model import Review, Source, Candidate",
+      "access": "from mode_plugins.welding.platform_export import export_bundle, validate_bundle; from mode_plugins.welding.model import Review, Source, Candidate",
       "description": "Exports explicitly accepted source_image_px lines and a target-bound manifest.",
       "constraints": [
         "Source/revision/pixel digest and review are current; edits revoke acceptance.",
@@ -156,7 +156,7 @@
       "audience": "library_only"
     },
     {
-      "module": "welding.model",
+      "module": "mode_plugins.welding.model",
       "selector": [
         "Source",
         "Parameters",
@@ -166,7 +166,7 @@
       "audience": "library_only"
     },
     {
-      "module": "welding.platform_export",
+      "module": "mode_plugins.welding.platform_export",
       "selector": [
         "export_bundle",
         "validate_bundle"

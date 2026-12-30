@@ -15,6 +15,7 @@ from ..contracts import ActionRequest, ActionResult, ActionRiskLevel, ActionSpec
 OPERATIONS = {
     "canvas.move_objects": "move",
     "canvas.set_object_bbox": "set_bbox",
+    "canvas.set_element_shape": "set_shape",
     "canvas.align_objects": "align",
     "canvas.distribute_objects": "distribute",
 }
@@ -24,6 +25,9 @@ def canvas_geometry_specs() -> tuple[ActionSpec, ...]:
     descriptions = (
         ("canvas.move_objects", "Переместить объекты Canvas", "Move geometry-backed elements or features by source-image pixels. include_contents moves descendants of Selection Areas and their owned geometry-backed features."),
         ("canvas.set_object_bbox", "Изменить границы объекта Canvas", "Set one geometry-backed element or feature bounding box in source-image pixels; preserves its geometry kind."),
+        ("canvas.set_element_shape", "Изменить форму рамок Canvas",
+         "Switch existing elements between rect and ellipse, keeping their bounds, IDs and relations. "
+         "Only unbound elements and full-image circular progress probes (optional lighting and Gaussian blur) are supported."),
         ("canvas.align_objects", "Выровнять объекты Canvas", "Align at least two geometry-backed elements or features to an explicit anchor in source-image pixels."),
         ("canvas.distribute_objects", "Распределить объекты Canvas", "Distribute at least three geometry-backed elements or features on one axis with nonnegative gaps."),
     )

@@ -158,7 +158,9 @@ class MethodFlowViewMethods:
                     "- линейный экспорт: недоступен для temporal lifecycle",
                 )
                 if is_temporal
-                else QCoreApplication.translate('MethodFlowViewTools', "- требует point-prompt: {value}").format(value=runtime.requires_point_prompt)
+                else (QCoreApplication.translate("MethodFlowViewTools", "Точка нужна только на ручной ветви или для её просмотра")
+                      if runtime.conditional_point_prompt and not runtime.requires_point_prompt
+                      else QCoreApplication.translate('MethodFlowViewTools', "- требует point-prompt: {value}").format(value=runtime.requires_point_prompt))
             ),
             QCoreApplication.translate('MethodFlowViewTools', "- упорядоченных узлов: {count}").format(count=len(validation.ordered_node_ids)),
             QCoreApplication.translate('MethodFlowViewTools', "- групп/комментариев: {count}").format(count=frame_count),

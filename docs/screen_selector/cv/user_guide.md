@@ -937,7 +937,7 @@ The HSV color mask selects pixels by range; it does not recognize an item as an 
 
 1. Choose **Segmentation (YOLO)**.
 2. Turn on **"Full image"**.
-3. Set the model, confidence and classes. The model must be able to recognize the objects you need.
+3. Choose a local segmentation model and set the confidence threshold (default 0.5). Leave the classes field empty to use the model’s own labels. A comma-separated list replaces its vocabulary and requires a model that supports `set_classes`.
 4. Click "Run and save".
 5. Hover over objects on the Canvas and click to cut out segments.
 6. In the **"Segment saving"** block, choose a mode and click **"Save segments"**.

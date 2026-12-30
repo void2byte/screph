@@ -60,7 +60,7 @@ def test_speak_waits_for_end_of_media_and_does_not_complete_early(monkeypatch, t
     execution.demo_narration.audio.busy = False
     with pytest.raises(StopIteration):
         next(generator)
-    assert label == "Озвучка описания не завершилась"
+    assert label == "Narration playback did not finish"
     assert timeout == 240
     rows = [json.loads(line.removeprefix("[demo-timing] ")) for line in capsys.readouterr().out.splitlines()
             if line.startswith("[demo-timing] ")]
@@ -130,7 +130,7 @@ def test_narration_asset_rejects_missing_and_bad_hash(tmp_path):
     with pytest.raises(ValueError, match="integrity"):
         narration.narration_asset("Пример", root)
     clip.unlink()
-    with pytest.raises(FileNotFoundError, match="Нет озвучки для описания: Пример"):
+    with pytest.raises(FileNotFoundError, match="No narration for description: Пример"):
         narration.narration_asset("Пример", root)
 
 

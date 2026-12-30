@@ -1,6 +1,8 @@
 """Agent geometry uses the real Selector document and undo owner."""
 
+from copy import deepcopy
 from dataclasses import replace
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -9,6 +11,8 @@ from PySide6.QtGui import QImage
 
 from ai_agent.adapters.canvas_geometry import CanvasGeometryAgentAdapter, canvas_geometry_specs
 from ai_agent.contracts import ActionRequest, ActionStatus
+from ai_agent.ui.canvas_change_details import canvas_change_details
+from screen_selector.selector.domain.models import Edge, EdgeEndpoint
 from screen_selector.selector.domain.selection_subject import SelectionSubject
 from screen_selector.selector.domain.image_source import CanvasImageSource
 from screen_selector.selector.domain.features import CoordinateSpace, FeaturePoint
@@ -52,7 +56,7 @@ def preview_apply(geometry, action):
 
 def test_schema_requires_inspection_revision_and_typed_targets():
     specs = canvas_geometry_specs()
-    assert len(specs) == 4
+    assert len(specs) == 5
     for descriptor in specs:
         assert descriptor.adapter_key == "canvas_geometry"
         assert "expected_revision" in descriptor.input_schema["required"]
@@ -216,9 +220,151 @@ def test_set_bbox_and_align(commands, geometry):
     assert commands.canvas.elements_cache["2"].geometry_v1.bounds.to_bbox_payload() == {"x": 20, "y": 20, "w": 10, "h": 12}
     second = request(commands, "canvas.align_objects", targets=[ref("element", "2"), ref("element", "3")],
                      anchor=ref("element", "2"), edge="left")
+    owner = geometry.commands
+    token, _ = owner.prepare("align", second.input_payload)
+    review = owner.review(token, "align")
+    assert tuple(c.key for c in review.changes) == ("element:3",)
+    assert review.changes[0].after.bounds.left == 20
+    assert owner.review(token, "move") is None
+    owner.discard(token)
+    assert owner.review(token, "align") is None
     preview_apply(geometry, second)
     assert commands.canvas.elements_cache["3"].geometry_v1.bounds.left == 20
     assert commands.history.stack.count() == 2
+
+
+def test_set_element_shape_keeps_bounds_identity_and_links_in_one_undo(commands, geometry):
+    canvas = commands.canvas
+    items = canvas.elements_cache
+    items["2"].parent_id = "1"
+    edge = Edge(EdgeEndpoint.element("2"), EdgeEndpoint.feature("feat_1"), id="association")
+    canvas.edges_map[edge.id] = edge
+    targets = [ref("element", "2"), ref("element", "3")]
+    before = {key: (items[key].uuid_val, items[key].geometry_v1) for key in ("2", "3")}
+    action = request(commands, "canvas.set_element_shape", targets=targets, shape="ellipse")
+    prepared = geometry.preview(action, spec(action.kind))
+    assert prepared.status == ActionStatus.PREVIEW and prepared.requires_confirmation
+    review = geometry.commands.review(prepared.preview_token, "set_shape")
+    assert len(review.changes) == 2
+    assert all(c.before.kind.value == "rect" and c.after.kind.value == "ellipse"
+               and c.before.bounds == c.after.bounds for c in review.changes)
+    assert all(items[key].geometry_v1 == value for key, (_, value) in before.items())
+    assert not commands.history.stack.count()
+    for row in prepared.preview_payload["changes"]:
+        assert row["before_shape"] == "rect" and row["after_shape"] == "ellipse"
+        assert row["before"] == row["after"] == before[row["id"]][1].bounds.to_bbox_payload()
+    details = canvas_change_details(action.kind, prepared.preview_payload)
+    assert "Прямоугольник → Эллипс" in details
+    approved = replace(action, confirmed=True, preview_token=prepared.preview_token)
+    result = geometry.apply(approved, spec(action.kind))
+    assert result.status == ActionStatus.APPLIED and result.output_payload["count"] == 2
+    assert geometry.apply(approved, spec(action.kind)).error_code == "agent.canvas.preview_expired"
+    assert commands.history.stack.count() == 1
+    assert items["2"].parent_id == "1" and canvas.edges_map[edge.id] == edge
+    assert not items["2"].contains_point(0, 0) and items["2"].contains_point(*items["2"].center)
+    objects = commands.service.inspect_objects({"object_kind": "element"})["objects"]
+    for key, (uuid, original) in before.items():
+        expected = replace(original, kind="ellipse", geometry_revision=original.geometry_revision + 1)
+        assert items[key].uuid_val == uuid and items[key].geometry_v1 == expected
+        view = next(row["geometry"] for row in objects if row["id"] == key)
+        assert view["type"] == "ellipse" and view["bbox"] == original.bounds.to_bbox_payload()
+    assert commands.history.undo().ok
+    assert all(items[key].geometry_v1 == value for key, (_, value) in before.items())
+    assert commands.history.redo().ok
+    assert all(items[key].geometry_type == "ellipse" for key in before)
+    assert items["2"].parent_id == "1" and canvas.edges_map[edge.id] == edge
+    preview_apply(geometry, request(commands, action.kind, targets=targets, shape="rect"))
+    assert all(items[key].geometry_type == "rect" for key in before)
+
+
+@pytest.mark.parametrize("kind, identity, shape, code", [
+    ("element", "3", "rect", "no_change"), ("element", "3", "polygon", "invalid_arguments"),
+    ("feature", "feat_1", "ellipse", "invalid_arguments"),
+])
+def test_set_shape_refuses_noop_or_unsupported_targets(commands, geometry, kind, identity, shape, code):
+    action = request(commands, "canvas.set_element_shape", targets=[ref(kind, identity)], shape=shape)
+    assert geometry.preview(action, spec(action.kind)).error_code == "agent.canvas." + code
+    assert commands.history.stack.count() == 0
+
+
+def test_set_shape_never_discards_polygon_vertices(commands, geometry):
+    item = commands.canvas.elements_cache["3"]
+    item.geometry_type = "polygon"
+    item.geometry_data = [(2, 1), (12, 3), (3, 10)]
+    before = item.geometry_v1
+    action = request(commands, "canvas.set_element_shape", targets=[ref("element", "3")], shape="ellipse")
+    assert geometry.preview(action, spec(action.kind)).error_code == "agent.canvas.unsupported_shape"
+    assert item.geometry_v1 == before and not commands.history.stack.count()
+
+
+def _circular_binding(tmp_path):
+    from tests.test_automation_project_cv import _project
+    path = _project(tmp_path)
+    document = json.loads(path.read_text(encoding="utf-8"))
+    binding = document["gui_elements"][0]["properties"]["cv_compute_binding"]
+    binding.update(mode="GUI-Circular-Progress", cv_mode="gui_automation",
+                   params={"center_x": 40., "center_y": 40., "contrast_threshold": 35.})
+    return path, document, binding
+
+
+@pytest.mark.parametrize("overrides", [
+    {"mode": "Template-Match"}, {"full_image": False}, {"presentation_id": "derived"},
+    {"mode": "Pipeline", "ui_mode": "pipeline_linear", "pipeline": {"steps": ["step"]}},
+])
+def test_set_shape_blocks_whole_batch_for_unverified_binding(commands, geometry, tmp_path, overrides):
+    _, _, binding = _circular_binding(tmp_path)
+    items = commands.canvas.elements_cache
+    items["3"].properties["cv_compute_binding"] = {**binding, **overrides}
+    action = request(commands, "canvas.set_element_shape", targets=[ref("element", i) for i in ("2", "3")],
+                     shape="ellipse")
+    assert geometry.preview(action, spec(action.kind)).error_code == "agent.canvas.shape_binding_conflict"
+    assert all(items[key].geometry_type == "rect" for key in ("2", "3"))
+    assert commands.history.stack.count() == 0
+
+
+def test_set_shape_rechecks_binding_added_after_preview(commands, geometry, tmp_path):
+    item = commands.canvas.elements_cache["2"]
+    action = request(commands, "canvas.set_element_shape", targets=[ref("element", "2")], shape="ellipse")
+    prepared = geometry.preview(action, spec(action.kind))
+    assert prepared.status == ActionStatus.PREVIEW
+    _, _, binding = _circular_binding(tmp_path)
+    item.properties["cv_compute_binding"] = {**binding, "full_image": False}
+    approved = replace(action, confirmed=True, preview_token=prepared.preview_token)
+    assert geometry.apply(approved, spec(action.kind)).error_code == "agent.canvas.stale_query"
+    assert item.geometry_type == "rect" and not commands.history.stack.count()
+
+
+@pytest.mark.parametrize("prep", [None, ["image_lighting"], ["preprocess_gaussian_blur", "image_lighting"]])
+def test_set_shape_preserves_full_image_circular_recipe_and_replay(commands, geometry, tmp_path, prep):
+    from automation_runtime import evaluate_project_cv
+    from tests.test_cv_circular_progress import _frame
+
+    path, document, binding = _circular_binding(tmp_path)
+    if prep:
+        from screen_selector.cv.pipeline.models import PipelineSpec, new_step, serialize_pipeline_spec
+        steps = [new_step(kind, {}) for kind in prep] + [new_step("gui_circular_progress", binding["params"])]
+        spec = PipelineSpec(steps=steps, cv_mode="gui_automation")
+        binding.update(mode="Pipeline", ui_mode="pipeline_linear", pipeline=serialize_pipeline_spec(spec), params={})
+    item = commands.canvas.elements_cache["2"]
+    item.properties["cv_compute_binding"] = deepcopy(binding)
+    row = document["gui_elements"][0]
+
+    def replay():
+        row["geometry"] = item.geometry_v1.to_payload()
+        row["bounding_box"] = {"x1": item.x1, "y1": item.y1, "width": item.width, "height": item.height}
+        row["properties"]["cv_compute_binding"] = deepcopy(item.properties["cv_compute_binding"])
+        path.write_text(json.dumps(document), encoding="utf-8")
+        return [evaluate_project_cv(path, row["id"], _frame(80, active)) for active in (False, True)]
+
+    before = replay()
+    preview_apply(geometry, request(commands, "canvas.set_element_shape", targets=[ref("element", "2")],
+                                    shape="ellipse"))
+    assert item.geometry_type == "ellipse" and item.properties["cv_compute_binding"] == binding
+    after = replay()
+    assert [r.values["active_evidence"] for r in after] == [False, True]
+    assert [(r.binding_sha256, r.values) for r in before] == [(r.binding_sha256, r.values) for r in after]
+    assert commands.history.undo().ok
+    assert item.geometry_type == "rect" and item.properties["cv_compute_binding"] == binding
 
 
 def test_revision_lock_and_outside_image_are_rejected(commands, geometry):

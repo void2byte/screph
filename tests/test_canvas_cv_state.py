@@ -282,6 +282,47 @@ def test_superseded_automatic_completion_cannot_replace_current_lifecycle(
     panel.automatic_compute.shutdown()
 
 
+@pytest.mark.parametrize("known", ["ready", "assigned", "pending"])
+@pytest.mark.parametrize("end", ["settings changed", "object left", "left at delivery", "cancelled"])
+def test_discarded_run_returns_the_object_to_its_state_before_the_run(
+    qtbot, monkeypatch, known, end,
+):
+    from runtime.qt_jobs import JobStatus
+    from screen_selector.cv.panel.apply_handler import _handle_apply_job_result
+
+    panel = AutoPanel(qtbot, monkeypatch)
+    elements = {"one": ScreenElement(id="one", x1=0, y1=0, x2=32, y2=32)}
+    repaints = []
+    owner = SimpleNamespace(
+        selection_manager=SimpleNamespace(get_element_by_id=elements.get),
+        canvas_controller=SimpleNamespace(
+            update_element=lambda value: elements.update({value.id: value}),
+            update_view=lambda: repaints.append(1)),
+    )
+    controller = DeferredCVBindingController(owner, panel)
+    assign_current_test_workflow(panel, controller)
+    before = controller.cv_states.get("one")
+    if known == "ready":
+        before = controller.cv_states.transition("one", CanvasCVLifecycle.READY, result_saved=True)
+    elif known == "pending":  # the run takes the offer to calculate, so it does not come back
+        controller.cv_states.transition("one", CanvasCVLifecycle.PENDING, message="slow")
+    panel.apply(force_save=False, automatic=True)
+    run = panel.submitted[-1]
+    assert controller.cv_states.get("one").state is CanvasCVLifecycle.RUNNING
+
+    status, reason = {"left at delivery": (JobStatus.STALE, "source_changed"),
+                      "cancelled": (JobStatus.CANCELLED, "cancelled")}.get(end, (None, "superseded"))
+    if status is None:
+        panel.automatic_compute.invalidate()
+    if end in {"object left", "left at delivery"}:
+        panel.context = panel.context.from_value({**panel.context.to_dict(), "element_id": "two"})
+    result = SimpleNamespace(status=status, value=None, error=None, request=SimpleNamespace(job_id="job"))
+    assert _handle_apply_job_result(panel, result, run).reason == reason
+
+    assert controller.cv_states.get("one") == before
+    assert repaints
+
+
 @pytest.mark.parametrize("manual", [False, True])
 def test_manual_or_previous_roi_terminal_completion_still_updates_its_lifecycle(
     qtbot, monkeypatch, manual,

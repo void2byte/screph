@@ -8,6 +8,24 @@ from shiboken6 import isValid
 from screen_selector.selector.ui.canvas.cv_compute_callout import CVComputeCallout
 
 
+def element_region(main_window, pane, element_id: str) -> QRect | None:
+    """The shown element in the coordinates of the pane's viewport, else ``None``."""
+    view = pane.canvas_view
+    element = view.elements_to_draw.get(element_id)
+    layer = view.canvas_layer_states.get("annotations")
+    if (
+        (layer is not None and not layer.visible)
+        or element is None
+        or not main_window.canvas_controller.is_element_visible(element_id)
+    ):
+        return None
+    rect = QRect(element.x1, element.y1, element.width, element.height)
+    first = view.map_canvas_to_widget(QPointF(rect.topLeft())).toPoint()
+    last = view.map_canvas_to_widget(QPointF(rect.bottomRight())).toPoint()
+    viewport = pane.scroll_area.viewport()
+    return QRect(view.mapTo(viewport, first), view.mapTo(viewport, last)).normalized()
+
+
 class CanvasCVComputePrompt(QObject):
     LIFETIME_MS = 120_000
 
@@ -84,24 +102,12 @@ class CanvasCVComputePrompt(QObject):
         if pane.pane_id != pending.pane_id:
             self.policy.clear_pending()
             return
-        view = pane.canvas_view
-        element = view.elements_to_draw.get(pending.element_id)
-        layer = view.canvas_layer_states.get("annotations")
-        if (
-            (layer is not None and not layer.visible)
-            or element is None
-            or not self.mw.canvas_controller.is_element_visible(pending.element_id)
-        ):
+        region = element_region(self.mw, pane, pending.element_id)
+        card = getattr(self.mw, "canvas_cv_settings", None)
+        if region is None or (card is not None and card.offers_run(pending.element_id)):
             self.widget.hide()
             return
-        rect = QRect(element.x1, element.y1, element.width, element.height)
-        first = view.map_canvas_to_widget(QPointF(rect.topLeft())).toPoint()
-        last = view.map_canvas_to_widget(QPointF(rect.bottomRight())).toPoint()
-        viewport = pane.scroll_area.viewport()
-        region = QRect(
-            view.mapTo(viewport, first), view.mapTo(viewport, last)
-        ).normalized()
-        self.widget.place_near(region, viewport.rect())
+        self.widget.place_near(region, pane.scroll_area.viewport().rect())
 
     def _expire(self) -> None:
         if self.widget is not None and (

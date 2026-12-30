@@ -18,14 +18,20 @@ from screph_input.track_paths import bundled_tracks_path
 from .errors import InputEmulationError
 from screph_input.input_devices import desktop, protocol as _protocol, track_cache
 from .protocol import (
+    MOVE_PRECISION_PX,
     MOTION_MAX_STEP,
     MOTION_MIN_INTERVAL_SECONDS,
+    FREE_MOVE_MIN_INTERVAL_SECONDS,
     HID_REPORT_MAX_MOVE_STEP,
+    DIRECT_MOVE_MAX_STEP,
 )
 
 _MINIMUM_MS = MOTION_MIN_INTERVAL_SECONDS * 1000
-_MAX_PREPARED_SAMPLES = 1_000_000
+_FREE_MS = FREE_MOVE_MIN_INTERVAL_SECONDS * 1000
 _MAX_GROUP_SAMPLES = 64
+_STEPS_PER_CHORD = 24
+# Prefer recordings that leave the arrival tolerance within six sampling ticks.
+_START_WINDOW_MS = 6 * MAX_PACED_INTERVAL_MS
 # A small set is prepared faster than a cache entry is read.
 _PREPARED_CACHE_MIN_POINTS = 10_000
 
@@ -40,46 +46,64 @@ class _PreparedTrack:
     reference_commands: tuple[tuple[int, int, float], ...] | None
     curvature: float
     forward: bool
+    ordinary: bool
 
 
-def _track_geometry(points: tuple[tuple[int, int], ...]) -> tuple[float, bool]:
-    """Maximum sideways departure divided by chord length, plus monotone longitudinal progress."""
+def _track_geometry(points: tuple[tuple[int, int], ...]) -> tuple[float, bool, bool]:
+    """Measure curvature, monotone progress and suitability for ordinary movements."""
     start_x, start_y = points[0]
     dx, dy = points[-1][0] - start_x, points[-1][1] - start_y
     length_squared = dx * dx + dy * dy
     if not length_squared:
-        return math.inf, False
-    farthest = previous = 0
-    forward = True
+        return math.inf, False, False
+    # Allow corrections of up to 3% of the chord, but only 0.3% behind
+    # the start. The dot product below is measured in squared chord units.
+    start_limit, retreat_limit = -0.003 * length_squared, 0.03 * length_squared
+    farthest = previous = peak = 0
+    forward = ordinary = True
     for px, py in points:
         x, y = px - start_x, py - start_y
         along = x * dx + y * dy
         if along < previous:
             forward = False
+            if along < start_limit or peak - along > retreat_limit:
+                ordinary = False
+        if along > peak:
+            peak = along
         previous = along
         farthest = max(farthest, abs(x * dy - y * dx))
-    return farthest / length_squared, forward
+    curvature = farthest / length_squared
+    return curvature, forward, ordinary and curvature <= 0.20
 
 
-def _prepare_track(track: MouseTrack, factor: float) -> _PreparedTrack:
-    """Normalize and scale the whole recorded clock before target projection."""
+def _distinct_tick_indices(track: MouseTrack):
     indices = [0]
     for index, stamp in enumerate(track.times[1:], 1):
         if stamp != track.times[indices[-1]]:
             indices.append(index)
         elif len(indices) > 1:
             indices[-1] = index
+    return indices
 
+
+def _sample_timing(times, indices, factor):
     timing = []
     time_scale = max(1.0, factor)
     minimum_sample_delay = _MINIMUM_MS * min(1.0, factor)
     for before, after in zip(indices, indices[1:]):
-        duration = (track.times[after] - track.times[before]) * time_scale
+        duration = (times[after] - times[before]) * time_scale
         if duration > MAX_PACED_INTERVAL_MS * MAX_PACED_SAMPLES:
             raise InputEmulationError('Movement requires too many paced samples')
         count = math.ceil(duration / MAX_PACED_INTERVAL_MS)
         adjusted_duration = duration * min(1.0, factor)
         timing.append((adjusted_duration, count, max(minimum_sample_delay, adjusted_duration / count)))
+    return timing, minimum_sample_delay
+
+
+def _prepare_track(track: MouseTrack, factor: float) -> _PreparedTrack:
+    """Normalize and scale the whole recorded clock before target projection."""
+    indices = _distinct_tick_indices(track)
+    timing, minimum_sample_delay = _sample_timing(track.times, indices, factor)
     points = tuple(track.points[index] for index in indices)
     start_x, start_y = points[0]
     reference_points = [(x - start_x, y - start_y) for x, y in points]
@@ -91,10 +115,22 @@ def _prepare_track(track: MouseTrack, factor: float) -> _PreparedTrack:
         raise InputEmulationError('Movement requires too many paced samples')
     reference = None
     if 1 + sum(max(spatial, timed) for spatial, (_, timed, _) in zip(spatial_counts, timing)) <= MAX_PACED_SAMPLES:
-        reference = tuple(_commands_for_timing(reference_points, timing, minimum_sample_delay))
-    curvature, forward = _track_geometry(track.points)
+        reference = tuple(_commands_for_timing(reference_points, timing, minimum_sample_delay,
+                                                recorded_clock=track.recorded_clock))
+    curvature, forward, ordinary = _track_geometry(track.points)
+    if ordinary:
+        # A long lead-in is often time spent waiting for the recorded
+        # operator to start. Never erase pauses from the recording itself.
+        ordinary = False
+        for i in indices:
+            if track.times[i] - track.times[0] > _START_WINDOW_MS:
+                break
+            x, y = track.points[i]
+            if max(abs(x - start_x), abs(y - start_y)) > MOVE_PRECISION_PX:
+                ordinary = True
+                break
     return _PreparedTrack(track, points, tuple(timing), minimum_sample_delay,
-                          reference_points[-1], reference, curvature, forward)
+                          reference_points[-1], reference, curvature, forward, ordinary)
 
 
 def _order_curvature_band(tracks, keys, minimum: float, maximum: float):
@@ -107,6 +143,10 @@ def _order_curvature_band(tracks, keys, minimum: float, maximum: float):
 
 class _CurvatureIndex:
     def __init__(self, tracks: tuple[_PreparedTrack, ...]):
+        # Input is already ordered by distance. Personal recordings may all
+        # have detours, so these preferences must never empty a valid set.
+        self.ordinary = tuple(track for track in tracks if track.ordinary) or tracks
+        self.ordinary_distances = tuple(track.source.direct_distance for track in self.ordinary)
         self.tracks = tuple(sorted((track for track in tracks if track.forward),
                                    key=lambda track: track.curvature))
         self.curvatures = tuple(track.curvature for track in self.tracks)
@@ -123,6 +163,23 @@ class _PreparedTrackDatabase:
     curvature_index: _CurvatureIndex
 
     def select(self, distance: float, profile: _MotionProfile) -> _PreparedTrack:
+        if profile.use_default_selection and self.tracks:
+            tracks = self.curvature_index.ordinary
+            distances = self.curvature_index.ordinary_distances
+            radius = distance * _DEFAULT_DISTANCE_JITTER
+            start = bisect_left(distances, distance - radius)
+            end = bisect_right(distances, distance + radius)
+            if start < end:
+                # Sample recordings uniformly, not in proportion to the gap
+                # between each recording and its predecessor.
+                return tracks[random.randrange(start, end)]
+            # With no suitable local sample, favour scale over curvature. A
+            # one-pixel straight track cannot stand in for a long curved one.
+            tracks, distances = self.tracks, self.distances
+            start = bisect_left(distances, distance)
+            if start and (start == len(tracks) or distance - distances[start - 1] <= distances[start] - distance):
+                start -= 1
+            return tracks[start]
         if profile.straightness or profile.min_curvature or profile.max_curvature != math.inf:
             tracks, distances = self.curvature_index.distance_band(profile.min_curvature, profile.max_curvature)
         else:
@@ -151,8 +208,17 @@ def _restore_prepared_tracks(source, stored):
     try:
         if len(stored) != len(source) or sorted(row[0] for row in stored) != list(range(len(source))):
             return None
-        return tuple(_PreparedTrack(source[index], points, timing, minimum, delta, reference, curvature, forward)
-                     for index, points, timing, minimum, delta, reference, curvature, forward in stored)
+        tracks = []
+        for index, timing, minimum, reference, curvature, forward, ordinary in stored:
+            track = source[index]
+            points = track.points
+            if len(timing) != len(points) - 1:
+                points = tuple(points[i] for i in _distinct_tick_indices(track))
+                if len(timing) != len(points) - 1:
+                    return None
+            delta = points[-1][0] - points[0][0], points[-1][1] - points[0][1]
+            tracks.append(_PreparedTrack(track, points, timing, minimum, delta, reference, curvature, forward, ordinary))
+        return tuple(tracks)
     except (TypeError, ValueError, IndexError):
         return None
 
@@ -171,13 +237,13 @@ def _prepare_track_database(source: tuple[MouseTrack, ...], factor: float) -> _P
         for track in sorted(source, key=lambda item: item.direct_distance):
             prepared = _prepare_track(track, factor)
             sample_count += len(prepared.points) + len(prepared.reference_commands or ())
-            if sample_count > _MAX_PREPARED_SAMPLES:
+            if sample_count > track_cache.MAX_PREPARED_SAMPLES:
                 raise InputEmulationError('Mouse track set requires too many prepared samples')
             tracks.append(prepared)
         if key is not None and len(positions) == len(source):
             track_cache.write_entry('prepared', key, tuple(
-                (positions[id(item.source)], item.points, item.timing, item.minimum_sample_delay,
-                 item.reference_delta, item.reference_commands, item.curvature, item.forward) for item in tracks))
+                (positions[id(item.source)], item.timing, item.minimum_sample_delay,
+                 item.reference_commands, item.curvature, item.forward, item.ordinary) for item in tracks))
     tracks = tuple(tracks)
     return _PreparedTrackDatabase(source, factor, tracks, tuple(track.source.direct_distance for track in tracks),
                                   _CurvatureIndex(tracks))
@@ -189,8 +255,7 @@ class RecordedDragPath:
 
     start: tuple[int, int]
     end: tuple[int, int]
-    commands: tuple[tuple[int, int, float], ...]
-    screen_plan: ScreenMotionPlan | None = None
+    screen_plan: ScreenMotionPlan
 
 
 @dataclass(frozen=True)
@@ -219,6 +284,7 @@ def _load_tracks(path: Path | None = None) -> list[MouseTrack]:
 
 
 MAX_STRAIGHTNESS = 0.95
+_DEFAULT_DISTANCE_JITTER = .20
 
 
 @dataclass(frozen=True)
@@ -226,9 +292,14 @@ class _MotionProfile:
     straightness: float = 0.0
     min_curvature: float = 0.0
     max_curvature: float = math.inf
-    distance_jitter: float = 0.05
+    distance_jitter: float = _DEFAULT_DISTANCE_JITTER
     candidate_count: int = 1
     duration_factor: float = 1.0
+
+    @property
+    def use_default_selection(self) -> bool:
+        return (not self.straightness and not self.min_curvature and self.max_curvature == math.inf
+                and self.distance_jitter == _DEFAULT_DISTANCE_JITTER and self.candidate_count == 1)
 
 
 _PROFILE: ContextVar[_MotionProfile] = ContextVar('input_motion_profile', default=_MotionProfile())
@@ -241,12 +312,14 @@ def valid_duration_factor(value) -> bool:
 
 @contextmanager
 def straightened_motion(straightness: float, *, min_curvature: float = 0.0, max_curvature: float | None = None,
-                        distance_jitter: float = 0.05, candidate_count: int = 1, duration_factor: float = 1.0):
+                        distance_jitter: float | None = None, candidate_count: int = 1, duration_factor: float = 1.0):
     """Choose and shape recorded pointer movements inside the block.
 
     Curvature is the maximum lateral departure divided by endpoint distance. Selecting a curvature
     band or applying straightening excludes recordings with backward progress. Distance jitter is a
     fraction of the requested distance, and candidate count controls the size of the random sample.
+    Ordinary movements sample a pool within 20% of the requested distance. A constrained
+    profile defaults to 5% distance jitter around the search key.
     Duration multiplies the device's movement clock for moves and drags only. A factor of 0.5
     requests half the time, subject to physical step and pacing limits. Clicks and holds retain
     their own timing.
@@ -257,6 +330,9 @@ def straightened_motion(straightness: float, *, min_curvature: float = 0.0, max_
             or max_curvature is not None and
             (type(max_curvature) not in (int, float) or not math.isfinite(max_curvature) or max_curvature < min_curvature)):
         raise ValueError('Motion curvature bounds must be finite, nonnegative and ordered')
+    if distance_jitter is None:
+        constrained = straightness or min_curvature or max_curvature is not None or candidate_count != 1
+        distance_jitter = .05 if constrained else _DEFAULT_DISTANCE_JITTER
     if type(distance_jitter) not in (int, float) or not 0 <= distance_jitter < 1:
         raise ValueError('Motion distance jitter must be in [0, 1)')
     if type(candidate_count) is not int or candidate_count < 1:
@@ -455,32 +531,71 @@ def _commands_on_screen(relative_points, times, current_position, *, time_factor
     return _constrain_commands(sampled, current_position)
 
 
-def _constrain_commands(sampled, current_position, *, rects=None):
+def _confined_plan(sampled, start, rect, rects, *, max_step=HID_REPORT_MAX_MOVE_STEP):
+    """Clip the recorded curve to one rectangle. Only a multi-display layout has seams."""
+    x, y = previous = start
+    last = len(sampled) - 1
+    has_neighbors = len(rects) > 1
+    result = []
+    for index, (dx, dy, delay) in enumerate(sampled):
+        x += dx
+        y += dy
+        target = (x, y)
+        if not _contains(rect, target):
+            if index == last:
+                raise InputEmulationError(f'Input destination outside physical monitor: {target}')
+            target = _clamp_to(rect, target)
+        if has_neighbors and index < last:
+            target = _away_from_seams(target, rect, rects)
+        dx, dy = target[0] - previous[0], target[1] - previous[1]
+        # Replay makes single-count corrections towards a nearby screen
+        # edge. Give it enough clock ticks to reach each such waypoint.
+        band = 2 * HID_REPORT_MAX_MOVE_STEP
+        edge_x = (dx < -1 and target[0] - rect[0] <= band or
+                  dx > 1 and rect[2] - 1 - target[0] <= band)
+        edge_y = (dy < -1 and target[1] - rect[1] <= band or
+                  dy > 1 and rect[3] - 1 - target[1] <= band)
+        if edge_x or edge_y:
+            count = max(abs(dx) if edge_x else 1, abs(dy) if edge_y else 1,
+                        math.ceil(max(abs(dx), abs(dy)) / HID_REPORT_MAX_MOVE_STEP))
+            _split_report(result, dx, dy, max(delay, count * _MINIMUM_MS), count)
+        elif max(abs(dx), abs(dy)) <= max_step:
+            result.append((dx, dy, delay))
+        else:
+            result.extend(_commands_from_points([previous, target], (0, delay)))
+        if len(result) > MAX_PACED_SAMPLES:
+            raise InputEmulationError('Movement requires too many paced samples')
+        previous = target
+    return ScreenMotionPlan(tuple(result), (), rects, rect)
+
+
+def _constrain_commands(sampled, current_position, *, rects=None, max_step=HID_REPORT_MAX_MOVE_STEP):
     """Keep a local movement on its monitor and route true crossings through shared edges."""
     rects = tuple(item['rect'] for item in desktop.list_monitors()) if rects is None else tuple(rects)
     if not rects:
         raise InputEmulationError('No physical input monitors are available')
-    if not any(_contains(rect, current_position) for rect in rects):
+    home = next((rect for rect in rects if _contains(rect, current_position)), None)
+    if home is None:
         raise InputEmulationError(f'Input cursor starts outside physical monitors: {current_position}')
-    result = []
-    transitions = []
+    if len(rects) == 1:
+        return _confined_plan(sampled, current_position, home, rects, max_step=max_step)
     current_x, current_y = current_position
-    previous = current_position
-    home = next(rect for rect in rects if _contains(rect, previous))
     end = (current_x + sum(dx for dx, _, _ in sampled), current_y + sum(dy for _, dy, _ in sampled))
     confined = _shared_monitor(current_position, end, rects)
+    if confined is not None:
+        return _confined_plan(sampled, current_position, confined, rects, max_step=max_step)
+    if not any(_contains(rect, end) for rect in rects):
+        raise InputEmulationError(f'Input destination outside physical monitors: {end}')
+    result = []
+    transitions = []
+    previous = current_position
     last = len(sampled) - 1
     for index, (dx, dy, delay) in enumerate(sampled):
         current_x += dx
         current_y += dy
         abs_x, abs_y = current_x, current_y
         on_home = _clamp_to(home, (abs_x, abs_y))
-        if confined is not None:
-            target = _clamp_to(confined, (abs_x, abs_y))
-            if index < last:
-                target = _away_from_seams(target, confined, rects)
-            route = [target]
-        elif (index < last and _contains(home, previous)
+        if (index < last and _contains(home, previous)
                 and max(abs(on_home[0] - abs_x), abs(on_home[1] - abs_y)) <= SEAM_INSET_PX):
             # The usual sample stays on the monitor it started on. Near a shared
             # edge it keeps SEAM_INSET_PX inside, and a wobble of a few pixels
@@ -525,7 +640,7 @@ def _constrain_commands(sampled, current_position, *, rects=None):
             raise InputEmulationError('Movement requires too many paced samples')
     if len(result) > MAX_PACED_SAMPLES:
         raise InputEmulationError('Movement requires too many paced samples')
-    return ScreenMotionPlan(tuple(result), tuple(transitions), rects, confined)
+    return ScreenMotionPlan(tuple(result), tuple(transitions), rects)
 
 
 def _commands_from_points(
@@ -533,6 +648,9 @@ def _commands_from_points(
     times: tuple[int, ...],
     *,
     time_factor: float = 1.0,
+    explicit_drag: bool = False,
+    max_step: int = HID_REPORT_MAX_MOVE_STEP,
+    recorded_clock=(),
 ) -> list[tuple[int, int, float]]:
     """Sample a recorded path into bounded steps with *pre-dispatch* delays.
 
@@ -543,6 +661,9 @@ def _commands_from_points(
     """
     if not math.isfinite(time_factor) or time_factor <= 0:
         raise InputEmulationError('Movement time factor must be positive and finite')
+    if recorded_clock and not explicit_drag and time_factor < 1:
+        timing, minimum = _sample_timing(times, range(len(times)), time_factor)
+        return _commands_for_timing(relative_points, timing, minimum, max_step, recorded_clock)
     try:
         samples = paced_samples(relative_points, times, time_factor=max(1.0,time_factor),
                                 max_step=MOTION_MAX_STEP,
@@ -550,21 +671,45 @@ def _commands_from_points(
     except ValueError as exc:
         raise InputEmulationError(str(exc)) from exc
     if time_factor < 1:
-        return _accelerated_commands(samples,time_factor)
+        if explicit_drag:
+            return _timed_drag_reports(samples, time_factor)
+        points = [point for point, _ in samples]
+        delays = [(after - before) * time_factor for (_, before), (_, after) in zip(samples, samples[1:])]
+        return _paced_reports(points, delays, max_step)
     return [(b[0] - a[0], b[1] - a[1], after - before)
             for (a, before), (b, after) in zip(samples, samples[1:])]
 
 
-def _accelerated_commands(samples, factor):
-    """Coalesce dense samples, retaining the curve within one physical pixel.
+def _timed_drag_reports(samples, factor):
+    """Keep the caller's drag clock, including zero for fastest paced replay.
 
-    Keep transport pacing and the qualified HID step bound. Scaling only the
-    sample delays cannot accelerate tracks already recorded at the pacing floor.
-    Corners outside the arrival tolerance force a waypoint; no report bursts.
+    Only combine original vertices until a report is due. A held path has
+    already been given a duration and must not acquire a free-move ramp.
     """
     points = [point for point, _ in samples]
-    delays = ((after - before) * factor for (_, before), (_, after) in zip(samples, samples[1:]))
-    return _commands_from_groups(points, _accelerated_groups(points, delays))
+    start = 0
+    reports = []
+    for end in range(1, len(points)):
+        if (end - start > _MAX_GROUP_SAMPLES
+                or not _group_fits(points, start, end, max_step=HID_REPORT_MAX_MOVE_STEP)):
+            _append_drag_report(reports, samples, start, end - 1, factor)
+            start = end - 1
+        if end == len(points) - 1 or (samples[end][1] - samples[start][1]) * factor >= _MINIMUM_MS:
+            _append_drag_report(reports, samples, start, end, factor)
+            start = end
+    return reports
+
+
+def _append_drag_report(reports, samples, start, end, factor):
+    (x, y), before = samples[start]
+    (u, v), after = samples[end]
+    reports.append((u - x, v - y, max(_MINIMUM_MS, (after - before) * factor)))
+
+
+def _paced_reports(points, delays, max_step, measured=None):
+    if min(delays) < _FREE_MS:
+        return _accelerated_groups(points, delays, max_step, measured)
+    return [(b[0] - a[0], b[1] - a[1], dt) for a, b, dt in zip(points, points[1:], delays)]
 
 
 def _group_fits(points, start, end, *, max_step):
@@ -581,65 +726,245 @@ def _group_fits(points, start, end, *, max_step):
     return True
 
 
-def _accelerated_groups(points, delays):
-    start = 0
-    duration = 0.0
-    for end, delay in enumerate(delays, 1):
-        if end > start + 1 and (
-            end - start > _MAX_GROUP_SAMPLES
-            or not _group_fits(points, start, end, max_step=HID_REPORT_MAX_MOVE_STEP)
-        ):
-            yield end - 1, max(_MINIMUM_MS, duration)
-            start, duration = end - 1, 0.0
-        duration += delay
-        if duration >= _MINIMUM_MS:
-            yield end, duration
-            start, duration = end, 0.0
-    if start < len(points) - 1:
-        yield len(points) - 1, max(_MINIMUM_MS, duration)
+def _step_limit(point, start, end, max_step):
+    """Open the step gradually, reserving small steps at both endpoints."""
+    x, y = point
+    departure = max(abs(x - start[0]), abs(y - start[1]))
+    remaining = max(abs(x - end[0]), abs(y - end[1]))
+    runway = min(departure, max(0, remaining - MOTION_MAX_STEP))
+    return min(max_step, MOTION_MAX_STEP + (runway + 1) // 2)
 
 
-def _commands_from_groups(points, groups):
+def _accelerated_groups(points, delays, max_step, measured=None):
+    """Spend each report's available travel before stretching the recording's clock.
+
+    A dense source often advances three pixels per sample. Stopping at a source
+    vertex then wastes two counts on horizontal runs. Split the crossing edge
+    at the report boundary, sharing its time in the same proportion. Keep bends
+    outside the one-pixel corridor as explicit waypoints.
+    """
+    # Short moves need enough reports to describe the recorded changes of
+    # speed. Only widen the five-count envelope above 24 steps per chord.
+    if max_step > HID_REPORT_MAX_MOVE_STEP:
+        max_step = min(max_step, max(HID_REPORT_MAX_MOVE_STEP,
+                                     int(math.dist(points[0], points[-1]) / _STEPS_PER_CHORD)))
+    group = [points[0]]
     result = []
-    previous_x, previous_y = points[0]
-    for end, delay in groups:
-        x, y = points[end]
-        result.append((x - previous_x, y - previous_y, delay))
-        previous_x, previous_y = x, y
+    elapsed = 0.0
+    for (x, y), dt in zip(points[1:], delays):
+        if len(group) == 1:
+            limit = _step_limit(group[0], points[0], points[-1], max_step)
+        x0, y0 = group[0]
+        px, py = group[-1]
+        if max(abs(x - x0), abs(y - y0)) > limit:
+            fraction = 1.0
+            for start, prev, end in ((x0, px, x), (y0, py, y)):
+                if abs(end - start) > limit:
+                    edge = start + (limit if end > start else -limit)
+                    fraction = min(fraction, (edge - prev) / (end - prev))
+            split = (px + round((x - px) * fraction), py + round((y - py) * fraction))
+            group.append(split)
+            if not _group_fits(group, 0, len(group) - 1, max_step=limit):
+                split, fraction = (px, py), 0.0
+            result.append((split[0] - x0, split[1] - y0, elapsed + dt * fraction))
+            group = [split]
+            limit = _step_limit(split, points[0], points[-1], max_step)
+            elapsed = 0.0
+            dt *= 1.0 - fraction
+        group.append((x, y))
+        if len(group) > 2 and not _group_fits(group, 0, len(group) - 1, max_step=limit):
+            result.append((px - x0, py - y0, elapsed))
+            group = [(px, py), (x, y)]
+            limit = _step_limit((px, py), points[0], points[-1], max_step)
+            elapsed = 0.0
+        elapsed += dt
+        if elapsed >= 2 * _FREE_MS or len(group) > _MAX_GROUP_SAMPLES:
+            result.append((x - group[0][0], y - group[0][1], elapsed))
+            group = [(x, y)]
+            elapsed = 0.0
+    if len(group) > 1:
+        result.append((x - group[0][0], y - group[0][1], elapsed))
+    if len(result) > len(delays):
+        # Closely spaced corners can require additional split points. The
+        # source vertices already fit in one report each in that case.
+        result = [(b[0] - a[0], b[1] - a[1], dt) for a, b, dt in zip(points, points[1:], delays)]
+    return _fit_report_clock(result, len(delays), max_step, measured)
+
+
+def _fit_report_clock(reports, source_count, max_step, measured=None):
+    """Fit cumulative timestamps to a bounded clock by isotonic regression.
+
+    Subtract each report's minimum from the target timestamps. The remaining
+    cumulative slack must be nondecreasing. Pool adjacent violations to
+    minimise squared timing error without cutting corners or sending bursts.
+    """
+    lengths = [math.hypot(dx, dy) for dx, dy, _ in reports]
+    distance = sum(lengths)
+    minimums = [max(_FREE_MS, d * _FREE_MS / max_step) for d in lengths]
+    requested = sum(dt for _, _, dt in reports)
+    # Do not let the easing allowance extend the original sampled clock.
+    ceiling = max(requested, source_count * _MINIMUM_MS)
+    minimum = sum(minimums)
+    # Measure lead and lag against uniform travel in pixels. A constant-speed
+    # recording only needs room for the small steps at both endpoints.
+    offset = low = high = 0.0
+    speed = distance / requested
+    for length, (_, _, dt) in zip(lengths, reports):
+        offset += length - speed * dt
+        low, high = min(low, offset), max(high, offset)
+    # Reserve time for changes of speed, bounded by the requested clock and
+    # the distance. A short, slow recording needs proportionally more room
+    # than a long sweep. Six endpoint ticks cover the small opening/closing steps.
+    travel = distance * _FREE_MS / max_step
+    easing = min(4 * (high - low) * _FREE_MS / max_step, .4 * travel + .5 * requested)
+    budget = max(requested, minimum, min(ceiling, travel + easing + 6 * _FREE_MS))
+    # Leave room for dispatch and observation inside saturated runs; otherwise
+    # accumulated scheduling drift can consume the entire deceleration.
+    margin = min(_FREE_MS / 8, (budget - minimum) / (2 * len(reports)))
+    minimums = [max(dt, _FREE_MS + margin) for dt in minimums]
+    minimum = sum(minimums)
+    slack = budget - minimum
+    if measured is not None:
+        return _bound_recorded_clock(reports, measured, minimums, budget, slack)
+    scale = budget / requested
+    blocks = []
+    offset = 0.0
+    for (_, _, dt), floor in zip(reports[:-1], minimums):
+        offset += dt * scale - floor
+        value, count = offset, 1
+        while blocks and blocks[-1][0] > value:
+            prev, size = blocks.pop()
+            value = (prev * size + value * count) / (count + size)
+            count += size
+        blocks.append((value, count))
+    blocks.append((slack, 1))
+    clock = []
+    previous = 0.0
+    i = 0
+    for value, count in blocks:
+        value = max(0.0, min(value, slack))
+        for _ in range(count):
+            dx, dy, _ = reports[i]
+            delay = minimums[i] + (value - previous)
+            i += 1
+            if delay <= MAX_PACED_INTERVAL_MS:
+                clock.append((dx, dy, delay))
+            else:
+                _split_report(clock, dx, dy, delay, math.ceil(delay / MAX_PACED_INTERVAL_MS))
+            previous = value
+    if len(clock) >= MAX_PACED_SAMPLES:
+        raise InputEmulationError('Movement requires too many paced samples')
+    return clock
+
+
+def _bound_recorded_clock(reports, measured, minimums, budget, slack):
+    """Map report boundaries back to recording time, preserving the existing travel budget.
+
+    After subtracting mandatory intervals, feasible timestamps are a nondecreasing
+    sequence in [0, slack]. Bound from each end so a saturated run can neither
+    consume the braking time nor discard the lead-in.
+    """
+    scale = budget / measured[-1][1]
+    elapsed = floor = 0.0
+    index = 1
+    offsets = []
+    for (_, _, dt), minimum in zip(reports[:-1], minimums):
+        elapsed += dt
+        floor += minimum
+        while index < len(measured) - 1 and measured[index][0] < elapsed:
+            index += 1
+        x0, t0 = measured[index - 1]
+        x1, t1 = measured[index]
+        stamp = t0 + (t1 - t0) * (elapsed - x0) / (x1 - x0)
+        offsets.append(max(0.0, min(slack, stamp * scale - floor)))
+    backwards = [slack] * len(reports)
+    for i in range(len(offsets) - 1, -1, -1):
+        backwards[i] = min(backwards[i + 1], offsets[i])
+    offsets.append(slack)
+    clock = []
+    forward = previous = 0.0
+    for (dx, dy, _), minimum, offset, back in zip(reports, minimums, offsets, backwards):
+        forward = max(forward, offset)
+        # Give the first few milliseconds of available slack to the launch.
+        # Both bounds are monotone, so this bias cannot shorten a minimum interval.
+        value = max((forward + back) / 2, min(forward, budget * .04))
+        delay = minimum + (value - previous)
+        previous = value
+        if delay > MAX_PACED_INTERVAL_MS:
+            _split_report(clock, dx, dy, delay, math.ceil(delay / MAX_PACED_INTERVAL_MS))
+        else:
+            clock.append((dx, dy, delay))
+    if len(clock) >= MAX_PACED_SAMPLES:
+        raise InputEmulationError('Movement requires too many paced samples')
+    return clock
+
+
+def _split_report(commands, dx, dy, delay, count):
+    if len(commands) + count >= MAX_PACED_SAMPLES:
+        raise InputEmulationError('Movement requires too many paced samples')
+    x = y = 0
+    for step in range(1, count + 1):
+        nx, ny = round(dx * step / count), round(dy * step / count)
+        commands.append((nx - x, ny - y, delay / count))
+        x, y = nx, ny
+
+
+def _narrow_remaining_reports(commands, first):
+    """Keep the unsent polyline when a direct report was scaled by the OS."""
+    result = []
+    for i in range(first, len(commands)):
+        dx, dy, delay = commands[i]
+        count = max(1, math.ceil(max(abs(dx), abs(dy)) / HID_REPORT_MAX_MOVE_STEP))
+        _split_report(result, dx, dy, max(delay, count * _FREE_MS), count)
     return result
 
 
-def _project_prepared_track(track: _PreparedTrack, delta: tuple[int, int]):
+def _project_prepared_track(track: _PreparedTrack, delta: tuple[int, int], *, max_step=HID_REPORT_MAX_MOVE_STEP):
     """Fit the prepared clock to the physical report steps for this target."""
-    if (delta == track.reference_delta and track.reference_commands is not None
+    if (max_step == HID_REPORT_MAX_MOVE_STEP and delta == track.reference_delta and track.reference_commands is not None
             and motion_straightness() == 0.0):
         return track.reference_commands
     points = _transform_track_points(track.source, delta, points=track.points)
     points[-1] = delta
-    return _commands_for_timing(points, track.timing, track.minimum_sample_delay)
+    return _commands_for_timing(points, track.timing, track.minimum_sample_delay, max_step,
+                                track.source.recorded_clock)
 
 
 def _spatial_sample_count(before, after):
     return math.ceil(max(abs(after[0] - before[0]), abs(after[1] - before[1])) / MOTION_MAX_STEP)
 
 
-def _commands_for_timing(points, timing, minimum_sample_delay):
+def _commands_for_timing(points, timing, minimum_sample_delay, max_step=HID_REPORT_MAX_MOVE_STEP,
+                         recorded_clock=()):
     samples = [points[0]]
     delays = []
+    # Keep the short-movement clock until the chord can fit a full wide-step ramp.
+    measured = None
+    if (recorded_clock and minimum_sample_delay < _FREE_MS and
+            math.dist(points[0], points[-1]) >= _STEPS_PER_CHORD * DIRECT_MOVE_MAX_STEP):
+        measured = [(0.0, 0.0)]
+        anchor = start = stamp = 0
+        elapsed = 0.0
     for before, after, (duration, time_count, interval) in zip(points, points[1:], timing):
         count = max(time_count, _spatial_sample_count(before, after))
         if len(samples) + count > MAX_PACED_SAMPLES:
             raise InputEmulationError('Movement requires too many paced samples')
         if count != time_count:
             interval = max(minimum_sample_delay, duration / count)
+        if measured is not None:
+            end, recorded = recorded_clock[anchor]
+            i = len(measured)
+            elapsed += count * interval
+            measured.append((elapsed, stamp + (recorded - stamp) * (i - start) / (end - start)))
+            if i == end:
+                start, stamp = end, recorded
+                anchor += 1
         x, y = before
         dx, dy = after[0] - x, after[1] - y
         for index in range(1, count + 1):
             samples.append((x + round(dx * index / count), y + round(dy * index / count)))
             delays.append(interval)
-    groups = (_accelerated_groups(samples, delays) if minimum_sample_delay < _MINIMUM_MS
-              else enumerate(delays, 1))
-    return _commands_from_groups(samples, groups)
+    return _paced_reports(samples, delays, max_step, measured)
 
 
 def _clamp_int16(value: int) -> int:

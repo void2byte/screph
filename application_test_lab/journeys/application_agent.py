@@ -47,7 +47,7 @@ def application_agent(ex):
     ex.defer(window.close)
     yield ex.wait(lambda: not window.is_chat_busy(), "Agent workspace is idle", 15)
     previous = window.store.session_id
-    window.views.history_panel.new_button.click()
+    window.conversations.new()
     yield ex.wait(lambda: previous != window.store.session_id and not window.is_chat_busy(),
                   "Real Agent creates an isolated conversation without inference", 10)
     controller, presenter = window._action_presentation, window._action_presentation.presenter

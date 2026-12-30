@@ -121,7 +121,7 @@ def test_window_follows_focus_without_expanding_the_project_index():
 
 
 def test_paged_repeats_reach_the_last_occurrence_and_only_materialize_visible_edges():
-    from screen_selector.selector.application.canvas.project_map.timeline import placement_page
+    from screen_selector.selector.application.canvas.project_map.timeline import nearest_placement, placement_page
     clips = [_clip(str(i), i * 1000, 1000) for i in range(1000)]
     graph = _graph([_element(str(i), i) for i in range(1000)], clips=clips)
     target = Ref("frame", "a@r:999")
@@ -131,6 +131,9 @@ def test_paged_repeats_reach_the_last_occurrence_and_only_materialize_visible_ed
     last = placement_page(mapping, target, start=page.next_start, limit=2)
     assert last.indices == (998_999, 999_999) and last.next_start is None
     assert placement_page(mapping, target, start=996_000, stop=997_999).indices == (996_999,)
+    assert nearest_placement(mapping, target, 997_499) == 996_999
+    assert nearest_placement(mapping, target, 997_500) == 997_999
+    assert nearest_placement(mapping, target, 999_999) == 999_999
     assert not graph.issues
     assert sum(map(len, graph._local.values())) < 10_000
     view = View(hops=1, limit=11, hidden_nodes=frozenset({"element"}))

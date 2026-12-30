@@ -12,6 +12,7 @@ from screen_selector.cv.pipeline.settings_access import (  # noqa: F401
 from screen_selector.cv.settings_schema import CV_USER_DEFAULTS
 from settings_core.access_boundary import one_commit
 from settings_core.stores import get_nested
+from vision.recognition_options import REUSE_DEFAULTS
 
 
 def _default(key: str) -> Any:
@@ -45,6 +46,8 @@ _OCR_LAN_FIELDS = (
     ("ocr_server_allowed_clients", "cv.ocr.server.allowed_clients", str),
     ("ocr_server_projects", "cv.ocr.server.projects", str),
     ("ocr_server_autostart", "cv.ocr.server.autostart", bool),
+    *((f"ocr_server_{name}", f"cv.ocr.server.{name}", type(default))
+      for name, default in REUSE_DEFAULTS.items()),
 )
 
 
@@ -77,6 +80,14 @@ class CVSettingsViewModel:
     ocr_server_allowed_clients: str = _default("cv.ocr.server.allowed_clients")
     ocr_server_projects: str = _default("cv.ocr.server.projects")
     ocr_server_autostart: bool = _default("cv.ocr.server.autostart")
+    ocr_server_reuse_position: bool = _default("cv.ocr.server.reuse_position")
+    ocr_server_reuse_misses: bool = _default("cv.ocr.server.reuse_misses")
+    ocr_server_reuse_text: bool = _default("cv.ocr.server.reuse_text")
+    ocr_server_send_tracked_crop: bool = _default("cv.ocr.server.send_tracked_crop")
+    ocr_server_tracked_crop_percent: int = _default("cv.ocr.server.tracked_crop_percent")
+    ocr_server_reuse_ttl_s: int = _default("cv.ocr.server.reuse_ttl_s")
+    ocr_server_reuse_entries: int = _default("cv.ocr.server.reuse_entries")
+    ocr_server_reuse_mib: int = _default("cv.ocr.server.reuse_mib")
     geometry_commit_policy: str = _default("cv.panel.geometry_commit_policy")
     stale_result_policy: str = _default("cv.panel.stale_result_policy")
 
@@ -182,6 +193,12 @@ class CVSettingsViewModel:
                 expected_type=str,
             ),
         )
+
+    def ocr_server_values(self) -> dict[str, Any]:
+        return {
+            field.removeprefix("ocr_"): getattr(self, field)
+            for field, _, _ in _OCR_LAN_FIELDS
+        }
 
     def to_settings_dict(self) -> dict[str, Any]:
         r, g, b = self.overlay_color_rgb

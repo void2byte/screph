@@ -222,7 +222,7 @@ def test_lock_scope_tracks_keyring_namespace_and_not_config_dir(monkeypatch, tmp
 
 
 def test_persistent_policy_bypasses_cache_env_and_cannot_resurrect_after_bulk_save(monkeypatch):
-    import secrets_config as module
+    from utils import secrets_config as module
     from utils.secure_storage import SecureStorage
 
     class PasswordDeleteError(Exception):
@@ -253,7 +253,7 @@ def test_persistent_policy_bypasses_cache_env_and_cannot_resurrect_after_bulk_sa
 
 
 def test_persistent_backend_failures_do_not_echo_exception_payload(monkeypatch, caplog):
-    import secrets_config as module
+    from utils import secrets_config as module
     from utils.secure_storage import SecureStorage
     def fail(*args):
         raise RuntimeError(CODE)
@@ -386,11 +386,11 @@ def test_async_worker_start_failure_is_terminal_and_safe(callback_manager, monke
 
 
 def test_bootstrap_logs_no_callback_payload_even_if_terminal_message_is_untrusted(caplog):
-    import main
+    from runtime.startup import session
     result = SimpleNamespace(exit_code=1, status="failed", message=CODE + STATE + VERIFIER)
     app = SimpleNamespace(handle_oauth_callback=lambda uri: result)
     with caplog.at_level(logging.INFO):
-        assert main._handle_oauth_callback_process(app, f"{REDIRECT}?state={STATE}&code={CODE}") == 1
+        assert session.handle_oauth_callback(app, f"{REDIRECT}?state={STATE}&code={CODE}") == 1
     assert all(marker not in caplog.text for marker in (CODE, STATE, VERIFIER))
-    source = Path(main.__file__).read_text(encoding="utf-8")
+    source = Path(session.__file__).read_text(encoding="utf-8")
     assert 'logger.info(f"Получен OAuth callback: {args.oauth_callback}")' not in source

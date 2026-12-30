@@ -158,7 +158,7 @@ class ModelBudget:
                             or updated.output_tokens and any(r["completion_tokens"] > updated.output_tokens for r in self.records)
                             or updated.output_tokens and any(getattr(t, "output_bytes", 0) >= updated.output_tokens * 4 for t in self._tickets)
                             or review["kind"] == "requests" and len(self.records) >= updated.requests):
-                        raise ValueError("Новый предел всё ещё ниже текущего расхода или требуемого резерва.")
+                        raise ValueError("The new limit is still below the current usage or the required reserve.")
                 self.limits = updated
                 self.ceilings_removed = bool(remove_ceilings)
             else:

@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import argparse
-from base64 import b64encode
+from base64 import b64decode, b64encode
 from collections import deque
+from copy import copy
 import http.client
 import itertools
 import json
 import os
+from pathlib import Path
+import re
 import signal
 import sys
 import threading
@@ -211,7 +214,12 @@ class ScrephClient:
     def tool(self, name: str, arguments=None):
         if not isinstance(name, str) or not name or not isinstance(arguments if arguments is not None else {}, dict):
             raise ClientError("Tool name and object arguments are required.")
-        return self.rpc("tools/call", {"name": name, "arguments": {} if arguments is None else arguments})
+        params = {"name": name, "arguments": {} if arguments is None else arguments}
+        # Only the calling SDK process knows its own Codex shell. A shared stdio
+        # bridge passes request _meta unchanged and never inherits a launcher's chat.
+        if not self.session and not self.client_name and (thread := os.environ.get("CODEX_THREAD_ID")):
+            params["_meta"] = {"threadId": thread}
+        return self.rpc("tools/call", params)
 
     def context(self, **arguments):
         return self.tool("screph_context", arguments)
@@ -277,6 +285,79 @@ class _Lane:
         self.waiting = deque()
 
 
+class _ClaudeChannel:
+    """Wake the local Claude Code session. Only an ordinary inbox read takes a message."""
+
+    def __init__(self):
+        self.ready = False
+        self._last_number = {}
+
+    @classmethod
+    def offer(cls, client, request, reply):
+        params = request.get("params")
+        info = params.get("clientInfo") if isinstance(params, dict) else None
+        result = reply.get("result")
+        if (not isinstance(info, dict) or info.get("name") != "claude-code"
+                or os.environ.get("SCREPH_CLAUDE_CHANNEL") != "1" or not isinstance(result, dict)
+                or not isinstance(result.get("capabilities"), dict)):
+            return None
+        # A shared workspace router requires an explicit connection_id for every call.
+        if not isinstance(client, ScrephClient) and not hasattr(client, "data_root"):
+            return None
+        capabilities = result["capabilities"]
+        experimental = capabilities.get("experimental", {})
+        if not isinstance(experimental, dict):
+            return None
+        capabilities["experimental"] = {**experimental, "claude/channel": {}}
+        return cls()
+
+    def poll(self, client):
+        # Freeze the selected application and bound the read without changing concurrent task calls.
+        reader = copy(client)
+        reader.timeout = min(SIGNAL_TIMEOUT, reader.timeout)
+        try:
+            query = {"jsonrpc": "2.0", "id": "screph-channel", "method": "tools/call",
+                     "params": {"name": "screph_app_inbox", "arguments": {"notify": True}}}
+            answer = reader.exchange(query)
+            result = answer.get("result")
+            if not isinstance(result, dict) or result.get("isError"):
+                return
+            text = result["content"][0]
+            if text["type"] != "text":
+                return
+            rows = json.loads(text["text"])["notifications"]
+        except (ClientError, ConnectionError, OSError, ValueError, RecursionError, KeyError, IndexError, TypeError):
+            # A closed instance, an older broker or an invalid answer cannot break presence.
+            return
+        if not isinstance(rows, list):
+            return
+        selected = getattr(reader, "_selected", None)
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            code, message = row.get("conversation_id"), row.get("message_id")
+            if (not isinstance(code, str) or not re.fullmatch("[a-z0-9]{6}", code)
+                    or not isinstance(message, str) or not re.fullmatch(code + "-[1-9][0-9]{0,15}", message)):
+                continue
+            if selected is not getattr(client, "_selected", None):
+                return  # screph_app_connect changed the application during this read
+            # The log numbers consecutive messages. A stopped conversation may temporarily disappear.
+            key = getattr(selected, "instance_id", None), code
+            number = int(message.rpartition("-")[2])
+            if number <= self._last_number.get(key, 0):
+                continue
+            body = row.get("text", "")
+            attachments = row.get("attachments", "")
+            if not isinstance(body, str) or not isinstance(attachments, str):
+                continue
+            yield {"jsonrpc": "2.0", "method": "notifications/claude/channel", "params": {
+                "content": (f"Screph {message}. Before acting, check screph_app_inbox for conversation "
+                            f"{code} and reply through screph_app_reply.\n\n{body}"
+                            + (f"\n\nScreph attachments (screph_app_resolve)\n{attachments}" if attachments else "")),
+                "meta": {"conversation_id": code, "message_id": message}}}
+            self._last_number[key] = number
+
+
 class _StdioServer:
     """Serve one client process: order, withdrawal, presence and whole output lines."""
 
@@ -291,6 +372,7 @@ class _StdioServer:
         self._ids = {}  # (type, id) -> an open call the client can still withdraw
         self._numbers = itertools.count(1)
         self._presence = None
+        self._channel = None
         self._leaving = threading.Event()
         self._input_closed = self._output_closed = False
 
@@ -345,6 +427,8 @@ class _StdioServer:
         if "id" not in request:
             if method == "notifications/cancelled" and isinstance(request.get("params"), dict):
                 self._cancel(request["params"].get("requestId"))
+            elif method == "notifications/initialized" and self._channel is not None:
+                self._channel.ready = True
             return
         if not supported:
             self._write(_error(request_id, -32601, "Unsupported MCP method."))
@@ -395,6 +479,8 @@ class _StdioServer:
                 del self._ids[key]
             answered = not call.cancelled
         if answered:
+            if request["method"] == "initialize":
+                self._channel = _ClaudeChannel.offer(self.client, request, reply)
             self._write(reply)
         if call.notice is not None:
             self._write(call.notice)
@@ -435,9 +521,17 @@ class _StdioServer:
         threading.Thread(target=send, daemon=True).start()
 
     def _stay_present(self):
-        self.client.signal("alive")
-        while not self._leaving.wait(SIGNAL_SECONDS):
-            self.client.signal("alive")
+        while True:
+            present = self.client.signal("alive")
+            channel = self._channel
+            if (present and channel is not None and channel.ready and not self._input_closed
+                    and self.client.client_name == "claude-code"):
+                for event in channel.poll(self.client):
+                    if self._leaving.is_set() or self._input_closed or self._output_closed or self._channel is not channel:
+                        break
+                    self._write(event)
+            if self._leaving.wait(SIGNAL_SECONDS):
+                break
         self.client.signal("bye")
 
     def _write(self, message):
@@ -486,6 +580,17 @@ def run_stdio(client) -> NoReturn:
     os._exit(code)
 
 
+def save_images(result, folder: Path) -> None:
+    """Put pictures into files: an agent in a terminal can open those, but not read base64."""
+    for item in result.get("content", ()):
+        if item.get("type") == "image" and isinstance(item.get("data"), str):
+            folder.mkdir(parents=True, exist_ok=True)
+            suffix = {"image/jpeg": ".jpg", "image/webp": ".webp"}.get(item.get("mimeType"), ".png")
+            path = folder.resolve() / f"screph-{uuid4().hex[:12]}{suffix}"
+            path.write_bytes(b64decode(item.pop("data")))
+            item["file"] = str(path)
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Use the current revocable Screph application connection.")
     location = parser.add_mutually_exclusive_group(required=True)
@@ -496,7 +601,8 @@ def main(argv=None) -> int:
     parser.add_argument("--stdio", action="store_true")
     parser.add_argument("command", choices=("catalog", "context", "status", "call", "skills", "finish", "tool"), nargs="?")
     parser.add_argument("tool", nargs="?")
-    parser.add_argument("--arguments", default="{}")
+    parser.add_argument("--arguments", default="{}", help="JSON; - reads it from standard input")
+    parser.add_argument("--images", metavar="FOLDER", help="Save pictures of the answer there as files")
     args = parser.parse_args(argv)
     try:
         if args.stdio and args.command:
@@ -523,9 +629,12 @@ def main(argv=None) -> int:
             return run_stdio(client)
         if args.command is None:
             parser.error("a command or --stdio is required")
-        if len(args.arguments.encode("utf-8")) > MAX_REQUEST_BYTES:
+        text = args.arguments.encode("utf-8")
+        if args.arguments == "-":  # Windows PowerShell takes the quotes out of JSON in an argument
+            text = sys.stdin.buffer.read(MAX_REQUEST_BYTES + 1)
+        if len(text) > MAX_REQUEST_BYTES:
             raise ClientError("Arguments exceed the message limit.")
-        arguments = json.loads(args.arguments)
+        arguments = json.loads(text.decode("utf-8-sig"))
         if not isinstance(arguments, dict):
             raise ClientError("Arguments must be a JSON object.")
         if args.command == "tool":
@@ -542,6 +651,12 @@ def main(argv=None) -> int:
             result = client.call(args.tool, arguments)
         else:
             result = client.tool("screph_" + args.command, arguments)
+        if args.images:
+            try:
+                save_images(result, Path(args.images))
+            except OSError:
+                print("Screph answered, but the pictures were not saved; do not repeat a change.", file=sys.stderr)
+                return 3
         output = json.dumps(result, ensure_ascii=True)
         if len(output.encode("utf-8")) + 1 > MAX_RESPONSE_BYTES:
             raise ClientError("CLI output exceeds the message limit.")

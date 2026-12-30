@@ -14,6 +14,7 @@ import threading
 import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
+from functools import lru_cache
 from typing import Any, Callable
 
 from ctypes import wintypes
@@ -141,6 +142,7 @@ def _require_windows() -> None:
         raise WindowsMouseSettingsError("Windows mouse settings are available on Windows only")
 
 
+@lru_cache(maxsize=1)
 def _user32() -> ctypes.WinDLL:
     _require_windows()
     user32 = ctypes.WinDLL("user32", use_last_error=True)

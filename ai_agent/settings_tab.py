@@ -433,7 +433,7 @@ class AIAgentSettingsTab(BaseSettingsTab):
         self.llm_routing_mode_label = QLabel(self.tr("Схема назначений:"))
         self.llm_default_role_combo = QComboBox()
         configure_combo(self.llm_default_role_combo)
-        _populate_role_combo(self.llm_default_role_combo, self.tr)
+        _populate_role_combo(self.llm_default_role_combo)
         self.llm_default_role_label = QLabel(self.tr("Назначение по умолчанию:"))
         self.llm_role_combos: dict[str, QComboBox] = {}
         self.llm_role_labels: dict[str, QLabel] = {}
@@ -442,7 +442,7 @@ class AIAgentSettingsTab(BaseSettingsTab):
         for key, label in self._llm_competence_role_labels().items():
             combo = QComboBox()
             configure_combo(combo)
-            _populate_role_combo(combo, self.tr)
+            _populate_role_combo(combo)
             self.llm_role_combos[key] = combo
             role_label = QLabel(label)
             self.llm_role_labels[key] = role_label
@@ -1047,9 +1047,9 @@ class AIAgentSettingsTab(BaseSettingsTab):
             self.tr("Общий агент с ролями компетенций"),
         )
         self.llm_default_role_label.setText(self.tr("Назначение по умолчанию:"))
-        _refresh_role_combo_texts(self.llm_default_role_combo, self.tr)
+        _refresh_role_combo_texts(self.llm_default_role_combo)
         for combo in self.llm_role_combos.values():
-            _refresh_role_combo_texts(combo, self.tr)
+            _refresh_role_combo_texts(combo)
         for key, label in self._llm_competence_role_labels().items():
             widget = self.llm_role_labels.get(key)
             if widget is not None:
@@ -1106,34 +1106,36 @@ def _set_combo_text(combo: QComboBox, data: str, text: str) -> None:
         combo.setItemText(index, text)
 
 
-def _populate_role_combo(combo: QComboBox, translator) -> None:
+def _populate_role_combo(combo: QComboBox) -> None:
     for role in ROLE_KEYS:
-        combo.addItem(_role_label(role, translator), role)
+        combo.addItem(_role_label(role), role)
 
 
-def _refresh_role_combo_texts(combo: QComboBox, translator) -> None:
+def _refresh_role_combo_texts(combo: QComboBox) -> None:
     for role in ROLE_KEYS:
-        _set_combo_text(combo, role, _role_label(role, translator))
+        _set_combo_text(combo, role, _role_label(role))
 
 
-def _role_label(role: str, translator) -> str:
+def _role_label(role: str) -> str:
     labels = {
-        "agent": translator("Агент"),
-        "canvas": translator("Холст"),
-        "cv": translator("CV"),
-        "codegen": translator("Screph Code"),
-        "semantic_selection": translator(QCoreApplication.translate(
+        "agent": QCoreApplication.translate("AIAgentSettingsTab", "Агент"),
+        "canvas": QCoreApplication.translate("AIAgentSettingsTab", "Холст"),
+        "cv": QCoreApplication.translate("AIAgentSettingsTab", "CV"),
+        "codegen": QCoreApplication.translate("AIAgentSettingsTab", "Screph Code"),
+        "test": QCoreApplication.translate("AIAgentSettingsTab", "Тест"),
+        "model_training": QCoreApplication.translate("AIAgentSettingsTab", "Помощник обучения моделей"),
+        "semantic_selection": QCoreApplication.translate(
             "AgentMessages",
             "Семантика выделения",
-        )),
-        "capture": translator("Захват"),
-        "tree_modules": translator(QCoreApplication.translate("AgentMessages", "Модули дерева")),
-        "automation": translator("Автоматизация"),
-        "settings_dependencies": translator("Настройки и зависимости"),
-        "support": translator(QCoreApplication.translate("AgentMessages", "Поддержка")),
-        "i18n_docs": translator(QCoreApplication.translate(
+        ),
+        "capture": QCoreApplication.translate("AIAgentSettingsTab", "Захват"),
+        "tree_modules": QCoreApplication.translate("AgentMessages", "Модули дерева"),
+        "automation": QCoreApplication.translate("AIAgentSettingsTab", "Автоматизация"),
+        "settings_dependencies": QCoreApplication.translate("AIAgentSettingsTab", "Настройки и зависимости"),
+        "support": QCoreApplication.translate("AgentMessages", "Поддержка"),
+        "i18n_docs": QCoreApplication.translate(
             "AgentMessages",
             "Переводы и документация",
-        )),
+        ),
     }
     return labels.get(role, str(role))

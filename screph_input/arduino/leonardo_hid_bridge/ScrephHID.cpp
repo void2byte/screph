@@ -438,23 +438,20 @@ bool ScrephHID_::pressKey(uint16_t arduinoKey) {
         for (uint8_t index = 0; index < 6; ++index) {
             if (keyboardReport.keys[index] == usage) {
                 keyModifiers[index] |= modifier;
-                sendKeyboardReport();
-                return true;
+                return sendKeyboardReport();
             }
         }
         for (uint8_t index = 0; index < 6; ++index) {
             if (keyboardReport.keys[index] == 0) {
                 keyboardReport.keys[index] = usage;
                 keyModifiers[index] = modifier;
-                sendKeyboardReport();
-                return true;
+                return sendKeyboardReport();
             }
         }
         return false;
     }
     explicitModifiers |= modifier;
-    sendKeyboardReport();
-    return true;
+    return sendKeyboardReport();
 }
 
 bool ScrephHID_::releaseKey(uint16_t arduinoKey) {
@@ -473,18 +470,17 @@ bool ScrephHID_::releaseKey(uint16_t arduinoKey) {
     } else {
         explicitModifiers &= static_cast<uint8_t>(~modifier);
     }
-    sendKeyboardReport();
-    return true;
+    return sendKeyboardReport();
 }
 
-void ScrephHID_::releaseAllKeys() {
+bool ScrephHID_::releaseAllKeys() {
     explicitModifiers = 0;
     memset(keyModifiers, 0, sizeof(keyModifiers));
     memset(&keyboardReport, 0, sizeof(keyboardReport));
-    sendKeyboardReport();
+    return sendKeyboardReport();
 }
 
-void ScrephHID_::sendKeyboardReport() {
+bool ScrephHID_::sendKeyboardReport() {
     keyboardReport.modifiers = explicitModifiers;
     for (uint8_t index = 0; index < 6; ++index) {
         keyboardReport.modifiers |= keyModifiers[index];
@@ -492,29 +488,30 @@ void ScrephHID_::sendKeyboardReport() {
     uint8_t report[1 + sizeof(keyboardReport)];
     report[0] = KEYBOARD_REPORT_ID;
     memcpy(report + 1, &keyboardReport, sizeof(keyboardReport));
-    USB_Send(inputEndpoint() | TRANSFER_RELEASE, report, sizeof(report));
+    keyboardPending = USB_Send(inputEndpoint() | TRANSFER_RELEASE, report, sizeof(report)) != sizeof(report);
+    return !keyboardPending;
 }
 
-void ScrephHID_::moveMouse(int8_t x, int8_t y, int8_t wheel) {
-    sendMouseReport(x, y, wheel);
+bool ScrephHID_::moveMouse(int8_t x, int8_t y, int8_t wheel) {
+    return sendMouseReport(x, y, wheel);
 }
 
-void ScrephHID_::pressMouse(uint8_t buttons) {
+bool ScrephHID_::pressMouse(uint8_t buttons) {
     mouseButtons |= buttons & 0x07;
-    sendMouseReport(0, 0, 0);
+    return sendMouseReport(0, 0, 0);
 }
 
-void ScrephHID_::releaseMouse(uint8_t buttons) {
+bool ScrephHID_::releaseMouse(uint8_t buttons) {
     mouseButtons &= static_cast<uint8_t>(~buttons);
-    sendMouseReport(0, 0, 0);
+    return sendMouseReport(0, 0, 0);
 }
 
-void ScrephHID_::releaseAllMouse() {
+bool ScrephHID_::releaseAllMouse() {
     mouseButtons = 0;
-    sendMouseReport(0, 0, 0);
+    return sendMouseReport(0, 0, 0);
 }
 
-void ScrephHID_::sendMouseReport(int8_t x, int8_t y, int8_t wheel) {
+bool ScrephHID_::sendMouseReport(int8_t x, int8_t y, int8_t wheel) {
     uint8_t report[5] = {
         MOUSE_REPORT_ID,
         mouseButtons,
@@ -522,16 +519,19 @@ void ScrephHID_::sendMouseReport(int8_t x, int8_t y, int8_t wheel) {
         static_cast<uint8_t>(y),
         static_cast<uint8_t>(wheel)
     };
-    USB_Send(inputEndpoint() | TRANSFER_RELEASE, report, sizeof(report));
+    mousePending = USB_Send(inputEndpoint() | TRANSFER_RELEASE, report, sizeof(report)) != sizeof(report);
+    return !mousePending;
 }
 
-void ScrephHID_::releaseAllInput() {
-    releaseAllKeys();
-    releaseAllMouse();
+bool ScrephHID_::releaseAllInput() {
+    // Always release both, including when the first endpoint write failed.
+    const bool keys = releaseAllKeys();
+    const bool mouse = releaseAllMouse();
+    return keys && mouse;
 }
 
 bool ScrephHID_::hasActiveInput() const {
-    if (keyboardReport.modifiers != 0 || mouseButtons != 0) {
+    if (keyboardPending || mousePending || keyboardReport.modifiers != 0 || mouseButtons != 0) {
         return true;
     }
     for (uint8_t index = 0; index < 6; ++index) {

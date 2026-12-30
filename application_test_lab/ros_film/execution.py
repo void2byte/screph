@@ -31,7 +31,7 @@ def ros_film(ex):
     from application_test_lab.intro_film.presentation_scope import FilmPresentationScope
     from .navigation import RosFilmNavigation
     from .story import present_story
-    from translation_manager import get_translation_manager
+    from i18n.translation_manager import get_translation_manager
     manager = get_translation_manager()
     original = manager.get_current_language()
     locale = ex.parameters.get("narration_locale", "ru-RU")

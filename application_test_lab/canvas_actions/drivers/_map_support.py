@@ -218,7 +218,7 @@ def neighbourhood(h, share=0.42):
     """The frame's neighbourhood fully shown around the image (the map is opaque below 0.48)."""
     m = layer(h)
     yield from zoom_share(h, share)
-    yield h.ex.wait(lambda: m.isVisible() and m._alpha() > 0.99 and bool(m._cards),
+    yield h.ex.wait(lambda: m.isVisible() and m._alpha() > 0.99 and bool(m.drawing.cards),
                     "Окрестность кадра показана на карте", 15)
     yield from settled(h)
 
@@ -240,7 +240,7 @@ def home_close(h):
     yield from settled(h, "Камера долетела до текущего кадра")
     rect = screen_rect(h, owner(h).current)
     require(rect is not None and rect.width() >= 48, f"Текущий кадр на карте мал: {rect}")
-    yield h.ex.wait(lambda: bool(m._markers), "Разметка текущего кадра видна на карте", 5)
+    yield h.ex.wait(lambda: bool(m.drawing.markers), "Разметка текущего кадра видна на карте", 5)
     yield from settled(h)
 
 
@@ -447,8 +447,8 @@ def describe_frames(h) -> str:
         rows.append(
             f"{ref.id[-6:]}{' cur' if ref == o.current else ''} shown={m._shown_node[i]} "
             f"places={len(m._indices.get(ref, ()))} rect={None if rect is None else tuple(round(v) for v in rect.getRect())} "
-            f"in_image={bool(centre is not None and image.contains(centre))} pile={hub}:{m._pile_spread.get(hub)} "
-            f"alpha={m._picture_alpha.get(ref)} hit={m._node_at(centre) if centre is not None else None} "
+            f"in_image={bool(centre is not None and image.contains(centre))} pile={hub}:{m.drawing.pile_spread.get(hub)} "
+            f"alpha={m.drawing.picture_alpha.get(ref)} hit={m._node_at(centre) if centre is not None else None} "
             f"under={target.objectName() if target is not None else None}")
     return f"free={m._free} pane={m.width()}x{m.height()} image={tuple(round(v) for v in image.getRect())}; " + " | ".join(rows)
 
@@ -469,7 +469,7 @@ def neighbour_frames(h, single=False):
         if rect is None or rect.width() < 24:
             continue
         hub = m._pile_of.get(i, i if i in m._piles else -1)
-        if hub >= 0 and m._pile_spread.get(hub, 1.0) < 0.6:
+        if hub >= 0 and m.drawing.pile_spread.get(hub, 1.0) < 0.6:
             continue
         point = hit_point(h, ref, image.united(current_card) if current_card is not None else image)
         if point is None:
@@ -485,7 +485,7 @@ def element_markers(h):
     current = o.current
     found = []
     for ref, host in m._hosts.items():
-        if ref.kind != "element" or host != current or ref not in m._markers:
+        if ref.kind != "element" or host != current or ref not in m.drawing.markers:
             continue
         point = hit_point(h, ref)
         if point is not None:
@@ -496,7 +496,7 @@ def element_markers(h):
 def markers_of(h, kind, host):
     m = layer(h)
     return [(ref, point) for ref, point in ((ref, hit_point(h, ref)) for ref, owner_ref in m._hosts.items()
-                                           if ref.kind == kind and owner_ref == host and ref in m._markers)
+                                           if ref.kind == kind and owner_ref == host and ref in m.drawing.markers)
             if point is not None]
 
 

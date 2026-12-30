@@ -28,6 +28,7 @@ from screen_selector.selector.domain.selection_subject import SelectionSubject, 
 from screen_selector.selector.ui.canvas.actions.navigation import navigate_selection_locator_into_view
 from screen_selector.selector.ui.canvas.adapters.source_navigation import (
     navigate_object_source, open_object_source, scroll_to_point)
+from screen_selector.selector.ui.canvas.embedded.place import CanvasPlace, one_per_frame, places_of_objects
 from ui_common.application_surfaces import bring_forward, live_window
 from ui_common.context_picker.objects import UNAVAILABLE, ObjectFacts, ObjectPicture, fingerprint
 
@@ -148,6 +149,31 @@ def find_object(window, reference):
     except ValueError:
         pass
     return None
+
+
+def canvas_places(window, messages):
+    """For each list of targets the frames with them, for a small Canvas.
+
+    What is gone or cannot be read now is left out.
+    """
+    named = iter(SelectorObjects._named(window, [target for targets in messages for target in targets]))
+    return [_canvas_places(window, [next(named) for _target in targets]) for targets in messages]
+
+
+def _canvas_places(window, named):
+    canvas, found = window.canvas_controller, []
+    for item in named:
+        if not isinstance(item, tuple):
+            continue
+        kind, identity = item
+        if kind in CANVAS_KINDS + PART_KINDS:
+            found.extend(places_of_objects(canvas, _parts(canvas, kind, identity)))
+            continue
+        address, boxes = _image_address(kind, identity), (identity[1],) if kind == "place" else ()
+        image = _standalone(window).get(address) if kind in ("image", "place") else None
+        found.append(CanvasPlace(address, boxes=boxes) if image is None else CanvasPlace(
+            digest=image.context.source_image_sha256.removeprefix("sha256:"), boxes=boxes))
+    return one_per_frame(found)
 
 
 def _find_place(window, reference):
@@ -275,6 +301,14 @@ def _range(first, last, start, end):
     return ObjectFacts("range", label, {
         "start_frame": start, "end_frame": end, "frame_count": end - start + 1,
         "first_frame_ref": first, "last_frame_ref": last}, _read_frame(first))
+
+
+def frame_spot(canvas, placement, box):
+    """Same address as a Canvas selection, at a verified occurrence on the timeline."""
+    ref = placement.source_frame_ref
+    address = f"{ref.asset_id}@{ref.asset_revision_id}:{ref.source_frame_ordinal}"
+    place = {"frame_ref": address, "frame_index": placement.timeline_frame_index}
+    return place_ref(canvas, address, box), _spot(box, place, None)
 
 
 def _spot(box, place, source):

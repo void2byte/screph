@@ -8,6 +8,7 @@ LiteLLM transport layer.
 """
 
 from ui_common import notifications
+from ui_common.combobox import clear_standard_combo_items, set_combo_item_enabled
 
 from html import escape
 import hashlib
@@ -17,7 +18,7 @@ import time
 from typing import Optional
 from uuid import uuid4
 
-from PySide6.QtCore import QCoreApplication, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QCoreApplication, QSignalBlocker, QSize, Qt, QUrl
 from PySide6.QtGui import QImage, QTextCursor, QTextDocument, QTextImageFormat
 
 from ui_common.assets import load_icon
@@ -914,7 +915,6 @@ def _cv_role_profile_and_model(panel: CVPanelLike):
 
 
 def _list_panel_cv_models(panel: CVPanelLike) -> list[LLMAvailableModel]:
-    profile_service = _profile_service_for_panel(panel)
     signature = _panel_cv_model_catalog_signature(panel)
     cached_signature = str(
         getattr(panel, "_auto_tune_model_catalog_signature", "") or ""
@@ -926,172 +926,53 @@ def _list_panel_cv_models(panel: CVPanelLike) -> list[LLMAvailableModel]:
         and signature == cached_signature
         and (time.monotonic() - cached_at) < _MODEL_CATALOG_CACHE_TTL_SECONDS
     ):
-        rows = list(cached_rows)
-    else:
-        rows = []
-        try:
-            rows = list(_connection_service_for_panel(panel).list_available_models(role="cv"))
-        except Exception:
-            if isinstance(cached_rows, list):
-                rows = list(cached_rows)
-            else:
-                rows = []
-        panel._auto_tune_model_catalog_signature = signature
-        panel._auto_tune_model_catalog_checked_at = time.monotonic()
-        panel._auto_tune_model_catalog_rows = list(rows)
-
-    seen: set[tuple[str, str]] = set()
+        return list(cached_rows)
     try:
-        for row in rows:
-            seen.add((row.profile_id, row.model_id))
+        rows = _connection_service_for_panel(panel).list_available_models(role="cv")
     except Exception:
-        seen = set()
-
-    try:
-        role_selection = profile_service.get_role_selection("cv")
-    except Exception:
-        role_selection = None
-
-    selected_profile_id = str(getattr(role_selection, "profile_id", "") or "").strip()
-    selected_model_id = str(getattr(role_selection, "model_id", "") or "").strip()
-    if selected_profile_id and not selected_model_id:
-        try:
-            profile, effective_model_id = profile_service.resolve_profile_and_model(
-                feature="cv"
-            )
-        except Exception:
-            profile, effective_model_id = None, ""
-        if profile is not None and str(getattr(profile, "id", "") or "") == selected_profile_id:
-            selected_model_id = str(effective_model_id or "").strip()
-    if selected_profile_id and selected_model_id and (selected_profile_id, selected_model_id) not in seen:
-        try:
-            profile = profile_service.get_profile(selected_profile_id)
-        except Exception:
-            profile = None
-        if profile is not None:
-            rows.append(
-                LLMAvailableModel(
-                    role="cv",
-                    connection_id="selected_role",
-                    provider_label=str(profile.label or profile.id),
-                    profile_id=profile.id,
-                    model_id=selected_model_id,
-                    display_label=f"{selected_model_id} · {profile.label or profile.id}",
-                    source="selected_role",
-                    authenticated=False,
-                    configured=True,
-                    warning=QCoreApplication.translate(
-                        "AutoTuneUI",
-                        "Сохранённая модель сейчас недоступна в каталоге.",
-                    ),
-                )
-            )
-            seen.add((profile.id, selected_model_id))
-
-    if not rows:
-        try:
-            profiles = profile_service.list_profiles()
-        except Exception:
-            profiles = []
-        for profile in profiles:
-            model_id = str(profile.model or "").strip()
-            if not profile.enabled or not model_id:
-                continue
-            if (profile.id, model_id) in seen:
-                continue
-            rows.append(
-                LLMAvailableModel(
-                    role="cv",
-                    connection_id="saved_profile",
-                    provider_label=str(profile.label or profile.id),
-                    profile_id=profile.id,
-                    model_id=model_id,
-                    display_label=f"{model_id} · {profile.label or profile.id}",
-                    source="saved_profile",
-                    authenticated=False,
-                    configured=True,
-                    warning=QCoreApplication.translate(
-                        "AutoTuneUI",
-                        "Доступ к модели ещё не проверен.",
-                    ),
-                )
-            )
+        logger.exception("Could not load CV model choices")
+        return []
+    panel._auto_tune_model_catalog_signature = signature
+    panel._auto_tune_model_catalog_checked_at = time.monotonic()
+    panel._auto_tune_model_catalog_rows = list(rows)
     return rows
 
 
 def _sync_panel_auto_tune_model_combo(panel: CVPanelLike) -> None:
     combo = getattr(panel, "auto_tune_model_combo", None)
-    if combo is None:
+    if combo is None or _settings_manager_for_panel(panel) is None:
         return
-
     rows = _list_panel_cv_models(panel)
-    try:
-        role_selection = _profile_service_for_panel(panel).get_role_selection("cv")
-    except Exception:
-        role_selection = None
-    selected_profile_id = str(getattr(role_selection, "profile_id", "") or "").strip()
-    selected_model_id = str(getattr(role_selection, "model_id", "") or "").strip()
-    if not selected_profile_id:
-        selected_profile_id = _cv_role_profile_id(panel)
-    if not selected_model_id:
-        profile, effective_model_id = _cv_role_profile_and_model(panel)
-        selected_model_id = str(effective_model_id or _cv_role_model_id(panel) or "")
-        if not selected_profile_id and profile is not None:
-            selected_profile_id = str(getattr(profile, "id", "") or "")
-    current_profile_id = selected_profile_id or str(
-        combo.itemData(combo.currentIndex(), _PANEL_MODEL_PROFILE_ROLE) or ""
-    ).strip()
-    current_model_id = selected_model_id or str(combo.currentData() or "").strip()
-
-    combo.blockSignals(True)
-    combo.clear()
-
-    if not rows:
-        combo.addItem(
-            QCoreApplication.translate("AutoTuneUI", "VLM не настроен"),
-            "",
-        )
-        combo.setItemData(0, "", _PANEL_MODEL_PROFILE_ROLE)
-        combo.setItemData(0, "empty", _PANEL_MODEL_SOURCE_ROLE)
+    profile_id, model_id = _profile_service_for_panel(panel).get_role_model_choice("cv")
+    with QSignalBlocker(combo):
+        clear_standard_combo_items(combo)
+        selected_index = -1
+        for index, row in enumerate(rows):
+            combo.addItem(row.display_label, row.model_id)
+            combo.setItemData(index, row.profile_id, _PANEL_MODEL_PROFILE_ROLE)
+            combo.setItemData(index, row.source, _PANEL_MODEL_SOURCE_ROLE)
+            combo.setItemData(index, row.warning or None, Qt.ItemDataRole.ToolTipRole)
+            if (row.profile_id, row.model_id) == (profile_id, model_id):
+                selected_index = index
+        if selected_index < 0:
+            selected_index = combo.count()
+            label = QCoreApplication.translate("AutoTuneUI", "VLM не настроен")
+            if profile_id or model_id:
+                label = QCoreApplication.translate(
+                    "AutoTuneUI", "{choice} · недоступно"
+                ).format(choice=" · ".join(filter(None, (model_id, profile_id))))
+            combo.addItem(label, model_id)
+            combo.setItemData(selected_index, profile_id, _PANEL_MODEL_PROFILE_ROLE)
+            combo.setItemData(selected_index, "selected_role" if profile_id else "empty", _PANEL_MODEL_SOURCE_ROLE)
+            set_combo_item_enabled(combo, selected_index, False)
+        combo.setCurrentIndex(selected_index)
+        combo.setEnabled(bool(rows))
         combo.setToolTip(
-            QCoreApplication.translate(
-                "AutoTuneUI",
-                "Настройте ключ и CV-модель в настройках VLM.",
+            QCoreApplication.translate("AutoTuneUI", "Модель для автонастройки CV.")
+            if rows else QCoreApplication.translate(
+                "AutoTuneUI", "Настройте подключение и выберите модель для CV в настройках VLM."
             )
         )
-        combo.setEnabled(False)
-        combo.blockSignals(False)
-        return
-
-    combo.setEnabled(True)
-    combo.setToolTip(
-        QCoreApplication.translate(
-            "AutoTuneUI",
-            "Выбор VLM-модели для CV auto-tune. Список берётся из доступных LiteLLM-подключений.",
-        )
-    )
-    for row in rows:
-        display_label = str(row.display_label or f"{row.model_id} · {row.provider_label}")
-        combo.addItem(display_label, row.model_id)
-        item_index = combo.count() - 1
-        combo.setItemData(item_index, row.profile_id, _PANEL_MODEL_PROFILE_ROLE)
-        combo.setItemData(item_index, row.source, _PANEL_MODEL_SOURCE_ROLE)
-        combo.setItemData(item_index, row.warning or None, Qt.ItemDataRole.ToolTipRole)
-
-    selected_index = -1
-    for idx in range(combo.count()):
-        item_profile_id = str(combo.itemData(idx, _PANEL_MODEL_PROFILE_ROLE) or "").strip()
-        item_model_id = str(combo.itemData(idx, Qt.ItemDataRole.UserRole) or combo.itemText(idx)).strip()
-        if item_profile_id == current_profile_id and item_model_id == current_model_id:
-            selected_index = idx
-            break
-    if selected_index < 0 and current_model_id:
-        selected_index = combo.findData(current_model_id)
-    if selected_index < 0 and combo.count():
-        selected_index = 0
-    if selected_index >= 0:
-        combo.setCurrentIndex(selected_index)
-    combo.blockSignals(False)
 
 
 def _on_panel_auto_tune_model_changed(panel: CVPanelLike, _index: int | None = None) -> None:
@@ -1109,9 +990,12 @@ def _on_panel_auto_tune_model_changed(panel: CVPanelLike, _index: int | None = N
         return
 
     try:
-        _profile_service_for_panel(panel).set_role_selection("cv", profile_id, model_id)
+        connections = _connection_service_for_panel(panel)
+        connections.ensure_profile_for_id(profile_id)
+        connections.profile_service.set_role_selection("cv", profile_id, model_id)
     except Exception:
-        logger.debug("Failed to persist CV auto-tune model selection", exc_info=True)
+        logger.exception("Failed to persist CV auto-tune model selection")
+        _sync_panel_auto_tune_model_combo(panel)
         return
 
     _invalidate_auto_tune_runtime_cache(panel)
@@ -1884,11 +1768,7 @@ def on_auto_tune(
                     ),
                     message,
                 )
-            logger.warning(
-                "AutoTuneUI: auto-tune blocked by ROI diagnostic code=%s message=%s",
-                roi_error_code,
-                message,
-            )
+            logger.warning("AutoTuneUI: auto-tune blocked by ROI diagnostic code=%s", roi_error_code)
         else:
             panel.metrics_label.setText(
                 QCoreApplication.translate(

@@ -11,17 +11,26 @@ from queue import Empty, Full, Queue
 import re
 import socket
 from threading import Event, Lock, Thread
-from time import monotonic, sleep
+from time import monotonic, perf_counter, sleep
 from uuid import uuid4
 
-from runtime.sources.contracts import ImmutablePixelOwner
-from screph_client.framing import ImmutablePayload, Parts
+from runtime.sources.contracts import pixel_owner_valid
+from screph_client.framing import Parts, native_payload_valid
 
 LOOPBACK = "127.0.0.1"
 VERSION = "screph.zenoh.2"
 MAX_BYTES = 65 * 1024 * 1024
-# Eight recognition-cache entries plus the current and retained frames at 1920 x 1032 BGR.
-IMAGE_POOL_BYTES = 64 * 1024 * 1024
+MAX_IMAGE_POOL_BYTES = 256 * 1024**2
+FRAME_POOLS = (64 * 1024**2, 128 * 1024**2, MAX_IMAGE_POOL_BYTES)
+
+
+def frame_pool_bytes(width, height):
+    """Bound a local sender's pool for dense BGR8 images at a known geometry."""
+    if any(type(n) is not int or not 1 <= n < 2**63 for n in (width, height)):
+        raise ValueError("invalid_geometry")
+    # Eight frames held by recognition, one retained by the program and one in flight.
+    needed = width * height * 3 * 10
+    return next((size for size in FRAME_POOLS if size >= needed), MAX_IMAGE_POOL_BYTES)
 
 
 class LinkError(RuntimeError):
@@ -33,12 +42,21 @@ def check(ok, reason="disconnected"):
         raise LinkError(reason)
 
 
+def _valid_bytes(owner):
+    # Pinning the Python export does not prevent the SHM watchdog from revoking its lease.
+    try:
+        block = owner.as_shm()
+        return block is None or block.is_valid()
+    except Exception:
+        return False
+
+
 @cache
 def _lib():
     try:
         import zenoh
-        ImmutablePixelOwner.register(zenoh.ZBytes)
-        ImmutablePayload.register(zenoh.ZBytes)
+        pixel_owner_valid.register(zenoh.ZBytes, _valid_bytes)
+        native_payload_valid.register(zenoh.ZBytes, _valid_bytes)
         return zenoh
     except ImportError:
         raise LinkError("zenoh_missing") from None
@@ -94,7 +112,7 @@ def _ending():
         logging.getLogger(__name__).warning("Zenoh close: %s", exc)
 
 
-def _open(host, port, local, trust, *, listen, image_sender):
+def _open(host, port, local, trust, *, listen, image_pool_bytes):
     z = _lib()
     # An owner without a fixed address listens on all of them. Mutual TLS still admits its one pinned peer.
     address = IPv4Address("0.0.0.0" if host is None and listen else host)
@@ -113,10 +131,12 @@ def _open(host, port, local, trust, *, listen, image_sender):
         "transport": {"link": {"tls": tls, "rx": {"max_message_size": MAX_BYTES}},
                       "unicast": {"max_sessions": 1}},
     }
-    if image_sender:
-        # Zenoh starts its own provider only on a compatible link. No routing by host name.
+    if image_pool_bytes is not None:
+        check(address.is_loopback and type(image_pool_bytes) is int
+              and 0 < image_pool_bytes <= MAX_IMAGE_POOL_BYTES, "invalid_image_pool")
+        # Zenoh still negotiates SHM and handles an exhausted pool on this same link.
         config["transport"]["shared_memory"] = {
-            "mode": "init", "transport_optimization": {"pool_size": IMAGE_POOL_BYTES},
+            "mode": "init", "transport_optimization": {"pool_size": image_pool_bytes},
         }
     try:
         return z.open(z.Config.from_json5(json.dumps(config)))
@@ -190,6 +210,7 @@ def _fields(message):
                   and payload.ndim == 1 and isinstance(payload.obj, (bytes, _lib().ZBytes))
                   and len(payload) == len(payload.obj), "invalid_buffer")
             payload = payload.obj
+            check(pixel_owner_valid(payload), "invalid_buffer")
         return dict(payload=payload, attachment=message.attachment)
     return dict(payload=bytes(message))
 
@@ -200,6 +221,7 @@ def _received(packet, limit):
     if head is None:
         return body.to_bytes()
     check(len(head) <= 8_000_004, "message_size")
+    check(_valid_bytes(body), "invalid_buffer")
     # The exporter pins the ZBytes (or one coalesced network buffer) beyond reply.drop().
     return Parts(head.to_bytes(), memoryview(body))
 
@@ -226,7 +248,7 @@ def _claim_lane(lane, requester):
 class Requester:
     """One unambiguous answer or a terminal failure. No reconnect, replay or consolidation."""
 
-    def __init__(self, host, port, ticket, local, trust, *, image_sender=False):
+    def __init__(self, host, port, ticket, local, trust, *, image_pool_bytes=None):
         self.key = _key(ticket)
         self._closing = Lock()
         self.closed = False
@@ -234,7 +256,7 @@ class Requester:
         self._lane = (host, port)
         _claim_lane(self._lane, self)
         try:
-            self.session = _open(host, port, local, trust, listen=False, image_sender=image_sender)
+            self.session = _open(host, port, local, trust, listen=False, image_pool_bytes=image_pool_bytes)
         except BaseException:
             self._release_lane()
             raise
@@ -275,18 +297,19 @@ class Requester:
         try:
             self.peer.verify()
             check(stop is None or not stop.is_set(), "cancelled")
-            until = monotonic() + timeout
+            # Match the host read budget. On Windows with Python 3.12, monotonic() can lag by a timer tick.
+            until = perf_counter() + timeout
             self.session.get(self.key, **_fields(request), timeout=timeout, express=True,
                              target=z.QueryTarget.ALL, consolidation=z.ConsolidationMode.NONE,
                              congestion_control=z.CongestionControl.BLOCK, allowed_destination=z.Locality.REMOTE,
                              handler=z.handlers.Callback(accept, done.set, indirect=False))
             while not done.wait(.025):
                 check(stop is None or not stop.is_set(), "cancelled")
-                check(monotonic() < until, "deadline")
+                check(perf_counter() < until, "deadline")
                 self.peer.verify()
             check(stop is None or not stop.is_set(), "cancelled")
             self.peer.verify()
-            check(monotonic() <= until, "deadline")
+            check(perf_counter() <= until, "deadline")
             check(len(replies) == 1 and replies[0].ok is not None)
             sample = replies[0].ok
             check(str(sample.key_expr) == self.key, "invalid_response")
@@ -320,11 +343,11 @@ class Requester:
 class Responder:
     """Exactly one authenticated peer, one operation in flight, one bounded queue."""
 
-    def __init__(self, host, port, ticket, local, trust, *, client, limit, image_sender=False):
+    def __init__(self, host, port, ticket, local, trust, *, client, limit, image_pool_bytes=None):
         self.key = _key(ticket)
         self.client, self.limit = client, limit
         self.incoming = Queue(maxsize=1)
-        self.session = _open(host, port, local, trust, listen=True, image_sender=image_sender)
+        self.session = _open(host, port, local, trust, listen=True, image_pool_bytes=image_pool_bytes)
         try:
             self.peer = _Peer(self.session, self.client)
             self.reader = self.session.declare_queryable(self.key, self._enqueue)

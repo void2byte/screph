@@ -1095,7 +1095,7 @@ class ScreenCaptureController(QObject):
             message = self.tr(
                 "Нельзя вырезать видео: текущие настройки источников пусты"
             )
-            logger.error(message)
+            logger.error("Cannot cut video: source settings are empty")
             self._on_error(message)
             return 0
 
@@ -1110,8 +1110,7 @@ class ScreenCaptureController(QObject):
                     "Нельзя вырезать видео: источник не найден в настройках"
                 )
                 logger.error(
-                    "%s; source=%s",
-                    message,
+                    "Cannot cut video: source not found in settings, source=%s",
                     Path(video_plan.source_path).name or "<empty>",
                 )
                 self._on_error(message)
@@ -1147,7 +1146,7 @@ class ScreenCaptureController(QObject):
 
         if not batch_items:
             message = self.tr("Нельзя вырезать видео: нет подготовленных заданий")
-            logger.error(message)
+            logger.error("Cannot cut video: no jobs prepared")
             self._on_error(message)
             return 0
 
@@ -1368,7 +1367,7 @@ class ScreenCaptureController(QObject):
             message = self.tr(
                 "Нельзя удалить выделение: новый таймлайн не удалось сопоставить"
             )
-            logger.error(message)
+            logger.error("Cannot delete selection: failed to map the updated timeline")
             self._on_error(message)
             return False
 
@@ -1383,7 +1382,7 @@ class ScreenCaptureController(QObject):
             message = self.tr(
                 "Нельзя вырезать видео: таймлайн не удалось перезагрузить"
             )
-            logger.error(message)
+            logger.error("Cannot cut video: failed to reload the timeline")
             self._on_error(message)
             return False
         return True
@@ -1597,7 +1596,7 @@ class ScreenCaptureController(QObject):
     ) -> bool:
         if not delete_plan.segments:
             message = self.tr("Нельзя вырезать видео: выделение не попало в клипы")
-            logger.error(message)
+            logger.error("Cannot cut video: the selection does not overlap any clips")
             self._on_error(message)
             return False
         if delete_plan.deleted_frame_count != int(total_frames):
@@ -1606,8 +1605,7 @@ class ScreenCaptureController(QObject):
                 "которое полностью попадает в видеоклипы"
             )
             logger.error(
-                "%s; selected=%s planned=%s",
-                message,
+                "Cannot cut video: the selection must fit entirely within video clips, selected=%s planned=%s",
                 total_frames,
                 delete_plan.deleted_frame_count,
             )
@@ -3587,34 +3585,60 @@ class ScreenCaptureController(QObject):
     def export_frames_png(self, directory: str) -> bool:
         return self.export_controller.export_png(directory)
 
-    def auto_save_recording_before_close(self) -> tuple[bool, str]:
-        """Settle producers before Selector publishes the project-bound snapshot."""
+    def _settle_recording_before_close(self, closing_window: QWidget) -> None:
+        producers = (self.recording_controller, self.action_sequence_controller, self.source_controller)
+        stoppable = {"starting", "recording", "paused"}
+        active = stoppable | {"stopping"}
+
+        def settled() -> bool:
+            return not self.model.frame_manager.storage_pending and all(
+                owner.recording_state not in active for owner in producers
+            )
+
+        if settled():
+            return
+
+        # A floating Capture dock has its own window. Guard the caller's window
+        # during stop callbacks and the nested event loop, never on an idle close.
+        was_enabled = closing_window.isEnabled()
         try:
-            for controller in (self.recording_controller, self.action_sequence_controller, self.source_controller):
-                if controller.recording_state in {"starting", "recording", "paused"}:
-                    controller.stop_recording()
+            if was_enabled:
+                closing_window.setEnabled(False)
+            for owner in producers:
+                if owner.recording_state in stoppable:
+                    owner.stop_recording()
+            if settled():
+                return
+
             from PySide6.QtCore import QEventLoop
+
             loop = QEventLoop()
             poll = QTimer(loop)
             poll.setInterval(50)
             deadline = time.monotonic() + 30.0
-            def settled():
-                return not self.model.frame_manager.storage_pending and all(
-                    controller.recording_state not in {"starting", "recording", "paused", "stopping"}
-                    for controller in (self.recording_controller, self.action_sequence_controller, self.source_controller))
+
             def check():
                 if settled() or time.monotonic() >= deadline:
                     loop.quit()
-            if not settled():
-                poll.timeout.connect(check)
-                poll.start()
-                loop.exec()
-                poll.stop()
+
+            poll.timeout.connect(check)
+            poll.start()
+            loop.exec()
+            poll.stop()
             if not settled():
                 raise TimeoutError(QCoreApplication.translate(
                     "CaptureMessages",
                     "Не завершено сохранение серии кадров",
                 ))
+        finally:
+            if closing_window.isEnabled() != was_enabled:
+                closing_window.setEnabled(was_enabled)
+
+    def auto_save_recording_before_close(self, *, closing_window: QWidget) -> tuple[bool, str]:
+        """Settle producers before Selector publishes the project-bound snapshot."""
+        try:
+            self._settle_recording_before_close(closing_window)
+            # A completed write can still have failed, including on an idle close.
             error = self.model.frame_manager.storage_diagnostics().get("error")
             if error:
                 raise OSError(error)

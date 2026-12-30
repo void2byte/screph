@@ -22,6 +22,9 @@ the owner to prepare the environment again. A recipe describes a program, not it
    and check `ok` and `errors` of the returned report; reading a damaged document raises
    `GuiProjectValidationError`. All these names are imported from `automation_runtime`.
    `load_project` returns `(bot, elements)`, `load_project_elements` a list of `GuiElement`.
+   Each controller owns a separate session. Use `with bot:` inside the window
+   binding and pass `bot` first to the `*_on_screen` functions. For project input
+   use the controller methods, for example `bot.press_key(key)`.
 3. For local window selection use the context manager
    `open_project_window_binding(project_path)`. The user confirms the window in a dialog;
    pass the result to the loader as `window_binding`. For a project that is not tied to a
@@ -65,11 +68,16 @@ Do not describe the order and number of steps on the execution node.
 
 If the installation provides `runtime.host_execution.window_port`, open the issued
 resource with the context manager `open_window(route, resource, history=..., stopped=...)`
-from that module. `history` is the technical log (`RunHistory`). `stopped` is the common
+from that module. The run owner keeps one outer `with RunHistory(...) as history`
+around every window session and any final event for this run. A borrowed history
+stays open until its owner exits. Each event commits synchronously. A failed write
+stops the writer and must stop dependent actions. `stopped` is the common
 STOP check: it returns `False` while work may continue; any other value or an exception
 stops the session. Check that `info().reference` and `frame.reference` match, tie
 processing to the source's `session_id` and `spec`. The program uses `frame.image` for
-recognition. For actions in the assigned window, pass the latest frame of this same
+recognition. A saved NumPy view cannot signal the loss of shared storage on
+its own. Call `frame.check_pixels()` after a long read or a copy, and discard
+the result on failure. For actions in the assigned window, pass the latest frame of this same
 session, for example `click_area(rect, frame=frame)`. Coordinates are relative to the
 frame. The owner performs the conversion into screen coordinates and the focus check. Do
 not load the client driver on the server.
@@ -116,6 +124,15 @@ Design this when creating the program, before implementing the working loop:
   call. Take your own frame identifier through `frame_sha256(frame)`, not
   `hashlib.sha256(frame.tobytes())`. Pass a crop as an ordinary array: it is hashed
   separately and is cheap.
+- For a v3 recognition service, `service_client` and `RecognitionClient` default to
+  `frame_mode="fast"`. Pass the same immutable array to reuse a server allocation.
+  Successful `evaluate` rows carry `frame_id` with the crop coordinates when applicable.
+  Select `frame_mode="verified"` for a content check and `frame_sha256` of the job's pixels.
+  Zenoh authenticates the session at setup. `fast` trusts the shared-memory owner.
+  For network capture decoded beside a local service, use
+  `service_client(host, port, key, frame_size_px=(width, height))` once per session.
+  A full local capture buffer can be forwarded directly without that size hint.
+  Keep the original capture for actions. A server ID identifies only a recognition input.
 - Only when calling the local Windows window provider directly, use
   `session.capture(after_ns=boundary, frame_wait=0.25, timeout=remaining)`.
   Take the boundary from the source timestamp or the QPC of the same OS. For a remote

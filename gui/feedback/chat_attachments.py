@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 class ChatAttachments(QWidget):
     changed = Signal()  # the draft
     said = Signal(str)  # why the message has stayed or what it waits for, for the line beside the field
+    unsaid = Signal(str)  # these words are no longer true; the line may already show others
 
     def __init__(self, workspace, source, parent=None):
         """``source``: the window whose objects are attached."""
@@ -34,6 +35,7 @@ class ChatAttachments(QWidget):
         self._aside = False
         self._deliver = None  # takes the message when its pictures are checked
         self._leaving = None  # the observations that go with it, until the chat says what has become of it
+        self._not_attached = ""  # why the last attempt to attach has failed
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         self.objects = AttachedList(self, self, visible_rows=VISIBLE_ROWS)
@@ -71,8 +73,14 @@ class ChatAttachments(QWidget):
                 self._source, references, max_observations=MAX_OBJECTS - len(self.draft.observations))))
         except (ValueError, RuntimeError, TypeError, KeyError):
             logger.warning("feedback.chat.not_attached", exc_info=True)
-            self.said.emit(self.tr("Приложить не удалось: выделите объекты в Selector и завершите текущий жест. "
-                                   "К сообщению прилагается до {limit} объектов.").format(limit=MAX_OBJECTS))
+            self._not_attached = self.tr(
+                "Приложить не удалось: выделите объекты в Selector и завершите текущий жест. "
+                "К сообщению прилагается до {limit} объектов.").format(limit=MAX_OBJECTS)
+            self.said.emit(self._not_attached)
+        else:
+            if self._not_attached:
+                self.unsaid.emit(self._not_attached)
+                self._not_attached = ""
         finally:
             picker.actions.retain(self._workspace.draft.observations)
 

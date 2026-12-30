@@ -87,10 +87,7 @@ class FeaturePolicy:
         if callable(status_updater):
             status_updater(message)
         else:
-            logger.error(
-                "FeatureController: status reporting API is unavailable; message=%s",
-                message,
-            )
+            logger.error("FeatureController: status reporting API is unavailable")
 
     def _ensure_source_image_for_operation(self, operation: str) -> bool:
         if self.context._has_source_image():

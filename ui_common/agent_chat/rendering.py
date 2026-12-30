@@ -4,13 +4,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from html import escape
 import re
-from typing import Callable
+from typing import Callable, Hashable
 from urllib.parse import quote, urlsplit
 
 from PySide6.QtCore import QCoreApplication
 from PySide6.QtGui import QPalette, QTextCharFormat, QTextCursor, QTextDocument
 
 from ui_common.palette import html_palette_tokens
+
+from .places import place_url
 
 COPY_ICON_URL = "screph-chat-icon:copy"
 
@@ -28,6 +30,8 @@ class TranscriptMessage:
     # Label and name of what the owner of the view carries out: objects under the text, actions beside Copy.
     objects: tuple[tuple[str, str], ...] = ()
     actions: tuple[tuple[str, str], ...] = ()
+    # What the owner of ``TranscriptPlaces`` shows under the text as a live widget.
+    place: Hashable = None
 
 
 def safe_web_link(href: str) -> bool:
@@ -124,6 +128,9 @@ def render_message_html(message: TranscriptMessage, palette: QPalette, *, expand
     if expanded and message.details:
         body += (f"<p style='color:{colors['muted']};white-space:pre-wrap;font-size:small;'>"
                  + escape(message.details).replace("\n", "<br>") + "</p>")
+    if message.place is not None:
+        body += (f"<p align='{align}' style='margin-top:8px;margin-bottom:4px;'>"
+                 f"<img src='{place_url(message.id)}' /></p>")
     if message.objects:
         body += f"<p align='{align}' style='margin-top:6px;margin-bottom:0;'>{commands(message.objects)}</p>"
     footer = (f"<p align='{align}' style='margin-top:6px;margin-bottom:12px;'>"

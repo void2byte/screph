@@ -65,6 +65,7 @@ from screen_selector.selector.persistence.project_domain_payload_builder import 
     write_feature_artifact_projection,
 )
 from screen_selector.selector.persistence.project_package_writer import (
+    CanonicalSaveReceipt,
     ProjectPackageWriter,
 )
 from screen_selector.selector.persistence.tree_module_writer import follow_copied_modules
@@ -1316,14 +1317,15 @@ class DataManager:
             self._restore_feature_asset_history_boundary(boundary)
             raise RuntimeError(result.message or "feature asset history command failed")
 
-    def create_feature_with_assets(
+    def write_reviewed_feature_assets(
         self,
         feature_obj: ImagePrimitiveFeature,
         *,
         source_image: QImage,
         source_rgba_sha256: str,
+        create: bool,
     ) -> None:
-        """Create one feature and its real bitmap assets in one undoable transition.
+        """Create or refresh one feature's bitmap assets in one undoable transition.
 
         The caller freezes and verifies the explicit source frame first. This
         boundary writes through FeatureArtifactWriter, then records the Canvas
@@ -1337,8 +1339,13 @@ class DataManager:
             raise RuntimeError("pattern_saved_project_required")
         if canvas._project_mutation_gateway() is None:
             raise RuntimeError("pattern_history_unavailable")
-        if feature_obj.id in canvas.features_cache:
+        existing = canvas.features_cache.get(feature_obj.id)
+        if create and existing is not None:
             raise RuntimeError("pattern_feature_already_exists")
+        if not create and existing is not feature_obj:
+            raise RuntimeError("pattern_feature_not_current")
+        required = {"crop"} | {key for key, meta in (feature_obj.asset_meta or {}).items()
+                               if key in {"mask", "preview"} and meta}
         if source_image is None or source_image.isNull():
             raise RuntimeError("pattern_source_image_missing")
         rgba = source_image.convertToFormat(QImage.Format.Format_RGBA8888)
@@ -1375,7 +1382,8 @@ class DataManager:
                 with self.auto_save_transaction():
                     Path(artifact_dir_path).mkdir(parents=True, exist_ok=True)
                     store = ArtifactStore(artifact_dir_path)
-                    canvas._add_feature_without_history(feature_obj, select=False)
+                    if create:
+                        canvas._add_feature_without_history(feature_obj, select=False)
                     writer = FeatureArtifactWriter(
                         canvas_controller=canvas,
                         artifact_dir_name=artifact_dir_name,
@@ -1401,14 +1409,17 @@ class DataManager:
                     )
                     if actual_feature != expected_feature:
                         raise RuntimeError("pattern_feature_changed_during_apply")
-                    crop_path = store.resolve_ref(feature_obj.asset_ref)
-                    if not crop_path.is_file():
-                        raise RuntimeError("pattern_asset_missing_after_write")
+                    for slot in required:
+                        meta = actual.asset_meta.get(slot) or {}
+                        if (not meta.get("ref") or meta.get("stale") or
+                                meta.get("created_from_screenshot_sha256") != source_png_sha256 or
+                                not store.resolve_ref(meta["ref"]).is_file()):
+                            raise RuntimeError("pattern_asset_missing_after_write")
                     canvas.mark_canonical_markup_dirty()
                     self._record_feature_asset_history_boundary(
-                        boundary, label=QT_TRANSLATE_NOOP(
-                            "HistoryEntry",
-                            "Создать шаблонный признак",
+                        boundary, label=(
+                            QT_TRANSLATE_NOOP("HistoryEntry", "Создать шаблонный признак") if create else
+                            QT_TRANSLATE_NOOP("HistoryEntry", "Пересохранить артефакты признака")
                         ),
                     )
             except BaseException:
@@ -1634,9 +1645,19 @@ class DataManager:
         cleanup: ExitStack,
         check_current=None,
         temporal_markup_payload: bytes | None | object = _TEMPORAL_MARKUP_PAYLOAD_UNSET,
+        canonical_save: CanonicalSaveReceipt | None = None,
     ) -> bool:
         if check_current is not None:
             check_current()
+        if canonical_save is not None:
+            try:
+                canonical_save.capture_before(Path(filepath))
+            except (OSError, ValueError) as exc:
+                self.current_save_diagnostics = {
+                    "status": "failed", "canonical_written": False,
+                    "issue_code": "canonical_snapshot_failed", "error": str(exc),
+                }
+                return False
         from mode_plugins.project_target import validate_target_state
         try:
             target_state = validate_target_state(self.current_platform_target)
@@ -2094,6 +2115,7 @@ class DataManager:
             source_images_write_report=source_images_write_report,
             domain_write_report=domain_payload.write_report,
             timeline_selection_payload=timeline_selection_payload,
+            canonical_save=canonical_save,
         )
         if write_result.ok:
             if prepared_storage.earlier_dir_name and "tree_modules" in root_dict:
@@ -2262,6 +2284,7 @@ class DataManager:
         *,
         check_current=None,
         temporal_markup_payload: bytes | None | object = _TEMPORAL_MARKUP_PAYLOAD_UNSET,
+        canonical_save: CanonicalSaveReceipt | None = None,
     ) -> bool:
         self.require_project_mutation_allowed()
         with self._save_lock:
@@ -2272,8 +2295,13 @@ class DataManager:
                 project_name,
                 check_current=check_current,
                 temporal_markup_payload=temporal_markup_payload,
+                canonical_save=canonical_save,
             )
             if not ok:
+                if canonical_save is not None:
+                    self.current_save_diagnostics["canonical_written"] = canonical_save.published is not None
+                    if canonical_save.conflict:
+                        self.current_save_diagnostics["issue_code"] = "canonical_save_conflict"
                 # Several preservation checks return False rather than raising.
                 # Keep their first cause in the ordinary application log too;
                 # lifecycle/worker callers otherwise report only "write failed".

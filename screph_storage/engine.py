@@ -172,7 +172,7 @@ def prune(project: ProjectStorage, policy: StoragePolicy, *, now: float | None =
             counters = execute(planned.actions, trash, policy, deadline=time.monotonic() + minutes * 60)
         finally:
             trash.close()
-        counters["issues"] = purged.pop("issues") + counters["issues"]
+        counters["issues"] = purged.pop("issues") + evicted.pop("issues") + counters["issues"]
         status = "skipped_incomplete_references" if not planned.complete else (
             "incomplete" if counters["incomplete"] else "done")
         receipt = dict(status=status, project=str(project.root),
@@ -186,7 +186,8 @@ def prune(project: ProjectStorage, policy: StoragePolicy, *, now: float | None =
             history.write(json.dumps({key: receipt[key] for key in (
                 "finished_at", "status", "trash_batch", "trashed_files", "trashed_bytes", "compressed_files",
                 "compression_saved_bytes", "archived_folders", "archived_bytes", "archive_bytes", "failed_files",
-                "elapsed_s")} | dict(purged_bytes=purged["purged_bytes"], temp_bytes=evicted["bytes"])) + "\n")
+                "elapsed_s")} | dict(purged_bytes=purged["purged_bytes"], temp_bytes=evicted["bytes"],
+                                     temp_failed=evicted["failed"])) + "\n")
         space.report(project, now=now, archive=archive.archived_bytes(project), trash=recorded_bytes(project),
                      live=None if planned.live_bytes is None else (
                          planned.live_bytes - counters["archived_bytes"] - counters["compression_saved_bytes"]))

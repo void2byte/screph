@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from bisect import bisect_right
+from collections.abc import Sequence
 from copy import deepcopy
 from dataclasses import dataclass
 import math
@@ -138,6 +139,89 @@ def parse_area(area):
         raise ValueError('Polygon contains no clickable pixels')
     return InputArea((min(xs), min(ys), max(xs)-min(xs), max(ys)-min(ys)), tuple(rows),
                      dict(shape='polygon', points=points, holes=holes))
+
+
+def parse_avoid_areas(avoid) -> tuple[InputArea, ...]:
+    """Normalize one desktop area or a sequence of areas before dispatch."""
+    if avoid is None:
+        return ()
+    if isinstance(avoid, (InputArea, dict)):
+        avoid = (avoid,)
+    elif isinstance(avoid, Sequence) and not isinstance(avoid, (str, bytes, bytearray)):
+        # A flat (x, y, width, height) is one rectangle, even when supplied as a list.
+        if avoid and not isinstance(avoid[0], (InputArea, dict, Sequence)):
+            avoid = (avoid,)
+    else:
+        raise ValueError('avoid must be one area or a sequence of areas')
+    try:
+        return tuple(parse_area(item) for item in avoid)
+    except (KeyError, TypeError, OverflowError) as exc:
+        raise ValueError('Invalid area in avoid') from exc
+
+
+def _merge_intervals(spans):
+    merged = []
+    for left, right in sorted(spans):
+        if merged and left <= merged[-1][1] + 1:
+            merged[-1] = merged[-1][0], max(merged[-1][1], right)
+        else:
+            merged.append((left, right))
+    return merged
+
+
+def _blocked_rows(areas, rect, pad):
+    """Union of the actual pixel spans, including holes, clipped before expansion."""
+    left, top, right, bottom = rect
+    rows = {}
+    for area in areas:
+        x, y, w, h = area.bounds
+        if x >= right + pad or x + w <= left - pad or y >= bottom + pad or y + h <= top - pad:
+            continue
+        if not area.spans:
+            for row in range(max(y - pad, top), min(y + h + pad, bottom)):
+                rows.setdefault(row, []).append((max(left, x - pad), min(right - 1, x + w - 1 + pad)))
+            continue
+        for row, a, b in area.spans:
+            if b + pad < left or a - pad >= right:
+                continue
+            span = max(left, a - pad), min(right - 1, b + pad)
+            for py in range(max(row - pad, top), min(row + pad + 1, bottom)):
+                rows.setdefault(py, []).append(span)
+    return {y: _merge_intervals(spans) for y, spans in rows.items()}
+
+
+def _open_row(rows, y, rect):
+    left, _, right, _ = rect
+    for a, b in rows.get(y, ()):
+        if left < a:
+            yield y, left, a - 1
+        left = b + 1
+    if left < right:
+        yield y, left, right - 1
+
+
+def move_target_point(area: InputArea, avoid: tuple[InputArea, ...], *, recording=False):
+    """Project a covered sample onto the nearest free part of the target, if any."""
+    point = area.representative_point() if recording else area.sample()
+    x, y, width, height = area.bounds
+    if not avoid or (width, height) == (1, 1) or not any(a.contains(point) for a in avoid):
+        return point
+    bounds = x, y, x + width, y + height
+    blocked = _blocked_rows(avoid, bounds, 0)
+    spans = area.spans or ((row, x, x + width - 1) for row in range(y, y + height))
+    best, cost = point, math.inf
+    for row, left, right in spans:
+        dy = row - point[1]
+        if dy * dy >= cost:
+            continue
+        for _, a, b in _open_row(blocked, row, bounds):
+            lo, hi = max(left, a), min(right, b)
+            if lo <= hi:
+                px = min(max(point[0], lo), hi)
+                dist = (px - point[0]) ** 2 + dy * dy
+                if dist < cost:
+                    best, cost = (px, row), dist
+    return best
 
 
 def _get_random_point_in_area(area):

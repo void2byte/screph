@@ -26,16 +26,15 @@ def _canvas_for_panel(panel: object):
     raise ValueError("CV panel has no Canvas controller")
 
 
-def _source_coordinates(run, frame, canvas) -> tuple[int, int, int, int]:
+def published_roi(request, token, frame, canvas) -> tuple[int, int, int, int]:
     from screen_selector.cv.methods.core.spatial import CVSpatialState
 
-    token = dict(run.input_token)
     if token.get("presentation_kind") != "source" or token.get("mapping_ref") != "identity":
         raise ValueError("Only canonical source-image ROI results can be added to Canvas")
     source = getattr(canvas, "image_source", None)
     if source is None or source.image.isNull():
         raise ValueError("Canvas has no current source image")
-    recipe = run.request.execution_recipe()
+    recipe = request.execution_recipe()
     lineage = recipe.lineage
     if (str(source.source_ref or "") != str(lineage.canonical_source_ref)
             or int(getattr(canvas, "source_revision", -1)) != int(lineage.source_revision)):
@@ -44,7 +43,7 @@ def _source_coordinates(run, frame, canvas) -> tuple[int, int, int, int]:
     actual_hash = str(getattr(source.context, "source_image_sha256", "") or "").removeprefix("sha256:")
     if not expected_hash or expected_hash != actual_hash:
         raise ValueError("CV result and Canvas source pixels differ")
-    rect = tuple(float(value) for value in run.request.roi_rect)
+    rect = tuple(float(value) for value in request.roi_rect)
     if len(rect) != 4 or any(not math.isfinite(value) for value in rect):
         raise ValueError("CV result ROI geometry is unavailable")
     x, y, width, height = rect
@@ -89,8 +88,39 @@ def _published_run(panel, runs, still_current, job_id):
     return run, frame
 
 
+def _candidate_bounds(candidate, kind, roi):
+    x, y, width, height = roi
+    if not isinstance(candidate, Mapping):
+        raise ValueError("CV candidate has no canonical bbox")
+    raw = candidate.get("bbox")
+    if not isinstance(raw, (list, tuple)) or len(raw) != 4:
+        raise ValueError("CV candidate has no xyxy bbox")
+    if candidate.get("bbox_format", "xyxy") != "xyxy":
+        raise ValueError(f"CV {kind} bbox is not xyxy")
+    try:
+        numbers = [float(value) for value in raw]
+    except (TypeError, ValueError) as exc:
+        raise ValueError("CV candidate bbox is not numeric") from exc
+    if any(not math.isfinite(value) for value in numbers):
+        raise ValueError("CV candidate bbox is not finite")
+    x1, y1, x2, y2 = numbers
+    if not (0 <= x1 < x2 <= width and 0 <= y1 < y2 <= height):
+        raise ValueError("CV candidate bbox is outside the accepted ROI")
+    return [x + math.floor(x1), y + math.floor(y1), x + math.ceil(x2), y + math.ceil(y2)]
+
+
+def published_boxes(request, frame, canvas, kind):
+    """Local display uses the same source, spatial and coordinate checks as markup."""
+    roi = published_roi(request, request.roi_input_token(), frame, canvas)
+    candidates = frame.detections if kind == "detection" else frame.elements
+    if not isinstance(candidates, (list, tuple)) or len(candidates) > 100:
+        return ()
+    return tuple((str(item.get("label") or item.get("role") or "")[:80],
+                  _candidate_bounds(item, kind, roi)) for item in candidates if isinstance(item, Mapping))
+
+
 def _candidate_rows(run, frame, canvas, rows):
-    x, y, width, height = _source_coordinates(run, frame, canvas)
+    roi = published_roi(run.request, run.input_token, frame, canvas)
     indices = [(row["candidate_kind"], row["candidate_index"]) for row in rows]
     if len(indices) != len(set(indices)):
         raise ValueError("CV candidate references must be unique")
@@ -103,26 +133,10 @@ def _candidate_rows(run, frame, canvas, rows):
                 or type(index) is not int or index < 0 or index >= min(len(candidates), 16)):
             raise ValueError("Candidate index is outside the bounded published result")
         candidate = candidates[index]
-        if not isinstance(candidate, Mapping):
-            raise ValueError("CV candidate has no canonical bbox")
-        raw = candidate.get("bbox")
-        if not isinstance(raw, (list, tuple)) or len(raw) != 4:
-            raise ValueError("CV candidate has no xyxy bbox")
-        if kind == "element" and candidate.get("bbox_format", "xyxy") != "xyxy":
-            raise ValueError("CV element bbox is not xyxy")
-        try:
-            numbers = [float(value) for value in raw]
-        except (TypeError, ValueError) as exc:
-            raise ValueError("CV candidate bbox is not numeric") from exc
-        if any(not math.isfinite(value) for value in numbers):
-            raise ValueError("CV candidate bbox is not finite")
-        x1, y1, x2, y2 = numbers
-        if not (0 <= x1 < x2 <= width and 0 <= y1 < y2 <= height):
-            raise ValueError("CV candidate bbox is outside the accepted ROI")
+        bounds = _candidate_bounds(candidate, kind, roi)
         name = row["name"].strip()
         if not name or len(name) > 160:
             raise ValueError("Region name is invalid")
-        bounds = [x + math.floor(x1), y + math.floor(y1), x + math.ceil(x2), y + math.ceil(y2)]
         prepared.append({"candidate_kind": kind, "candidate_index": index,
                          "name": name, "bbox": bounds,
                          "label": str(candidate.get("label") or "")[:80],

@@ -17,8 +17,8 @@ from vision.template_compute import CostModel, TemplateCompute, TemplateComputeE
 DEVICES = opencl_runtime.devices()
 on_device = pytest.mark.parametrize("device", DEVICES or [None], ids=lambda each: each.name if each else "none")
 FACTS = {"fingerprint": "f" * 24, "cpu": {"name": "test"},
-         "opencl_devices": [{"key": "opencl:Integrated", "unified_memory": True},
-                            {"key": "opencl:Discrete", "unified_memory": False}]}
+         "opencl_devices": [{"key": "opencl:Integrated", "kind": "gpu", "unified_memory": True},
+                            {"key": "opencl:Discrete", "kind": "gpu", "unified_memory": False}]}
 
 
 def _scene(height=180, width=320, seed=3):
@@ -174,6 +174,7 @@ def test_cost_models_leave_small_areas_and_large_templates_to_the_processor(sele
     assert compute.scores(frame, np.ones((120, 120, 3), np.uint8)) is None  # the device would take seconds
     assert compute.scores(frame[:, :, 0], small) is None  # not a colour search
     assert compute.status() == {"policy": "auto", "device": "opencl:Integrated", "note": "",
+                                "devices": ["opencl:Integrated"], "maps_by_device": {"opencl:Integrated": 1},
                                 "device_maps": 1, "processor_maps": 3}
 
 
@@ -204,7 +205,7 @@ def _benchmark(selected="opencl:Integrated", fingerprint=FACTS["fingerprint"]):
     model = {"base_ms": 1.0, "megapixel_ms": 5.0, "gigawork_ms": 70.0}
     return {"fingerprint": fingerprint, "selected": selected,
             "executors": {"cpu": {"model": {"base_ms": 0.0, "megapixel_ms": 150.0, "gigawork_ms": 2.0}},
-                          "opencl:Integrated": {"model": model, "verified": True}}}
+                          "opencl:Integrated": {"model": model, "verified": True, "faster_cells": 1}}}
 
 
 def test_resolution_of_each_policy(monkeypatch):
@@ -223,11 +224,11 @@ def test_resolution_of_each_policy(monkeypatch):
     slower = resolve("auto", _benchmark(selected=None))
     assert slower.device_key == "cpu" and "no device faster" in slower.note and not opened
     chosen = resolve("auto", _benchmark())
-    assert chosen.device_key == "opencl:Integrated" and chosen._models is not None
+    assert chosen.status()["devices"] == ["opencl:Integrated"]
     named = resolve("opencl:Integrated", _benchmark())
-    assert named._models is not None and "cost models" in named.note
+    assert "cost models" in named.note
     unmeasured = resolve("opencl:Integrated", _benchmark(fingerprint="other"))
-    assert unmeasured._models is None and "every map" in unmeasured.note
+    assert "every map" in unmeasured.note
 
 
 def test_a_device_that_does_not_start_is_the_processor_for_auto_and_an_error_by_name(monkeypatch):
@@ -319,7 +320,8 @@ def test_positions_at_the_threshold_do_not_fail_a_device():
 
 def test_a_shared_memory_device_close_to_the_best_is_preferred_to_a_discrete_card():
     close = _summary([_cell(300.0, 80.0, 60.0, area=(1920, 1032))])  # saves 220 against 240
-    assert close["selected"] == "opencl:Integrated" and "discrete card is left" in close["selected_reason"]
+    assert close["selected"] == "opencl:Integrated" and "preferred on ties" in close["selected_reason"]
+    assert close["rule"]["counts"] == {"opencl:Discrete": 1}
     far = _summary([_cell(300.0, 200.0, 60.0, area=(1920, 1032))])  # saves 100 against 240
     assert far["selected"] == "opencl:Discrete"
 
@@ -393,3 +395,16 @@ def test_inventory_names_the_setup_and_its_fingerprint_follows_drivers():
     changed = json.loads(json.dumps(facts))
     changed["memory_bytes"] = 1
     assert compute_inventory.fingerprint(changed) == facts["fingerprint"]
+
+
+def test_no_counter_lock_when_service_diagnostics_are_off():
+    stand = _Stand()
+    compute = TemplateCompute("auto", correlator=stand)
+    compute.count_maps = False
+    image = _scene()
+    template = image[100:118, 150:190].copy()
+    compute._switch = None  # Neither normal path should touch the switch lock.
+    assert compute.scores(image, template) is not None
+    assert compute.scores(image[:, :, 0], template[:, :, 0]) is None
+    assert stand.calls == 1
+    assert compute.processor_maps == compute.device_maps == 0

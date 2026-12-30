@@ -1364,7 +1364,7 @@ class VideoFrameScheduler(QObject):
                 frame=result.global_frame_index + 1,
                 error=result.error_message,
             )
-            logger.error(message)
+            logger.error("Failed to decode video frame %s: %s", result.global_frame_index + 1, result.error_message)
             self._set_external_frame_state(
                 result.global_frame_index,
                 "failed",
@@ -1379,16 +1379,17 @@ class VideoFrameScheduler(QObject):
             self._complete_video_decode_result(result.job_id)
             return
         if result.image is None or result.image.isNull():
+            source = _path_label(result.source_path)
             message = (
                 QCoreApplication.translate(
                     "CaptureMessages",
                     "Декодирование вернуло пустой кадр {value}: {path_label}",
                 ).format(
                     value=result.global_frame_index + 1,
-                    path_label=_path_label(result.source_path),
+                    path_label=source,
                 )
             )
-            logger.error(message)
+            logger.error("Decoder returned an empty frame: frame=%s source=%s", result.global_frame_index + 1, source)
             self._set_external_frame_state(
                 result.global_frame_index,
                 "failed",
@@ -1426,16 +1427,17 @@ class VideoFrameScheduler(QObject):
         if should_update_preview:
             pixmap = QPixmap.fromImage(result.image)
             if pixmap.isNull():
+                source = _path_label(result.source_path)
                 message = (
                     QCoreApplication.translate(
                         "CaptureMessages",
                         "Декодирование создало пустой pixmap кадра {value}: {path_label}",
                     ).format(
                         value=result.global_frame_index + 1,
-                        path_label=_path_label(result.source_path),
+                        path_label=source,
                     )
                 )
-                logger.error(message)
+                logger.error("Decoded pixmap is empty: frame=%s source=%s", result.global_frame_index + 1, source)
                 self._set_external_frame_state(
                     result.global_frame_index,
                     "failed",
@@ -1483,16 +1485,17 @@ class VideoFrameScheduler(QObject):
                     source_generation=result_generation,
                 )
             if pixmap is None or pixmap.isNull():
+                source = _path_label(result.source_path)
                 message = (
                     QCoreApplication.translate(
                         "CaptureMessages",
                         "Не удалось подготовить preview pixmap кадра {value}: {path_label}",
                     ).format(
                         value=result.global_frame_index + 1,
-                        path_label=_path_label(result.source_path),
+                        path_label=source,
                     )
                 )
-                logger.error(message)
+                logger.error("Cannot prepare preview pixmap: frame=%s source=%s", result.global_frame_index + 1, source)
                 self._set_external_frame_state(
                     result.global_frame_index,
                     "failed",

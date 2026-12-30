@@ -15,6 +15,7 @@ from ui_common.application_surfaces import bring_forward
 
 from .agent_messages import MessageRecipient, agent_messages
 from .agent_roster import agent_roster
+from .companion_agent import connected_agent
 from .selector_integration import (
     build_selector_context, ensure_selector_agent_runtime, open_selector_agent_workspace)
 from .workspace import shared_agent_workspace, show_agent_workspace
@@ -33,6 +34,7 @@ class SelectorChatTab(QObject):
         self._tabs = main_window.info_dock_tabs
         self._geometry = None  # of the window, for its next time
         self._comes_with_program = False
+        self._agent, self._followed = None, ""  # whom the character stands for; the dialogue it has brought here
         self._tabs.chat_requested.connect(self._enter)
         self._tabs.chat_shown.connect(self.follow, Qt.ConnectionType.QueuedConnection)
         main_window.installEventFilter(self)
@@ -89,6 +91,25 @@ class SelectorChatTab(QObject):
             self._dock()
         window.bring_to_person()
         return True
+
+    def follow_agent(self, agent) -> None:
+        """``agent``: ``CompanionAgent``. The panel shows the dialogue in which its work goes on."""
+        self._agent = agent
+        agent.changed.connect(self._show_agent)
+
+    def _show_agent(self) -> None:
+        """Once for each dialogue: afterwards the person may open another one."""
+        if self._agent is None or not self.in_sight():
+            return
+        agent, window = connected_agent(agent_messages(), self._agent.key), self.workspace
+        session = agent.store_session if agent is not None else ""
+        if not session or session == self._followed or window.has_live_task() or window.views.draft_pending():
+            return
+        if window.conversations.shown[0] != session:
+            if all(row["session_id"] != session for row in window.conversations.rows(limit=10_000)):
+                return  # of another project, or not written yet
+            window.conversations.open(session)
+        self._followed = session
 
     # -- a message about the objects of a menu
 
@@ -184,6 +205,7 @@ class SelectorChatTab(QObject):
             return
         if self._make() is not None:
             self.settle()
+            self._show_agent()
 
     def close_chats(self) -> None:
         """The Selector is closing for good. Qt would delete its chats without a closing of their own."""
@@ -214,6 +236,7 @@ class SelectorChatTab(QObject):
         self._dock()
         if self._show_waiting(workspace, self._waiting_task()):
             return
+        self._show_agent()
         if not self._tabs.bar.hasFocus():  # the arrow keys go on choosing between the tabs
             bring_forward(workspace)
             workspace.focus_field()

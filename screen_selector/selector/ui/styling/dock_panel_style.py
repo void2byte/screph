@@ -85,7 +85,7 @@ QTabBar::tab:hover:!selected {{
     color: {_CLR_TEXT};
 }}
 
-/* ─── QPushButton (внутри доков) ─────────────────────────────── */
+/* ─── QPushButton (inside docks) ─────────────────────────────── */
 QPushButton {{
     background: {_CLR_BG_LIGHT};
     color: {_CLR_TEXT};
@@ -314,7 +314,7 @@ QScrollBar::sub-line:horizontal {{
     background: none;
 }}
 
-/* ─── QFrame (разделители) ───────────────────────────────────── */
+/* ─── QFrame (separators) ───────────────────────────────────── */
 QFrame#InfoPanelResizeHandle {{
     background: {_CLR_BORDER};
     border-top: 1px solid {_CLR_BORDER_LIGHT};

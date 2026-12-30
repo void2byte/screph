@@ -26,14 +26,14 @@ def test_demo_workspace_rejects_marker_for_another_directory(tmp_path):
     (tmp_path / ".screph-tour-workspace.json").write_text(json.dumps({
         "format": "screph.tour-workspace.v1", "workspace": str(tmp_path / "other")
     }), encoding="utf-8")
-    with pytest.raises(RuntimeError, match="относится к другому"):
+    with pytest.raises(RuntimeError, match="belongs to another directory"):
         prepare_demo_workspace(tmp_path, ("demo.guided-tour",), config_root=tmp_path.parent / "config")
 
 
 @pytest.mark.parametrize("payload", [[], {"format": "screph.tour-workspace.v1"}])
 def test_demo_workspace_rejects_malformed_marker(tmp_path, payload):
     (tmp_path / ".screph-tour-workspace.json").write_text(json.dumps(payload), encoding="utf-8")
-    with pytest.raises(RuntimeError, match="относится к другому"):
+    with pytest.raises(RuntimeError, match="belongs to another directory"):
         prepare_demo_workspace(tmp_path, ("demo.guided-tour",), config_root=tmp_path.parent / "config")
 
 

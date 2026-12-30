@@ -20,7 +20,7 @@ _PACKAGES = {
         "actions", "arduino_protocol", "capabilities", "desktop", "emergency", "emergency_windows", "errors",
         "faker_input", "focus_sequence", "hid_protocol", "hid_transport", "keyboard_operations", "motion",
         "mouse_operations", "native_driver", "pause", "protocol", "relative_input", "serial_transport",
-        "text_mapping", "thread_priority", "track_cache", "windows_coordinates", "windows_keyboard_layout",
+        "text_mapping", "thread_priority", "track_cache", "track_preparation", "windows_coordinates", "windows_keyboard_layout",
         "windows_mouse_settings", "wrapper",
     ),
     "screph_input/windows_native": (

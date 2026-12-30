@@ -42,6 +42,46 @@ def test_render_draws_premultiplied_pixels_of_the_frame_size():
     assert (pixels[..., :3].max(axis=2) <= pixels[..., 3]).all()
 
 
+@pytest.mark.parametrize("dense", [False, True], ids=["sparse", "dense"])
+def test_render_preserves_every_premultiplied_bgra_byte(monkeypatch, dense):
+    from PIL import ImageDraw
+
+    # Keep the actual RGBA surface as the reference, independent of the installed font.
+    surfaces = []
+    draw = ImageDraw.Draw
+
+    def observe(image, *args, **kwargs):
+        surfaces.append(image)
+        return draw(image, *args, **kwargs)
+
+    monkeypatch.setattr(ImageDraw, "Draw", observe)
+    monkeypatch.setitem(overlay.COLORS, "pending", (3, 101, 253))
+    left, top, width, height = 7, 9, 1025, 576
+    strips = [(left + 4, top + dy, width - 8, 4) for dy in range(4, height - 4, 4)] if dense else []
+    labels = [
+        overlay.Label((left, top, 12, 8), "", False, False, "", 1., found=strips),
+        overlay.Label((left + width - 12, top + height - 8, 12, 8), "", False, False, "", 1., status="miss"),
+        overlay.Label((left + 35, top + 50, 25, 16), "Search", False, False, "", 1., status="info"),
+    ]
+    rect, pixels = overlay.render(labels, (1100, 620))
+    assert rect == (left, top, width, height)
+    assert pixels.shape == (height, width, 4) and pixels.dtype == np.uint8 and pixels.flags.c_contiguous
+    # Red 3 at alpha 230 rounds down to 2. A nearest-integer conversion would produce 3.
+    assert pixels[0, 0].tolist() == [228, 91, 2, 230]
+    assert pixels[height // 2, width // 2, 3] == (255 if dense else 0)
+    image = surfaces[0]
+    rgba = np.asarray(image.crop(image.getbbox()), dtype=np.uint16)
+    alpha = rgba[..., 3:4]
+    rgb = (rgba[..., :3] * alpha // 255).astype(np.uint8)
+    reference = np.concatenate([rgb[..., ::-1], alpha.astype(np.uint8)], axis=2)
+    np.testing.assert_array_equal(pixels, reference)
+
+
+def test_render_invisible_caption_leaves_the_layer_empty():
+    label = overlay.Label((7, 9, 12, 8), "", False, True, "", 1.)
+    assert overlay.render([label], (200, 100)) is None
+
+
 class Window:
     def __init__(self):
         self.shown, self.hidden, self.excluded = [], 0, True

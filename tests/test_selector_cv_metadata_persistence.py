@@ -1600,6 +1600,58 @@ def test_named_project_save_recreates_artifact_manifest_from_loaded_autosave(
     )
 
 
+def test_save_keeps_a_stored_cv_run_that_the_loader_could_not_read(tmp_path):
+    cv_metadata = _build_runtime_cv_bundle(tmp_path / "session_data")
+    entry = ImageAnnotationEntry(
+        image_path=str(cv_metadata["primary_output_path"]),
+        annotation="cv_result; mode=Edges; params=external",
+        region_id="region:alpha",
+        cv_metadata=cv_metadata,
+        cv_run_id="run_pipeline",
+        output_kind="cutout",
+    )
+    element = _canonical_source_element(x1=0, y1=0, x2=10, y2=10, id="1", name="Element", image_series=[entry])
+    path = tmp_path / "autosave_session.json"
+    assert DataManager(_DummyCanvasController({"1": element})).save_annotations(str(path), project_name="Stored")
+
+    def stored(project_path):
+        project = json.loads(project_path.read_text(encoding="utf-8"))
+        manifest = json.loads((project_path.parent / project["cv_result_manifest_path"]).read_text(encoding="utf-8"))
+        return project, manifest["cv_runs"], manifest["selections"]
+
+    def load(project_path):
+        canvas = _DummyCanvasController()
+        manager = DataManager(canvas)
+        result = manager.load_annotations(str(project_path))
+        assert result.elements_loaded, result.report
+        canvas.elements_map = canvas.graph_manager.elements
+        return manager, [warning["message"] for warning in result.report["warnings"]]
+
+    project, runs, selections = stored(path)
+    recipe_path = tmp_path / project["artifact_root"] / runs[0]["execution_recipe_ref"]
+    recipe_path.write_bytes(b'{"schema_version":999}')  # A recipe version this program does not read.
+
+    for target in (path, tmp_path / "copy" / "named.json"):
+        manager, warnings = load(path)
+        assert "image_series_manifest_enrich_failed" in warnings
+        target.parent.mkdir(exist_ok=True)
+        assert manager.save_annotations(str(target), project_name="Stored")
+        project, saved_runs, saved_selections = stored(target)
+        assert (saved_runs, saved_selections) == (runs, selections)
+        root = target.parent / project["artifact_root"]
+        assert (root / runs[0]["execution_recipe_ref"]).read_bytes() == b'{"schema_version":999}'
+        region = project["regions"]["region:alpha"]
+        assert (region["kind"], region["output_kind"]) == ("cv_result", "cutout")
+        assert (target.parent / region["image_path"]).read_bytes() == TEST_PNG_BYTES
+        assert project["gui_elements"][0]["image_series"][0]["output_kind"] == "cutout"
+        assert "cv_result_region_image_missing" not in load(target)[1]
+
+    # A project that has already lost the picture of a CV result still opens, with a warning.
+    (target.parent / region.pop("image_path")).unlink()
+    target.write_text(json.dumps(project), encoding="utf-8")
+    assert "cv_result_region_image_missing" in load(target)[1]
+
+
 def test_data_manager_roundtrip_preserves_custom_primary_extra_output(
     tmp_path, monkeypatch
 ):

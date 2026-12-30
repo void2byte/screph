@@ -56,6 +56,10 @@ def normalized_parameters(definitions, defaults, values) -> dict[str, Any]:
 
 
 def _parameter_schema(param, *, step_type: str = "") -> dict | None:
+    if step_type == "graph_input" and param.name == "name":
+        return {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"}
+    if step_type == "place_roi_masks" and param.name == "mask_key":
+        return {"type": "string", "minLength": 1, "maxLength": 64}
     if (step_type, param.name) in {("condition_value", "path"), ("extract_value", "path"),
                                     ("condition_text", "text")}:
         return {"type": "string", "maxLength": 4096}

@@ -80,6 +80,8 @@ class McpClient:
     name: str = ""
     session: str = ""
     process: int = field(default=0, compare=False)
+    # Per call, not per MCP process. A reply address is never proof of ownership.
+    codex_thread: str = field(default="", compare=False, repr=False)
 
 
 @dataclass(frozen=True, eq=False)
@@ -194,7 +196,7 @@ class AuthenticatedLoopbackMcpServer:
                     return CallToolResult(is_error=True, content=[TextContent(
                         type="text", text=f"invalid_arguments: {wrong.json_path}: {wrong.message}"[:500])])
                 headers = getattr(ctx.request, "headers", {})
-                call = McpCall(_client(headers), _label(headers.get(CLIENT_CALL_HEADER)))
+                call = McpCall(_client(headers, params.meta), _label(headers.get(CLIENT_CALL_HEADER)))
                 result = await self._run_callback(
                     self._invoke,
                     str(params.name),
@@ -543,12 +545,18 @@ def _label(value: Any) -> str:
     return value if isinstance(value, str) and _LABEL_PATTERN.fullmatch(value) else ""
 
 
-def _client(headers: Mapping[str, str]) -> McpClient:
+def _client(headers: Mapping[str, str], meta: Mapping[str, Any] | None = None) -> McpClient:
     session = headers.get(CLIENT_SESSION_HEADER) or ""
     process = headers.get(CLIENT_PROCESS_HEADER) or ""
-    return McpClient(_label(headers.get("Mcp-Client-Name")).strip(),
+    name = _label(headers.get("Mcp-Client-Name")).strip()
+    thread = (meta or {}).get("threadId")
+    if (not (name.lower().startswith("codex") or not name and not session)
+            or not isinstance(thread, str)
+            or not re.fullmatch(r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}", thread)):
+        thread = ""
+    return McpClient(name,
                      session if _SESSION_PATTERN.fullmatch(session) else "",
-                     int(process) if _PROCESS_PATTERN.fullmatch(process) else 0)
+                     int(process) if _PROCESS_PATTERN.fullmatch(process) else 0, thread)
 
 
 def _closed_catalog() -> Sequence[McpToolSpec]:

@@ -17,7 +17,7 @@ def draft(qtbot, monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "settings_file_path", lambda: path)
     monkeypatch.setattr(ui, "input_emulator", SimpleNamespace(
         list_monitors=lambda: [], set_connection_mode=lambda value: None,
-        set_active_monitor=lambda value: None, set_mouse_speed_factor=lambda value: None,
+        set_active_monitor=lambda value: None, set_mouse_speed_factor=lambda _: pytest.fail("draft changed live speed"),
         set_typing_speed_factor=lambda value: None))
     monkeypatch.setattr(ui, "QSerialPortInfo", SimpleNamespace(availablePorts=lambda: []))
     monkeypatch.setattr(ui.notifications, "critical", lambda *args: None)
@@ -33,10 +33,10 @@ def test_manual_save_preserves_external_field_across_two_actual_saves(draft, fre
     service = InputSettingsService()
     key = PREFIX + "typing_speed"
     service.apply({key: fresh_speed}, {key: service.read(key)["revision"]})
-    tab.mouse_slider.setValue(13)
+    tab.mouse_speed.setText("1.3")
     first = tab.get_config()["INPUT_EMULATION"]
     assert first["typing_speed"] == fresh_speed
-    assert first["mouse_move_duration"] == 1.3
+    assert first["mouse_move_duration"] == 1 / 1.3
     assert tab._loaded_input_settings == first
     assert tab.typing_slider.value() == round(fresh_speed * 10)
     second = tab.get_config()["INPUT_EMULATION"]
@@ -45,14 +45,54 @@ def test_manual_save_preserves_external_field_across_two_actual_saves(draft, fre
 
 def test_manual_same_field_conflict_keeps_disk_and_user_draft(draft):
     tab, path = draft
-    tab.mouse_slider.setValue(13)
+    tab.mouse_speed.setText("1.3")
     settings.update_input_emulation_settings(lambda current: {**current, "mouse_move_duration": 1.7})
     before = path.read_bytes()
     with pytest.raises(settings.InputEmulationSettingsError, match="draft_conflict"):
         tab.get_config()
     assert path.read_bytes() == before
-    assert tab.mouse_slider.value() == 13
+    assert tab.mouse_speed.text() == "1.3"
     assert tab._loaded_input_settings["mouse_move_duration"] == settings.DEFAULT_MOUSE_MOVE_DURATION
+
+
+@pytest.mark.parametrize("speed", [10.4, 1.4, 1.2345678901234567])
+def test_mouse_speed_shows_reciprocal_and_preserves_exact_duration(draft, speed):
+    tab, path = draft
+    duration = 1 / speed
+    settings.update_input_emulation_settings(lambda current: {**current, "mouse_move_duration": duration})
+    original = path.read_bytes()
+    tab.load_config({})
+    assert path.read_bytes() == original
+    assert float(tab.mouse_speed.text()) == pytest.approx(speed)
+    tab.typing_slider.setValue(15)
+    for _ in range(2):
+        saved = tab.get_config()["INPUT_EMULATION"]
+        assert saved["typing_speed"] == 1.5
+        assert saved["mouse_move_duration"] == duration
+        assert settings.load_input_emulation_settings(allow_missing=False) == saved
+
+
+def test_mouse_speed_rejects_invalid_draft(draft):
+    tab, path = draft
+    tab.mouse_speed.setText("10,4")
+    assert tab.get_config()["INPUT_EMULATION"]["mouse_move_duration"] == 1 / 10.4
+    original = path.read_bytes()
+    tab.load_config({"INPUT_EMULATION": {"mouse_move_duration": 0}})
+    assert tab.mouse_speed.text() == ""
+    for value in ("", "0", "-2", "inf", "nan", "wrong"):
+        tab.mouse_speed.setText(value)
+        with pytest.raises(settings.InputEmulationSettingsError):
+            tab.get_config()
+        assert path.read_bytes() == original
+
+
+def test_mouse_speed_refreshes_concurrent_change(draft):
+    tab, _ = draft
+    tab.mouse_speed.setText("10.4")
+    tab.get_config()
+    settings.update_input_emulation_settings(lambda current: {**current, "mouse_move_duration": 1 / 1.4})
+    assert tab.get_config()["INPUT_EMULATION"]["mouse_move_duration"] == 1 / 1.4
+    assert tab.mouse_speed.text() == "1.4"
 
 
 def test_profile_implied_fields_are_one_atomic_draft_group(draft):

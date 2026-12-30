@@ -56,7 +56,7 @@ def evaluate_frame(project_path, subject_id: str, frame: RosFrame, *,
     A live caller can pin its saved project digest across successive frames.
     Caller must still check its ROS session generation before publication.
     """
-    from automation_runtime import evaluate_project_cv
+    from automation_runtime import ProjectCVError, evaluate_project_cv
 
     header = _header(frame.header)
     path, project_id, before = _read_project(project_path)
@@ -73,7 +73,9 @@ def evaluate_frame(project_path, subject_id: str, frame: RosFrame, *,
             checkpoint()
     except InterruptedError:
         raise ValueError("ros.cv_cancelled") from None
-    except Exception:
+    except Exception as exc:
+        if isinstance(exc, ProjectCVError) and str(exc) == "prepared_project_revision_changed":
+            raise ValueError("ros.cv_saved_project_changed") from None
         raise ValueError("ros.cv_execution_failed") from None
     try:
         _, after_id, after = _read_project(path)

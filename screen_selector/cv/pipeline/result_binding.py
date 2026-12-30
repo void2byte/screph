@@ -238,6 +238,7 @@ def build_compiled_result_outcome(
     *,
     values_by_sink_port: Mapping[str, Any] | None = None,
     producer_statuses: Mapping[str, str] | None = None,
+    issues_by_sink_port: Mapping[str, list[dict]] | None = None,
     overall_status: str = "",
 ) -> dict[str, Any]:
     values = dict(values_by_sink_port or {})
@@ -249,37 +250,38 @@ def build_compiled_result_outcome(
     }
     payloads = []
     states = []
+    preview_states = []
     for item in binding.payloads:
+        issues = (issues_by_sink_port or {}).get(item.key, [])
+        failed = any(issue.get("status") in {"runtime_error", "user_config_error", "developer_bug"} for issue in issues)
         state = classify_result_payload_state(
             values.get(item.key),
             kind=item.kind,
             producer_status=(
-                overall_status
-                if overall_problem
+                "runtime_error"
+                if failed or (overall_problem and issues_by_sink_port is None)
                 else statuses.get(item.producer_id, "")
             ),
             optional=item.optional,
         )
-        states.append(state)
+        (preview_states if item.channel == "preview" else states).append(state)
         payloads.append(
             {
                 **item.to_dict(),
                 "state": state.value,
+                **({"issues": issues} if issues else {}),
             }
         )
-    if overall_problem or ResultPayloadState.ERROR in states:
-        outcome = ResultPayloadState.ERROR
-    elif ResultPayloadState.PRESENT in states:
-        outcome = ResultPayloadState.PRESENT
-    elif ResultPayloadState.EMPTY in states:
-        outcome = ResultPayloadState.EMPTY
-    else:
-        outcome = ResultPayloadState.ABSENT
+    def channel_state(items):
+        return next((state.value for state in (ResultPayloadState.ERROR, ResultPayloadState.PRESENT,
+                                                ResultPayloadState.EMPTY) if state in items), ResultPayloadState.ABSENT.value)
+
     return {
         "schema_version": binding.schema_version,
         "result_sink_id": binding.result_sink_id,
         "terminal_operation_id": binding.terminal_operation_id,
         "preview_sink_id": binding.preview_sink_id,
-        "state": outcome.value,
+        "state": "error" if overall_problem else channel_state(states),
+        "preview_state": channel_state(preview_states),
         "payloads": payloads,
     }

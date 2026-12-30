@@ -236,7 +236,7 @@ class SelectionContextProvider:
         self,
         selector_context: Mapping[str, Any] | None = None,
     ) -> object:
-        from selection_vision_context import (
+        from selection_semantics.vision_context import (
             build_selection_vision_context_from_selector_context,
         )
 

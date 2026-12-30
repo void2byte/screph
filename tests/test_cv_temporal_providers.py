@@ -456,8 +456,13 @@ def test_mil_tracker_emits_logical_track_observations(monkeypatch):
         )
     )
 
-    first = processor.process(_packet(0, np.zeros((20, 20, 3), np.uint8)))
-    second = processor.process(_packet(1, np.zeros((20, 20, 3), np.uint8)))
+    visible = np.zeros((20, 20, 3), np.uint8)
+    visible[2:11, 1:9] = 255
+    first = processor.process(_packet(0, visible))
+    absent = np.zeros_like(visible)
+    second = processor.process(_packet(1, absent))
+    # Independent pixel evidence rules out the object even though update() succeeded.
+    assert not np.any(absent) and np.any(visible)
 
     assert processor._tracker.bbox == (1, 2, 8, 9)
     assert first.payload["track_id"] == "object_a"
@@ -470,6 +475,18 @@ def test_mil_tracker_emits_logical_track_observations(monkeypatch):
     assert first.payload["units"] == TRACK_OBSERVATION_UNITS
     assert second.payload["bbox"] == [2.0, 3.0, 8.0, 9.0]
     assert second.payload["state"] == "tracked"
+    assert second.payload["update_ok"] is True
+    assert "update_ok" not in first.payload
+    assert all("confidence" not in item.payload for item in (first, second))
+    from screen_selector.cv.temporal.candidate_apply import _temporal_track_observation
+    from screen_selector.selector.domain.temporal_markup import TemporalTrackObservation
+
+    item = SimpleNamespace(sequence_number=1, source_frame_ref=second.source_frame_ref,
+                           payload={**second.payload, "bbox_coordinate_contract": {
+                               "space": "source_image_px", "units": "px", "origin": "top_left",
+                               "image_size_px": {"width": 20, "height": 20}}})
+    observation = _temporal_track_observation(item, expected_refs={1: second.source_frame_ref})
+    assert TemporalTrackObservation.from_dict(observation.to_dict()).confidence is None
 
 
 def test_contrib_tracker_passes_integer_seed_bbox_to_opencv(monkeypatch):
@@ -583,9 +600,7 @@ def test_mil_track_observation_reaches_typed_sequence_table(monkeypatch):
     assert presentation.status is SequencePresentationStatus.READY
     assert presentation.view_kind is SequenceOutputViewKind.TABLE
     assert presentation.rows[0].selected is True
-    assert presentation.rows[0].values[:4] == (
-        "object_a",
-        "tracked",
-        1.0,
-        False,
-    )
+    values = dict(zip((field.path for field in schema.fields), presentation.rows[0].values))
+    assert values["track_id"] == "object_a" and values["state"] == "tracked"
+    assert values["confidence"] is None
+    assert values["update_ok"] is True and values["keyframe"] is False

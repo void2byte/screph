@@ -2,7 +2,6 @@
 from pathlib import Path
 import importlib.util
 import sys
-import numpy as np
 
 def main():
     package_root = Path(__file__).resolve().parent
@@ -10,6 +9,7 @@ def main():
     package = importlib.util.module_from_spec(spec)
     sys.modules["delivered_cv"] = package
     spec.loader.exec_module(package)
+    import numpy as np
     from delivered_cv.pipeline import run
     from delivered_cv._runtime import write_result, runtime_identity
     image = np.load(sys.argv[1], allow_pickle=False)

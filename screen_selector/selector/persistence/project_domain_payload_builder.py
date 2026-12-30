@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from copy import deepcopy
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Any, Dict, List
 
 from screen_selector.selector.domain.features import FeatureMatch, ImagePrimitiveFeature
@@ -21,6 +22,7 @@ from screen_selector.selector.persistence.feature_artifact_writer import (
 from screen_selector.selector.persistence.image_series_artifact_writer import (
     ImageSeriesArtifactWriter,
 )
+from screen_selector.selector.persistence.project_cv_store import ManifestIndex, load_result_manifest
 from screen_selector.selector.persistence.serializers import (
     FEATURE_SCHEMA_VERSION,
     edge_to_dict,
@@ -319,6 +321,19 @@ class ProjectDomainPayloadBuilder:
             entry_index,
         )
 
+    @cached_property
+    def _source_cv_manifest(self) -> ManifestIndex | None:
+        """The manifest of the project being saved over; read only for runs the loader could not read."""
+        if not self.source_project_dir or not self.source_artifact_root_rel:
+            return None
+        try:
+            return load_result_manifest(
+                self.source_project_dir, f"{self.source_artifact_root_rel}/manifests/result_manifest.json",
+            )
+        except (OSError, ValueError) as exc:
+            self.write_report.warn("source_cv_manifest_unreadable", error=str(exc))
+            return None
+
     def _write_cv_entry_projection(
         self,
         series_entry_obj: ImageAnnotationEntry,
@@ -334,6 +349,9 @@ class ProjectDomainPayloadBuilder:
                 selection_ids=self.selection_ids,
                 run_ids=self.run_ids,
                 regions_dict=self.regions,
+                source_project_dir=self.source_project_dir,
+                source_artifact_root_rel=self.source_artifact_root_rel,
+                source_manifest=lambda: self._source_cv_manifest,
             )
         ).import_entry(
             series_entry_obj,

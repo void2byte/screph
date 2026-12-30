@@ -105,9 +105,16 @@ def test_inactive_interval_go_start_uses_owner_bounds(timeline, qtbot, monkeypat
 def test_timeline_menus_name_frames_and_ranges_for_a_message(timeline, monkeypatch):
     widget, manager = timeline
     named = []
+
+    # PySide6 can still dispatch the native overload on an instance when
+    # QMenu.exec is monkeypatched on the Qt class, blocking the test.
+    class CancelledMenu(QMenu):
+        def exec(self, *_args):
+            return None
+
     monkeypatch.setattr("screen_selector.cv.timeline.widget.add_message_action",
                         lambda menu, _widget, references: named.append(references) or menu.addAction("Сообщить"))
-    monkeypatch.setattr(QMenu, "exec", lambda *_args: None)
+    monkeypatch.setattr("screen_selector.cv.timeline.widget.QMenu", CancelledMenu)
     select(widget, 1, 2)
     interval = select(widget, 5, 6)
     canvas, clip = widget.timeline_canvas, manager.get_timeline_media_clips()[0]
@@ -121,7 +128,12 @@ def test_timeline_menus_name_frames_and_ranges_for_a_message(timeline, monkeypat
 def test_a_frame_has_no_empty_menu_in_a_program_without_agents(timeline, qtbot, monkeypatch):
     widget, _ = timeline
     strip = widget.timeline_canvas
-    monkeypatch.setattr(QMenu, "exec", lambda *_args: pytest.fail("There is nothing to choose from"))
+
+    class UnexpectedMenu(QMenu):
+        def exec(self, *_args):
+            pytest.fail("There is nothing to choose from")
+
+    monkeypatch.setattr("screen_selector.cv.timeline.widget.QMenu", UnexpectedMenu)
     asked = []
     strip.frame_context_menu_requested.connect(lambda index, _position: asked.append(index))
     qtbot.mouseClick(strip, Qt.MouseButton.RightButton, pos=strip.frame_marker_rect(3).center().toPoint())

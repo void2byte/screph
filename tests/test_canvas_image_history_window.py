@@ -54,6 +54,47 @@ def test_agent_result_on_the_learning_tab_keeps_its_image_after_the_presentation
         window.close()
 
 
+def test_history_restores_source_without_reapplying_histogram_levels(qtbot, monkeypatch, tmp_path):
+    from tests.test_image_edit_agent import _window
+
+    window = _window(qtbot, monkeypatch, tmp_path)
+    try:
+        history = window.canvas_image_history
+        canvas = window.canvas_controller
+        presentations = window.canvas_presentation_controller
+        ticks = itertools.count()
+        history._clock = lambda: next(ticks) * 5.0
+
+        def add_frame(color):
+            previous = getattr(canvas.image_source, "frame_ref", None)
+            image = QImage(320, 200, QImage.Format.Format_RGB32)
+            image.fill(QColor(color))
+            assert window.screen_capture_widget.add_captured_frame(QPixmap.fromImage(image))
+            qtbot.waitUntil(lambda: canvas.image_source is not None
+                            and canvas.image_source.frame_ref != previous, timeout=10000)
+            return canvas.image_source.frame_ref
+
+        first = add_frame("#4080c0")
+        channels = window.image_analysis_widget.histogram_widget.channel_combo
+        channels.setCurrentIndex(channels.findData("gray"))
+        qtbot.waitUntil(lambda: presentations.assignment("primary") != "source")
+        assert presentations.assign("primary", "source").ok
+        assert channels.currentData() == "rgb"
+        ids = {spec.presentation_id for spec in presentations.specs()}
+        second = add_frame("#c08040")
+        primary = history.history("primary")
+        count = len(primary.entries)
+        for direction, ref in ((-1, first), (1, second), (-1, first)):
+            assert history.step("primary", direction)
+            qtbot.waitUntil(lambda: canvas.image_source.frame_ref == ref, timeout=10000)
+            assert primary.current.display.image_key == ref
+            assert presentations.assignment("primary") == "source"
+            assert {spec.presentation_id for spec in presentations.specs()} == ids
+            assert len(primary.entries) == count
+    finally:
+        window.close()
+
+
 def test_real_selector_window_returns_to_frames_per_pane(qtbot, monkeypatch, tmp_path):
     from tests.test_image_edit_agent import _window
 

@@ -10,12 +10,13 @@ import threading
 import time
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Callable, Mapping, Optional, Protocol, Tuple
+from typing import Any, Callable, Mapping, Optional, Protocol, Sequence, Tuple
 
-from screph_input.input_devices.mouse_operations import InputArea, parse_area
+from screph_input.input_devices.mouse_operations import InputArea, move_target_point, parse_area, parse_avoid_areas
 from .input_warning import InputWarning
 
 Area = Tuple[int, int, int, int] | dict[str, Any] | InputArea
+Avoid = Area | Sequence[Area] | None
 
 
 class ActuationMode(str, Enum):
@@ -59,8 +60,8 @@ class GuiActuator(Protocol):
         button: str,
         clicks: int,
         interval: float,
-        pause_before: float,
-        pause_after: float,
+        pause_before: float | None,
+        pause_after: float | None,
         before_dispatch: Callable[[], None] | None = None,
         move: bool = True,
         modifiers: tuple[str, ...] = (),
@@ -71,6 +72,7 @@ class GuiActuator(Protocol):
         area: Area,
         *,
         pause_after: float,
+        avoid: Avoid = None,
         before_dispatch: Callable[[], None] | None = None,
     ) -> Tuple[int, int]: ...
 
@@ -97,7 +99,7 @@ class GuiActuator(Protocol):
     def drag_from_to(self, from_area: Area, to_area: Area, *,
                      before_dispatch: Callable[[], None] | None = None, **kwargs): ...
 
-    def move_relative(self, dx: int, dy: int) -> None: ...
+    def move_relative(self, dx: int, dy: int, *, avoid: Avoid = None) -> None: ...
 
     def enable_cursor_takeover(self, enabled: bool = True, *, pause_on_focus_loss: bool = False) -> None: ...
 
@@ -130,7 +132,8 @@ class DisabledGuiActuator:
     def click_area(self, area: Area, **kwargs) -> Tuple[int, int]:
         return self._reject("click")
 
-    def move_to_area(self, area: Area, *, before_dispatch: Callable[[], None] | None = None, **kwargs) -> Tuple[int, int]:
+    def move_to_area(self, area: Area, *, avoid: Avoid = None,
+                     before_dispatch: Callable[[], None] | None = None, **kwargs) -> Tuple[int, int]:
         if before_dispatch is not None and not callable(before_dispatch):
             raise TypeError("before_dispatch must be callable or None")
         return self._reject("move")
@@ -166,7 +169,7 @@ class DisabledGuiActuator:
             raise TypeError("before_dispatch must be callable or None")
         return self._reject("drag")
 
-    def move_relative(self, dx: int, dy: int) -> None:
+    def move_relative(self, dx: int, dy: int, *, avoid: Avoid = None) -> None:
         self._reject("move_relative")
 
     def enable_cursor_takeover(self, enabled: bool = True, *, pause_on_focus_loss: bool = False) -> None:
@@ -220,8 +223,8 @@ class RecordingGuiActuator:
         button: str,
         clicks: int,
         interval: float,
-        pause_before: float,
-        pause_after: float,
+        pause_before: float | None,
+        pause_after: float | None,
         before_dispatch: Callable[[], None] | None = None,
         move: bool = True,
         modifiers: tuple[str, ...] = (),
@@ -260,17 +263,16 @@ class RecordingGuiActuator:
         area: Area,
         *,
         pause_after: float,
+        avoid: Avoid = None,
         before_dispatch: Callable[[], None] | None = None,
     ) -> Tuple[int, int]:
-        point = _area_center(area)
-        self._record(
-            "move",
-            {
-                "area": parse_area(area).to_spec(),
-                "point": point,
-            },
-            before_dispatch=before_dispatch,
-        )
+        area = parse_area(area)
+        obstacles = parse_avoid_areas(avoid)
+        point = move_target_point(area, obstacles, recording=True)
+        payload = {"area": area.to_spec(), "point": point}
+        if obstacles:
+            payload["avoid"] = tuple(item.to_spec() for item in obstacles)
+        self._record("move", payload, before_dispatch=before_dispatch)
         return point
 
     def type_text(
@@ -324,8 +326,12 @@ class RecordingGuiActuator:
                      before_dispatch=before_dispatch)
         return _area_center(from_area), _area_center(to_area)
 
-    def move_relative(self, dx: int, dy: int) -> None:
-        self._record("move_relative", {"dx": dx, "dy": dy})
+    def move_relative(self, dx: int, dy: int, *, avoid: Avoid = None) -> None:
+        obstacles = parse_avoid_areas(avoid)
+        payload = {"dx": dx, "dy": dy}
+        if obstacles:
+            payload["avoid"] = tuple(item.to_spec() for item in obstacles)
+        self._record("move_relative", payload)
 
     def enable_cursor_takeover(self, enabled: bool = True, *, pause_on_focus_loss: bool = False) -> None:
         if type(enabled) is not bool or type(pause_on_focus_loss) is not bool:
@@ -350,6 +356,8 @@ class LiveGuiActuator:
         if isinstance(self._config.get("allowed_input_backends"), (list, tuple)):
             self._config["allowed_input_backends"] = tuple(self._config["allowed_input_backends"])
         self._lifecycle_lock = threading.RLock()
+        from .input_devices.track_preparation import start_track_preparation
+        self._track_preparation = start_track_preparation()
 
     def _preflight(self, settings):
         from .preflight import preflight_gui_actuation
@@ -368,7 +376,9 @@ class LiveGuiActuator:
             if self._api is None:
                 from screph_input.input_devices.actions import InputActions
                 self._api = InputActions(preflight=self._preflight, focus_resume_policy=self._focus_resume_policy,
+                                         track_preparation=self._track_preparation,
                                          **_configured_warning(self._config).options())
+                self._track_preparation = None
             return self._api
 
     def _call(self, operation, *args, **kwargs):
@@ -387,9 +397,12 @@ class LiveGuiActuator:
         return self._call(self._input_api().click_in_area, area,
                           before_dispatch=before_dispatch, **kwargs)
 
-    def move_to_area(self, area: Area, *, before_dispatch: Callable[[], None] | None = None, **kwargs) -> Tuple[int, int]:
+    def move_to_area(self, area: Area, *, avoid: Avoid = None,
+                     before_dispatch: Callable[[], None] | None = None, **kwargs) -> Tuple[int, int]:
         if before_dispatch is not None and not callable(before_dispatch):
             raise TypeError("before_dispatch must be callable or None")
+        if avoid is not None:
+            kwargs["avoid"] = avoid
         return self._call(self._input_api().move_to_area, area, before_dispatch=before_dispatch, **kwargs)
 
     def type_text(self, text: str, *, before_dispatch: Callable[[], None] | None = None, **kwargs) -> None:
@@ -428,9 +441,12 @@ class LiveGuiActuator:
         return self._call(self._input_api().drag_from_to, from_area, to_area,
                           before_dispatch=before_dispatch, **kwargs)
 
-    def move_relative(self, dx: int, dy: int, *, input_warning_timer=None, input_warning_ms=None) -> None:
-        self._call(self._input_api().move_relative, dx, dy,
-                   **InputWarning(input_warning_timer, input_warning_ms).options())
+    def move_relative(self, dx: int, dy: int, *, avoid: Avoid = None,
+                      input_warning_timer=None, input_warning_ms=None) -> None:
+        options = InputWarning(input_warning_timer, input_warning_ms).options()
+        if avoid is not None:
+            options["avoid"] = avoid
+        self._call(self._input_api().move_relative, dx, dy, **options)
 
     def get_cursor_position(self):
         return self._call(self._input_api().get_cursor_position)
@@ -439,6 +455,10 @@ class LiveGuiActuator:
         """Pin the native admission before taking a frame. Return the effective duration in ms."""
         return self._call(self._input_api().prepare_admission, deadline=deadline,
                           **InputWarning(input_warning_timer, input_warning_ms).options())
+
+    def prepare_mouse_tracks(self) -> None:
+        """Wait for the live session's data only, without arming or opening input."""
+        self._call(self._input_api().prepare_mouse_tracks)
 
     def enable_cursor_takeover(self, enabled: bool = True, *, pause_on_focus_loss: bool = False) -> None:
         """Opt into process-wide idle pointer pause; no device is opened here."""
@@ -453,6 +473,9 @@ class LiveGuiActuator:
         with self._lifecycle_lock:
             self._closed = True
             api = self._api
+            if self._track_preparation is not None:
+                self._track_preparation.cancel()
+                self._track_preparation = None
         if api is not None:
             api.close()
 

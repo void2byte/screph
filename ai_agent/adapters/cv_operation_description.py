@@ -89,11 +89,13 @@ def _contract(panel, category, key):
         definition = get_step_definitions_from_registry(cv_mode=mode).get(key) if method is not None else None
         if method is not None and definition is None:
             raise _DescriptionBlocked("agent.cv.operation_contract_unavailable")
-        from screen_selector.cv.pipeline.method_graph_ui.control_contracts import control_parameters
-        definitions = tuple(definition.params) if definition is not None else control_parameters(key)
+        from screen_selector.cv.pipeline.method_graph_ui.control_contracts import control_defaults, control_parameters
+        from screen_selector.cv.pipeline.method_graph_ui.composition_contracts import composition_parameters
+        definitions = tuple(definition.params) if definition is not None else (
+            control_parameters(key) or composition_parameters(key))
         defaults = dict(descriptor.default_params)
         source = "pipeline.method_graph_ui.catalog"
-        schema_available = definition is not None or bool(definitions)
+        schema_available = definition is not None or bool(definitions) or control_defaults(key) is not None
     if len(definitions) > MAX_PARAMETERS or len(defaults) > MAX_PARAMETERS:
         raise _DescriptionBlocked("agent.cv.operation_contract_too_large")
     step_type = str(getattr(method, "step_type", "") or "")
@@ -116,10 +118,13 @@ def _contract(panel, category, key):
                 constraint = _CODE_SETTINGS.get(parameter.name)
         elif step_type == "ai_request" and category == "node":
             constraint = _AI_GRAPH_SETTINGS.get(parameter.name, constraint)
+        elif category == "node" and key in {"roi_map", "graph_subgraph", "graph_repeat"} and parameter.name in {"arguments", "stop_condition"}:
+            from .cv_workflow_schemas import _GRAPH_PARAMS
+            constraint = _GRAPH_PARAMS["properties"][parameter.name]
         if constraint is not None:
             properties[parameter.name] = constraint
         parameters.append({**asdict(parameter), "agent_editable": constraint is not None})
-    patch = {"type": "object", "additionalProperties": False, "minProperties": 1,
+    patch = {"type": "object", "additionalProperties": False, "minProperties": int(bool(properties)),
              "maxProperties": 32, "properties": properties}
     if step_type == "layout_regions":
         from vision.cv_algorithms.layout_regions import layout_rules_definitions
@@ -146,6 +151,27 @@ def _contract(panel, category, key):
         "limits": {"contract_bytes": MAX_CONTRACT_BYTES, "parameter_count": MAX_PARAMETERS,
                    "ports_per_direction": MAX_PORTS, "truncated": False},
     }
+    if category == "node" and key.startswith("temporal_"):
+        from screen_selector.cv.providers.composition import build_temporal_provider_registry
+        from screen_selector.cv.providers.parameters import graph_parameter_contract
+
+        providers = []
+        for provider in build_temporal_provider_registry(mode).descriptors():
+            outputs = dict(provider.capability.graph_outputs).get(key)
+            if outputs:
+                providers.append({
+                    "provider_id": provider.provider_id,
+                    "available": provider.available,
+                    "outputs": list(outputs),
+                    "required_seed_kinds": [seed.value for seed in provider.capability.required_seed_kinds],
+                    "parameter_schema": graph_parameter_contract(provider),
+                })
+        if providers:
+            result["providers"] = providers
+            result["parameter_schema_available"] = True
+            result["editable_patch_schema"] = {
+                "anyOf": [dict(row["parameter_schema"], minProperties=1) for row in providers],
+            }
     if step_type == "python_code":
         from screen_selector.cv.programmable.contracts import python_code_authoring_contract
         result["authoring_contract"] = python_code_authoring_contract(defaults)

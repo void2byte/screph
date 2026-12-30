@@ -51,9 +51,6 @@ class PyqtgraphSelectionRegionBackend(TimelineSelectionRegionBackend):
     def __init__(self) -> None:
         if find_spec("pyqtgraph") is None:
             raise RuntimeError("pyqtgraph is required for timeline selection backend")
-        from pyqtgraph import LinearRegionItem
-
-        self._linear_region_item_class = LinearRegionItem
         super().__init__(
             TimelineSelectionRegionBackendCapabilities(
                 backend_name="pyqtgraph",
@@ -63,8 +60,10 @@ class PyqtgraphSelectionRegionBackend(TimelineSelectionRegionBackend):
             )
         )
 
-    def native_region_item_class(self) -> type[Any] | None:
-        return self._linear_region_item_class
+    def native_region_item_class(self) -> type[Any]:
+        from pyqtgraph import LinearRegionItem
+
+        return LinearRegionItem
 
 
 def build_timeline_selection_region_backend() -> TimelineSelectionRegionBackend:

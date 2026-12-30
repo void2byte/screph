@@ -154,7 +154,7 @@ class SessionRun(WindowRun):
 
     def __init__(self, root, placement, *, scenario, scope):
         super().__init__(root, placement, scenario=scenario, scope=scope)
-        self._sequence = self._history = self._qualified = self._deadline = None
+        self._history = self._qualified = self._deadline = None
 
     @contextmanager
     def open(self, route, plan, *, handoff, markup_revision):
@@ -163,15 +163,26 @@ class SessionRun(WindowRun):
         for run in handoff.ancestors:
             self._link_stop(run)
         self._publish(handoff=handoff.describe(), retry_permitted=False)
-        with super().open(route, plan, markup_revision=markup_revision):
-            yield self
-            require(self._qualified is not None, "session.readiness_unproved")
+        try:
+            with super().open(route, plan, markup_revision=markup_revision):
+                yield self
+                require(self._qualified is not None, "session.readiness_unproved")
+        except BaseException:
+            self._close_history()
+            raise
+
+    def _close_history(self):
+        if self._history is not None:
+            self._history.close()
+
+    def fail(self, error, **kwargs):
+        self._close_history()
+        super().fail(error, **kwargs)
 
     def bind_observations(self, *, revision, stages, versions, context):
         require(len(stages) == 1, "session.observation_required")
-        self._sequence = super().bind_observations(revision=revision, stages=stages, versions=versions,
-                                                   context=dict(context, handoff=self.state["handoff"]))
-        return self._sequence
+        return super().bind_observations(revision=revision, stages=stages, versions=versions,
+                                         context=dict(context, handoff=self.state["handoff"]))
 
     def qualify(self, view):
         """Seal the final recognized frame while the exact surface is still leased."""
@@ -203,6 +214,12 @@ class SessionRun(WindowRun):
 
     def complete(self, *, plan, result, receipt, commit):
         """The caller atomically replaces application state under its existing exclusive client reservation."""
+        try:
+            self._commit(plan, result, receipt, commit)
+        finally:
+            self._close_history()
+
+    def _commit(self, plan, result, receipt, commit):
         self._settled()
         require(self._qualified is not None and self._qualified["step_id"] == self.last.step_id
                 and self.state["release"] == plan.release and self.state.get("transition") is None

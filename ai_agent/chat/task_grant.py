@@ -7,6 +7,7 @@ or conversation history. Domain preview/apply guards remain mandatory.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 import hashlib
 import json
@@ -16,6 +17,7 @@ from typing import Any, Mapping
 
 
 TASK_MODES = ("manual", "delegated")
+DEFAULT_TASK_MODE = "delegated"  # the person's own setting can still ask about every change
 
 
 def full_task_access(task_mode: str, permission_mode: str) -> bool:
@@ -41,7 +43,7 @@ DELEGATION_GUIDANCE = (
     "that live scope. With delegated and full_access the host "
     "authorizes all registered actions available in the current tool context unless the user disables them in settings, "
     "including Canvas deletion, locking and exact project Undo/Redo. Read fresh query/history references and revisions; "
-    "owner locks, source guards, Stop and action/time limits still apply. In this mode the host can "
+    "owner locks, source guards, Stop, expiry and any explicit action limit still apply. In this mode the host can "
     "authorize the exact published CV code revision within the live task without another human "
     "approval; use cv.review_pipeline_code after publication and before execution. "
     "The grant covers published owner tools only; it does not add arbitrary eval or shell access. "
@@ -51,7 +53,7 @@ DELEGATION_GUIDANCE = (
     "are not proof that the user's task is complete. Inspect actual outcomes and report remaining "
     "limitations. A failed run of your authored CV code is not by itself an external blocker: "
     "inspect the operation contract and execution trace, correct the failing source, publish and "
-    "review the new revision, then rerun within the task's action and time limits. Do not blindly "
+    "review the new revision, then rerun within the task's remaining limits. Do not blindly "
     "repeat actions with unknown effects or override cancellation, changed context or revoked authority. "
     "Recipe validation must reuse its frozen parameters on the validation input."
     " When reviewing changes with the user, if needed and available, call agent.request_user_input with concrete questions "
@@ -73,11 +75,23 @@ class DelegatedTaskGrant:
     allowed_actions: frozenset[str]
     mode: str = "delegated"
     permission_mode: str = "confirm"
-    max_actions: int = 64
+    max_actions: int | None = None
     duration_seconds: int = 3600
     created_at: float = field(default_factory=time.monotonic)
     receipts: dict[str, dict[str, Any]] = field(default_factory=dict)
     revoked_reason: str = ""
+    _blocked_by_digest: Counter[str] = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        if self.max_actions is None and not full_task_access(self.mode, self.permission_mode):
+            self.max_actions = 64
+        self._blocked_by_digest = Counter(
+            row["arguments_digest"] for row in self.receipts.values() if row["status"] == "blocked")
+
+    def tighten_limits(self, *, max_actions: int, duration_seconds: int) -> None:
+        """Apply the host's limits without extending this grant or resetting attempts."""
+        self.max_actions = max_actions if self.max_actions is None else min(self.max_actions, max_actions)
+        self.duration_seconds = min(self.duration_seconds, duration_seconds)
 
     def require(self, *, task_id: str, project_path: str, action_id: str,
                 kind: str, arguments: Mapping[str, Any]) -> str:
@@ -89,7 +103,7 @@ class DelegatedTaskGrant:
             raise ValueError("agent.delegation_expired")
         if kind not in self.allowed_actions:
             raise ValueError("agent.delegation_action_outside_scope")
-        if len(self.receipts) >= self.max_actions:
+        if self.max_actions is not None and len(self.receipts) >= self.max_actions:
             raise ValueError("agent.delegation_action_limit")
         digest = hashlib.sha256(json.dumps(
             {"kind": kind, "arguments": dict(arguments)}, sort_keys=True,
@@ -99,8 +113,7 @@ class DelegatedTaskGrant:
             # A callback replay must not repeat an effect, including one with an
             # unknown outcome. Reconciliation belongs to the owner.
             raise ValueError("agent.delegation_action_already_attempted")
-        if sum(row.get("arguments_digest") == digest and row.get("status") == "blocked"
-               for row in self.receipts.values()) >= 2:
+        if self._blocked_by_digest[digest] >= 2:
             raise ValueError("agent.delegation_repeated_blocker")
         return digest
 
@@ -109,8 +122,14 @@ class DelegatedTaskGrant:
                                     "status": "applying"}
 
     def finish_action(self, action_id: str, status: str, error_code: str = "") -> None:
-        self.receipts[action_id].update(status=status, error_code=error_code)
-        if status not in {"applied", "blocked"}:
+        receipt = self.receipts[action_id]
+        digest = receipt["arguments_digest"]
+        if receipt["status"] == "blocked":
+            self._blocked_by_digest[digest] -= 1
+        receipt.update(status=status, error_code=error_code)
+        if status == "blocked":
+            self._blocked_by_digest[digest] += 1
+        elif status != "applied":
             self.revoke("action_failed")
 
     def accept_saved_project(self, path: str) -> None:

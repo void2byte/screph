@@ -185,7 +185,6 @@ def test_input_emulation_tab_invalid_monitor_does_not_expand_target(
     tab.baud_edit = _SpinBox()
     tab.typing_slider = _Slider()
     tab.typing_preferences = SimpleNamespace(set_values=lambda _values: None)
-    tab.mouse_slider = _Slider()
     tab.avrdude_path_edit = _LineEdit()
     tab.hex_path_edit = _LineEdit()
     tab._last_valid_monitor_id = settings.ALL_MONITORS_ID
@@ -447,9 +446,11 @@ def test_drag_releases_mouse_button_when_movement_fails(monkeypatch):
     monkeypatch.setattr(device, "initialize", lambda: True)
     monkeypatch.setattr(device, "validate_target", lambda *_point: None)
     monkeypatch.setattr(device, "move_to", lambda *_point: None)
-    from screph_input.input_devices.motion import RecordedDragPath
+    from screph_input.input_devices.motion import RecordedDragPath, ScreenMotionPlan
+    monitor = (0, 0, 200, 200)
+    monkeypatch.setattr(device, "list_monitors", lambda: [{"id": "test", "rect": monitor}])
     monkeypatch.setattr(device, "prepare_drag_path",
-                        lambda x, y, _duration: RecordedDragPath((10, 10), (x, y), ()))
+                        lambda x, y, _duration: RecordedDragPath((10, 10), (x, y), ScreenMotionPlan((), (), (monitor,))))
     monkeypatch.setattr(device, "replay_drag_path", replay)
     monkeypatch.setattr(device, "get_cursor_position", lambda: (10, 10))
     monkeypatch.setattr(device, "mouse_down", lambda button: events.append(("down", button)))

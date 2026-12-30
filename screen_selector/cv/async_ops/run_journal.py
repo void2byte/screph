@@ -144,19 +144,19 @@ def _params(params: object) -> tuple[dict[str, Any], bool]:
     return recorded, recorded == original
 
 
-def _recipe(request: CVApplyRequest) -> tuple[dict[str, Any], frozenset[str]]:
-    pipeline = json.loads(request.pipeline_json or "{}")
-    graph = json.loads(request.method_flow_json or "{}")
+def recipe_snapshot(*, cv_mode: str, pipeline: Mapping, graph: Mapping, params: Mapping,
+                    recipe_hash: str = "") -> dict[str, Any]:
+    """Same bounded, code-free view for a submitted recipe and a read-only editor comparison."""
     operations = []
     complete = True
     for item in graph.get("nodes") or pipeline.get("steps") or ():
-        params, exact = _params(item.get("params"))
+        values, exact = _params(item.get("params"))
         complete = complete and exact
         kind = {"node_type": item.get("node_type"), "title": _plain_text(item.get("title"), 120)} if graph else {
             "type": item.get("type")}
         operations.append({"id": str(item.get("id") or ""), **kind,
-                           "enabled": item.get("enabled") is not False, "params": params})
-    recipe: dict[str, Any] = {"recipe_hash": request.execution_recipe_hash, "cv_mode": request.cv_app_mode}
+                           "enabled": item.get("enabled") is not False, "params": values})
+    recipe: dict[str, Any] = {"recipe_hash": recipe_hash, "cv_mode": cv_mode}
     if graph:
         recipe.update(
             execution_family=str(graph.get("execution_family") or ""),
@@ -167,13 +167,23 @@ def _recipe(request: CVApplyRequest) -> tuple[dict[str, Any], frozenset[str]]:
     elif pipeline:
         recipe["steps"] = operations
     else:
-        recipe["params"], complete = _params(json.loads(request.params_json or "{}"))
+        recipe["params"], complete = _params(params)
     if len(json.dumps(recipe, default=str)) > MAX_RECIPE_BYTES:
         complete = False
         recipe.pop("params", None)
         for item in operations:
             item.pop("params")
     recipe["complete"] = complete
+    return recipe
+
+
+def _recipe(request: CVApplyRequest) -> tuple[dict[str, Any], frozenset[str]]:
+    recipe = recipe_snapshot(
+        cv_mode=request.cv_app_mode, recipe_hash=request.execution_recipe_hash,
+        pipeline=json.loads(request.pipeline_json or "{}"), graph=json.loads(request.method_flow_json or "{}"),
+        params=json.loads(request.params_json or "{}"),
+    )
+    operations = recipe.get("nodes") or recipe.get("steps") or ()
     return recipe, frozenset(item["id"] for item in operations if item["id"])
 
 

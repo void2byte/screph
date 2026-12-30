@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from benchmarks.cv_quality.synthetic_pinhole import (
+from tools.benchmarks.cv_quality.synthetic_pinhole import (
     materialize_synthetic_pinhole_fixture,
 )
 from screen_selector.cv.quality import (

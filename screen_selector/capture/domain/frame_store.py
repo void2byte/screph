@@ -418,6 +418,7 @@ class CapturedFrameStore:
             try:
                 written_image = self._write(entry)
             except Exception as exc:
+                logger.error("Failed to save captured frame: %s path=%s", exc, entry.path)
                 error = QCoreApplication.translate(
                     "CaptureStorage", "Не удалось сохранить кадр: {error}",
                 ).format(error=exc)
@@ -428,7 +429,6 @@ class CapturedFrameStore:
                 entry.state = "failed" if error else "written"
                 entry.error = error
                 if error:
-                    logger.error("Capture storage failed: %s path=%s", error, entry.path)
                     if entry.generation == self._generation:
                         self._error = error
                         if not self._errors:

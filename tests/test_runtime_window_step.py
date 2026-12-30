@@ -17,6 +17,7 @@ from runtime.host_execution.ledger import Ledger
 from runtime.host_execution.owner import ExecutionNode
 from runtime.host_execution.protocol import Refused
 from runtime.host_execution.testing import connect, RecordingDrag
+from runtime.host_execution.window_focus import focus_window
 from runtime.host_execution.window_plan import CLICK, WindowAllowance, WindowOperation, WindowPlan
 from runtime.host_execution.window_step import check_assignment, manual_plan, run_window_step
 from runtime.program import clients
@@ -80,6 +81,16 @@ def fixture(tmp_path, monkeypatch, plan=PLAN, *, lost=False, label="server", dis
     monkeypatch.setattr(window_route, "open_window", open_session)
     run = WindowRun(tmp_path, placement, scenario="window-step", scope="observe" if not plan.operations else "step")
     return run, tape, device
+
+
+def test_refused_focus_releases_history_even_before_binding(tmp_path, monkeypatch):
+    run, tape, device = fixture(tmp_path, monkeypatch)
+    with run.open(None, PLAN, markup_revision=PLAN.revision):
+        with pytest.raises(Refused, match="window.assignment_changed"):
+            focus_window(run, revision="other", versions={"v": 1}, check_frame=lambda frame: True)
+    archive = (run.directory / "history.sqlite3").rename(tmp_path / "refused.sqlite3")
+    assert HistoryView.open(archive).events()["head"] == 0
+    assert not tape.frames and not device.calls
 
 
 @pytest.mark.parametrize(("label", "action", "lost"), [("server", "click", True), ("client", "scroll", False)])

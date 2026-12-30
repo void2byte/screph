@@ -23,6 +23,7 @@ from ..engine import (
 )
 from .compiler import CompiledGraphPlan, compile_graph_spec
 from .execution_scope import collect_dependency_ids
+from .control_contracts import CONDITIONAL_KINDS
 from .models import (
     GraphEdgeSpec,
     GraphNodeRole,
@@ -40,6 +41,7 @@ class MethodFlowRuntimeSupport:
     compatible: bool = True
     executable: bool = True
     requires_point_prompt: bool = False
+    conditional_point_prompt: bool = False
     has_point_prompt: bool = False
     issues: List[str] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
@@ -68,6 +70,7 @@ def _analyze_method_flow_runtime_with_plan(
     plan: CompiledGraphPlan,
     *,
     frame: Optional[CVFrame] = None,
+    target_ids: tuple[str, ...] | None = None,
 ) -> MethodFlowRuntimeSupport:
     point_prompt = frame.get_point_prompt() if frame is not None else None
     support = MethodFlowRuntimeSupport(
@@ -84,7 +87,7 @@ def _analyze_method_flow_runtime_with_plan(
         return support
 
     required_ids = collect_dependency_ids(
-        (plan.output_binding.result_node_id, plan.output_binding.preview_node_id),
+        target_ids if target_ids is not None else (plan.output_binding.result_node_id, plan.output_binding.preview_node_id),
         plan.edges,
     )
     nodes_by_id = {
@@ -92,17 +95,20 @@ def _analyze_method_flow_runtime_with_plan(
         for node in plan.nodes
         if node.node_id in required_ids
     }
-    outgoing_edges = {
-        node_id: []
-        for node_id in nodes_by_id
-    }
-    for edge in plan.edges:
-        if edge.target_node_id not in required_ids:
-            continue
-        outgoing_edges.setdefault(
-            str(edge.source_node_id or ""),
-            [],
-        ).append(edge)
+    if any(node.node_type == "source_point_prompt" for node in nodes_by_id.values()):
+        unconditional = collect_dependency_ids(
+            target_ids if target_ids is not None else (plan.output_binding.result_node_id,),
+            (edge for edge in plan.edges if edge.target_node_id in nodes_by_id and (
+                nodes_by_id[edge.target_node_id].node_type not in CONDITIONAL_KINDS
+                or edge.target_port_key == "condition"
+            )),
+        )
+        for node in nodes_by_id.values():
+            if node.node_type == "source_point_prompt":
+                if node.id in unconditional:
+                    support.requires_point_prompt = True
+                else:
+                    support.conditional_point_prompt = True
 
     result_output_nodes = [
         node for node in nodes_by_id.values() if str(node.node_type or "") == "result_output"
@@ -112,18 +118,9 @@ def _analyze_method_flow_runtime_with_plan(
             support.issues.append(
                 f'{node.title}: {str(node.runtime_note or "Node is not executable in processing-graph runtime.")}'
             )
-        if str(node.node_type or "") == "source_point_prompt":
-            if outgoing_edges.get(node.node_id):
-                support.requires_point_prompt = True
-                if point_prompt is None:
-                    message = (
-                        "Processing graph uses source_point_prompt and requires a click/point prompt at runtime."
-                    )
-                    if frame is None:
-                        support.warnings.append(message)
-                    else:
-                        support.issues.append(message)
-
+    if target_ids is not None:
+        support.executable = not support.issues
+        return support
     if not result_output_nodes:
         support.issues.append(
             QCoreApplication.translate(
@@ -317,6 +314,7 @@ def _payload_has_visible_result(payload: Dict[str, Any] | None) -> bool:
             payload.get("values") is not None,
             payload.get("text") is not None,
             payload.get("preview") is not None,
+            payload.get("transform") is not None,
         )
     )
 

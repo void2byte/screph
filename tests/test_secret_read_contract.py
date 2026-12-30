@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-import secrets_config
+from utils import secrets_config
 from llm.core.profiles import read_profile_secret
 from utils.secret_types import SecretBackendError, SecretReadResult, SecretReadStatus
 from voice_control import runtime_settings

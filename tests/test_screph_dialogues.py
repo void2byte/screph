@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from PIL import Image
 import pytest
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QApplication, QLabel, QPlainTextEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QLabel, QPlainTextEdit, QVBoxLayout, QWidget
 
 from ai_agent.chat.contracts import AgentChatRequest
 from ai_agent.chat.workspace_store import AgentWorkspaceStore
@@ -37,6 +37,10 @@ def picture(color="red"):
 class Settings(dict):
     def get_setting(self, name, default=None, **_values):
         return self.get(name, default)
+
+    def set_setting(self, name, value, **_values):
+        self[name] = value
+        return True
 
 
 class Transcript(QWidget):
@@ -124,13 +128,13 @@ class Window(QWidget):
 
 
 @pytest.fixture
-def program(tmp_path, monkeypatch):
-    app = QApplication.instance() or QApplication([])
+def program(tmp_path, monkeypatch, qapp, qtbot):
     settings = Settings({"ai_agent.enabled": True, "ai_agent.agent.default_backend": "custom",
                          "ai_agent.context.allow_images": True,
                          "ai_agent.context.default_payload_mode": "text_with_images"})
     monkeypatch.setattr(module, "model_access", lambda *_: ModelAccess(READY, ""))
     windows, selector = [], QWidget()
+    qtbot.addWidget(selector)
     selector.settings_manager, selector.ai_agent_workspace = settings, None
     selector.show()
     monkeypatch.setattr(module, "conversation_coordinator", lambda: SimpleNamespace(windows=lambda: windows))
@@ -139,6 +143,7 @@ def program(tmp_path, monkeypatch):
 
     def window(name, words="", **values):
         windows.append(made := Window(tmp_path / "dialogues", settings, name, **values))
+        qtbot.addWidget(made)
         if words:
             made.store.append_message(role="user", content=words)
             made._refresh_transcript_view()
@@ -170,7 +175,7 @@ def program(tmp_path, monkeypatch):
         deadline = time.monotonic() + 120
         while not condition():
             assert time.monotonic() < deadline
-            app.processEvents()
+            qapp.processEvents()
             time.sleep(0.005)
 
     def rows():
@@ -187,8 +192,10 @@ def program(tmp_path, monkeypatch):
     yield SimpleNamespace(messages=messages, service=service, settings=settings, window=window, windows=windows,
                           selector=selector, rows=rows, send=send, shown=shown)
     service.close()
-    for made in (*windows, selector):
-        made.close()
+    # Closing a QWidget alone only hides it. Release its queue and let qtbot
+    # dispose of the dialogue and its timers while the test still owns them.
+    for made in windows:
+        made.queued_messages.leave()
 
 
 def written(window, text):

@@ -145,7 +145,24 @@ def install_selector_agent_shortcut(main_window: Any) -> QShortcut:
     return shortcut
 
 
+def install_selector_agent_places(main_window: Any) -> None:
+    """After the Canvas, the timeline and the project history of the window exist."""
+    from .agent_place_view import AgentPlaceView
+    from .agent_places import AgentPlaces
+    from .agent_region_review import AgentRegionReview
+
+    capture = main_window.screen_capture_widget
+    main_window.agent_places = AgentPlaces(main_window)
+    main_window.agent_place_view = AgentPlaceView(
+        main_window, main_window.agent_places, capture.get_timeline_presentation_host())
+    capture.timeline_presentation_host_changed.connect(main_window.agent_place_view.bind_timeline)
+    main_window.agent_region_review = AgentRegionReview(main_window)
+
+
 def apply_selector_agent_settings(main_window: Any) -> None:
+    places = getattr(main_window, "agent_places", None)
+    if places is not None:
+        places.apply_settings()
     workspace = getattr(main_window, "ai_agent_workspace", None)
     cv_controls = getattr(getattr(main_window, "cv_panel_widget", None), "processing_agent_controls", None)
     if cv_controls is not None:

@@ -97,12 +97,21 @@ class CodeInteractionManager:
         return self._backend
 
     def get_backend(self) -> Optional[CodeInteractionBase]:
+        return self._resolve_backend()[1]
+
+    def _resolve_backend(self) -> tuple[str, Optional[CodeInteractionBase]]:
         if hasattr(self.settings_manager, "reload_if_changed"):
             self.settings_manager.reload_if_changed()
-        raw_mode = load_code_mode(
-            self.settings_manager,
-            context="CodeInteractionManager",
-        )
+        try:
+            raw_mode = load_code_mode(
+                self.settings_manager,
+                context="CodeInteractionManager",
+                raise_on_error=True,
+            )
+        except Exception:
+            # The settings boundary reported the failure. Keep the current
+            # backend for recovery without dispatching to an unconfirmed target.
+            return "", None
         normalized_mode = self._normalize_code_mode(raw_mode)
         
         logger.debug(
@@ -145,19 +154,13 @@ class CodeInteractionManager:
                         "CodeInteractionManager: no backend created for mode='%s'",
                         normalized_mode,
                     )
-        return current
+        return normalized_mode, current
 
     def get_display_name(self) -> str:
-        backend = self.get_backend()
+        mode, backend = self._resolve_backend()
         if backend and backend.display_name:
             return backend.display_name
-        mode = self._normalize_code_mode(
-            load_code_mode(
-                self.settings_manager,
-                context="CodeInteractionManager",
-            )
-        )
-        return str(mode or "pearai")
+        return mode
 
 
 def create_backend(

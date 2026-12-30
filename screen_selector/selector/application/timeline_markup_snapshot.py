@@ -1,7 +1,9 @@
 """A snapshot of the markup of each image for the timeline previews.
 
 Read-only and plain data: boxes ``(kind, left, top, right, bottom)`` in
-pixels of the image, kind ``element``, ``feature`` or ``point``. A subject
+pixels of the image, kind ``element``, ``feature`` or ``point``, and an empty
+``unreviewed`` box at the corner of a frame which an agent has made and nobody
+has looked at yet. A subject
 belongs to an image by its authored ``geometry_source_frame_ref``, the same
 identity the frame filter, the frame highlight and the crop view use.
 The timeline paints these boxes into its cached previews; it never reads the
@@ -14,6 +16,7 @@ from collections.abc import Mapping
 
 from screen_selector.capture.domain.temporal_identity import TimelineMappingService
 
+from .agent_region_review import awaits_review
 from .authoring.frame_scope import parse_source_frame_ref
 from .markup_crop_view import frame_refs_by_index, subject_bounds
 
@@ -28,6 +31,9 @@ def _boxes(subject, kind: str) -> list[MarkupBox]:
     for left, top, right, bottom in subject_bounds(subject):
         shape = "point" if right - left <= 1 and bottom - top <= 1 else kind
         result.append((shape, float(left), float(top), float(right), float(bottom)))
+    if result and awaits_review(subject):
+        _shape, _left, top, right, _bottom = result[0]
+        result.append(("unreviewed", right, top, right, top))
     return result
 
 

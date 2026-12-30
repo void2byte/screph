@@ -52,7 +52,7 @@ def _read(settings, backend: BackendDescriptor, source: str, profile_id: str, ro
         return _account_access(settings)
     profiles = LLMProfileService(settings)
     try:
-        profile = profiles.resolve_profile(profile_id=profile_id, feature=role)
+        profile, model_id = profiles.resolve_profile_and_model(profile_id=profile_id, feature=role)
     except LLMNotConfiguredError:
         if profile_id or profiles.get_role_profile_id(role):
             text = translate("ScrephAgentGroup",
@@ -67,7 +67,7 @@ def _read(settings, backend: BackendDescriptor, source: str, profile_id: str, ro
                 "Для агента выбрано подключение ChatGPT, а OpenHands работает только с ключом API."))
         return _account_access(settings)
     state = REFUSED
-    if profile.kind == "direct" and not direct_profile_requires_key(profile):
+    if profile.kind == "direct" and not direct_profile_requires_key(profile, model_id):
         state, text = READY, translate("ScrephAgentGroup", "Подключение «{name}»: ключ не нужен.")
     elif profile.kind == "proxy" and not profile.api_base:
         text = translate("ScrephAgentGroup", "Подключение «{name}»: адрес сервера не задан.")
@@ -89,12 +89,13 @@ def _account_access(settings) -> ModelAccess:
     state = service.snapshot
     if service.runtime_error == "runtime_disabled":
         text = translate("ScrephAgentGroup",
-                         "Для аккаунта ChatGPT нужен Codex, а он отключён в разделе «Компоненты и среды».")
+                         "Компонент Codex для аккаунта ChatGPT отключён в разделе «Компоненты и среды».")
     elif service.runtime_error in {"runtime_incompatible", "unsupported_platform"}:
         text = translate("ScrephAgentGroup",
-                         "Для аккаунта ChatGPT нужен Codex, а выбранный не подходит для этого компьютера.")
+                         "Компонент Codex для аккаунта ChatGPT не подходит для этого компьютера.")
     elif service.runtime_error or not state.authenticated and not Path(service.executable).is_file():
-        text = translate("ScrephAgentGroup", "Для аккаунта ChatGPT нужен Codex, а он не установлен.")
+        # The application Codex of the person is another copy: the agents of Screph do not run in it.
+        text = translate("ScrephAgentGroup", "Компонент Codex для аккаунта ChatGPT не установлен.")
     elif state.authenticated:
         text = translate("ScrephAgentGroup", "Вход в ChatGPT выполнен: {email}.").format(email=state.email)
         return ModelAccess(READY, text, account=True)

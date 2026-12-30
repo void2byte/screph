@@ -1,5 +1,7 @@
 import re
+from dataclasses import replace
 
+import pytest
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QColor, QPalette, QTextCursor
 from PySide6.QtTest import QTest
@@ -133,6 +135,86 @@ def test_token_burst_is_coalesced_without_losing_latest_text(qtbot):
         view.set_streaming_text(f"Latest token {index}")
     qtbot.waitUntil(lambda: "Latest token 49" in view.toPlainText())
     assert changes.count() < 10
+
+
+@pytest.mark.parametrize("stream_id", ["__stream__", "reply"])
+def test_stream_replaces_only_the_last_message_and_reparses_its_markdown(qtbot, qapp, monkeypatch, stream_id):
+    view, reference = ChatTranscriptView(), ChatTranscriptView()
+    qtbot.addWidget(view)
+    qtbot.addWidget(reference)
+    step = TranscriptMessage("step", "assistant", "Agent", "Earlier details")
+    history = [TranscriptMessage("u", "user", "User", "Question 🐈"),
+               TranscriptMessage("a", "assistant", "Agent", "Earlier answer", activity=(step,))]
+    view.set_messages(history)
+    view.show()
+    qtbot.waitExposed(view)
+    view.open_search()
+    view.search_bar.query.setText("answer")
+    selected = view.textCursor().selectionStart()
+    end_of_history = view.document().characterCount() - 1
+    edits, rebuilds = [], []
+    view.document().contentsChange.connect(lambda start, *_: edits.append(start))
+    set_html = view.setHtml
+
+    def count_rebuild(html):
+        rebuilds.append(len(html))
+        set_html(html)
+
+    monkeypatch.setattr(view, "setHtml", count_rebuild)
+    answer = TranscriptMessage(stream_id, "assistant", "Agent", "**answer")
+
+    def update(message):
+        if stream_id == "__stream__":
+            view.set_streaming_text(message.content, message.label)
+        else:
+            view.set_messages([*history, message], streaming=True)
+
+    update(answer)
+    qtbot.waitUntil(lambda: "**answer" in view.toPlainText())
+    answer = replace(answer, content="**answer** [web](https://example.org)\n\n| a | b |\n|---|---|\n| 1 | 2 |")
+    update(answer)
+    qtbot.waitUntil(lambda: "web" in view.toPlainText())
+    reference.set_messages([*history, answer])
+    assert view.toHtml() == reference.toHtml()
+    assert view.search_bar.counter.text() == "1/2" and len(view.extraSelections()) == 2
+    assert view.textCursor().selectionStart() == selected and view.textCursor().selectedText() == "answer"
+    view.anchorClicked.emit(QUrl(f"screph-chat:copy/{stream_id}"))
+    assert qapp.clipboard().text() == answer.content
+    assert 'href="https://example.org"' in view.toHtml()
+
+    view.setTextCursor(view.document().find("web"))
+    answer = replace(answer, content=answer.content + "\n\nFinished")
+    update(answer)
+    qtbot.waitUntil(lambda: "Finished" in view.toPlainText())
+    assert view.textCursor().selectedText() == "web"
+    assert edits and min(edits) >= end_of_history and not rebuilds
+    view.anchorClicked.emit(QUrl("screph-chat:activity/a"))
+    assert rebuilds and "Earlier details" in view.toPlainText()
+    assert view.toPlainText().count("Finished") == 1
+    rebuilds.clear()
+    view.setTextCursor(view.document().find("web"))
+    update(replace(answer, content="Short reply"))
+    qtbot.waitUntil(lambda: "Short reply" in view.toPlainText())
+    assert not rebuilds and "Earlier details" in view.toPlainText()
+    assert not view.textCursor().hasSelection() and view.search_bar.counter.text() == "1/1"
+
+
+def test_stream_rebuilds_changed_history_and_finishes_before_the_timer(qtbot):
+    view = ChatTranscriptView()
+    qtbot.addWidget(view)
+    first = TranscriptMessage("q", "user", "User", "First")
+    reply = TranscriptMessage("a", "assistant", "Agent", "Partial")
+    view.set_messages([first, reply])
+    view.set_messages([first, replace(reply, content="Extended")], streaming=True)
+    qtbot.waitUntil(lambda: "Extended" in view.toPlainText())
+    changed = replace(first, content="Revised question")
+    view.set_messages([changed, replace(reply, content="Almost")], streaming=True)
+    qtbot.waitUntil(lambda: "Almost" in view.toPlainText())
+    assert "Revised question" in view.toPlainText() and "First" not in view.toPlainText()
+    final = [changed, replace(reply, content="Complete answer")]
+    view.set_messages(final, streaming=True)
+    view.set_messages(final)
+    assert view.toPlainText().count("Complete answer") == 1 and "Almost" not in view.toPlainText()
 
 
 def test_follow_latest_survives_layout_growth_resize_and_manual_scroll(qtbot, qapp):

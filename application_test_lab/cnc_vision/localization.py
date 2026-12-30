@@ -16,7 +16,7 @@ def locales(values):
 
 def configure(ex):
     """Use the existing translation owner; restore its language without persisting."""
-    from translation_manager import get_translation_manager
+    from i18n.translation_manager import get_translation_manager
     ui, speech = locales(ex.parameters)
     manager = get_translation_manager()
     original = manager.get_current_language()

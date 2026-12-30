@@ -20,6 +20,7 @@ from ai_agent.ui.workspace import AgentWorkspaceWindow
 from llm.core.connections import LLMConnectionService
 from screph_storage import archive
 from screph_storage.policy import StoragePolicy
+from tests.dialogue_list_support import click_dialogue, selected, shown_rows, unfold
 from tests.test_ai_agent_chat_session_runtime import _FakeSettingsManager
 
 
@@ -90,16 +91,6 @@ def archive_old(root):
     assert receipt["status"] == "done" and not receipt["issues"], receipt
 
 
-def click(panel, identity, qtbot):
-    item = next(panel.entries.item(index) for index in range(panel.entries.count())
-                if panel.entries.item(index).data(Qt.ItemDataRole.UserRole) == identity)
-    panel.entries.scrollToItem(item)
-    # The history queues the selection until the click has left the old list item.
-    with qtbot.waitSignal(panel.conversation_selected, check_params_cb=lambda code: code == identity):
-        qtbot.mouseClick(panel.entries.viewport(), Qt.MouseButton.LeftButton,
-                         pos=panel.entries.visualItemRect(item).center())
-
-
 @pytest.fixture
 def with_archive(root, open_window):
     """A window over one archived dialogue."""
@@ -115,25 +106,24 @@ def test_archived_dialogue_stays_in_history_and_opens_by_a_click(root, with_arch
     window = with_archive
     row = next(row for row in window.views.history_panel._rows if row["id"] == "old")
     assert row["title"] == "Настрой порог" and row["subtitle"] == "Screph · в архиве"
-    window.views.history_panel.search.setText("в архиве")
-    assert window.views.history_panel.entries.count() == 1
-    window.views.history_panel.search.clear()
-    entries = window.views.history_panel.entries
-    shown = [entries.item(index) for index in range(entries.count())]
-    entries.setCurrentRow(next(index for index, item in enumerate(shown) if item is not entries.currentItem()))
-    window.conversations.refresh()  # the same rows: nothing is rebuilt, the selection returns to the open dialogue
-    assert [entries.item(index) for index in range(entries.count())] == shown
-    assert entries.currentItem().data(Qt.ItemDataRole.UserRole) == window.store.session_id
-    panel = window.views.history_panel
-    panel.archive_button.click()
-    assert entries.count() == 1 and entries.item(0).data(Qt.ItemDataRole.UserRole) == "old"
+    panel, here = window.views.history_panel, f"screph:{window.store.session_id}"
+    assert list(shown_rows(panel)) == [here]  # the archive is closed until the person asks for it
+    unfold(panel, "Архив", qtbot)
+    shown = dict(panel.list._items)
+    assert list(shown) == [here, "screph:old"]
+    window.conversations.refresh()  # the same rows: nothing is rebuilt
+    assert panel.list._items == shown and selected(panel) == here
+    panel.search_button.click()
+    panel.search.setText("в архиве")
+    assert list(shown_rows(panel)) == ["screph:old"]
     panel.search.setText("ответ настрой")
-    qtbot.waitUntil(lambda: entries.count() == 1 and "Ответ" in entries.item(0).text(), timeout=10000)
-    assert not (root / "old").exists() and panel.details.isHidden()
-    panel.details_button.click()
-    qtbot.waitUntil(lambda: "В архиве" in panel.details.toPlainText(), timeout=10000)
+    qtbot.waitUntil(lambda: "Ответ" in shown_rows(panel).get("screph:old", ""), timeout=10000)
+    assert not (root / "old").exists()
+    panel.support.show()
+    assert "В архиве" in panel.support.records.toPlainText()
+    panel.support.hide()
     first = window.store
-    click(window.views.history_panel, "old", qtbot)
+    click_dialogue(panel, "screph:old", qtbot)
     # The window works while the dialogue is unpacked in a worker thread.
     assert window.store is first and "возвращается из архива" in window.views.status_label.text()
     qtbot.waitUntil(lambda: window.store.session_id == "old", timeout=30000)
@@ -155,6 +145,7 @@ def test_slow_search_cannot_replace_a_new_query_and_uses_no_gui_thread(root, ope
     window = open_window(first)
     window.show()
     panel = window.views.history_panel
+    panel.search_button.click()
     entered, release = threading.Event(), threading.Event()
     real_search = dialogue_history.search_history
     main_thread = threading.get_ident()
@@ -173,15 +164,15 @@ def test_slow_search_cannot_replace_a_new_query_and_uses_no_gui_thread(root, ope
         qtbot.keyClick(panel.search, Qt.Key.Key_Return)
         qtbot.waitUntil(entered.is_set, timeout=10000)
         panel.search.setText("уникальный")
-        assert panel.entries.count() == 0
+        assert not shown_rows(panel) and panel.list.status.text() == "Ищем в сообщениях…"
     finally:
         release.set()
-    qtbot.waitUntil(lambda: panel.entries.count() == 1, timeout=10000)
-    item = panel.entries.item(0)
-    assert item.data(Qt.ItemDataRole.UserRole) == "second" and item.text().endswith("…Уникальный результат")
+    qtbot.waitUntil(lambda: bool(shown_rows(panel)), timeout=10000)
+    (key, text), = shown_rows(panel).items()
+    assert key == "screph:second" and text.endswith("…Уникальный результат") and panel.list.status.isHidden()
     assert window.store is first
-    panel.search.clear()
-    assert panel.entries.count() == 2
+    qtbot.keyClick(panel.search, Qt.Key.Key_Escape)
+    assert panel.search.isHidden() and len(shown_rows(panel)) == 2
 
 
 @pytest.mark.parametrize("damage, text", [("damaged", "повреждён"), ("conflict", "другая папка"), ("disk", "не хватает места")])
@@ -204,7 +195,8 @@ def test_a_dialogue_that_cannot_return_says_why_and_the_window_stays(root, with_
 
         monkeypatch.setattr(archive, "_extract", full)
     first = window.store
-    click(window.views.history_panel, "old", qtbot)
+    unfold(window.views.history_panel, "Архив", qtbot)
+    click_dialogue(window.views.history_panel, "screph:old", qtbot)
     qtbot.waitUntil(lambda: text in window.views.status_label.text(), timeout=30000)
     assert window.store is first and path.is_file()
 
@@ -216,8 +208,9 @@ def test_another_choice_wins_over_a_slow_return(root, with_archive, qtbot, monke
     release = threading.Event()
     restore = archive.restore
     monkeypatch.setattr(archive, "restore", lambda *args, **kwargs: (release.wait(30), restore(*args, **kwargs))[1])
-    click(window.views.history_panel, "old", qtbot)
-    click(window.views.history_panel, "other", qtbot)
+    unfold(window.views.history_panel, "Архив", qtbot)
+    click_dialogue(window.views.history_panel, "screph:old", qtbot)
+    click_dialogue(window.views.history_panel, "screph:other", qtbot)
     assert window.store.session_id == "other"
     release.set()
     qtbot.waitUntil(lambda: not window.conversations._return_job.is_running, timeout=30000)

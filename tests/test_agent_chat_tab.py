@@ -101,6 +101,29 @@ def test_an_object_of_a_menu_goes_to_the_chat_which_the_person_sees(desk):
     assert listed(desk.chat) == ["1: Рамка «Вход»", "2: Рамка «Выход»"]
 
 
+def test_an_attached_object_takes_back_the_refusal_and_nothing_else(desk, monkeypatch):
+    chat = desk.chat
+    line, picker = chat.views.status_label, desk.main._feedback_binding.workspace.picker
+    seen = picker.capture_current
+
+    def refuse(*_args, **_options):
+        raise ValueError("nothing is selected")
+
+    monkeypatch.setattr(picker, "capture_current", refuse)
+    desk.message("a")
+    assert line.text().startswith("Приложить не удалось") and not chat.attachments.filled
+    monkeypatch.setattr(picker, "capture_current", seen)
+    desk.message("a")
+    assert listed(chat) == ["1: Рамка «Вход»"] and not line.text()
+
+    monkeypatch.setattr(picker, "capture_current", refuse)
+    desk.message("b")
+    chat.views.say("Сообщение не отправлено")
+    monkeypatch.setattr(picker, "capture_current", seen)
+    desk.message("b")
+    assert len(listed(chat)) == 2 and line.text() == "Сообщение не отправлено"
+
+
 @pytest.fixture
 def connected(desk, monkeypatch):
     """An agent which has no dialogue yet is the only one in the list, and the chat is closed."""
@@ -249,3 +272,56 @@ def test_the_chat_does_not_widen_the_selector(desk):
     desk.tabs.show_information()
     assert with_chat == (desk.main.minimumSizeHint().width(), desk.dock.minimumSizeHint().width())
     assert desk.chat.minimumSizeHint().width() <= 320  # the font of a run without a screen is wider
+
+
+@pytest.fixture
+def two_agents(desk, monkeypatch):
+    """Two dialogues of this project, their agents are on the line."""
+    from ai_agent.conversations.service import conversation_service
+
+    service, messages = conversation_service(), agent_messages.agent_messages()
+    monkeypatch.setattr(messages, "refresh", lambda **_options: None)
+    agents = []
+    for session, name, chat in (("a" * 32, "claude-code", "Разметка меню"), ("b" * 32, "codex-mcp-client", "")):
+        code = service.create(session=session, agent=name)
+        service.send(code, "Проверь рамку")
+        agents.append(agent_messages.MessageRecipient(
+            code, session, "Claude Code" if chat else "Codex", chat or "Проверь рамку", "", False, state="free",
+            chat_name=chat, store_session=service.session_id(code)))
+    monkeypatch.setattr(messages, "rows", tuple(agents))
+    monkeypatch.setattr(messages, "connected", tuple(agents))
+    roster = agent_roster.agent_roster()
+    roster._refresh()
+    return SimpleNamespace(agents=agents, roster=roster)
+
+
+def test_the_panel_comes_to_the_dialogue_of_the_agent_once(desk, two_agents):
+    first, second = two_agents.agents
+    chat = desk.chat
+    agent = SimpleNamespace(key="", changed=SimpleNamespace(connect=lambda _slot: None))
+    desk.tab.follow_agent(agent)
+    own = chat.conversations.shown
+    chat.views.task_edit.setPlainText("Своё")
+    agent.key = f"agent:{first.conversation_id}"
+    desk.tab._show_agent()
+    assert chat.conversations.shown == own  # not in the middle of a message
+    chat.views.task_edit.clear()
+    desk.tab._show_agent()
+    assert chat.conversations.shown == (first.store_session, first.conversation_id)
+    chat.conversations.open(second.store_session)
+    desk.tab._show_agent()
+    assert chat.conversations.shown[1] == second.conversation_id  # the person's own choice
+
+
+def test_tabs_stand_for_the_agents_which_are_here(desk, two_agents, qtbot):
+    first, second = two_agents.agents
+    tabs, chat = desk.chat.agent_tabs, desk.chat
+    chat.conversations.open(first.store_session)
+    tabs.refresh()
+    assert tabs.isVisible() and [tabs.tabText(index) for index in range(tabs.count())] == ["Разметка меню", "Codex"]
+    assert tabs.currentIndex() == 0 and "Claude Code" in tabs.tabToolTip(0)
+    qtbot.mouseClick(tabs, Qt.MouseButton.LeftButton, pos=tabs.tabRect(1).center())
+    qtbot.waitUntil(lambda: chat.conversations.shown[1] == second.conversation_id)
+    two_agents.roster.rows = tuple(row for row in two_agents.roster.rows if row.key.endswith(second.conversation_id))
+    tabs.refresh()
+    assert tabs.isHidden()  # one agent needs no tabs

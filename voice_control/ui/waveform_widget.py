@@ -2,9 +2,7 @@ from collections import deque
 
 from PySide6.QtWidgets import QWidget, QVBoxLayout
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QLinearGradient, QBrush, QPen, QColor
 import numpy as np
-import pyqtgraph as pg
 
 
 class WaveformSpectrumWidget(QWidget):
@@ -44,6 +42,8 @@ class WaveformSpectrumWidget(QWidget):
         - background_transparent: Transparent background
         - gain: Amplitude gain to increase sensitivity
         """
+        import pyqtgraph as pg
+
         super().__init__(parent)
         self.sample_rate = sample_rate
         self.chunk_size = chunk_size
@@ -59,8 +59,9 @@ class WaveformSpectrumWidget(QWidget):
         self._sample_chunks = deque(maxlen=self.tail_chunks)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        pg.setConfigOptions(antialias=True, background=None)
-        self.wave = pg.PlotWidget(parent=self)
+        self.wave = pg.PlotWidget(
+            parent=self, background=None if background_transparent else "default"
+        )
         if background_transparent:
             self.wave.setAttribute(Qt.WA_TranslucentBackground, True)
             self.wave.setAutoFillBackground(False)
@@ -86,7 +87,7 @@ class WaveformSpectrumWidget(QWidget):
         except Exception:
             pass
         self.wave_curve = self.wave.plot(
-            pen=pg.mkPen(color=pen_color, width=self._pen_width)
+            pen=pg.mkPen(color=pen_color, width=self._pen_width), antialias=True
         )
         layout.addWidget(self.wave)
         self.timer = QTimer(self)

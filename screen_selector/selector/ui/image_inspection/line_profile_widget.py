@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pyqtgraph as pg
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -97,6 +96,28 @@ class LineProfileWidget(QWidget):
         controls.setColumnStretch(1, 1)
         root.addLayout(controls)
 
+        self.plot = None
+        self.profile_button.toggled.connect(self.profile_mode_toggled.emit)
+        self.measurement_combo.currentIndexChanged.connect(
+            self._emit_measurement_selection
+        )
+        self.delete_button.clicked.connect(self.delete_requested.emit)
+        self.undo_button.clicked.connect(self.undo_requested.emit)
+        self.redo_button.clicked.connect(self.redo_requested.emit)
+        self.copy_button.clicked.connect(self.copy_requested.emit)
+        self.export_button.clicked.connect(self._choose_export_path)
+        self._measurements: tuple[LineMeasurement, ...] = ()
+        self._selected_measurement_id = ""
+        self._profile: LineProfile | None = None
+        self.retranslate_ui()
+        self.set_undo_state(False, False)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if self.plot is not None:
+            return
+        import pyqtgraph as pg
+
         self.plot = pg.PlotWidget(self)
         self.plot.setBackground(None)
         self.plot.showGrid(x=True, y=True, alpha=0.25)
@@ -122,23 +143,13 @@ class LineProfileWidget(QWidget):
             ),
             name="Y",
         )
-        root.addWidget(self.plot, 1)
+        self.layout().addWidget(self.plot, 1)
+        self._translate_axes()
+        self._update_curves()
 
-        self.profile_button.toggled.connect(self.profile_mode_toggled.emit)
-        self.measurement_combo.currentIndexChanged.connect(
-            self._emit_measurement_selection
-        )
-        self.delete_button.clicked.connect(self.delete_requested.emit)
-        self.undo_button.clicked.connect(self.undo_requested.emit)
-        self.redo_button.clicked.connect(self.redo_requested.emit)
-        self.copy_button.clicked.connect(self.copy_requested.emit)
-        self.export_button.clicked.connect(self._choose_export_path)
-        self._measurements: tuple[LineMeasurement, ...] = ()
-        self._selected_measurement_id = ""
-        self._profile: LineProfile | None = None
-        self.retranslate_ui()
-        self.set_profile(None)
-        self.set_undo_state(False, False)
+    def _translate_axes(self) -> None:
+        self.plot.setLabel("bottom", self.tr("Расстояние"), units="px")
+        self.plot.setLabel("left", self.tr("Значение"))
 
     def retranslate_ui(self) -> None:
         self.title_label.setText(self.tr("Профиль линии"))
@@ -173,8 +184,8 @@ class LineProfileWidget(QWidget):
         self.export_button.setAccessibleName(
             self.tr("Экспортировать профиль в CSV")
         )
-        self.plot.setLabel("bottom", self.tr("Расстояние"), units="px")
-        self.plot.setLabel("left", self.tr("Значение"))
+        if self.plot is not None:
+            self._translate_axes()
         self.set_measurements(
             self._measurements,
             self._selected_measurement_id,
@@ -186,29 +197,31 @@ class LineProfileWidget(QWidget):
         available = profile is not None and profile.available
         self.copy_button.setEnabled(available)
         self.export_button.setEnabled(available)
+        if self.plot is not None:
+            self._update_curves()
         if not available:
-            for curve in (
-                self.red_curve,
-                self.green_curve,
-                self.blue_curve,
-                self.luma_curve,
-            ):
-                curve.setData([], [])
             self.status_label.setText(self.tr("Профиль не выбран"))
             self.status_label.setToolTip(
                 self.tr("Проведите линию по изображению на холсте")
             )
+            return
+        self.status_label.setText(
+            self.tr("Отсчётов: %n", "", int(profile.sample_count))
+            + f" · {sampled_layer_text(profile.sampled_layer)}"
+        )
+        self.status_label.setToolTip(sampled_layer_tooltip(profile.sampled_layer))
+
+    def _update_curves(self) -> None:
+        profile = self._profile
+        if profile is None or not profile.available:
+            for curve in (self.red_curve, self.green_curve, self.blue_curve, self.luma_curve):
+                curve.setData([], [])
             return
         distance = profile.distance
         self.red_curve.setData(distance, profile.red, name="R")
         self.green_curve.setData(distance, profile.green, name="G")
         self.blue_curve.setData(distance, profile.blue, name="B")
         self.luma_curve.setData(distance, profile.luminance, name="Y")
-        self.status_label.setText(
-            self.tr("Отсчётов: %n", "", int(profile.sample_count))
-            + f" · {sampled_layer_text(profile.sampled_layer)}"
-        )
-        self.status_label.setToolTip(sampled_layer_tooltip(profile.sampled_layer))
 
     def set_profile_mode(self, enabled: bool) -> None:
         if self.profile_button.isChecked() == bool(enabled):

@@ -1,7 +1,10 @@
 """Lifetime-safe teardown of undo stack owners that the garbage collector reclaims."""
 
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QObject, QThread
 from shiboken6 import delete, isValid, ownedByPython
+
+# Owners reclaimed in another thread, with the top of their tree, until Qt deletes them in their own.
+_handed_over: list[tuple[QObject, QObject]] = []
 
 
 def destroy_undo_owner_before_collection(
@@ -11,6 +14,8 @@ def destroy_undo_owner_before_collection(
     _is_valid=isValid,
     _owned_by_python=ownedByPython,
     _delete=delete,
+    _current_thread=QThread.currentThread,
+    _waiting=_handed_over,
 ) -> None:
     """Destroy the owner on the C++ side when its wrapper is being reclaimed.
 
@@ -34,11 +39,21 @@ def destroy_undo_owner_before_collection(
     An owner whose C++ object outlives its wrapper is left alone: nothing is
     destroyed unless the top of the owner's parent chain belongs to Python,
     the case in which Python deletes the whole tree right after anyway.
+
+    The collector runs in whichever thread happens to allocate. Deleting the
+    stacks of a window from a worker crashed the process, so there the owner is
+    kept alive and handed to the event loop of its own thread.
     """
     if not _is_valid(owner):
         return
     top = owner
     while (parent := top.parent()) is not None:
         top = parent
-    if _owned_by_python(top):
-        _delete(owner)
+    if not _owned_by_python(top):
+        return
+    if owner.thread() != _current_thread():
+        _waiting.append((top, owner))
+        owner.deleteLater()
+        return
+    _waiting[:] = [kept for kept in _waiting if _is_valid(kept[1])]
+    _delete(owner)

@@ -8,12 +8,15 @@ def canvas_change_title(kind):
         "canvas.inspect_crop": QT_TRANSLATE_NOOP('AgentCanvasChangeDetails', "Рассмотреть фрагмент изображения"),
         "canvas.move_objects": QT_TRANSLATE_NOOP('AgentCanvasChangeDetails', "Переместить объекты Canvas"),
         "canvas.set_object_bbox": QT_TRANSLATE_NOOP('AgentCanvasChangeDetails', "Изменить границы объекта Canvas"),
+        "canvas.set_element_shape": QT_TRANSLATE_NOOP('AgentCanvasChangeDetails', "Изменить форму рамок Canvas"),
         "canvas.align_objects": QT_TRANSLATE_NOOP('AgentCanvasChangeDetails', "Выровнять объекты Canvas"),
         "canvas.distribute_objects": QT_TRANSLATE_NOOP('AgentCanvasChangeDetails', "Распределить объекты Canvas"),
         "canvas.transfer_markup": QT_TRANSLATE_NOOP('AgentCanvasChangeDetails', "Перенести разметку на другой кадр"),
         "canvas.replace_markup_image": QT_TRANSLATE_NOOP('AgentCanvasChangeDetails', "Заменить изображение под разметкой"),
         "canvas.describe_feature_tools": QT_TRANSLATE_NOOP('AgentCanvasChangeDetails', "Правила признаков Canvas"),
         "canvas.inspect_features": QT_TRANSLATE_NOOP('AgentCanvasChangeDetails', "Прочитать признаки Canvas"),
+        "canvas.inspect_feature_assets": QT_TRANSLATE_NOOP('AgentCanvasChangeDetails', "Проверить файлы признаков Canvas"),
+        "canvas.refresh_feature_assets": QT_TRANSLATE_NOOP('AgentCanvasChangeDetails', "Пересохранить файлы признака Canvas"),
         "canvas.create_feature": QT_TRANSLATE_NOOP('AgentCanvasChangeDetails', "Создать признак Canvas"),
         "canvas.update_feature": QT_TRANSLATE_NOOP('AgentCanvasChangeDetails', "Изменить признак Canvas"),
         "canvas.describe_relations": QT_TRANSLATE_NOOP('AgentCanvasChangeDetails', "Виды связей Canvas"),
@@ -34,7 +37,14 @@ def canvas_change_details(kind, preview):
         lines.append(QCoreApplication.translate('AgentCanvasChangeDetails', "Границы: x, y, ширина, высота — в пикселях исходного изображения."))
         for row in preview["changes"]:
             noun = QCoreApplication.translate('AgentCanvasChangeDetails', "Рамка") if row["object_kind"] == "element" else QCoreApplication.translate('AgentCanvasChangeDetails', "Признак")
-            lines.append(f"{noun} {row['id']}: {_box(row['before'])} → {_box(row['after'])}")
+            if kind == "canvas.set_element_shape":
+                shapes = {
+                    "rect": QCoreApplication.translate('AgentCanvasChangeDetails', "Прямоугольник"),
+                    "ellipse": QCoreApplication.translate('AgentCanvasChangeDetails', "Эллипс"),
+                }
+                lines.append(f"{noun} {row['id']}  {shapes[row['before_shape']]} → {shapes[row['after_shape']]}  {_box(row['after'])}")
+            else:
+                lines.append(f"{noun} {row['id']}: {_box(row['before'])} → {_box(row['after'])}")
     elif "feature" in preview:
         feature = preview["feature"]
         labels = {"id": QCoreApplication.translate('AgentCanvasChangeDetails', "ID"), "kind": QCoreApplication.translate('AgentCanvasChangeDetails', "Тип"), "name": QCoreApplication.translate('AgentCanvasChangeDetails', "Имя"), "description": QCoreApplication.translate('AgentCanvasChangeDetails', "Описание"),

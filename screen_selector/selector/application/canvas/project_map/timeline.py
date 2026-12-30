@@ -44,6 +44,22 @@ def placement_page(mapping: TimelineMappingService | None, frame: Ref, *,
     return PlacementPage(indices[:limit], indices[limit] if len(indices) > limit else None)
 
 
+def nearest_placement(mapping: TimelineMappingService, frame: Ref, playhead: int) -> int:
+    """The two neighbours of the playhead may be on different pages. Prefer the earlier on a tie."""
+    ref = parse_source_frame_ref(frame.id)
+    best = None
+    if ref is not None:
+        for place in mapping.iter_source_placements(ref):
+            index = place.timeline_frame_index
+            if best is None or abs(index - playhead) < abs(best - playhead):
+                best = index
+            if index >= playhead:
+                break
+    if best is None:
+        raise ValueError("source_unavailable")
+    return best
+
+
 def _outwards(ordinals, start: int, stop: int, centre: int) -> Iterator[int]:
     """Positions of sorted ordinals within a range, the closest to ``centre`` first."""
     right = min(max(bisect_left(ordinals, centre), start), stop)

@@ -27,10 +27,13 @@ def test_long_objective_reaches_real_code_consumer_verbatim(saved_owner, monkeyp
     from tests.test_ai_agent_codegen_actions import _Settings
     from screen_selector.selector.application.save_profile_service import get_default_save_profile
     window = canvas.parent()
+    window.canvas_controller.data_manager = SimpleNamespace(
+        get_auto_save_filepath=lambda: str(tmp_path / "autosave_session.json")
+    )
     window.settings_manager = _Settings()
     window.action_handler = SimpleNamespace(main_window_ref=window, get_save_profile=get_default_save_profile)
     receiver = FixtureCodeReceiver(tmp_path, monkeypatch)
-    monkeypatch.setattr(code_tool_service, "_resolve_backend", lambda _: receiver)
+    monkeypatch.setattr(code_tool_service, "_resolve_backend", lambda _, *, selection=None: receiver)
     spec = project_workflow_specs()[1]
     assert len(objective) > 6000
     arguments = {"saved_receipt": receipt, "objective": objective, "expected_revision": "a" * 64}

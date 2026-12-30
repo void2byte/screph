@@ -4,23 +4,20 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 from pathlib import Path
 from typing import Sequence
 
-from screen_selector.cv.compat_policy import deprecated_cli_alias_policy
-
 from .deterministic import ActionDeterministicCandidateRunner
-from .domain.models import ActionCvDiagnostic, ActionCvPlan
+from .domain.models import ActionCvPlan
 from .ingestion.input_builder import ActionCvInputBuilder
 from .llm import ActionLlmRequestBuilder
 from .runtime import ActionCvPlanRunner
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    argv_list = list(sys.argv[1:] if argv is None else argv)
     parser = argparse.ArgumentParser(
         prog="action-cv-consumer",
+        allow_abbrev=False,
         description="Inspect or build action_cv input artifacts for a capture session.",
     )
     parser.add_argument("session_dir", nargs="?", help="Capture session directory")
@@ -70,16 +67,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument(
         "--import-legacy-automation-context",
-        "--legacy-input",
-        dest="legacy_input",
         action="store_true",
         help=(
-            "Import old automation_context/task_trace inputs. Current runtime "
-            "expects top-level action_events.jsonl and action_frame_index.jsonl; "
-            "--legacy-input is kept as a compatibility alias."
+            "Import missing action events and frame index from automation_context, "
+            "including events reconstructed from task_trace."
         ),
     )
-    args = parser.parse_args(argv_list)
+    args = parser.parse_args(argv)
 
     session_arg = args.session_dir_option or args.session_dir
     if not session_arg:
@@ -92,25 +86,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--build-llm-requests requires --write")
 
     session_dir = Path(session_arg)
-    compat_diagnostics = []
-    if "--legacy-input" in argv_list:
-        policy = deprecated_cli_alias_policy("--legacy-input")
-        compat_diagnostics.append(
-            ActionCvDiagnostic(
-                code="deprecated_cli_alias_used",
-                message=(
-                    "--legacy-input is deprecated; use "
-                    "--import-legacy-automation-context."
-                ),
-                severity="warning",
-                details=policy,
-            )
-        )
     builder = ActionCvInputBuilder(
         session_dir=session_dir,
         overwrite=bool(args.overwrite),
-        allow_legacy_input=bool(args.legacy_input),
-        compat_diagnostics=tuple(compat_diagnostics),
+        allow_legacy_input=args.import_legacy_automation_context,
     )
     result = builder.build(write_artifacts=bool(args.write and not args.dry_run))
     deterministic_runs = ()

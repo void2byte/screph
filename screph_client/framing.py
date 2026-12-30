@@ -1,8 +1,8 @@
 """Body of a recognition request or reply: a JSON head followed by raw arrays.
 
 ``pack`` writes a 4-byte big-endian length, the JSON head and the payload.
-The request signature covers the whole body, so every field that selects what
-is executed travels in the signed head. Arrays are ``uint8`` only; each has a
+HTTP signs the entire body. The Runtime adapter negotiates the frame mode
+when opening a mutually authenticated Zenoh session. Each uint8 array has a
 descriptor ``{"shape", "encoding", "length"}`` in the head and its bytes in
 the payload, in order.
 
@@ -13,8 +13,8 @@ of the bytes for 29 ms of encoding and 15 ms of decoding; zlib level 1 needs
 """
 from __future__ import annotations
 
-from abc import ABC
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import singledispatch
 import hashlib
 from io import BytesIO
 import json
@@ -50,14 +50,30 @@ def pack(head: dict, payload=b"") -> bytes:
     return b"".join((_LENGTH.pack(len(raw)), raw, payload))
 
 
-class ImmutablePayload(ABC):
-    """Transport owners that pin immutable bytes until all consumer views are released."""
+@singledispatch
+def native_payload_valid(owner) -> bool | None:
+    """True for a live transport buffer, False for an expired one, None for ordinary storage."""
+    return None
+
+
+def frame_valid(pixels: np.ndarray) -> bool:
+    """A read-only view may outlive the transport's lease on its backing allocation."""
+    owner = pixels
+    while isinstance(owner, np.ndarray):
+        owner = owner.base
+    return not isinstance(owner, memoryview) or native_payload_valid(owner.obj) is not False
+
+
+def require_frame_valid(pixels):
+    if not frame_valid(pixels):
+        raise RecognitionError("frame_expired", payload={"error": "frame_expired"})
 
 
 def immutable_view(data) -> bool:
     # toreadonly() alone does not freeze a bytearray or a writable NumPy allocation.
     return (isinstance(data, memoryview) and data.readonly and data.c_contiguous
-            and data.ndim == 1 and data.format == "B" and isinstance(data.obj, (bytes, ImmutablePayload)))
+            and data.ndim == 1 and data.format == "B"
+            and (isinstance(data.obj, bytes) or native_payload_valid(data.obj) is True))
 
 
 _DIGESTS: dict[int, tuple] = {}
@@ -80,8 +96,8 @@ def freeze_frame(pixels: np.ndarray) -> np.ndarray:
     """Declare a captured frame immutable so it can be passed on by reference.
 
     A program that will not modify a frame freezes it once. Every later
-    ``evaluate`` on that same array then reads it in place and reuses one
-    SHA-256, instead of copying and hashing the whole frame per call. The array
+    ``evaluate`` on that same array can reuse a service ID in fast mode or
+    a memoized SHA-256 in verified mode. The array
     itself is returned for dense owned or pinned immutable storage. Otherwise a
     read-only C-contiguous copy is returned and the argument is left untouched.
     """
@@ -97,7 +113,7 @@ def freeze_frame(pixels: np.ndarray) -> np.ndarray:
     return frozen
 
 
-def frame_digest(pixels) -> str:
+def frame_digest(pixels, *, raw: Parts | None = None) -> str:
     """SHA-256 of the array's C-order bytes; computed once per frozen (read-only) frame object."""
     if not isinstance(pixels, np.ndarray):
         raise ValueError("A frame is a numpy array")
@@ -108,7 +124,9 @@ def frame_digest(pixels) -> str:
         cached = _DIGESTS.get(key)
         if cached is not None and cached[0]() is pixels:
             return cached[1]
-    digest = hashlib.sha256(memoryview(pixels).cast("B")).hexdigest()
+    # Only the complete immutable raw payload can reuse this process's authentication digest.
+    digest = (raw.payload_digest() if raw is not None and raw.contains_exactly(pixels)
+              else hashlib.sha256(memoryview(pixels).cast("B")).hexdigest())
 
     def forget(reference, key=key):
         with _DIGEST_LOCK:
@@ -126,6 +144,25 @@ class Parts:
 
     attachment: bytes
     payload: bytes | memoryview
+    _local_sha256: str | None = field(default=None, init=False, repr=False, compare=False)
+
+    def contains_exactly(self, frame: np.ndarray) -> bool:
+        return (frame.dtype == np.uint8 and frame.flags.c_contiguous and frame.nbytes == len(self.payload)
+                and frozen_array(frame) and (type(self.payload) is bytes or immutable_view(self.payload))
+                and frame.ctypes.data == np.frombuffer(self.payload, np.uint8).ctypes.data)
+
+    def reuse_frame_digest(self, frame: np.ndarray):
+        """Share a locally computed digest only for the exact same immutable allocation."""
+        if self.contains_exactly(frame):
+            object.__setattr__(self, "_local_sha256", frame_digest(frame))
+
+    def payload_digest(self) -> str:
+        # This memo belongs to a single local envelope. It is never serialized.
+        if type(self.payload) is not bytes and not immutable_view(self.payload):
+            raise RecognitionError("Invalid detached array message")
+        if self._local_sha256 is None:
+            object.__setattr__(self, "_local_sha256", hashlib.sha256(self.payload).hexdigest())
+        return self._local_sha256
 
     def __len__(self):
         return len(self.attachment) + len(self.payload)
@@ -202,6 +239,7 @@ def encode_arrays(arrays, *, encoding="raw") -> tuple[list[dict], bytes | memory
         if (not isinstance(array, np.ndarray) or array.dtype != np.uint8 or not 1 <= array.ndim <= 3
                 or array.size == 0):
             raise ValueError("Recognition arrays are nonempty uint8 arrays of 1 to 3 dimensions")
+        require_frame_valid(array)
         total += array.size
         if total > MAX_PIXELS:
             raise ValueError("Recognition arrays exceed the request bound")

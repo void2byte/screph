@@ -260,7 +260,7 @@ def test_finalize_window_state_after_show_defers_layout_until_visible(
     monkeypatch.setattr(
         window_state.QTimer,
         "singleShot",
-        lambda delay, callback: scheduled.append((delay, callback)),
+        lambda delay, owner, callback: scheduled.append((delay, owner, callback)),
     )
 
     window = _DummyWindow()
@@ -275,12 +275,12 @@ def test_finalize_window_state_after_show_defers_layout_until_visible(
 
     window_state.finalize_window_state_after_show(window)
 
-    assert [delay for delay, _callback in scheduled] == [0, 100]
+    assert [(delay, owner) for delay, owner, _callback in scheduled] == [(0, window), (100, window)]
     assert not hasattr(window, "_pending_window_layout_restore")
 
     window.visible = False
-    scheduled[0][1]()
-    scheduled[1][1]()
+    for _, _, callback in scheduled:
+        callback()
     assert window.resize_docks_calls == []
 
 

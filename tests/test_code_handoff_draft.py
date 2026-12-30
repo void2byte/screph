@@ -218,7 +218,7 @@ def test_dispatch_freezes_two_opposite_host_flags(qtbot, tmp_path, monkeypatch):
     handler.get_save_profile = lambda: profile
     actual, pending = [], []
     backend = SimpleNamespace(mode="codex_cli", display_name="Codex", send_generation_request=lambda **kw: actual.append(kw["auto_generate"]))
-    monkeypatch.setattr(service, "_resolve_backend", lambda _: backend)
+    monkeypatch.setattr(service, "_resolve_backend", lambda _, *, selection=None: backend)
     monkeypatch.setattr(service, "_schedule_native_codex_generation", lambda _handler, sender, *args, **kw: pending.append(sender))
     service.send_code_context(handler, str(tmp_path), str(tmp_path / "project.json"), explicit_request=True, project_file_policy={"copy_categories": []})
     profile = replace(profile, auto_start_code_agent=True)

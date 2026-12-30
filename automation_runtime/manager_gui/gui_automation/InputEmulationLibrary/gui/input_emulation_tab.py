@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import QCoreApplication, QIODevice, QSignalBlocker, Qt, QTimer
 from copy import deepcopy
+from math import isfinite
 import os
 from pathlib import Path
 import logging
@@ -46,6 +47,7 @@ except ImportError:
 from gui.base_tab import BaseTab
 from screph_input.settings import (
     ALL_MONITORS_ID,
+    DEFAULT_MOUSE_MOVE_DURATION,
     ARDUINO_CONNECTION_MODE_HID,
     ARDUINO_CONNECTION_MODE_SERIAL,
     INPUT_CONNECTION_MODES,
@@ -110,6 +112,37 @@ class PortComboBox(QComboBox):
             except Exception:
                 pass
         super().hidePopup()
+
+
+class MouseSpeedEdit(QLineEdit):
+    """Show speed while keeping the owner's exact duration until the user edits it."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("inputMouseSpeed")
+        self.set_duration(DEFAULT_MOUSE_MOVE_DURATION)
+
+    @staticmethod
+    def _factor(value) -> float | None:
+        if isinstance(value, str):
+            value = value.replace(",", ".")
+        try:
+            factor = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return factor if factor > 0 and isfinite(factor) else None
+
+    def set_duration(self, duration) -> None:
+        self._duration = self._factor(duration)
+        self._displayed = "" if self._duration is None else format(1.0 / self._duration, ".15g")
+        self.setText(self._displayed)
+
+    def duration(self) -> float | None:
+        text = self.text().strip().replace(",", ".")
+        if text == self._displayed:
+            return self._duration
+        speed = self._factor(text)
+        return self._factor(1.0 / speed) if speed is not None else None
 
 
 class InputEmulationSettingsTab(BaseTab):
@@ -230,16 +263,10 @@ class InputEmulationSettingsTab(BaseTab):
 
         mouse_layout = QHBoxLayout()
         self.mouse_label = QLabel(self.tr("Коэффициент скорости движения мыши:"))
-        self.mouse_slider = QSlider(Qt.Horizontal)
-        self.mouse_slider.setMinimum(5)
-        self.mouse_slider.setMaximum(20)
-        self.mouse_slider.setSingleStep(1)
-        self.mouse_slider.setValue(10)
-        self.mouse_value_label = QLabel("1.0")
-        self.mouse_value_label.setMinimumWidth(40)
+        self.mouse_speed = MouseSpeedEdit(self)
+        self.mouse_label.setBuddy(self.mouse_speed)
         mouse_layout.addWidget(self.mouse_label)
-        mouse_layout.addWidget(self.mouse_slider, 1)
-        mouse_layout.addWidget(self.mouse_value_label)
+        mouse_layout.addWidget(self.mouse_speed, 1)
 
         input_layout.addLayout(monitor_layout)
         input_layout.addLayout(typing_layout)
@@ -372,7 +399,6 @@ class InputEmulationSettingsTab(BaseTab):
             self._on_usb_profile_changed
         )
         self.typing_slider.valueChanged.connect(self._on_typing_speed_changed)
-        self.mouse_slider.valueChanged.connect(self._on_mouse_speed_changed)
 
     def _browse_mouse_tracks(self):
         selected, _ = QFileDialog.getOpenFileName(
@@ -479,15 +505,6 @@ class InputEmulationSettingsTab(BaseTab):
         factor = max(0.5, min(value / 10.0, 2.0))
         if hasattr(self, "typing_value_label"):
             self.typing_value_label.setText(f"{factor:.1f}")
-
-    def _on_mouse_speed_changed(self, value: int):
-        factor = max(0.5, min(value / 10.0, 2.0))
-        if hasattr(self, "mouse_value_label"):
-            self.mouse_value_label.setText(f"{factor:.1f}")
-        try:
-            input_emulator.set_mouse_speed_factor(factor)
-        except Exception as e:
-            logger.error("Failed to set mouse speed factor: %s", e)
 
     def _get_connection_mode(self) -> str:
         if hasattr(self, "connection_mode_combo"):
@@ -849,6 +866,7 @@ class InputEmulationSettingsTab(BaseTab):
             and QSerialPort is None
         ):
             self._abort_flash_preflight(
+                "PySide6.QtSerialPort is unavailable. Cannot reset the Arduino Leonardo at 1200 baud.",
                 self.tr(
                     "Модуль PySide6.QtSerialPort недоступен. "
                     "Автоматический 1200 baud reset Arduino Leonardo невозможен."
@@ -860,18 +878,15 @@ class InputEmulationSettingsTab(BaseTab):
             self._begin_hid_bootloader_flash(avrdude_path, hex_path)
             return
 
-        self._append_log(
-            self.tr("Подготовка прошивки Arduino Leonardo через bootloader...")
-        )
-        self._append_log(
-            self.tr("Исходный sketch-порт: {port}").format(port=sketch_port)
-        )
+        self._append_log("Preparing to flash the Arduino Leonardo via the bootloader...")
+        self._append_log(f"Original sketch port: {sketch_port}")
 
         try:
             input_emulator.cleanup()
-            self._append_log(self.tr("Текущий serial-сеанс эмулятора закрыт."))
+            self._append_log("Closed the emulator serial session.")
         except Exception as exc:
             self._abort_flash_preflight(
+                f"Could not release the Arduino serial port: {exc}",
                 self.tr("Не удалось освободить serial-порт Arduino: {error}").format(
                     error=exc
                 )
@@ -881,6 +896,7 @@ class InputEmulationSettingsTab(BaseTab):
         before_snapshot = self._port_snapshot()
         if self._port_key(sketch_port) not in before_snapshot:
             self._abort_flash_preflight(
+                f"Selected COM port {sketch_port} not found before resetting the Arduino.",
                 self.tr(
                     "Выбранный COM-порт {port} не найден перед сбросом Arduino. "
                     "Обновите список портов и выберите порт заново."
@@ -897,20 +913,18 @@ class InputEmulationSettingsTab(BaseTab):
             "timeout_s": 10.0,
         }
 
-        ok, error = self._touch_leonardo_bootloader(sketch_port)
-        if not ok:
-            self._abort_flash_preflight(error)
+        failure = self._touch_leonardo_bootloader(sketch_port)
+        if failure is not None:
+            self._abort_flash_preflight(*failure)
             return
 
-        self._append_log(
-            self.tr("1200 baud reset отправлен. Жду появления bootloader COM-порта...")
-        )
+        self._append_log("Sent the 1200 baud reset. Waiting for the bootloader COM port...")
         self._bootloader_wait_timer.start()
         self._on_bootloader_wait_timeout()
 
     def _begin_hid_bootloader_flash(self, avrdude_path: str, hex_path: str) -> None:
         if self._hid_bootloader_thread is not None and self._hid_bootloader_thread.is_alive():
-            self._append_log(self.tr("Предыдущая HID-команда ещё выполняется; повторная отправка запрещена."))
+            self._append_log("The previous HID command is still running. Cannot resend it.")
             return
         safety = input_safety_coordinator()
         try:
@@ -925,10 +939,9 @@ class InputEmulationSettingsTab(BaseTab):
         safety.register(input_emulator)
         result_queue = queue.Queue(maxsize=1)
         wrapper = input_emulator
-        settings_changed = self.tr("Настройки ввода изменились после постановки HID-команды в очередь.")
-        self._append_log(
-            self.tr("Перевожу Arduino Leonardo из HID-режима в загрузчик...")
-        )
+        settings_changed = RuntimeError("Input settings changed after the HID command was queued.")
+        settings_changed_text = self.tr("Настройки ввода изменились после постановки HID-команды в очередь.")
+        self._append_log("Switching the Arduino Leonardo from HID mode to the bootloader...")
         before_snapshot = self._port_snapshot()
         self._flash_request = {
             "avrdude_path": avrdude_path,
@@ -949,33 +962,30 @@ class InputEmulationSettingsTab(BaseTab):
                 with safety.command_scope(ticket):
                     with wrapper.action(threading.Event()) as (_backend, settings):
                         if settings != expected_settings:
-                            raise RuntimeError(settings_changed)
+                            raise settings_changed
                         wrapper.enter_bootloader()
                     safety.check(ticket)
             except Exception as exc:
-                result_queue.put((False, str(exc)))
+                result_queue.put((str(exc), settings_changed_text if exc is settings_changed else str(exc)))
             else:
-                result_queue.put((True, ""))
+                result_queue.put(None)
         self._hid_bootloader_thread = threading.Thread(target=maintenance,
             name="input-hid-bootloader-maintenance", daemon=True)
         self._hid_bootloader_thread.start()
         self._bootloader_wait_timer.start()
 
-    def _touch_leonardo_bootloader(self, sketch_port: str) -> tuple[bool, str]:
+    def _touch_leonardo_bootloader(self, sketch_port: str) -> tuple[str, str] | None:
+        """Return the diagnostic and the dialog text together on failure."""
         if QSerialPort is None:
-            return False, self.tr("PySide6.QtSerialPort.QSerialPort недоступен.")
+            return "PySide6.QtSerialPort.QSerialPort is unavailable.", self.tr("PySide6.QtSerialPort.QSerialPort недоступен.")
 
-        self._append_log(
-            self.tr("Открываю {port} на 1200 baud и закрываю порт.").format(
-                port=sketch_port
-            )
-        )
+        self._append_log(f"Opening {sketch_port} at 1200 baud and closing it.")
         serial = QSerialPort(self)
         try:
             serial.setPortName(sketch_port)
             if not serial.open(QIODevice.OpenModeFlag.ReadWrite):
                 return (
-                    False,
+                    f"Could not open {sketch_port} at 1200 baud: {serial.errorString()}",
                     self.tr("Не удалось открыть {port} на 1200 baud: {error}").format(
                         port=sketch_port,
                         error=serial.errorString(),
@@ -983,7 +993,7 @@ class InputEmulationSettingsTab(BaseTab):
                 )
             if not serial.setBaudRate(1200):
                 return (
-                    False,
+                    f"Could not set {sketch_port} to 1200 baud: {serial.errorString()}",
                     self.tr(
                         "Не удалось выставить 1200 baud для {port}: {error}"
                     ).format(
@@ -996,7 +1006,7 @@ class InputEmulationSettingsTab(BaseTab):
             serial.flush()
             time.sleep(0.35)
             serial.close()
-            return True, ""
+            return None
         finally:
             if serial.isOpen():
                 serial.close()
@@ -1049,19 +1059,23 @@ class InputEmulationSettingsTab(BaseTab):
 
         if "hid_result" in request:
             try:
-                ok, error = request["hid_result"].get_nowait()
+                failure = request["hid_result"].get_nowait()
             except queue.Empty:
                 if (not request.get("pending_reported") and
                         time.monotonic() - request["started_at"] >= request["timeout_s"]):
                     request["pending_reported"] = True
-                    self._append_log(self.tr("HID-команда ещё не завершена; результат неизвестен, повторная отправка запрещена."))
+                    self._append_log("The HID command is still pending. Its outcome is unknown. Cannot resend it.")
                 return
-            if not ok:
-                self._abort_flash_preflight(self.tr("Не удалось отправить HID-команду перехода в загрузчик: {error}").format(error=error))
+            if failure is not None:
+                diagnostic, error = failure
+                self._abort_flash_preflight(
+                    f"Could not send the HID bootloader command: {diagnostic}",
+                    self.tr("Не удалось отправить HID-команду перехода в загрузчик: {error}").format(error=error),
+                )
                 return
             del request["hid_result"]
             request["started_at"] = time.monotonic()
-            self._append_log(self.tr("HID-команда принята. Жду появления bootloader COM-порта..."))
+            self._append_log("HID command accepted. Waiting for the bootloader COM port...")
         if "safety_ticket" in request:
             try:
                 request["safety_owner"].check(request["safety_ticket"])
@@ -1078,9 +1092,7 @@ class InputEmulationSettingsTab(BaseTab):
                     self._abort_flash_preflight(str(exc))
                     return
             self._bootloader_wait_timer.stop()
-            self._append_log(
-                self.tr("Найден bootloader-порт: {port}").format(port=bootloader_port)
-            )
+            self._append_log(f"Found bootloader port: {bootloader_port}")
             self._populate_ports(bootloader_port, trigger="bootloader_detected")
             self._start_avrdude(
                 str(request["avrdude_path"]),
@@ -1094,8 +1106,9 @@ class InputEmulationSettingsTab(BaseTab):
             return
 
         sketch_port = str(request["sketch_port"])
-        current_ports = ", ".join(self._available_port_names()) or self.tr("нет")
+        current_ports = ", ".join(self._available_port_names())
         self._abort_flash_preflight(
+            f"Bootloader COM port not found after reset. Original: {sketch_port}. Current: {current_ports or 'none'}",
             self.tr(
                 "Не найден bootloader COM-порт после 1200 baud reset.\n"
                 "Исходный порт: {port}\n"
@@ -1103,27 +1116,23 @@ class InputEmulationSettingsTab(BaseTab):
                 "Проверьте, что это Arduino Leonardo/ATmega32U4, кабель передаёт данные, "
                 "а порт не занят Arduino IDE или терминалом. Можно также нажать Reset "
                 "на плате дважды и повторить прошивку."
-            ).format(port=sketch_port, ports=current_ports)
+            ).format(port=sketch_port, ports=current_ports or self.tr("нет"))
         )
 
-    def _abort_flash_preflight(self, message: str) -> None:
+    def _abort_flash_preflight(self, diagnostic: str, message: str | None = None) -> None:
         self._bootloader_wait_timer.stop()
         if self._flash_request and "safety_receiver" in self._flash_request:
             self._flash_request["safety_owner"].stop_receiving(self._flash_request["safety_receiver"])
         self._flash_request = None
         self.flash_button.setEnabled(True)
-        self._append_log(message)
-        notifications.critical(self, self.tr("Ошибка"), message)
+        self._append_log(diagnostic)
+        notifications.critical(self, self.tr("Ошибка"), message if message is not None else diagnostic)
 
     def _start_avrdude(self, avrdude_path: str, hex_path: str, flash_port: str) -> None:
         if self._flash_request and "safety_receiver" in self._flash_request:
             self._flash_request["safety_owner"].stop_receiving(self._flash_request["safety_receiver"])
         self._flash_request = None
-        self._append_log(
-            self.tr("Запуск avrdude на bootloader-порту {port}...").format(
-                port=flash_port
-            )
-        )
+        self._append_log(f"Starting avrdude on bootloader port {flash_port}...")
         args = [
             avrdude_path,
             "-v",
@@ -1155,7 +1164,7 @@ class InputEmulationSettingsTab(BaseTab):
         except OSError as exc:
             self.flash_process = None
             message = self.tr("Ошибка запуска avrdude: {error}").format(error=exc)
-            self._append_log(message)
+            self._append_log(f"Could not start avrdude: {exc}")
             self.flash_button.setEnabled(True)
             notifications.critical(self, self.tr("Ошибка"), message)
             return
@@ -1206,18 +1215,14 @@ class InputEmulationSettingsTab(BaseTab):
         self._flash_request = None
         QTimer.singleShot(1000, lambda: self._populate_ports(trigger="flash_finished"))
         if exit_code == 0:
-            self._append_log(self.tr("Прошивка завершена успешно."))
+            self._append_log("Firmware flashed successfully.")
             notifications.information(
                 self,
                 self.tr("Готово"),
                 self.tr("Прошивка Arduino успешно завершена."),
             )
         else:
-            self._append_log(
-                self.tr("Прошивка завершилась с ошибкой (код {code}).").format(
-                    code=exit_code
-                )
-            )
+            self._append_log(f"Firmware flashing failed (exit code {exit_code}).")
             notifications.critical(
                 self,
                 self.tr("Ошибка"),
@@ -1252,10 +1257,11 @@ class InputEmulationSettingsTab(BaseTab):
 
     def _save_local_settings(self, input_settings: dict) -> dict:
         try:
+            if input_settings["mouse_move_duration"] is None:
+                raise InputEmulationSettingsError(self.tr("Укажите положительный коэффициент скорости движения мыши."))
             baseline = getattr(self, "_loaded_input_settings", default_input_emulation_settings())
             displayed = deepcopy(baseline)
-            for key in ("typing_speed", "mouse_move_duration"):
-                displayed[key] = round(max(0.5, min(float(baseline[key]), 2.0)) * 10) / 10
+            displayed["typing_speed"] = round(max(0.5, min(float(baseline["typing_speed"]), 2.0)) * 10) / 10
             from settings_modules.change_history import user_settings_change
             with user_settings_change("Input settings"):
                 return save_input_emulation_draft(input_settings, baseline, displayed_baseline=displayed)
@@ -1375,20 +1381,7 @@ class InputEmulationSettingsTab(BaseTab):
                     exc,
                 )
         if "mouse_move_duration" in merged:
-            try:
-                raw = merged["mouse_move_duration"]
-                if isinstance(raw, str):
-                    raw = float(raw.replace(",", "."))
-                raw_val = float(raw)
-                factor = max(0.5, min(raw_val, 2.0))
-                slider_val = int(round(factor * 10))
-                slider_val = max(5, min(slider_val, 20))
-                self.mouse_slider.setValue(slider_val)
-            except (TypeError, ValueError) as exc:
-                logger.warning(
-                    "Invalid mouse_move_duration in input emulation settings: %s",
-                    exc,
-                )
+            self.mouse_speed.set_duration(merged["mouse_move_duration"])
         if "avrdude_path" in merged:
             self.avrdude_path_edit.setText(str(merged["avrdude_path"]))
         if "hex_file_path" in merged:
@@ -1403,7 +1396,6 @@ class InputEmulationSettingsTab(BaseTab):
 
     def get_config(self):
         typing_factor = max(0.5, min(self.typing_slider.value() / 10.0, 2.0))
-        mouse_factor = max(0.5, min(self.mouse_slider.value() / 10.0, 2.0))
         input_settings = {
             "connection_mode": self._get_connection_mode(),
             "usb_profile": self._get_usb_profile(),
@@ -1411,7 +1403,7 @@ class InputEmulationSettingsTab(BaseTab):
             "active_monitor": self.monitor_combo.currentData(),
             "baud_rate": self.baud_edit.value(),
             "typing_speed": typing_factor,
-            "mouse_move_duration": mouse_factor,
+            "mouse_move_duration": self.mouse_speed.duration(),
             "mouse_tracks_file": self.tracks_path.text(),
             "avrdude_path": self.avrdude_path_edit.text(),
             "hex_file_path": self.hex_path_edit.text(),
@@ -1448,7 +1440,7 @@ class InputEmulationSettingsTab(BaseTab):
     def _project_saved_input_settings(self, saved):
         """Refresh the saved draft without invoking device-facing signals."""
         widgets = (self.connection_mode_combo, self.usb_profile_combo, self.monitor_combo,
-                   self.port_combo, self.baud_edit, self.typing_slider, self.mouse_slider,
+                   self.port_combo, self.baud_edit, self.typing_slider, self.mouse_speed,
                    self.tracks_path, self.avrdude_path_edit, self.hex_path_edit,
                    self.typing_preferences.profile, self.typing_preferences.keyboard_layout,
                    self.typing_preferences.errors, self.typing_preferences.pauses)
@@ -1460,7 +1452,7 @@ class InputEmulationSettingsTab(BaseTab):
             self.port_combo.setCurrentText(saved["port"])
             self.baud_edit.setValue(saved["baud_rate"])
             self.typing_slider.setValue(round(saved["typing_speed"] * 10))
-            self.mouse_slider.setValue(round(saved["mouse_move_duration"] * 10))
+            self.mouse_speed.set_duration(saved["mouse_move_duration"])
             self.tracks_path.setText(saved["mouse_tracks_file"])
             self.avrdude_path_edit.setText(saved["avrdude_path"])
             self.hex_path_edit.setText(saved["hex_file_path"])
@@ -1594,13 +1586,9 @@ class InputEmulationSettingsTab(BaseTab):
             self.typing_value_label.setToolTip(
                 self.tr("Текущее значение коэффициента скорости печати.")
             )
-        if hasattr(self, "mouse_slider"):
-            self.mouse_slider.setToolTip(
-                self.tr("Коэффициент 0.5–2.0: 1.0 — базовая скорость движения мыши.")
-            )
-        if hasattr(self, "mouse_value_label"):
-            self.mouse_value_label.setToolTip(
-                self.tr("Текущее значение коэффициента скорости движения мыши.")
+        if hasattr(self, "mouse_speed"):
+            self.mouse_speed.setToolTip(
+                self.tr("1 — базовая скорость. При значении 2 заданное время движения сокращается вдвое.")
             )
         if hasattr(self, "avrdude_label"):
             self.avrdude_label.setText(self.tr("Путь к avrdude.exe:"))

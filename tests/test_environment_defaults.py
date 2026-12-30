@@ -1,6 +1,26 @@
+import io
+import sys
+
 import pytest
 
 from utils import environment, runtime_mode
+
+
+def test_environment_report_works_with_redirected_windows_output(monkeypatch):
+    output = io.BytesIO()
+    stream = io.TextIOWrapper(output, encoding="cp1251", write_through=True)
+    monkeypatch.setattr(sys, "stdout", stream)
+    monkeypatch.setenv("SCREPH_CONFIG_DIR", r"C:\Данные")
+    monkeypatch.setenv("SCREPH_USE_HTTPS", "true")
+    monkeypatch.setenv("SCREPH_TELEMETRY", "false")
+    monkeypatch.setenv("SCREPH_SENTRY_DSN", "example-private-value")
+    environment.print_environment_info()
+    report = output.getvalue().decode("cp1251")
+    assert "HTTPS: True" in report
+    assert "Telemetry: False" in report
+    assert r"C:\Данные" in report
+    assert "Sentry: Configured" in report
+    assert "example-private-value" not in report
 
 
 @pytest.mark.parametrize("mode", ["dev", "prod"])

@@ -13,7 +13,10 @@ def test_openhands_default_models_are_local_to_chat_and_busy_controls_are_locked
     from ai_agent.ui.workspace import AgentWorkspaceWindow
     from test_ai_agent_workspace_actions_ui import _FakeWorkspaceActionRuntime
 
-    monkeypatch.setattr(LLMConnectionService, "list_available_models", lambda *_, **__: [])
+    monkeypatch.setattr(
+        "llm.core.profiles.read_profile_secret",
+        lambda key, default="": "fixture" if key == "LLM_PROFILE_OTHER_API_KEY" else default,
+    )
     runtime = _FakeWorkspaceActionRuntime()
     profiles = LLMProfileService(runtime.settings_manager)
     profiles.save_profile(LLMProfile(id="local", label="Local", kind="direct", model="ollama_chat/qwen"))

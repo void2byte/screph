@@ -462,12 +462,6 @@
         <translation>保存缩略图</translation>
     </message>
     <message>
-        <location filename="../ai_agent/settings_tab.py" line="343" />
-        <location filename="../ai_agent/settings_tab.py" line="1014" />
-        <source>Показывать отчёт о скрытых данных</source>
-        <translation>显示已隐藏数据的报告</translation>
-    </message>
-    <message>
         <location filename="../ai_agent/settings_tab.py" line="370" />
         <location filename="../ai_agent/settings_tab.py" line="1019" />
         <source>Разрешить проверку результата Screph Code</source>
@@ -666,6 +660,36 @@
         <location filename="../ai_agent/settings_tab.py" line="625" />
         <source>Диалоги занимают примерно {live} ГБ, архив {archive} ГБ.</source>
         <translation>对话约占用 {live} GB，归档占用 {archive} GB。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/settings_tab.py" line="1121" />
+        <source>Агент</source>
+        <translation>智能体</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/settings_tab.py" line="1122" />
+        <source>Холст</source>
+        <translation>画布</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/settings_tab.py" line="1123" />
+        <source>CV</source>
+        <translation>CV</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/settings_tab.py" line="1129" />
+        <source>Захват</source>
+        <translation>捕获</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/settings_tab.py" line="1131" />
+        <source>Автоматизация</source>
+        <translation>自动化</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/settings_tab.py" line="1125" />
+        <source>Тест</source>
+        <translation>测试</translation>
     </message>
 </context>
 <context>
@@ -1419,21 +1443,6 @@
         <translation>对象 + CV 计划</translation>
     </message>
     <message>
-        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1475" />
-        <source>Только ROI после redaction</source>
-        <translation>仅在脱敏后使用 ROI</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1474" />
-        <source>Блокировать без redaction</source>
-        <translation>未脱敏时阻止</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1476" />
-        <source>Разрешить без redaction</source>
-        <translation>允许不脱敏</translation>
-    </message>
-    <message>
         <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1484" />
         <source>Кратко</source>
         <translation>简短</translation>
@@ -1499,16 +1508,6 @@
         <translation>发生暂时性客户端错误后重试 VLM 调用的次数。</translation>
     </message>
     <message>
-        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1599" />
-        <source>Размер квадратного ROI вокруг точки действия, который передается VLM как подсказка.</source>
-        <translation>围绕操作点传给 VLM 作为提示的方形 ROI 大小。</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1604" />
-        <source>Сколько пикселей оставить вокруг ROI при подготовке приватного изображения для VLM.</source>
-        <translation>为 VLM 准备隐私图像时，ROI 周围保留的像素数。</translation>
-    </message>
-    <message>
         <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1609" />
         <source>Насколько подробно VLM должна описывать объект, его размеры, признаки и параметры поиска.</source>
         <translation>VLM 描述对象、尺寸、视觉特征和搜索参数时采用的详细程度。</translation>
@@ -1539,16 +1538,6 @@
         <translation>出错时重试次数：</translation>
     </message>
     <message>
-        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1513" />
-        <source>Размер ROI hint:</source>
-        <translation>ROI 提示大小：</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1514" />
-        <source>Padding redaction:</source>
-        <translation>脱敏边距：</translation>
-    </message>
-    <message>
         <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1533" />
         <source>Если включено, consumer можно запускать автоматически после stop recording. Реальный provider adapter подключается отдельным слоем.</source>
         <translation>启用后，处理器可在录制停止时自动运行。实际的提供程序适配器在单独的层中接入。</translation>
@@ -1564,14 +1553,49 @@
         <translation>要求提供多种带参数的回退方法，以便在调试视图和未来实验中比较假设。</translation>
     </message>
     <message>
-        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1586" />
-        <source>Политика подготовки изображений перед VLM. По умолчанию отправка блокируется, если redaction не подтверждён явно.</source>
-        <translation>发送到 VLM 前的图像准备策略。默认阻止发送，除非明确确认已脱敏。</translation>
-    </message>
-    <message>
         <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1591" />
         <source>Сколько кадров одного действия передавать в request: обычно action, after и before.</source>
         <translation>请求中为一个操作包含的帧数：通常是操作时、操作后和操作前。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1472" />
+        <source>Не отправлять кадры</source>
+        <translation>不发送帧</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1473" />
+        <source>Только область действия</source>
+        <translation>仅操作区域</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1474" />
+        <source>Весь кадр</source>
+        <translation>整帧</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1511" />
+        <source>Размер области действия, пкс</source>
+        <translation>操作区域大小（像素）</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1512" />
+        <source>Отступ вокруг области, пкс</source>
+        <translation>区域四周的留白（像素）</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1584" />
+        <source>Выберите, какую часть кадра увидит модель. По умолчанию кадры не отправляются. Для области действия нужны координаты на кадре.</source>
+        <translation>选择模型可以看到的帧区域。默认不发送任何帧。要使用操作区域，需要提供帧内坐标。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1597" />
+        <source>Размер квадратной области вокруг точки действия. Модель получает её координаты как подсказку.</source>
+        <translation>操作点周围的正方形区域大小。模型会收到坐标作为提示。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1602" />
+        <source>Сколько пикселей оставить с каждой стороны области действия. Остальная часть кадра будет закрыта.</source>
+        <translation>操作区域四周各保留的像素数。帧的其余部分将被遮盖。</translation>
     </message>
 </context>
 <context>
@@ -5280,6 +5304,31 @@ BBox：{bbox}
         <source>Подготовлено</source>
         <translation>已准备</translation>
     </message>
+    <message>
+        <location filename="../ai_agent/ui/action_card.py" line="297" />
+        <source>Узел: {node}</source>
+        <translation>节点：{node}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/action_card.py" line="222" />
+        <source>Не так…</source>
+        <translation>不对…</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/action_card.py" line="223" />
+        <source>Отклонить и написать агенту, что исправить</source>
+        <translation>拒绝并告诉智能体需要更正什么</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/action_card.py" line="286" />
+        <source>Подготовить заново</source>
+        <translation>重新准备</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/action_card.py" line="1518" />
+        <source>Отклонено</source>
+        <translation>已拒绝</translation>
+    </message>
 </context>
 <context>
     <name>AgentActionRecordList</name>
@@ -6072,6 +6121,16 @@ BBox：{bbox}
         <source>Saved workflow restored into the CV panel.</source>
         <translation>已保存流程已恢复到 CV 面板。</translation>
     </message>
+    <message>
+        <location filename="../ai_agent/adapters/cv_saved_binding.py" line="156"/>
+        <source>Change only the saved template threshold from {old} to {new}.</source>
+        <translation>仅将已保存的模板阈值从 {old} 更改为 {new}。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/cv_saved_binding.py" line="165"/>
+        <source>Saved template threshold changed.</source>
+        <translation>已更改保存的模板阈值。</translation>
+    </message>
 </context>
 <context>
     <name>AgentCVWorkflow</name>
@@ -6342,6 +6401,16 @@ BBox：{bbox}
         <location filename="../ai_agent/adapters/cv_workflow.py" line="688" />
         <source>This CV run belongs to another project or is no longer in the history.</source>
         <translation>该 CV 运行属于其他项目，或已不在历史中。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/cv_workflow.py" line="57"/>
+        <source>Change the threshold of a saved template match</source>
+        <translation>更改已保存的模板匹配阈值</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/cv_workflow.py" line="137"/>
+        <source>After inspecting the active element and its saved binding, change only its single Template-Match threshold. Preserves the project reference, mask, scale and source identity. Does not restore, run or replace the CV panel draft.</source>
+        <translation>检查活动元素及其已保存的绑定后，仅更改单个模板匹配的阈值。保留项目引用、掩码、比例和源标识。不恢复、运行或替换计算机视觉面板中的草稿。</translation>
     </message>
 </context>
 <context>
@@ -6647,6 +6716,31 @@ BBox：{bbox}
         <source>На исходном кадре останется объектов: {count}.</source>
         <translation>源帧上剩余的对象：{count}。</translation>
     </message>
+    <message>
+        <location filename="../ai_agent/ui/canvas_change_details.py" line="11" />
+        <source>Изменить форму рамок Canvas</source>
+        <translation>更改画布上标注框的形状</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/canvas_change_details.py" line="40" />
+        <source>Прямоугольник</source>
+        <translation>矩形</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/canvas_change_details.py" line="41" />
+        <source>Эллипс</source>
+        <translation>椭圆</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/canvas_change_details.py" line="18" />
+        <source>Проверить файлы признаков Canvas</source>
+        <translation>检查 Canvas 特征文件</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/canvas_change_details.py" line="19" />
+        <source>Пересохранить файлы признака Canvas</source>
+        <translation>重新保存 Canvas 特征文件</translation>
+    </message>
 </context>
 <context>
     <name>AgentCanvasCrops</name>
@@ -6727,6 +6821,16 @@ BBox：{bbox}
         <location filename="../ai_agent/adapters/canvas_features.py" line="118" />
         <source>Приложенный кадр изменился. Прикрепите его заново.</source>
         <translation>附加帧已更改。请重新附加。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/canvas_features.py" line="31" />
+        <source>Проверить файлы признаков Canvas</source>
+        <translation>检查 Canvas 特征文件</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/canvas_features.py" line="37" />
+        <source>Пересохранить файлы признака Canvas</source>
+        <translation>重新保存 Canvas 特征文件</translation>
     </message>
 </context>
 <context>
@@ -7612,6 +7716,16 @@ BBox：{bbox}
         <source>Изображение {w}×{h} добавлено новым кадром; разметка: {markup}.</source>
         <translation>图像 {w}×{h} 已添加为新帧；标注：{markup}。</translation>
     </message>
+    <message>
+        <location filename="../ai_agent/adapters/image_edit.py" line="468" />
+        <source>Поворот на 180°</source>
+        <translation>旋转 180°</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/image_edit.py" line="474" />
+        <source>Правка изображения</source>
+        <translation>图像编辑</translation>
+    </message>
 </context>
 <context>
     <name>AgentLLMBridge</name>
@@ -7848,14 +7962,60 @@ BBox：{bbox}
         <translation>接入智能体…</translation>
     </message>
     <message>
-        <location filename="../ai_agent/ui/agent_list.py" line="392" />
-        <source>Продолжить чат…</source>
-        <translation>继续聊天…</translation>
+        <location filename="../ai_agent/ui/agent_list.py" line="394" />
+        <source>Чаты Codex и Claude Code…</source>
+        <translation>Codex 和 Claude Code 聊天…</translation>
     </message>
     <message>
-        <location filename="../ai_agent/ui/agent_list.py" line="393" />
-        <source>Найти свой чат в Codex или Claude Code</source>
-        <translation>在 Codex 或 Claude Code 中查找您的聊天</translation>
+        <location filename="../ai_agent/ui/agent_list.py" line="396" />
+        <source>Найти чат на этом компьютере. Подключённому агенту можно написать прямо здесь, в Screph.</source>
+        <translation>查找此计算机上的聊天。可直接在 Screph 中向已接入的智能体发送消息。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_list.py" line="215" />
+        <source>Раньше</source>
+        <translation>较早</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_list.py" line="216" />
+        <source>Найдено</source>
+        <translation>找到的对话</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_list.py" line="217" />
+        <source>Обработка изображений: {count}</source>
+        <translation>图像处理：{count}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_list.py" line="217" />
+        <source>Архив: {count}</source>
+        <translation>归档：{count}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_list.py" line="227" />
+        <source>развёрнуто</source>
+        <translation>已展开</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_list.py" line="227" />
+        <source>свёрнуто</source>
+        <translation>已折叠</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_list.py" line="415" />
+        <location filename="../ai_agent/ui/agent_list.py" line="416" />
+        <source>Диалоги</source>
+        <translation>对话</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_list.py" line="424" />
+        <source>Новый чат</source>
+        <translation>新聊天</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_list.py" line="426" />
+        <source>С агентом Screph, Claude Code или Codex</source>
+        <translation>与 Screph 智能体、Claude Code 或 Codex 聊天</translation>
     </message>
 </context>
 <context>
@@ -9682,11 +9842,6 @@ BBox：{bbox}
         <translation>每个处理图补丁操作都必须是映射数据。</translation>
     </message>
     <message>
-        <location filename="../ai_agent/adapters/cv.py" line="4040" />
-        <source>Неизвестный CV graph node для вставки: {token!r}</source>
-        <translation>要插入的 CV 处理图节点未知：{token!r}</translation>
-    </message>
-    <message>
         <location filename="../ai_agent/adapters/cv.py" line="4082" />
         <source>Не удалось найти узлы исходного CV graph edge.</source>
         <translation>找不到原 CV 处理图连线的节点。</translation>
@@ -9736,11 +9891,6 @@ BBox：{bbox}
         <location filename="../ai_agent/adapters/cv.py" line="4456" />
         <source>Не удалось соединить соседние узлы после удаления.</source>
         <translation>删除后无法连接相邻节点。</translation>
-    </message>
-    <message>
-        <location filename="../ai_agent/adapters/cv.py" line="4502" />
-        <source>Неизвестный CV graph node для удаления: {token!r}</source>
-        <translation>要删除的 CV 处理图节点未知：{token!r}</translation>
     </message>
     <message>
         <location filename="../ai_agent/adapters/cv.py" line="4570" />
@@ -9826,11 +9976,6 @@ BBox：{bbox}
         <location filename="../ai_agent/adapters/cv.py" line="5247" />
         <source>CV graph draft node #{value} не содержит node_type.</source>
         <translation>CV 处理图草稿节点 #{value} 不包含 node_type。</translation>
-    </message>
-    <message>
-        <location filename="../ai_agent/adapters/cv.py" line="5266" />
-        <source>Неизвестный CV graph node: {node_type!r}</source>
-        <translation>未知的 CV 处理图节点：{node_type!r}</translation>
     </message>
     <message>
         <location filename="../ai_agent/adapters/cv.py" line="5448" />
@@ -11194,11 +11339,6 @@ BBox：{bbox}
         <location filename="../ai_agent/chat/llm_bridge.py" line="64" />
         <source>Агент проверяет handoff payload.</source>
         <translation>智能体正在检查移交数据。</translation>
-    </message>
-    <message>
-        <location filename="../ai_agent/chat/llm_bridge.py" line="76" />
-        <source>Агент скрывает чувствительные поля перед отправкой модели.</source>
-        <translation>智能体正在隐藏敏感字段，然后再发送给模型。</translation>
     </message>
     <message>
         <location filename="../ai_agent/chat/llm_bridge.py" line="77" />
@@ -12578,6 +12718,70 @@ BBox：{bbox}
         <source>Ещё файлов: {count}</source>
         <translation>其他文件：{count}</translation>
     </message>
+    <message>
+        <location filename="../ai_agent/adapters/cv.py" line="5401" />
+        <source>Неоднозначное название карточки {token!r}. Укажите точный node_type.</source>
+        <translation>卡片名称 {token!r} 有歧义。请指定确切的 node_type。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_messages.py" line="315" />
+        <source>У диалога сменился получатель. Сообщение осталось у вас.</source>
+        <translation>此对话的接收者已更改。消息已保留在本地，未发送。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/runtime.py" line="372" />
+        <source>{answer}
+
+Предпросмотр заблокирован: {reason}</source>
+        <translation>{answer}
+
+无法预览：{reason}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/workspace_records.py" line="144" />
+        <source>Откат</source>
+        <translation>回滚</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/workspace_records.py" line="297" />
+        <source>По выбору пользователя агент продолжит работу без действия «{action_kind}».</source>
+        <translation>根据你的选择，智能体将跳过“{action_kind}”操作并继续工作。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/workspace_records.py" line="499" />
+        <source>Ошибка агента: {details}</source>
+        <translation>智能体错误：{details}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/workspace_records.py" line="502" />
+        <source>Запрос агенту завершён: {status}</source>
+        <translation>智能体请求已结束：{status}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_messages.py" line="98" />
+        <source>Screph{project}, диалог {conversation}: я буду писать тебе оттуда. Подключись через MCP-сервер screph: прочитай screph_app_instructions и вызови screph_app_inbox с conversation_id={conversation} и timeout_seconds=25. Выполняй пришедшие сообщения и отвечай на них через screph_app_reply. Пока сообщений нет, повторяй вызов ещё минуты две, потом закончи ход. Если открыто несколько Screph, сначала выбери через screph_app_connect процесс {process}. Если инструментов screph у тебя нет, скажи мне об этом и ничего больше не делай.</source>
+        <translation>Screph{project}，对话 {conversation}：我会从那里给你发消息。请通过 MCP 服务器 screph 接入：阅读 screph_app_instructions，然后调用 screph_app_inbox，参数为 conversation_id={conversation} 和 timeout_seconds=25。请执行收到的消息，并通过 screph_app_reply 回复。没有消息时，请继续重复调用约两分钟，然后结束本轮。如果打开了多个 Screph，请先通过 screph_app_connect 选择进程 {process}。如果你没有 screph 工具，请告诉我，不要做其他任何事。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_messages.py" line="314" />
+        <source>чат открывается в терминале; на вопросы самого {agent} (первый запуск, доверие к папке) ответьте там</source>
+        <translation>聊天正在终端中打开；{agent} 自身的提问（首次启动、是否信任文件夹）请在终端中回答</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_messages.py" line="316" />
+        <source>чат открыт в {agent}, просьба подключиться стоит в его очереди</source>
+        <translation>聊天已在 {agent} 中打开，接入请求已在其队列中</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_messages.py" line="317" />
+        <source>чат открыт в {agent}: нажмите там Enter, просьба подключиться уже вписана</source>
+        <translation>聊天已在 {agent} 中打开：请在那里按 Enter，接入请求已填好</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_messages.py" line="368" />
+        <source>{agent} подключился в {time}, но диалога не назвал. Отдать ему этот?</source>
+        <translation>{agent} 已于 {time} 接入，但未指明对话。要把此对话交给它吗？</translation>
+    </message>
 </context>
 <context>
     <name>AgentNativeHistory</name>
@@ -13708,19 +13912,24 @@ BBox：{bbox}
         <translation>此模型用于 Screph 环境，并作为新 OpenHands 对话中 API 或本地模型的初始选择。Codex 和已打开的 OpenHands 对话使用各自对话模型。</translation>
     </message>
     <message>
-        <location filename="../ai_agent/ui/voice_settings.py" line="87" />
-        <source>Примеры: «Найди рамки с диагональю меньше 10 пикселей и удали их», «Скрой рамки шире 200 пикселей», «Добавь префикс Кнопка к именам выбранных рамок». Агент показывает состав и параметры изменения перед подтверждением. Поиск использует пиксели исходного изображения.</source>
-        <translation>示例：“查找对角线小于 10 像素的框并删除”“隐藏宽度超过 200 像素的框”“为所选框名称添加前缀按钮”。确认前智能体显示更改内容和参数。搜索使用源图像像素。</translation>
-    </message>
-    <message>
-        <location filename="../ai_agent/ui/voice_settings.py" line="70" />
-        <source>Голосовые команды — способ общения с ИИ-агентом проекта. Распознанный текст появляется в поле сообщения, отправляете его вы. Модель, история, подтверждения и отмена общие с текстовым вводом. Распознаватель речи выбирается на соседней вкладке.</source>
-        <translation>语音命令是与项目 AI 智能体交流的一种方式。识别出的文本显示在消息输入框中，由您发送。模型、历史、确认和取消与文本输入共用。语音识别器在相邻选项卡选择。</translation>
-    </message>
-    <message>
         <location filename="../ai_agent/ui/voice_settings.py" line="71" />
-        <source>Включить агента Screph</source>
-        <translation>启用 Screph 智能体</translation>
+        <source>На плашке у курсора нажмите галочку, чтобы отправить сообщение агенту. Чтобы сначала проверить и исправить текст, нажмите «Стоп», затем галочку или Ctrl+Enter. При потоковом распознавании текст появляется во время записи. Распознаватель речи выбирается на соседней вкладке.</source>
+        <translation>点击指针旁的对勾即可将消息发送给智能体。要先检查并修改文本，请点击“停止”，然后点击对勾或按 Ctrl+Enter。使用流式识别时，文本会在录音过程中显示。可在相邻选项卡中选择语音识别器。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/voice_settings.py" line="72" />
+        <source>Включить агента Screph для текста и голоса</source>
+        <translation>启用 Screph 智能体的文本和语音功能</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/voice_settings.py" line="75" />
+        <source>Общий переключатель с разделом «Агенты». Доступ подключённых агентов настраивается отдельно.</source>
+        <translation>此开关与“智能体”部分共用。已接入智能体的访问权限需单独设置。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/voice_settings.py" line="91" />
+        <source>Примеры: «Найди рамки с диагональю меньше 10 пикселей и удали их», «Скрой рамки шире 200 пикселей», «Добавь префикс Кнопка к именам выбранных рамок». В режиме «Спрашивать» агент покажет изменения для подтверждения. Поиск использует пиксели исходного изображения.</source>
+        <translation>例如，“查找并删除对角线小于 10 像素的标注框”“隐藏宽度大于 200 像素的标注框”或“为所选标注框的名称添加前缀‘按钮’”。在“询问”模式下，智能体会显示更改供你确认。搜索使用源图像的像素。</translation>
     </message>
 </context>
 <context>
@@ -14223,11 +14432,6 @@ BBox：{bbox}
         <translation>在对话中查找</translation>
     </message>
     <message>
-        <location filename="../ai_agent/ui/workspace_views.py" line="652" />
-        <source>Идентификатор диалога</source>
-        <translation>对话标识符</translation>
-    </message>
-    <message>
         <location filename="../ai_agent/ui/workspace_views.py" line="654" />
         <source>Вложения и инструменты</source>
         <translation>附件和工具</translation>
@@ -14246,11 +14450,6 @@ BBox：{bbox}
         <location filename="../ai_agent/ui/workspace_views.py" line="674" />
         <source>Опишите запрос агенту</source>
         <translation>描述智能体请求</translation>
-    </message>
-    <message>
-        <location filename="../ai_agent/ui/workspace_views.py" line="700" />
-        <source>Очистить</source>
-        <translation>清除</translation>
     </message>
     <message>
         <location filename="../ai_agent/ui/workspace_views.py" line="710" />
@@ -14273,11 +14472,6 @@ BBox：{bbox}
         <translation>操作</translation>
     </message>
     <message>
-        <location filename="../ai_agent/ui/workspace_views.py" line="717" />
-        <source>Диалоги</source>
-        <translation>对话</translation>
-    </message>
-    <message>
         <location filename="../ai_agent/ui/workspace_views.py" line="720" />
         <source>Хронология</source>
         <translation>时间线</translation>
@@ -14296,21 +14490,6 @@ BBox：{bbox}
         <location filename="../ai_agent/ui/workspace_views.py" line="729" />
         <source>Настройки</source>
         <translation>设置</translation>
-    </message>
-    <message>
-        <location filename="../ai_agent/ui/workspace_views.py" line="733" />
-        <source>Поиск по диалогам</source>
-        <translation>搜索对话</translation>
-    </message>
-    <message>
-        <location filename="../ai_agent/ui/workspace_views.py" line="734" />
-        <source>Найти диалоги</source>
-        <translation>查找对话</translation>
-    </message>
-    <message>
-        <location filename="../ai_agent/ui/workspace_views.py" line="735" />
-        <source>Сбросить поиск и показать все диалоги</source>
-        <translation>清除搜索并显示所有对话</translation>
     </message>
     <message>
         <location filename="../ai_agent/ui/workspace_views.py" line="741" />
@@ -14358,11 +14537,6 @@ BBox：{bbox}
         <translation>智能体操作后，附件和产物将显示在此处。</translation>
     </message>
     <message>
-        <location filename="../ai_agent/ui/workspace_views.py" line="870" />
-        <source>Диалоги не найдены.</source>
-        <translation>未找到对话。</translation>
-    </message>
-    <message>
         <location filename="../ai_agent/ui/history_timeline.py" line="45" />
         <source>История действий:</source>
         <translation>操作历史：</translation>
@@ -14393,21 +14567,6 @@ BBox：{bbox}
         <translation>打开紧凑智能体对话</translation>
     </message>
     <message>
-        <location filename="../ai_agent/ui/workspace_views.py" line="678" />
-        <source>Пошагово</source>
-        <translation>逐步</translation>
-    </message>
-    <message>
-        <location filename="../ai_agent/ui/workspace_views.py" line="679" />
-        <source>По усмотрению агента</source>
-        <translation>由智能体决定</translation>
-    </message>
-    <message>
-        <location filename="../ai_agent/ui/workspace_views.py" line="680" />
-        <source>Полное делегирование</source>
-        <translation>完全委派</translation>
-    </message>
-    <message>
         <location filename="../ai_agent/ui/workspace_views.py" line="684" />
         <source>Продолжить с моими изменениями</source>
         <translation>使用我的更改继续</translation>
@@ -14416,16 +14575,6 @@ BBox：{bbox}
         <location filename="../ai_agent/ui/workspace_views.py" line="686" />
         <source>Отменить неприменённое предложение, перечитать проект после ваших правок и продолжить ту же задачу.</source>
         <translation>取消未应用的建议，在您编辑后重新读取项目，并继续同一任务。</translation>
-    </message>
-    <message>
-        <location filename="../ai_agent/ui/workspace_views.py" line="688" />
-        <source>Режим выполнения задачи</source>
-        <translation>任务执行模式</translation>
-    </message>
-    <message>
-        <location filename="../ai_agent/ui/workspace_views.py" line="697" />
-        <source>Пошагово: просмотр каждого изменения. По усмотрению агента: агент выбирает, когда нужен ваш ответ. Полное делегирование: агент продолжает до результата и обращается к вам при необходимости. В двух последних режимах разрешены изменения разметки, настройка и проверка обработки, сохранение проекта и передача выбранному кодовому агенту без подтверждения каждого шага. До 64 изменений в течение часа; действуют лимиты модели. Остановить можно в любой момент. Управление рабочим столом и установка компонентов сюда не входят.</source>
-        <translation>逐步：检查每次更改。由智能体决定：智能体选择何时需要您的回答。完全委派：智能体持续工作直到得到结果，并在需要时询问。后两种模式允许更改标注、配置和验证处理、保存项目及传给所选代码智能体，无需逐步确认。每小时最多 64 次更改；仍受模型限额限制。可随时停止。不包含桌面控制或组件安装。</translation>
     </message>
     <message>
         <location filename="../ai_agent/ui/demo_links.py" line="39" />
@@ -14484,11 +14633,6 @@ BBox：{bbox}
         <translation>智能体等待检查</translation>
     </message>
     <message>
-        <location filename="../ai_agent/ui/task_interaction.py" line="161" />
-        <source>Посмотрите предложение на вкладке «Действия». Подтвердите его или измените проект и нажмите «Продолжить с моими изменениями».</source>
-        <translation>在“操作”选项卡查看建议。确认建议，或更改项目并点击“按我的更改继续”。</translation>
-    </message>
-    <message>
         <location filename="../ai_agent/ui/task_interaction.py" line="182" />
         <source>Не удалось продолжить задачу: {reason}</source>
         <translation>无法继续任务：{reason}</translation>
@@ -14514,19 +14658,9 @@ BBox：{bbox}
         <translation>任务类型决定技能的选择。权限和模型仍由各自的所有者管理。</translation>
     </message>
     <message>
-        <location filename="../ai_agent/ui/workspace_views.py" line="632" />
-        <source>Codex Desktop: выберите модель и отправляйте сообщения вручную в Codex. Итог появится здесь после передачи агентом через подключение Screph; текст в Codex автоматически не копируется. Если итога нет, попросите агента передать его в Screph или скопируйте вручную.</source>
-        <translation>请在 Codex Desktop 中选择模型并手动发送消息。智能体通过 Screph 连接传回结果后，结果会显示在这里。Codex 中的文本不会自动复制。如未看到结果，请让智能体将结果传回 Screph，或手动复制。</translation>
-    </message>
-    <message>
         <location filename="../ai_agent/ui/workspace_views.py" line="643" />
         <source>Вернуться в Screph</source>
         <translation>返回 Screph</translation>
-    </message>
-    <message>
-        <location filename="../ai_agent/ui/workspace_views.py" line="646" />
-        <source>Выбрать среду для новых задач. Codex получает инструменты Screph; остановка в Screph отзывает доступ.</source>
-        <translation>选择新任务的运行环境。Codex 将获得 Screph 工具的访问权限。在 Screph 中停止任务将撤销该权限。</translation>
     </message>
     <message>
         <location filename="../ai_agent/external/session.py" line="205" />
@@ -14557,11 +14691,6 @@ BBox：{bbox}
         <location filename="../ai_agent/ui/workspace.py" line="845" />
         <source>Остановите текущий запрос перед переходом в Codex.</source>
         <translation>请先停止当前请求，再切换到 Codex。</translation>
-    </message>
-    <message>
-        <location filename="../ai_agent/ui/workspace_views.py" line="636" />
-        <source>Открыть Codex</source>
-        <translation>打开 Codex</translation>
     </message>
     <message>
         <location filename="../ai_agent/ui/workspace_views.py" line="644" />
@@ -14609,6 +14738,56 @@ BBox：{bbox}
         <source>Приложить выделенное</source>
         <translation>附加所选内容</translation>
     </message>
+    <message>
+        <location filename="../ai_agent/ui/workspace.py" line="857" />
+        <source>Напишите задачу для Codex Desktop в этом диалоге.</source>
+        <translation>在此对话中描述要交给 Codex Desktop 的任务。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/workspace_views.py" line="576" />
+        <source>Агент MCP</source>
+        <translation>MCP 智能体</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/workspace_views.py" line="576" />
+        <source>Агент Screph</source>
+        <translation>Screph 智能体</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/workspace_views.py" line="611" />
+        <source>В Codex Desktop выберите модель и отправляйте сообщения вручную. Агент вернёт результат через подключение Screph. Текст ответа автоматически не копируется. Если ответа здесь нет, попросите агента передать его или скопируйте вручную.</source>
+        <translation>在 Codex Desktop 中选择模型并手动发送消息。智能体会通过 Screph 连接返回结果。回复文本不会自动复制。如果此处没有回复，请让智能体发回回复，或手动复制。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/workspace_views.py" line="615" />
+        <source>Снова открыть черновик</source>
+        <translation>重新打开草稿</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/workspace_views.py" line="625" />
+        <source>Вернуть этот диалог в Screph и отозвать подключение задачи.</source>
+        <translation>将此对话移回 Screph 并撤销任务连接。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/workspace_views.py" line="628" />
+        <source>Открыть черновик этого диалога в Codex Desktop. Отправьте его в Codex. Выбор действует в этом диалоге. Для переписки с подключённым агентом выберите его в списке агентов.</source>
+        <translation>在 Codex Desktop 中打开此对话的草稿并发送给 Codex。此选择仅适用于本对话。要与已接入的智能体聊天，请在智能体列表中选择它。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/workspace_views.py" line="507" />
+        <source>Проверить сделанное агентом: {count}</source>
+        <translation>检查智能体完成的内容：{count}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/workspace_views.py" line="646" />
+        <source>Подключённый агент</source>
+        <translation>接入的智能体</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/workspace_views.py" line="755" />
+        <source>Сведения для поддержки…</source>
+        <translation>供技术支持使用的信息…</translation>
+    </message>
 </context>
 <context>
     <name>AgentsButton</name>
@@ -14654,6 +14833,16 @@ BBox：{bbox}
         <location filename="../ui_common/agents_button.py" line="127" />
         <source>Окно «Агенты» есть в программе Screph. Кнопка откроет его, когда Screph Code открыт из окна разметки с сохранённым проектом.</source>
         <translation>“智能体”窗口属于 Screph 程序。当 Screph Code 从已保存项目的标注窗口中打开时，此按钮会打开该窗口。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_roster.py" line="127" />
+        <source>Проверить: {count}</source>
+        <translation>待检查：{count}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_roster.py" line="128" />
+        <source>Показать по очереди, что агент сделал и изменил на Canvas</source>
+        <translation>逐个显示智能体在 Canvas 上完成和更改的内容</translation>
     </message>
 </context>
 <context>
@@ -15529,11 +15718,6 @@ BBox：{bbox}
         <translation>正在检查命令…</translation>
     </message>
     <message>
-        <location filename="../ai_agent/external/connection_dialog.py" line="392" />
-        <source>Screph не нашла Python, который запускает подключение. Выберите его в настройках, в разделе «Зависимости», и нажмите «Проверить».</source>
-        <translation>Screph 未找到用于运行连接的 Python。请在设置的“依赖项”分区中选择，然后点击“检查”。</translation>
-    </message>
-    <message>
         <location filename="../ai_agent/external/connection_dialog.py" line="393" />
         <source>В папке Screph нет файлов подключения. Установите Screph заново.</source>
         <translation>Screph 文件夹中没有连接文件。请重新安装 Screph。</translation>
@@ -15547,11 +15731,6 @@ BBox：{bbox}
         <location filename="../ai_agent/external/connection_dialog.py" line="396" />
         <source>Команда проверена: Screph отвечает. Но сейчас запущено несколько Screph: попросите агента подключиться к нужной.</source>
         <translation>命令已检查：Screph 有响应。但目前有多个 Screph 正在运行：请让智能体连接到所需的那一个。</translation>
-    </message>
-    <message>
-        <location filename="../ai_agent/external/connection_dialog.py" line="398" />
-        <source>Команда не запускается. Выберите другой Python в настройках, в разделе «Зависимости», и нажмите «Проверить».</source>
-        <translation>命令无法启动。请在设置的“依赖项”分区中选择其他 Python，然后点击“检查”。</translation>
     </message>
     <message>
         <location filename="../ai_agent/external/connection_dialog.py" line="399" />
@@ -15712,6 +15891,16 @@ BBox：{bbox}
         <location filename="../ai_agent/external/connection_dialog.py" line="462" />
         <source>Сейчас на связи никого нет.</source>
         <translation>当前没有智能体在线。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/external/connection_dialog.py" line="392" />
+        <source>Screph не нашла Python, который запускает подключение. Выберите его в настройках, в разделе «Компоненты и среды», и нажмите «Проверить».</source>
+        <translation>Screph 找不到用于启动连接的 Python 解释器。请在设置的“组件和环境”中选择解释器，然后点击“检查”。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/external/connection_dialog.py" line="398" />
+        <source>Команда не запускается. Выберите другой Python в настройках, в разделе «Компоненты и среды», и нажмите «Проверить».</source>
+        <translation>无法启动命令。请在设置的“组件和环境”中选择其他 Python 解释器，然后点击“检查”。</translation>
     </message>
 </context>
 <context>
@@ -16481,6 +16670,12 @@ Control state остаётся доступен во вкладке «Состо
         <location filename="../main.py" line="425" />
         <source>Запустить исходную программу без полученных изменений</source>
         <translation>不使用收到的更改启动原始程序</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/selection_ide_handoff_service.py" line="385" />
+        <location filename="../settings_core/access_boundary.py" line="228" />
+        <source>Не удалось прочитать настройку.</source>
+        <translation>无法读取设置。</translation>
     </message>
 </context>
 <context>
@@ -18059,11 +18254,6 @@ Control state остаётся доступен во вкладке «Состо
         <translation>从图像到结果</translation>
     </message>
     <message>
-        <location filename="../application_test_lab/demonstrations.py" line="85" />
-        <source>Операция «Запрос к ИИ»: изображение в текст</source>
-        <translation>“AI 请求”操作：图像转文本</translation>
-    </message>
-    <message>
         <location filename="../application_test_lab/demonstrations.py" line="79" />
         <source>Практика обработки: контуры</source>
         <translation>处理练习：轮廓</translation>
@@ -18560,11 +18750,6 @@ Control state остаётся доступен во вкладке «Состо
         <location filename="../application_test_lab/demonstrations.py" line="84" />
         <source>Задаём вход изображения и выходы маски и текста. Код проверяет порог красного канала и считает пиксели. Сохраняем операцию, разрешаем явный запуск и проверяем результат у области Canvas.</source>
         <translation>设置图像输入以及掩码和文本输出。代码检查红色通道阈值并统计像素。保存操作，允许显式运行，并在 画布 区域检查结果。</translation>
-    </message>
-    <message>
-        <location filename="../application_test_lab/demonstrations.py" line="85" />
-        <source>Выбираем модель, разрешаем отправку области и просим вернуть только четыре цифры. Сверяем ответ с изображением и сохранённым результатом. Это отдельный запрос модели, не генерация кода агентом.</source>
-        <translation>选择模型，允许发送区域，并要求仅返回四位数字。将响应与图像和已保存结果核对。这是独立模型请求，而非智能体代码生成。</translation>
     </message>
     <message>
         <location filename="../application_test_lab/demonstrations.py" line="87" />
@@ -23081,6 +23266,202 @@ Control state остаётся доступен во вкладке «Состо
         <source>Считать отказом непроверенные действия</source>
         <translation>将未检查的操作视为失败</translation>
     </message>
+    <message>
+        <location filename="../application_test_lab/demonstrations.py" line="85" />
+        <source>Операция «Запрос к модели VLM» — чтение числа с изображения</source>
+        <translation>VLM 请求 — 从图像读取数字</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/demonstrations.py" line="85" />
+        <source>Выбираем модель общего назначения с поддержкой изображений, разрешаем отправку области и просим вернуть только четыре цифры. Сверяем ответ с изображением и сохранённым результатом.</source>
+        <translation>选择支持图像的通用模型，允许发送所选区域，并要求模型仅返回四位数字。将回复与图像及已保存的结果进行比较。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="161" />
+        <source>Нужны явный допуск Codex Desktop и видимая Windows-сессия.</source>
+        <translation>需要明确允许使用 Codex Desktop，并需要可见的 Windows 会话。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="214" />
+        <source>Codex Desktop открыт: оператор нажимает Send в полученном черновике.</source>
+        <translation>Codex Desktop 已打开。操作员在收到的草稿中点击 Send。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="252" />
+        <source>Остановка: отзыв внешнего подключения перед восстановлением Canvas.</source>
+        <translation>正在停止。恢复画布前将撤销外部连接。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="311" />
+        <source>Сценарий требует пустой Canvas в новой управляемой сессии Lab.</source>
+        <translation>此场景需要在新的受管实验室会话中使用空白画布。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="317" />
+        <source>Закройте прежнее окно Агента и дождитесь отзыва его подключения.</source>
+        <translation>关闭之前的智能体窗口并等待其连接被撤销。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="322" />
+        <source>В шапке окна разметки видна кнопка «Агенты».</source>
+        <translation>标注窗口顶部可见“智能体”按钮。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="328" />
+        <source>Кнопка открыла окно «Агенты».</source>
+        <translation>该按钮已打开“智能体”窗口。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="337" />
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="455" />
+        <source>Доступна штатная кнопка нового диалога.</source>
+        <translation>标准的新建对话按钮可用。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="340" />
+        <source>Создан новый диалог Screph перед передачей в Desktop.</source>
+        <translation>移交给 Desktop 前已创建新的 Screph 对话。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="353" />
+        <source>Черновик готов: штатная кнопка «Перейти в Codex».</source>
+        <translation>草稿已就绪。请使用标准的“转到 Codex”按钮。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="358" />
+        <source>Реальное внешнее подключение готово; ожидается Desktop Send.</source>
+        <translation>真实的外部连接已就绪。正在等待在 Desktop 中点击 Send。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="384" />
+        <source>Desktop подготовил одно предложение; до подтверждения Canvas не изменён.</source>
+        <translation>Desktop 已准备一项建议。确认前画布保持不变。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="386" />
+        <source>Оператор: проверьте и подтвердите перемещение в карточке Screph.</source>
+        <translation>请操作员在 Screph 卡片中检查并确认移动。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="402" />
+        <source>Подтверждение пользователя вернуло настоящий owner receipt.</source>
+        <translation>用户确认后，负责此操作的组件返回了真实回执。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="404" />
+        <source>Ожидание штатного continuation: новый request_id и повторное чтение Desktop.</source>
+        <translation>正在等待正常继续流程，包括新的 request_id 和 Desktop 再次读取。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="416" />
+        <source>Тот же Desktop turn завершил новый запрос Screph после повторного чтения.</source>
+        <translation>同一轮 Desktop 对话在再次读取后完成了新的 Screph 请求。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="430" />
+        <source>Подтверждены новый запрос и фактическая геометрия после перемещения.</source>
+        <translation>已验证新请求及移动后的实际几何形状。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="449" />
+        <source>Первое подключение отозвано штатным возвратом в Screph.</source>
+        <translation>通过标准操作返回 Screph 后已撤销第一个连接。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="458" />
+        <source>В Screph создан второй обычный диалог.</source>
+        <translation>已在 Screph 中创建第二个常规对话。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="470" />
+        <source>Второй handoff открыт в общем workspace Screph; Send не требуется.</source>
+        <translation>第二次移交已在共享的 Screph 工作区中打开。无需点击 Send。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="488" />
+        <source>Второй черновик Codex открыт в Screph; проверяется stdio изоляция A/B.</source>
+        <translation>第二份 Codex 草稿已在 Screph 中打开。正在检查 stdio 上的 A/B 隔离。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="494" />
+        <source>Отозванный A отклонён, B читает свой контекст через shared stdio MCP.</source>
+        <translation>已撤销的连接 A 被拒绝。B 通过共享的 stdio MCP 连接读取自身上下文。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop.py" line="499" />
+        <source>Shared MCP проверен. Оставлено 60 секунд для наблюдения второго черновика Desktop без Send.</source>
+        <translation>共享 MCP 已验证。可在 60 秒内观察第二份 Desktop 草稿，无需点击 Send。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop_cases.py" line="152" />
+        <source>Desktop завершил настоящее чтение через Screph MCP.</source>
+        <translation>Desktop 已通过 Screph MCP 完成真实读取。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/agent_codex_desktop_cases.py" line="163" />
+        <source>Подтверждены чтения Desktop и неизменность учебных данных владельцев.</source>
+        <translation>已验证 Desktop 的读取操作。各组件的示例数据保持不变。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/program_overview/capture_scope.py" line="34" />
+        <source>Обзор проекта требует неактивный экранный или файловый источник</source>
+        <translation>项目概览需要未启用的屏幕源或文件源</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/program_overview/capture_scope.py" line="49" />
+        <source>Обзор проекта требует свободный Capture без записи, воспроизведения и импорта</source>
+        <translation>项目概览要求捕获功能空闲，且未在录制、播放或导入</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/program_overview/capture_scope.py" line="53" />
+        <source>Обзор проекта требует пустую временную ленту без чужих источников</source>
+        <translation>项目概览需要没有其他来源的空时间轴</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/program_overview/capture_scope.py" line="86" />
+        <source>Контекст обзорного проекта уже использован или закрыт</source>
+        <translation>概览项目的上下文已使用或关闭</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/program_overview/capture_scope.py" line="95" />
+        <source>Обзорный проект требует синхронную ленту изображений</source>
+        <translation>概览项目需要同步的图像时间轴</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/program_overview/capture_scope.py" line="115" />
+        <source>Неиспользованный обзор не владеет изменённым Capture</source>
+        <translation>未使用的概览不负责捕获状态的更改</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/program_overview/capture_scope.py" line="118" />
+        <source>Лента обзорного проекта заменена; чужое состояние не очищается</source>
+        <translation>概览项目的时间轴已被替换。其他时间轴将保持不变。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/program_overview/capture_scope.py" line="120" />
+        <source>Исходная пустая лента Capture не восстановлена</source>
+        <translation>未恢复原始的空捕获时间轴</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/program_overview/capture_scope.py" line="122" />
+        <source>Исходные настройки источника Capture не восстановлены</source>
+        <translation>未恢复原始捕获源设置</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/program_overview/capture_scope.py" line="129" />
+        <source>Состояние Capture после обзора не совпадает с исходным</source>
+        <translation>概览后的捕获状态与原始状态不符</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/program_overview/capture_scope.py" line="163" />
+        <source>CV-задача не завершилась до освобождения обзорной ленты</source>
+        <translation>释放概览时间轴时计算机视觉任务尚未完成</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/program_overview/capture_scope.py" line="169" />
+        <source>Не удалось освободить Capture обзорного проекта</source>
+        <translation>无法释放概览项目的捕获资源</translation>
+    </message>
 </context>
 <context>
     <name>ApplicationTestLabWindow</name>
@@ -23197,11 +23578,6 @@ Control state остаётся доступен во вкладке «Состо
         <translation>请等待当前测试计划完成。</translation>
     </message>
     <message>
-        <location filename="../application_test_lab/window.py" line="290" />
-        <source>Жест сохранён: {scene}</source>
-        <translation>手势已保存：{scene}</translation>
-    </message>
-    <message>
         <location filename="../application_test_lab/window.py" line="293" />
         <location filename="../application_test_lab/window.py" line="327" />
         <source>Записанный жест не сохранён: {error}</source>
@@ -23216,11 +23592,6 @@ Control state остаётся доступен во вкладке «Состо
         <location filename="../application_test_lab/window.py" line="358" />
         <source>Пройдено: {passed} · ошибок: {failed} · пропущено: {skipped}</source>
         <translation>通过：{passed} · 失败：{failed} · 跳过：{skipped}</translation>
-    </message>
-    <message>
-        <location filename="../application_test_lab/window.py" line="368" />
-        <source>Ошибка: {message}</source>
-        <translation>错误：{message}</translation>
     </message>
     <message>
         <location filename="../application_test_lab/window.py" line="424" />
@@ -24678,6 +25049,21 @@ Control state остаётся доступен во вкладке «Состо
         <source>Настройки auto-tune</source>
         <translation>自动调优设置</translation>
     </message>
+    <message>
+        <location filename="../screen_selector/cv/auto_tune/ui.py" line="963" />
+        <source>{choice} · недоступно</source>
+        <translation>{choice} · 不可用</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/auto_tune/ui.py" line="972" />
+        <source>Модель для автонастройки CV.</source>
+        <translation>用于自动调整计算机视觉参数的模型。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/auto_tune/ui.py" line="975" />
+        <source>Настройте подключение и выберите модель для CV в настройках VLM.</source>
+        <translation>请在 VLM 设置中配置连接并选择计算机视觉模型。</translation>
+    </message>
 </context>
 <context>
     <name>AutomationContextSettingsWidget</name>
@@ -24695,26 +25081,6 @@ Control state остаётся доступен во вкладке «Состо
         <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="955" />
         <source>Писать agent/context.json</source>
         <translation>写入 agent/context.json</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="960" />
-        <source>Без фильтрации</source>
-        <translation>不过滤</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="959" />
-        <source>С фильтрацией</source>
-        <translation>进行过滤</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="958" />
-        <source>Отключить agent export</source>
-        <translation>禁用智能体导出</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="966" />
-        <source>Agent export:</source>
-        <translation>智能体导出：</translation>
     </message>
     <message>
         <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="976" />
@@ -24742,9 +25108,24 @@ Control state остаётся доступен во вкладке «Состо
         <translation>创建 agent/context.json，这是根据操作跟踪生成的 AI 智能体精简上下文。</translation>
     </message>
     <message>
-        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1003" />
-        <source>Agent export по умолчанию отключён. «С фильтрацией» применяет privacy-политику перед записью agent/context.json; режим без фильтрации требует явного выбора.</source>
-        <translation>智能体导出默认禁用。“已脱敏”会在写入 agent/context.json 前应用隐私策略；未过滤模式需要明确选择。</translation>
+        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="957" />
+        <source>Не экспортировать</source>
+        <translation>不导出</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="958" />
+        <source>Экспортировать действия</source>
+        <translation>导出操作</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="964" />
+        <source>Данные для агента</source>
+        <translation>提供给智能体的数据</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1001" />
+        <source>Экспорт записанных действий для агента включается отдельно. Текст, пути и названия окон сохраняются как есть.</source>
+        <translation>需单独启用向智能体导出已录制操作的功能。文本、路径和窗口标题将按原样保存。</translation>
     </message>
 </context>
 <context>
@@ -24901,16 +25282,6 @@ Control state остаётся доступен во вкладке «Состо
         <translation>脚本操作</translation>
     </message>
     <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="492" />
-        <source>Сначала остановите текущий скрипт</source>
-        <translation>请先停止当前脚本</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="638" />
-        <source>Запуск скрипта</source>
-        <translation>脚本运行</translation>
-    </message>
-    <message>
         <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="665" />
         <source>Скрипт сможет управлять мышью и клавиатурой через выбранный input backend. Перед запуском runtime проверит настройки и доступность устройства.
 
@@ -24923,11 +25294,6 @@ Control state остаётся доступен во вкладке «Состо
         <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="678" />
         <source>Выберите доступный скрипт для проверки.</source>
         <translation>选择可用脚本进行检查。</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="747" />
-        <source>Остановка скрипта</source>
-        <translation>正在停止脚本</translation>
     </message>
     <message>
         <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="753" />
@@ -24998,21 +25364,6 @@ Control state остаётся доступен во вкладке «Состо
         <translation>屏幕</translation>
     </message>
     <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="550" />
-        <source>Runner подключён</source>
-        <translation>运行器已连接</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="561" />
-        <source>Control client не подключён</source>
-        <translation>控制客户端未连接</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="579" />
-        <source>Команда отклонена: {details}</source>
-        <translation>命令被拒绝：{details}</translation>
-    </message>
-    <message>
         <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="594" />
         <source>Выбор Python-скрипта</source>
         <translation>选择 Python 脚本</translation>
@@ -25043,16 +25394,6 @@ Control state остаётся доступен во вкладке «Состо
 {note}</translation>
     </message>
     <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="1233" />
-        <source>Скрипт завершён успешно</source>
-        <translation>脚本已成功完成</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="1235" />
-        <source>Скрипт завершён</source>
-        <translation>脚本已结束</translation>
-    </message>
-    <message>
         <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="1281" />
         <source>Найдено ошибок: {count}
 
@@ -25077,11 +25418,6 @@ Control state остаётся доступен во вкладке «Состо
         <translation>选择脚本文件</translation>
     </message>
     <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="714" />
-        <source>Runtime не вернул готовность запуска.</source>
-        <translation>运行时未返回可运行状态。</translation>
-    </message>
-    <message>
         <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="752" />
         <source>Ошибка остановки</source>
         <translation>停止错误</translation>
@@ -25091,36 +25427,6 @@ Control state остаётся доступен во вкладке «Состо
         <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="789" />
         <source>Ошибка закрытия</source>
         <translation>关闭错误</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="810" />
-        <source>Не задан режим работы с кодом</source>
-        <translation>未设置代码集成模式</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="814" />
-        <source>Интеграция отключена</source>
-        <translation>集成已禁用</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="820" />
-        <source>{tool} запущен</source>
-        <translation>{tool} 已启动</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="821" />
-        <source>Инструмент</source>
-        <translation>工具</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="826" />
-        <source>Не удалось запустить {tool}</source>
-        <translation>启动 {tool} 失败</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="827" />
-        <source>инструмент</source>
-        <translation>工具</translation>
     </message>
     <message>
         <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="848" />
@@ -25153,11 +25459,6 @@ Control state остаётся доступен во вкладке «Состо
         <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="876" />
         <source>Выбор папки с кадрами</source>
         <translation>选择帧文件夹</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="901" />
-        <source>Нажмите «Указать Python...» или используйте команды из подробностей ошибки.</source>
-        <translation>点击“选择 Python...”或使用错误详情中的命令。</translation>
     </message>
     <message>
         <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="912" />
@@ -25204,20 +25505,10 @@ Control state остаётся доступен во вкладке «Состо
         <translation>此路径已保存为自定义 script.runtime。</translation>
     </message>
     <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="1012" />
-        <source>Не удалось сохранить custom script.runtime, но путь применён для текущего запуска: {error}</source>
-        <translation>无法保存自定义 script.runtime，但此路径已应用到当前运行：{error}</translation>
-    </message>
-    <message>
         <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="1057" />
         <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="1084" />
         <source>Совпадение</source>
         <translation>匹配</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="1090" />
-        <source>Совпадение {confidence:.1%} в области ({x}, {y}, {w}, {h})</source>
-        <translation>区域 ({x}, {y}, {w}, {h}) 中的匹配度为 {confidence:.1%}</translation>
     </message>
     <message>
         <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="1190" />
@@ -25230,31 +25521,6 @@ Control state остаётся доступен во вкладке «Состо
         <translation>未就绪</translation>
     </message>
     <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="1225" />
-        <source>Диагностика запуска: {path}</source>
-        <translation>启动诊断：{path}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="1249" />
-        <source>Укажите путь к скрипту для валидации</source>
-        <translation>请指定用于验证的脚本路径</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="1255" />
-        <source>Не найден JSON-файл проекта</source>
-        <translation>找不到项目 JSON 文件</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="1261" />
-        <source>Валидация проекта: {name}</source>
-        <translation>项目验证：{name}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="1266" />
-        <source>✅ Проект валиден</source>
-        <translation>✅ 项目有效</translation>
-    </message>
-    <message>
         <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="1269" />
         <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="1280" />
         <source>Валидация</source>
@@ -25265,54 +25531,9 @@ Control state остаётся доступен во вкладке «Состо
         <source>Проект валиден!</source>
         <translation>项目有效！</translation>
     </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="1274" />
-        <source>❌ Найдено ошибок: {count}</source>
-        <translation>❌ 发现错误：{count}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="1301" />
-        <source>Лог очищен</source>
-        <translation>日志已清除</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="1320" />
-        <source>Лог экспортирован: {path}</source>
-        <translation>日志已导出：{path}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="1322" />
-        <source>Ошибка экспорта: {error}</source>
-        <translation>导出错误：{error}</translation>
-    </message>
 </context>
 <context>
     <name>AutomationMessages</name>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="731" />
-        <source>Runner стартует</source>
-        <translation>Runner 正在启动</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="779" />
-        <source>Runner: cooperative stop не подтверждён, завершаю process tree</source>
-        <translation>Runner：协作停止未得到确认，正在终止进程树</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="789" />
-        <source>Runner: процесс завершился, но cleanup descendants не подтверждён</source>
-        <translation>Runner：进程已退出，但子进程清理未得到确认</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1090" />
-        <source>Runner: проверка backend реального ввода</source>
-        <translation>Runner：正在检查真实输入后端</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1128" />
-        <source>Runner: backend реального ввода готов: {backend}</source>
-        <translation>Runner：真实输入后端已就绪：{backend}</translation>
-    </message>
     <message>
         <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1216" />
         <source>Ошибка: {error}</source>
@@ -25414,71 +25635,6 @@ Control state остаётся доступен во вкладке «Состо
         <translation>4. 或通过 CLI 保存自定义运行环境：</translation>
     </message>
     <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1397" />
-        <source>Runner: подготовка запуска процесса</source>
-        <translation>Runner：正在准备启动进程</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1403" />
-        <source>Файл не найден: {script_path}</source>
-        <translation>未找到文件：{script_path}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1413" />
-        <source>Runner: интерпретатор: {value}</source>
-        <translation>Runner：解释器：{value}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1456" />
-        <source>Runner: создание control-файла</source>
-        <translation>Runner：正在创建控制文件</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1462" />
-        <source>Runner: control-файл: {control_path}</source>
-        <translation>Runner：控制文件：{control_path}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1467" />
-        <source>Запуск: </source>
-        <translation>启动： </translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1484" />
-        <source>Runner: процесс запущен (pid={pid})</source>
-        <translation>Runner：进程已启动 (pid={pid})</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1549" />
-        <source>Не удалось завершить дочерние процессы</source>
-        <translation>无法终止子进程</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1559" />
-        <source>Не удалось финализировать диагностику запуска</source>
-        <translation>无法完成运行诊断的收尾</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1642" />
-        <source>GUI event не содержит путь к изображению</source>
-        <translation>GUI 事件不包含图像路径</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1653" />
-        <source>Изображение недоступно: {candidate}: {exc}</source>
-        <translation>图像不可用：{candidate}：{exc}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1761" />
-        <source>Отклонено GUI event: {exc}</source>
-        <translation>GUI 事件被拒绝：{exc}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1773" />
-        <source>Некорректный screen event: {exc}</source>
-        <translation>无效的 screen 事件：{exc}</translation>
-    </message>
-    <message>
         <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1785" />
         <source>Экран</source>
         <translation>屏幕</translation>
@@ -25489,74 +25645,9 @@ Control state остаётся доступен во вкладке «Состо
         <translation>模板</translation>
     </message>
     <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1834" />
-        <source>Некорректный match event: {exc}</source>
-        <translation>无效的 match 事件：{exc}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1844" />
-        <source>Некорректный match event: confidence вне [0, 1]</source>
-        <translation>无效的 match 事件：confidence 超出 [0, 1]</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1853" />
-        <source>Некорректный match event: width/height должны быть положительными</source>
-        <translation>无效的 match 事件：width/height 必须为正数</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1865" />
-        <source>Некорректный progress event: {exc}</source>
-        <translation>无效的 progress 事件：{exc}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1873" />
-        <source>Некорректный progress event: invalid current/total</source>
-        <translation>无效的 progress 事件：current/total 无效</translation>
-    </message>
-    <message>
         <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1888" />
         <source>Поиск текста</source>
         <translation>文本搜索</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1898" />
-        <source>Некорректный source_status event: state={state!r}</source>
-        <translation>无效的 source_status 事件：state={state!r}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1920" />
-        <source>Изображение не найдено: {full_path}</source>
-        <translation>未找到图像：{full_path}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1929" />
-        <source>Пустой файл изображения: {full_path}</source>
-        <translation>图像文件为空：{full_path}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1938" />
-        <source>Не удалось декодировать изображение: {full_path}</source>
-        <translation>无法解码图像：{full_path}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1947" />
-        <source>Ошибка чтения изображения {full_path}: {e}</source>
-        <translation>读取图像 {full_path} 时出错：{e}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="470" />
-        <source>Укажите путь к скрипту</source>
-        <translation>请指定脚本路径</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="477" />
-        <source>Скрипт не найден: {script_path}</source>
-        <translation>未找到脚本：{script_path}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/window.py" line="1065" />
-        <source>Обнаружено совпадение {confidence:.1%} в области ({x}, {y}, {w}, {h})</source>
-        <translation>在区域 ({x}, {y}, {w}, {h}) 中找到匹配，置信度 {confidence:.1%}</translation>
     </message>
     <message>
         <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="429" />
@@ -25594,44 +25685,9 @@ Control state остаётся доступен во вкладке «Состо
         <translation>需要 i8042prt 栈的两个已签名筛选器：\\.\ScrephPs2Keyboard 和 \\.\ScrephPs2Mouse。仅限在测试机上使用。</translation>
     </message>
     <message>
-        <location filename="../automation_runtime/manager_gui/gui_automation/core.py" line="879" />
-        <source>Пустое изображение для сохранения ({prefix})</source>
-        <translation>要保存的图像为空 ({prefix})</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/gui_automation/core.py" line="921" />
-        <source>Не удалось сохранить изображение ({prefix}) в {full_path}</source>
-        <translation>无法将图像 ({prefix}) 保存到 {full_path}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/gui_automation/core.py" line="933" />
-        <source>Шаблон не найден: {template_name}</source>
-        <translation>未找到模板：{template_name}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/gui_automation/core.py" line="940" />
-        <source>Шаблон без пути к файлу: {template_name}</source>
-        <translation>模板没有文件路径：{template_name}</translation>
-    </message>
-    <message>
         <location filename="../automation_runtime/manager_gui/gui_automation/core.py" line="945" />
         <source>Шаблон: {template_name}</source>
         <translation>模板：{template_name}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/gui_automation/core.py" line="982" />
-        <source>Не удалось захватить скриншот для EVT screen: {desc}</source>
-        <translation>无法为 EVT screen 截取屏幕截图：{desc}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/gui_automation/core.py" line="989" />
-        <source>Пустой скриншот для EVT screen: {desc}</source>
-        <translation>EVT screen 的屏幕截图为空：{desc}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/gui_automation/core.py" line="1006" />
-        <source>Не удалось подготовить файл скриншота для EVT screen: {desc}</source>
-        <translation>无法为 EVT screen 准备屏幕截图文件：{desc}</translation>
     </message>
     <message>
         <location filename="../automation_runtime/manager_gui/gui_automation/core.py" line="1028" />
@@ -30816,6 +30872,20 @@ Control state остаётся доступен во вкладке «Состо
         <source>Исходный код, только чтение</source>
         <translation>源代码，只读</translation>
     </message>
+    <message>
+        <location filename="../screen_selector/cv/code_export/panel_ui.py" line="200" />
+        <source>Нативная зависимость: {name}
+Размер: {size} байт
+SHA-256: {sha256}</source>
+        <translation>原生依赖项：{name}
+大小：{size} 字节
+SHA-256：{sha256}</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/code_export/panel_ui.py" line="293" />
+        <source>Исключены шаги вне выбранных выходов: {nodes}</source>
+        <translation>已排除所选输出之外的步骤：{nodes}</translation>
+    </message>
 </context>
 <context>
     <name>CVComputeCallout</name>
@@ -31334,11 +31404,6 @@ Control state остаётся доступен во вкладке «Состо
         <translation>数据：条件</translation>
     </message>
     <message>
-        <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_presentation.py" line="23" />
-        <source>Логика: И / ИЛИ / НЕ</source>
-        <translation>逻辑：与 / 或 / 非</translation>
-    </message>
-    <message>
         <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_presentation.py" line="24" />
         <source>Выбор по условию: изображение</source>
         <translation>按条件选择：图像</translation>
@@ -31473,6 +31538,76 @@ Control state остаётся доступен во вкладке «Состо
         <source>Данные</source>
         <translation>数据</translation>
     </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_presentation.py" line="13" />
+        <source>Среднее изображений</source>
+        <translation>图像平均值</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_presentation.py" line="14" />
+        <source>Максимум масок</source>
+        <translation>掩码最大值</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_presentation.py" line="25" />
+        <source>Логика: И / ИЛИ / XOR / НЕ</source>
+        <translation>逻辑：与 / 或 / 异或 / 非</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_presentation.py" line="39" />
+        <source>Для НЕ нужен только вход a. Для И, ИЛИ и XOR подключите a и b.</source>
+        <translation>“非”仅需要输入 a。“与”“或”和“异或”需要连接 a 和 b。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_presentation.py" line="40" />
+        <source>Выполняется при обработке последовательности кадров.</source>
+        <translation>处理帧序列时运行。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_presentation.py" line="41" />
+        <source>Этот тип пока недоступен при обработке последовательности кадров.</source>
+        <translation>处理帧序列时暂不支持此类型。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_presentation.py" line="42" />
+        <source>Подключите один из двух входов. Для mask нужна маска, для image — изображение.</source>
+        <translation>连接两个输入中的一个。mask 需要掩码，image 需要图像。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_presentation.py" line="43" />
+        <source>Служебные порты metrics и artifacts не передаются в обычный выход покадрового графа.</source>
+        <translation>逐帧处理图的常规输出不包含辅助端口 metrics 和 artifacts 的数据。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_presentation.py" line="44" />
+        <source>Подключите одно или несколько изображений к одному входу. У всех изображений одинаковый вес.</source>
+        <translation>将一张或多张图像连接到同一输入。所有图像的权重相同。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_presentation.py" line="45" />
+        <source>Подключите одну или несколько масок к одному входу. В каждом пикселе сохраняется наибольшее значение.</source>
+        <translation>将一个或多个掩码连接到同一输入。每个像素保留最大值。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_presentation.py" line="5" />
+        <source>Собрать объекты</source>
+        <translation>汇集对象</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_presentation.py" line="6" />
+        <source>Разместить маски ROI</source>
+        <translation>放置 ROI 掩码</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/catalog.py" line="371" />
+        <source>Сохраняет порядок входов и происхождение объектов, включая совпадающие рамки.</source>
+        <translation>保留输入顺序和对象来源，包括重合的边界框。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/catalog.py" line="379" />
+        <source>Возвращает маски объектов на родительское изображение по геометрии выбранного выхода.</source>
+        <translation>根据所选输出的几何信息，将对象掩码放回父图像。</translation>
+    </message>
 </context>
 <context>
     <name>CVGraphInspectionTrace</name>
@@ -31485,6 +31620,41 @@ Control state остаётся доступен во вкладке «Состо
         <location filename="../screen_selector/cv/pipeline/method_graph_ui/payload_inspector.py" line="306" />
         <source>Не показано запусков: {count}</source>
         <translation>未显示运行数：{count}</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/inspection_trace.py" line="18" />
+        <source>Просмотр записанного запуска — выбор шага не запускает обработку.</source>
+        <translation>正在查看已记录的运行。选择步骤不会重新执行处理。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/inspection_trace.py" line="22" />
+        <source>Входы</source>
+        <translation>输入</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/inspection_trace.py" line="22" />
+        <source>Выходы</source>
+        <translation>输出</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/inspection_trace.py" line="73" />
+        <source>Трасса шагов отсутствует</source>
+        <translation>无步骤跟踪记录</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/inspection_trace.py" line="80" />
+        <source>Записанный вложенный запуск: {status}</source>
+        <translation>记录的嵌套运行：{status}</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/inspection_trace.py" line="84" />
+        <source>Вложенный запуск: {path}</source>
+        <translation>嵌套运行：{path}</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/inspection_trace.py" line="110" />
+        <source>Достигнут предел просмотра вложенных таблиц (256); часть данных не показана</source>
+        <translation>仅显示前 256 个嵌套表，部分数据已隐藏。</translation>
     </message>
 </context>
 <context>
@@ -33474,6 +33644,22 @@ Reason: {reason}</source>
         <source> · устарел</source>
         <translation> · 已过期</translation>
     </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/graph_runtime.py" line="138" />
+        <source>Подключите выход обработки к карточке «Выход результата».</source>
+        <translation>将处理输出连接到“结果输出”卡片。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/lazy_runtime.py" line="480" />
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/lazy_runtime.py" line="1033" />
+        <source>Нужна точка для ручного выделения.</source>
+        <translation>手动选择需要一个点。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/lazy_runtime.py" line="1797" />
+        <source>Предпросмотр недоступен. {reason}</source>
+        <translation>预览不可用。{reason}</translation>
+    </message>
 </context>
 <context>
     <name>CVMethodFlowWorkspace</name>
@@ -34274,6 +34460,66 @@ Reason: {reason}</source>
         <source>РЕЖИМ: подключите mask или image</source>
         <translation>模式：请连接 mask 或 image</translation>
     </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/method_graph_view.py" line="1272" />
+        <source>Укажите нужный порт на карточке.</source>
+        <translation>请在卡片上选择端口。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/method_graph_view.py" line="1276" />
+        <source>Нет подходящего порта для этого типа данных.</source>
+        <translation>没有适用于此数据类型的端口。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/method_graph_view.py" line="1676" />
+        <source>Перетащите для новой ветви. Shift и перетаскивание изменяют существующее соединение.</source>
+        <translation>拖动以创建分支。按住 Shift 拖动可更改现有连线。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/method_graph_view.py" line="1680" />
+        <source>Можно подключить несколько выходов. Перетаскивание добавляет соединение.</source>
+        <translation>可连接多个输出。拖动以添加连线。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/method_graph_view.py" line="1682" />
+        <source>Один источник для этого входа.</source>
+        <translation>此输入只接受一个源。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/method_graph_view.py" line="1712" />
+        <source>- состояние графа: подключён</source>
+        <translation>- 图状态：已连接</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/node_presentation.py" line="32" />
+        <source>Изображения</source>
+        <translation>图像</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/node_presentation.py" line="33" />
+        <source>Маски</source>
+        <translation>掩码</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/method_graph_view.py" line="1226" />
+        <source>Связь {source}:{port} → {target}:{input} уже существует.</source>
+        <translation>连接 {source}:{port} → {target}:{input} 已存在。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/method_graph_view.py" line="1233" />
+        <source>Вход {target}:{input} занят. Подключён {source}:{port}.</source>
+        <translation>输入 {target}:{input} 已被占用，当前连接的是 {source}:{port}。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/method_graph_view.py" line="1238" />
+        <source>Эта связь создаст цикл в схеме.</source>
+        <translation>此连接会在流程中形成循环。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/method_graph_view.py" line="1253" />
+        <source>Подключений после добавления: {count}. Существующие связи сохранятся.</source>
+        <translation>添加后的连接数：{count}。现有连接将保留。</translation>
+    </message>
 </context>
 <context>
     <name>CVOperationDiscovery</name>
@@ -34637,6 +34883,66 @@ Reason: {reason}</source>
         <source>Относительная глубина не имеет масштаба в метрах. Нужна локальная модель или совмещённая карта.</source>
         <translation>相对深度没有米制尺度。需要本地模型或对齐的地图。</translation>
     </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/quick_add_dialog.py" line="40" />
+        <source>Попросить модель общего назначения с поддержкой изображений описать область или сравнить снимки.</source>
+        <translation>让支持图像的通用模型描述区域或比较快照。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/quick_add_dialog.py" line="41" />
+        <source>Текстовый ответ или выбор объектов из подключённых входов.</source>
+        <translation>文本回复，或从已连接的输入中选出的对象。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/quick_add_dialog.py" line="42" />
+        <source>Для передачи изображений и масок выберите модель с поддержкой изображений и разрешите отправку.</source>
+        <translation>要发送图像和掩码，请选择支持图像的模型并允许发送。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/quick_add_dialog.py" line="43" />
+        <source>Измерить локальный контраст светлой или зелёной дуги круглого индикатора интерфейса.</source>
+        <translation>测量界面中圆形指示器上亮色或绿色弧线的局部对比度。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/quick_add_dialog.py" line="44" />
+        <source>Признак активности, численный контраст по лучам и маска положительных отсчётов.</source>
+        <translation>活动标志、各射线上的对比度值以及正值采样点的掩码。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/quick_add_dialog.py" line="45" />
+        <source>Только GUI Automation. Отсутствие дуги даёт неопределённое состояние: при сбросе цикла активный индикатор тоже может не иметь дуги.</source>
+        <translation>仅适用于 GUI Automation。没有弧线时状态不确定，因为周期重置时活动指示器也可能没有弧线。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/quick_add_dialog.py" line="46" />
+        <source>Отобрать найденные объекты по классу, уверенности и площади рамки; упорядочить и ограничить список.</source>
+        <translation>按类别、置信度和边界框面积筛选检测到的对象，然后排序并限制列表长度。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/quick_add_dialog.py" line="47" />
+        <source>Записи выбранных объектов с исходными идентификаторами, рамками и метаданными.</source>
+        <translation>所选对象的记录，包含原始标识符、边界框和元数据。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/quick_add_dialog.py" line="48" />
+        <source>Нужен список объектов с рамками. Площадь считается в пикселях входа; фильтр не изменяет маски и не создаёт идентификаторы треков.</source>
+        <translation>需要带边界框的对象列表。面积按输入图像的像素计算。筛选器不会更改掩码或创建轨迹标识符。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/quick_add_dialog.py" line="49" />
+        <source>Подготовить тон и контраст изображения с большим интерактивным просмотром в одиночной операции.</source>
+        <translation>在单操作模式下使用大幅交互式预览调整图像色调和对比度。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/quick_add_dialog.py" line="50" />
+        <source>Изображение после воспроизводимой коррекции уровней, тона, локального контраста и деталей.</source>
+        <translation>经过色阶、色调、局部对比度和细节调整的图像，调整效果可复现。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/quick_add_dialog.py" line="51" />
+        <source>8-битные изображения; не восстанавливает утраченные детали. Полноэкранный редактор доступен для одиночной операции; в схеме используются числовые параметры.</source>
+        <translation>适用于 8 位图像，无法恢复丢失的细节。单操作模式提供全屏编辑器，处理流程使用数值参数。</translation>
+    </message>
 </context>
 <context>
     <name>CVOperationNames</name>
@@ -34997,6 +35303,11 @@ Reason: {reason}</source>
         <location filename="../screen_selector/cv/methods/gui_features/circular_progress.py" line="29" />
         <source>Circular GUI progress</source>
         <translation>环形 GUI 进度</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/methods/utils_steps/method.py" line="157" />
+        <source>Извлечь контуры</source>
+        <translation>提取轮廓</translation>
     </message>
 </context>
 <context>
@@ -38270,6 +38581,71 @@ Reason: {reason}</source>
         <source>Предыдущий запрос этой рамки ещё останавливается. Откройте чат снова, когда он завершится.</source>
         <translation>此框的上一个请求仍在停止。请在其结束后重新打开聊天。</translation>
     </message>
+    <message>
+        <location filename="../screen_selector/cv/auto_tune/roi_chat.py" line="96" />
+        <source>Открытые чаты обработки держат слишком много изображений. Закройте один из них и повторите.</source>
+        <translation>已打开的处理聊天占用的图像过多。请关闭其中一个，然后重试。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/auto_tune/background_capture.py" line="44" />
+        <source>Режим программы не восстановлен. Выберите его заново и повторите.</source>
+        <translation>程序模式未能恢复。请重新选择，然后重试。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/auto_tune/background_capture.py" line="47" />
+        <source>Открыты «Варианты» или «Проверка на кадрах». Выключите их и повторите.</source>
+        <translation>“变体”或“帧验证”已打开。请将其关闭，然后重试。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/auto_tune/background_capture.py" line="53" />
+        <source>Агент обработки не работает с цепочкой и графом. Выберите в списке «Операция» пункт «Без обработки», а после него, если нужно, одну операцию.</source>
+        <translation>处理智能体不支持处理链和处理图。请在“操作”列表中选择“不处理”，然后根据需要选择一个操作。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/auto_tune/background_capture.py" line="56" />
+        <source>Включено «Всё изображение». Снимите этот флажок, выберите рамку и повторите.</source>
+        <translation>“完整图像”已启用。请取消勾选，选择一个边界框，然后重试。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/auto_tune/background_capture.py" line="63" />
+        <source>Рамка не выбрана. Выберите рамку на изображении и повторите.</source>
+        <translation>未选择边界框。请在图像上选择一个边界框，然后重试。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/auto_tune/background_capture.py" line="66" />
+        <source>Источник рамки ещё не сохранён. Сохраните проект и повторите.</source>
+        <translation>边界框的来源尚未保存。请保存项目，然后重试。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/auto_tune/background_capture.py" line="69" />
+        <source>Завершите изменение рамки и повторите.</source>
+        <translation>请完成边界框的修改，然后重试。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/auto_tune/background_capture.py" line="74" />
+        <source>Выбранной рамки больше нет. Выберите другую рамку и повторите.</source>
+        <translation>所选边界框已不存在。请选择其他边界框，然后重试。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/auto_tune/background_capture.py" line="79" />
+        <source>Не удалось взять исходное изображение рамки. Покажите на холсте исходное изображение, выберите рамку и повторите.</source>
+        <translation>无法获取边界框的源图像。请在画布上显示源图像，选择边界框，然后重试。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/auto_tune/background_capture.py" line="83" />
+        <source>Исходное изображение недоступно. Откройте его на холсте и повторите.</source>
+        <translation>源图像不可用。请在画布上打开源图像，然后重试。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/auto_tune/background_capture.py" line="93" />
+        <source>Изображение рамки не подходит: в нём может быть до 24 млн точек. Уменьшите рамку и повторите.</source>
+        <translation>边界框的图像不符合要求：最多可包含 2400 万像素。请缩小边界框，然后重试。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/auto_tune/background_capture.py" line="99" />
+        <source>Изображение вместе с рамкой занимает больше 128 МБ. Уменьшите рамку или само изображение и повторите.</source>
+        <translation>图像连同边界框占用超过 128 MB。请缩小边界框或图像本身，然后重试。</translation>
+    </message>
 </context>
 <context>
     <name>CVReferenceImageAgentAdapter</name>
@@ -38532,37 +38908,10 @@ Reason: {reason}</source>
         <translation>⚠ 恢复出厂默认值</translation>
     </message>
     <message>
-        <location filename="../gui/cv_settings_tab.py" line="1312" />
-        <source>Профиль отключен.</source>
-        <translation>配置文件已禁用。</translation>
-    </message>
-    <message>
-        <location filename="../gui/cv_settings_tab.py" line="1314" />
-        <location filename="../gui/cv_settings_tab.py" line="1484" />
-        <source>Доступ к модели ещё не проверен.</source>
-        <translation>尚未检查模型访问权限。</translation>
-    </message>
-    <message>
-        <location filename="../gui/cv_settings_tab.py" line="1319" />
-        <location filename="../gui/cv_settings_tab.py" line="1416" />
-        <source>Без имени</source>
-        <translation>未命名</translation>
-    </message>
-    <message>
         <location filename="../gui/cv_settings_tab.py" line="1353" />
         <location filename="../gui/cv_settings_tab.py" line="1543" />
         <source>Сохранённая модель сейчас недоступна в каталоге.</source>
         <translation>保存的模型当前在目录中不可用。</translation>
-    </message>
-    <message>
-        <location filename="../gui/cv_settings_tab.py" line="1400" />
-        <source>Proxy</source>
-        <translation>代理</translation>
-    </message>
-    <message>
-        <location filename="../gui/cv_settings_tab.py" line="1404" />
-        <source>Direct</source>
-        <translation>直连</translation>
     </message>
     <message>
         <location filename="../gui/cv_settings_tab.py" line="1562" />
@@ -38748,12 +39097,6 @@ Reason: {reason}</source>
         <location filename="../gui/cv_settings_tab.py" line="385" />
         <source>Граф обработки</source>
         <translation>处理图</translation>
-    </message>
-    <message>
-        <location filename="../gui/cv_settings_tab.py" line="634" />
-        <location filename="../gui/cv_settings_tab.py" line="2100" />
-        <source>Подключение ИИ для обработки:</source>
-        <translation>处理所用 AI 连接：</translation>
     </message>
     <message>
         <location filename="../gui/cv_settings_tab.py" line="436" />
@@ -39140,16 +39483,6 @@ Reason: {reason}</source>
         <translation>重置提示词</translation>
     </message>
     <message>
-        <location filename="../gui/cv_settings_tab.py" line="1393" />
-        <source>LLM не настроен</source>
-        <translation>LLM 未配置</translation>
-    </message>
-    <message>
-        <location filename="../gui/cv_settings_tab.py" line="1402" />
-        <source>ChatGPT</source>
-        <translation>ChatGPT</translation>
-    </message>
-    <message>
         <location filename="../gui/cv_settings_tab.py" line="1425" />
         <source>{profile} · недоступен</source>
         <translation>{profile} · 不可用</translation>
@@ -39289,6 +39622,17 @@ Reason: {reason}</source>
         <location filename="../gui/cv_settings_tab.py" line="1986" />
         <source>Сбросить все настройки компьютерного зрения к заводским?</source>
         <translation>将所有计算机视觉设置恢复为出厂默认值？</translation>
+    </message>
+    <message>
+        <location filename="../gui/cv_settings_tab.py" line="634" />
+        <location filename="../gui/cv_settings_tab.py" line="1917" />
+        <source>Подключение VLM:</source>
+        <translation>VLM 连接：</translation>
+    </message>
+    <message>
+        <location filename="../gui/cv_settings_tab.py" line="1272" />
+        <source>VLM не настроен</source>
+        <translation>尚未配置 VLM</translation>
     </message>
 </context>
 <context>
@@ -42407,16 +42751,79 @@ SHA-256：{digest}
         <translation>指针旁的 Screph</translation>
     </message>
     <message>
-        <location filename="../screen_selector/selector/ui/canvas/companion.py" line="92" />
-        <source>Скреп рядом с курсором
-Робот Screph летает за указателем по холсту. Нажмите ещё раз, чтобы отпустить.</source>
-        <translation>指针旁的 Screph
-Screph 机器人在画布上跟随指针飞行。再次单击可让它离开。</translation>
-    </message>
-    <message>
         <location filename="../screen_selector/selector/ui/canvas/companion.py" line="111" />
         <source>Персонаж недоступен в этой сборке.</source>
         <translation>此版本中角色不可用。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_target.py" line="113" />
+        <source>Кадр {number}</source>
+        <translation>第 {number} 帧</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_target.py" line="116" />
+        <source>{frame} · {shown} из {total}</source>
+        <translation>{frame} · 第 {shown} 项，共 {total} 项</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion.py" line="90" />
+        <source>Выключен</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion.py" line="90" />
+        <source>У курсора</source>
+        <translation>跟随指针</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion.py" line="91" />
+        <source>У агента</source>
+        <translation>跟随智能体</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion.py" line="118" />
+        <source>Скреп у агента</source>
+        <translation>Screph 跟随智能体</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion.py" line="120" />
+        <source>Скреп смотрит на рамку, метку кадра или подпись выбранного агента. Если цель пропала из виду, он ждёт на месте.</source>
+        <translation>Screph 会看向所选智能体的标注框、帧标记或标签。目标离开视野后，Screph 将在原地等候。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion.py" line="123" />
+        <source>Скреп летает за указателем по холсту.</source>
+        <translation>Screph 在画布上跟随指针飞行。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion.py" line="125" />
+        <source>Щёлкните по Скрепу для разговора. Правая кнопка открывает настройки.</source>
+        <translation>点击 Screph 开始聊天。右键点击可打开设置。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion.py" line="114" />
+        <source>Настройки миниатюры агента</source>
+        <translation>智能体缩略图设置</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion.py" line="134" />
+        <source>Настройки Скрепа…</source>
+        <translation>Skrep 设置…</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion.py" line="151" />
+        <source>Выключить Скрепа</source>
+        <translation>关闭 Skrep</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion.py" line="152" />
+        <source>Включить Скрепа</source>
+        <translation>启用 Skrep</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion.py" line="156" />
+        <source>Щёлкните по самому Скрепу, чтобы поговорить. Правая кнопка открывает настройки.</source>
+        <translation>单击 Skrep 即可与其交谈。右键单击可打开设置。</translation>
     </message>
 </context>
 <context>
@@ -47051,11 +47458,6 @@ F6：当前 → 所选 → 全部。
         <translation>操作日志</translation>
     </message>
     <message>
-        <location filename="../screen_selector/capture/settings/capture_settings_editor.py" line="213" />
-        <source>Приватность</source>
-        <translation>隐私</translation>
-    </message>
-    <message>
         <location filename="../screen_selector/capture/settings/capture_settings_editor.py" line="218" />
         <source>Timeline</source>
         <translation>时间轴</translation>
@@ -48163,11 +48565,6 @@ F6：当前 → 所选 → 全部。
 <context>
     <name>ChatCoordinationAgentAdapter</name>
     <message>
-        <location filename="../ai_agent/adapters/chat_coordination.py" line="117" />
-        <source>Чат или порученная задача недоступны в текущем контексте.</source>
-        <translation>当前上下文中的对话或已分配任务不可用。</translation>
-    </message>
-    <message>
         <location filename="../ai_agent/adapters/chat_coordination.py" line="27" />
         <source>Найти чаты</source>
         <translation>查找聊天</translation>
@@ -48201,6 +48598,106 @@ F6：当前 → 所选 → 全部。
         <location filename="../ai_agent/adapters/chat_coordination.py" line="42" />
         <source>Остановить порученную задачу</source>
         <translation>停止已分配的任务</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/chat_coordination.py" line="115" />
+        <source>Поручение начнётся раньше отложенных сообщений пользователя. В очереди — {count}.</source>
+        <translation>此委派任务将在用户排队的消息之前开始。队列中有 {count} 条消息。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/chat_coordination.py" line="153" />
+        <source>Страница устарела. Повторите поиск чатов без курсора.</source>
+        <translation>此页面已过期。请不带游标重新搜索聊天。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/chat_coordination.py" line="155" />
+        <source>Используйте смещения из предыдущей страницы или начните чтение с нуля.</source>
+        <translation>请使用上一页的偏移量，或从偏移量零开始读取。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/chat_coordination.py" line="157" />
+        <source>Не удалось найти сохранённый ответ. Проверьте состояние поручения и ссылку на ответ.</source>
+        <translation>找不到已保存的回复。请检查委派任务状态和回复引用。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/chat_coordination.py" line="159" />
+        <source>Это чат подключённого агента. Попросите пользователя передать ему сообщение.</source>
+        <translation>这是已接入智能体的聊天。请让用户转达消息。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/chat_coordination.py" line="161" />
+        <source>Чат занят. Дождитесь окончания работы или выберите свободный чат.</source>
+        <translation>该聊天正忙。请等待其完成或选择空闲的聊天。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/chat_coordination.py" line="163" />
+        <source>Нельзя отправить поручение себе или родительскому чату. Выберите другой чат.</source>
+        <translation>无法向自己或上级聊天委派任务。请选择其他聊天。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/chat_coordination.py" line="165" />
+        <source>Используйте номер поручения, выданный в этой задаче.</source>
+        <translation>请使用本任务中分配的委派编号。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/chat_coordination.py" line="167" />
+        <source>Введите текст поручения длиной от 1 до 32 000 знаков.</source>
+        <translation>请输入 1 至 32,000 个字符的委派内容。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/chat_coordination.py" line="169" />
+        <source>Все исполнители заняты. Дождитесь завершения одного из поручений.</source>
+        <translation>所有智能体引擎都在忙。请等待某个委派任务完成。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/chat_coordination.py" line="171" />
+        <source>Достигнут предел вложенности поручений. Верните результат родительскому чату.</source>
+        <translation>已达到委派任务的嵌套上限。请将结果返回给上级聊天。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/chat_coordination.py" line="173" />
+        <source>Исчерпан лимит поручений этой задачи. Сообщите пользователю о результатах.</source>
+        <translation>此任务已达到委派次数上限。请将结果告知用户。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/chat_coordination.py" line="175" />
+        <source>Этому чату нужен отдельный исполнитель. Выберите другой чат или создайте субагента.</source>
+        <translation>此聊天需要单独的智能体引擎。请选择其他聊天或创建子智能体。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/chat_coordination.py" line="177" />
+        <source>Начало работы не подтверждено. Проверьте чат перед повторной отправкой.</source>
+        <translation>尚未确认工作是否已开始。再次发送前请检查聊天。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/chat_coordination.py" line="179" />
+        <source>Чат недоступен. Выберите чат из текущего списка.</source>
+        <translation>此聊天不可用。请从当前列表中选择聊天。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/chat_coordination.py" line="181" />
+        <source>Чат относится к другой области. Выберите чат из текущего списка.</source>
+        <translation>此聊天属于其他范围。请从当前列表中选择聊天。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/chat_coordination.py" line="183" />
+        <source>Не удалось проверить источник данных. Откройте проект заново.</source>
+        <translation>无法验证数据源。请重新打开项目。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/chat_coordination.py" line="185" />
+        <source>Для работы с чатами начните задачу в текущем диалоге.</source>
+        <translation>要使用聊天，请先在当前对话中启动任务。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/chat_coordination.py" line="187" />
+        <source>Исходная задача изменилась. Продолжите работу из текущего диалога.</source>
+        <translation>原任务已更改。请在当前对话中继续。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/adapters/chat_coordination.py" line="189" />
+        <source>Не удалось проверить состояние чата. Проверьте диалог перед повторной отправкой.</source>
+        <translation>无法检查聊天状态。再次发送前请查看对话。</translation>
     </message>
 </context>
 <context>
@@ -49188,11 +49685,6 @@ F6：当前 → 所选 → 全部。
         <source>Сначала завершите текущую работу агента с кодом.</source>
         <translation>请先完成智能体当前的代码任务。</translation>
     </message>
-    <message>
-        <location filename="../ide_interaction/codegen/gui/debug_controller.py" line="259" />
-        <source>Точка не подтверждена: {path}:{line} {message}</source>
-        <translation>断点未验证：{path}:{line} {message}</translation>
-    </message>
 </context>
 <context>
     <name>CodeDebugPanel</name>
@@ -49438,33 +49930,10 @@ F6：当前 → 所选 → 全部。
         <translation>代码工具集成启动时没有设置后端。窗口关闭前将使用内存中的值。</translation>
     </message>
     <message>
-        <location filename="../ide_interaction/code_mode_settings.py" line="103" />
-        <location filename="../ide_interaction/launcher_settings.py" line="115" />
-        <location filename="../ide_interaction/settings_access.py" line="84" />
-        <location filename="../ide_interaction/window_commander/settings_access.py" line="106" />
-        <source>{context} не получил injected settings_manager.</source>
-        <translation>{context} 未收到注入的 settings_manager。</translation>
-    </message>
-    <message>
         <location filename="../ide_interaction/code_mode_settings.py" line="137" />
         <location filename="../ide_interaction/code_mode_settings.py" line="157" />
         <source>Не удалось загрузить настройку интеграции с инструментами кода. Будет использовано значение по умолчанию.</source>
         <translation>无法加载代码工具集成设置。将使用默认值。</translation>
-    </message>
-    <message>
-        <location filename="../ide_interaction/code_mode_settings.py" line="143" />
-        <location filename="../ide_interaction/code_mode_settings.py" line="163" />
-        <location filename="../ide_interaction/code_mode_settings.py" line="194" />
-        <location filename="../ide_interaction/launcher_settings.py" line="145" />
-        <location filename="../ide_interaction/launcher_settings.py" line="213" />
-        <location filename="../ide_interaction/settings_access.py" line="114" />
-        <location filename="../ide_interaction/settings_access.py" line="182" />
-        <location filename="../ide_interaction/window_commander/settings_access.py" line="136" />
-        <location filename="../ide_interaction/window_commander/settings_access.py" line="204" />
-        <source>Context: {context}
-Ошибка: {exc}</source>
-        <translation>上下文：{context}
-错误：{exc}</translation>
     </message>
     <message>
         <location filename="../ide_interaction/code_mode_settings.py" line="188" />
@@ -49671,13 +50140,6 @@ F6：当前 → 所选 → 全部。
         <location filename="../ide_interaction/codegen/file_runner.py" line="308" />
         <source>⏳ Подготовка Final Code: {name}</source>
         <translation>⏳ 正在准备 Final Code：{name}</translation>
-    </message>
-    <message>
-        <location filename="../ide_interaction/codegen/file_runner.py" line="386" />
-        <source>[Final Code] запуск отменён до создания процесса.
-</source>
-        <translation>[Final Code] 在创建进程之前已取消启动。
-</translation>
     </message>
     <message>
         <location filename="../ide_interaction/codegen/file_runner.py" line="396" />
@@ -50590,6 +51052,18 @@ npm run build
 
 然后重新打开 Screph Code。程序的其他部分无需编辑器即可正常使用。</translation>
     </message>
+    <message>
+        <location filename="../ide_interaction/codex_vscode/codex_vscode_launcher.py" line="154" />
+        <location filename="../ide_interaction/codex_vscode/codex_vscode_launcher.py" line="164" />
+        <location filename="../ide_interaction/codex_vscode/codex_vscode_launcher.py" line="174" />
+        <location filename="../ide_interaction/codex_vscode/codex_vscode_launcher.py" line="185" />
+        <location filename="../ide_interaction/pearai/pearai_launcher.py" line="182" />
+        <location filename="../ide_interaction/pearai/pearai_launcher.py" line="189" />
+        <location filename="../ide_interaction/pearai/pearai_launcher.py" line="203" />
+        <location filename="../ide_interaction/trae/window_selector.py" line="258" />
+        <source>Ошибка</source>
+        <translation>错误</translation>
+    </message>
 </context>
 <context>
     <name>CodeLocationsDialog</name>
@@ -50776,6 +51250,17 @@ npm run build
         <location filename="../screen_selector/cv/programmable/editor_document_port.py" line="51" />
         <source>Код Python операции CV</source>
         <translation>CV 操作的 Python 代码</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/programmable/editor_dialog.py" line="55" />
+        <source>Функция process(inputs) получает и возвращает словари. Порты можно задать перед функцией, например
+INPUTS = {'left': 'image', 'right': 'image', 'roi': 'mask?'}
+OUTPUTS = {'light': 'mask', 'dark': 'mask'}
+Знак ? обозначает необязательный вход. Для списка используйте 'image+' или 'image*' (необязательный список). Сохраните код, чтобы обновить порты.</source>
+        <translation>process(inputs) 函数接收和返回字典。可以在函数前定义端口，例如
+INPUTS = {'left': 'image', 'right': 'image', 'roi': 'mask?'}
+OUTPUTS = {'light': 'mask', 'dark': 'mask'}
+问号 ? 表示可选输入。列表使用 'image+' 或 'image*'（可选列表）。保存代码以更新端口。</translation>
     </message>
 </context>
 <context>
@@ -51601,6 +52086,11 @@ npm run build
         <location filename="../ide_interaction/codegen/gui/chat_panel.py" line="284" />
         <source>Доступ к файлам и командам после разрешения ниже.</source>
         <translation>通过下方授权后可访问文件和命令。</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/chat_panel.py" line="286" />
+        <source>Навыки</source>
+        <translation>技能</translation>
     </message>
 </context>
 <context>
@@ -53346,6 +53836,395 @@ Screph 日志：{observability_dir}</translation>
         <source>Отладчик выполняется; выход остановит программу и дождётся завершения процессов.</source>
         <translation>调试器正在运行。退出时会停止程序并等待其进程结束。</translation>
     </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_activity_controller.py" line="317" />
+        <source>Тип</source>
+        <translation>类型</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_activity_controller.py" line="318" />
+        <location filename="../ide_interaction/codegen/gui/agent_result_presenter.py" line="149" />
+        <source>Инструмент</source>
+        <translation>工具</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_activity_controller.py" line="319" />
+        <source>Сводка</source>
+        <translation>摘要</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_activity_controller.py" line="320" />
+        <source>Статус</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_activity_controller.py" line="321" />
+        <source>Заметки</source>
+        <translation>备注</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_activity_controller.py" line="322" />
+        <source>Источник</source>
+        <translation>来源</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_result_presenter.py" line="57" />
+        <source>Screph Code вернул пустой ответ.</source>
+        <translation>Screph Code 返回了空回复。</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_result_presenter.py" line="68" />
+        <source>Подробный ответ сохранён в материалы: </source>
+        <translation>详细回复已保存到“材料”： </translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_result_presenter.py" line="116" />
+        <source>Запрос действия</source>
+        <translation>操作请求</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_result_presenter.py" line="164" />
+        <location filename="../ide_interaction/codegen/gui/agent_result_presenter.py" line="199" />
+        <source>Шаги плана</source>
+        <translation>计划步骤</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_result_presenter.py" line="165" />
+        <source>Список шагов плана пуст.</source>
+        <translation>计划中没有步骤。</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_result_presenter.py" line="180" />
+        <source>Обновлён список шагов плана: {count}</source>
+        <translation>已更新计划步骤，共 {count} 步</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_result_presenter.py" line="182" />
+        <source>Показан список шагов плана: {count}</source>
+        <translation>已显示计划步骤，共 {count} 步</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_result_presenter.py" line="187" />
+        <source>к выполнению</source>
+        <translation>待处理</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_result_presenter.py" line="188" />
+        <source>в работе</source>
+        <translation>进行中</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/chat_attachment_controller.py" line="98" />
+        <source>Добавлены файлы: </source>
+        <translation>已添加文件： </translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/chat_attachment_controller.py" line="203" />
+        <source>Убрать вложение</source>
+        <translation>移除附件</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/chat_voice_controller.py" line="54" />
+        <source>Инициализация голосового ввода...</source>
+        <translation>正在初始化语音输入...</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/chat_voice_controller.py" line="60" />
+        <source>Голосовой runtime не был подключён</source>
+        <translation>语音运行时未连接</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/chat_voice_controller.py" line="70" />
+        <source>Голосовой ввод недоступен</source>
+        <translation>语音输入不可用</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/chat_voice_controller.py" line="84" />
+        <source>Готов к диктовке</source>
+        <translation>可以开始听写</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/chat_voice_controller.py" line="90" />
+        <source>Не удалось открыть окно диктовки</source>
+        <translation>无法打开听写窗口</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/chat_voice_controller.py" line="143" />
+        <source>Не удалось запустить голосовую сессию</source>
+        <translation>无法启动语音会话</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/chat_voice_controller.py" line="189" />
+        <source>Неизвестная ошибка голосовой сессии</source>
+        <translation>未知的语音会话错误</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/chat_voice_controller.py" line="195" />
+        <source>Ошибка диктовки: {detail}</source>
+        <translation>听写错误：{detail}</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/runtime_execution_controller.py" line="135" />
+        <source>Отправляю замечания перед запуском в Screph Code</source>
+        <translation>正在向 Screph Code 发送运行前的反馈</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/runtime_execution_controller.py" line="157" />
+        <source>Файл не выбран.
+
+Сначала сохраните код или откройте существующий файл.</source>
+        <translation>未选择文件。
+
+请先保存代码或打开现有文件。</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/runtime_execution_controller.py" line="223" />
+        <source>Не удалось запустить файл:
+{error}</source>
+        <translation>无法运行文件：
+{error}</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/runtime_execution_controller.py" line="248" />
+        <location filename="../ide_interaction/codegen/gui/runtime_execution_controller.py" line="259" />
+        <source>Нет активного запуска для остановки</source>
+        <translation>没有可停止的运行</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/runtime_execution_controller.py" line="255" />
+        <source>⏹ Остановка выполнения…</source>
+        <translation>⏹ 正在停止执行…</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/runtime_execution_controller.py" line="267" />
+        <source>❌ Ошибка остановки: {error}</source>
+        <translation>❌ 停止失败：{error}</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/runtime_execution_controller.py" line="276" />
+        <source>Не удалось остановить выполнение:
+{error}</source>
+        <translation>无法停止执行：
+{error}</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/runtime_execution_controller.py" line="291" />
+        <location filename="../ide_interaction/codegen/gui/runtime_execution_controller.py" line="308" />
+        <source>Нет активного запуска для перезапуска</source>
+        <translation>没有可重新启动的运行</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/runtime_execution_controller.py" line="319" />
+        <source>↻ Перезапуск запрошен</source>
+        <translation>↻ 已请求重新启动</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/runtime_execution_controller.py" line="327" />
+        <source>❌ Ошибка перезапуска: {error}</source>
+        <translation>❌ 重新启动失败：{error}</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/runtime_execution_controller.py" line="335" />
+        <source>Не удалось перезапустить выполнение:
+{error}</source>
+        <translation>无法重新启动执行：
+{error}</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/runtime_execution_controller.py" line="361" />
+        <source>⚠️ Лог запуска недоступен</source>
+        <translation>⚠️ 运行日志不可用</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/runtime_execution_controller.py" line="380" />
+        <source>❌ Не удалось открыть лог запуска: {error}</source>
+        <translation>❌ 无法打开运行日志：{error}</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/runtime_execution_controller.py" line="396" />
+        <source>⚠️ Папка запуска недоступна</source>
+        <translation>⚠️ 运行文件夹不可用</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/runtime_execution_controller.py" line="406" />
+        <source>⚠️ Папка запуска не найдена</source>
+        <translation>⚠️ 未找到运行文件夹</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/runtime_execution_controller.py" line="411" />
+        <source>✅ Открыта папка запуска</source>
+        <translation>✅ 已打开运行文件夹</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/runtime_execution_controller.py" line="418" />
+        <source>❌ Не удалось открыть папку запуска: {error}</source>
+        <translation>❌ 无法打开运行文件夹：{error}</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/workspace_change_presenter.py" line="52" />
+        <source>файл</source>
+        <translation>文件</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/workspace_change_presenter.py" line="76" />
+        <source>Изменение Screph Code: {path}</source>
+        <translation>Screph Code 更改：{path}</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/workspace_change_presenter.py" line="101" />
+        <source>Изменения Screph Code сохранены в разделах «Изменения» и «История»: {count}.</source>
+        <translation>Screph Code 已将 {count} 项更改保存到“更改”和“历史记录”中。</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/workspace_change_presenter.py" line="112" />
+        <source>История {count} файлов содержит внешние изменения; автоматический откат заблокирован. Подробности сохранены в Changes.</source>
+        <translation>{count} 个文件的历史记录中包含外部更改。已阻止自动回滚。详情请查看“更改”。</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/workspace_change_presenter.py" line="123" />
+        <source>Безопасный откат не завершён для {count} файлов; подробности сохранены в Changes.</source>
+        <translation>{count} 个文件未完成安全回滚。详情请查看“更改”。</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="256" />
+        <source>Все агенты остановлены. Текст остался в поле: отправьте его, когда разрешите продолжить.</source>
+        <translation>所有智能体均已停止。文本仍保留在输入框中，允许智能体继续后即可发送。</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="268" />
+        <source>Для полного агента явно разрешите терминал для этого запроса.</source>
+        <translation>要使用完整智能体，请明确允许本次请求访问终端。</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="295" />
+        <source>Не удалось подготовить проверенный контекст задачи. Сообщение не отправлено; исправьте проект или вложения и повторите попытку.</source>
+        <translation>无法准备经过验证的任务上下文。消息未发送。请修复项目或附件后重试。</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="298" />
+        <source>Контекст задачи не подготовлен: </source>
+        <translation>无法准备任务上下文： </translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="313" />
+        <source>Нужно перепроверить: </source>
+        <translation>请重新检查： </translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="316" />
+        <source>⚠️ Нужно перепроверить вложения: </source>
+        <translation>⚠️ 请重新检查附件： </translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="360" />
+        <source>Сообщение не отправлено: </source>
+        <translation>消息未发送： </translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="381" />
+        <source>Screph Code ждёт подтверждения команды в панели запросов.</source>
+        <translation>Screph Code 正在等待你在请求面板中批准命令。</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="413" />
+        <source>Ответ на запрос</source>
+        <translation>请求答复</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="429" />
+        <source>Решение сохранено для текущего запуска команды.</source>
+        <translation>已保存本次命令执行的决定。</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="434" />
+        <source>Ответ сохранён; агент получит его в следующем ходе.</source>
+        <translation>答复已保存。智能体将在下一轮收到答复。</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="471" />
+        <source>источник={value}</source>
+        <translation>来源={value}</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="476" />
+        <source>профиль={value}</source>
+        <translation>配置文件={value}</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="478" />
+        <source>модель={value}</source>
+        <translation>模型={value}</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="484" />
+        <source>базовая модель={value}</source>
+        <translation>基础模型={value}</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="493" />
+        <source>вход={value}</source>
+        <translation>输入={value}</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="498" />
+        <source>выход={value}</source>
+        <translation>输出={value}</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="503" />
+        <source>всего={value}</source>
+        <translation>总计={value}</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="510" />
+        <source>стоимость≈${value:.6f}</source>
+        <translation>费用≈${value:.6f}</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="513" />
+        <source>стоимость оценочная</source>
+        <translation>估算费用</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="537" />
+        <source>Ответ Screph Code</source>
+        <translation>Screph Code 回复</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="575" />
+        <source>Screph Code вернул некорректный внутренний результат.</source>
+        <translation>Screph Code 返回了无效的内部结果。</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="609" />
+        <source>⚠️ Контекст усечён: </source>
+        <translation>⚠️ 上下文已截断： </translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="612" />
+        <source>пропущено={dropped}, укорочено={truncated}</source>
+        <translation>已省略={dropped}，已缩短={truncated}</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="627" />
+        <source>⚠️ История диалога сокращена: </source>
+        <translation>⚠️ 对话历史已缩短： </translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="630" />
+        <source>пропущено={dropped}, сжато={compacted}</source>
+        <translation>已省略={dropped}，已压缩={compacted}</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="640" />
+        <source>Не удалось получить ответ от Screph Code.</source>
+        <translation>无法获取 Screph Code 的回复。</translation>
+    </message>
+    <message>
+        <location filename="../ide_interaction/codegen/gui/agent_chat_controller.py" line="653" />
+        <source>Запрос отменён</source>
+        <translation>请求已取消</translation>
+    </message>
 </context>
 <context>
     <name>CodegenWindow</name>
@@ -53529,6 +54408,11 @@ Screph 日志：{observability_dir}</translation>
         <source>Превышено контекстное окно модели Codex. Откройте новый чат, уменьшите вложения или выберите модель с большим контекстом. Текст запроса сохранён без усечения.</source>
         <translation>已超出 Codex 模型的上下文窗口。请开启新对话、减少附件，或选择上下文窗口更大的模型。请求文本已完整保存。</translation>
     </message>
+    <message>
+        <location filename="../ai_agent/backends/codex/messages.py" line="21" />
+        <source>Codex внутри Screph не установлен или не запускается. Установите его в настройках, раздел «Подключения к моделям», или выберите другого исполнителя.</source>
+        <translation>Screph 内置的 Codex 未安装或无法启动。请在设置的“模型连接”部分安装，或选择其他执行方式。</translation>
+    </message>
 </context>
 <context>
     <name>CodexCodingModelPicker</name>
@@ -53660,14 +54544,14 @@ Screph 日志：{observability_dir}</translation>
         <translation>请求确认</translation>
     </message>
     <message>
-        <location filename="../llm/ui/codex_permissions.py" line="76" />
-        <source>Полный доступ: агент применяет действия в рамках задания и выполняет его кодовые блоки без отдельных подтверждений; Codex в Screph получает полный доступ к файлам и командам. Режим подтверждения запрашивает проверку кодовых блоков и команд: нативная задача Codex использует sandbox рабочего каталога, а инструменты Screph Code проверяют команды через запросы в программе. В пошаговом режиме каждое изменение по-прежнему проверяет пользователь. Выбор применяется к новым заданиям. Запущенное задание сохраняет свой режим. Codex Desktop использует собственные разрешения.</source>
-        <translation>完全访问：智能体在任务范围内应用操作并执行代码块，无需单独确认；Screph 中的 Codex 获得文件和命令的完全访问。确认模式要求检查代码块和命令：原生 Codex 任务使用工作目录沙箱，Screph Code 工具通过程序内请求检查命令。在逐步模式中，用户仍检查每次更改。选择应用于新任务。运行中的任务保留其模式。Codex Desktop 使用自身权限。</translation>
-    </message>
-    <message>
         <location filename="../llm/ui/codex_permissions.py" line="68" />
         <source>О разрешениях агента и кодовых задач</source>
         <translation>关于智能体和代码任务的权限</translation>
+    </message>
+    <message>
+        <location filename="../llm/ui/codex_permissions.py" line="74" />
+        <source>«Запрашивать подтверждение» требует проверки изменений и ограничивает встроенный Codex рабочим каталогом. «Полный доступ» разрешает выбрать в чате работу без вопросов и подтверждений, включая запуск кода обработки. Встроенный Codex получает полный доступ к файлам и командам. В самом чате можно оставить подтверждение каждой правки. Выбор в чате не меняет права кодовых задач. Выбор применяется к новым заданиям. Запущенное задание сохраняет свой режим. Codex Desktop использует собственные разрешения.</source>
+        <translation>“请求确认”要求审核更改，并将内置 Codex 限制在工作目录中。“完全访问”允许你在聊天中选择无需提问和确认即可工作，包括运行处理代码。内置 Codex 将获得对文件和命令的完全访问权限。你仍可在聊天中要求每次修改都确认。聊天中的选择不会更改编码任务的权限。此选择对新任务生效，运行中的任务保留当前模式。Codex Desktop 使用自己的权限设置。</translation>
     </message>
 </context>
 <context>
@@ -54395,11 +55279,6 @@ Screph 日志：{observability_dir}</translation>
     </message>
     <message>
         <location filename="../ai_agent/ui/connected_agent_chat.py" line="423" />
-        <source>изменений: {count}</source>
-        <translation>更改：{count}</translation>
-    </message>
-    <message>
-        <location filename="../ai_agent/ui/connected_agent_chat.py" line="423" />
         <source>Вы</source>
         <translation>您</translation>
     </message>
@@ -54424,11 +55303,6 @@ Screph 日志：{observability_dir}</translation>
         <translation>需要：{needs}</translation>
     </message>
     <message>
-        <location filename="../ai_agent/ui/connected_agent_chat.py" line="444" />
-        <source>Получено {count} из {all}.</source>
-        <translation>已收到 {count}/{all}。</translation>
-    </message>
-    <message>
         <location filename="../ai_agent/ui/connected_agent_chat.py" line="450" />
         <source>ждёт ответа</source>
         <translation>等待回答</translation>
@@ -54442,11 +55316,6 @@ Screph 日志：{observability_dir}</translation>
         <location filename="../ai_agent/ui/connected_agent_chat.py" line="452" />
         <source>Не отвечать</source>
         <translation>不回答</translation>
-    </message>
-    <message>
-        <location filename="../ai_agent/ui/connected_agent_chat.py" line="457" />
-        <source>{object} — сделано</source>
-        <translation>{object} — 已完成</translation>
     </message>
     <message>
         <location filename="../ai_agent/ui/connected_agent_chat.py" line="459" />
@@ -54522,6 +55391,137 @@ Screph 日志：{observability_dir}</translation>
         <location filename="../ai_agent/ui/message_links.py" line="58" />
         <source>Сейчас показать этот объект нельзя.</source>
         <translation>目前无法显示此对象。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/connected_agent_chat.py" line="179" />
+        <source>Открываем диалог…</source>
+        <translation>正在打开对话…</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/connected_agent_chat.py" line="450" />
+        <source>применено {count}</source>
+        <translation>已应用 {count} 项</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/connected_agent_chat.py" line="451" />
+        <source>заблокировано {count}</source>
+        <translation>已阻止 {count} 项</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/connected_agent_chat.py" line="452" />
+        <source>с ошибкой {count}</source>
+        <translation>失败 {count} 项</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/connected_agent_chat.py" line="456" />
+        <source>исход неизвестен {count}</source>
+        <translation>结果未知 {count} 项</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/connected_agent_chat.py" line="469" />
+        <source>Приложено объектов — {count}</source>
+        <translation>已附加对象数：{count}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/connected_agent_chat.py" line="472" />
+        <source>Действия в Screph</source>
+        <translation>Screph 中的操作</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/connected_agent_chat.py" line="499" />
+        <source>{object} — выполнено со слов агента</source>
+        <translation>{object} — 智能体报告已完成</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/message_links.py" line="38" />
+        <source>Не удалось открыть картинку из сообщения.</source>
+        <translation>无法打开消息中的图像。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/message_captions.py" line="19" />
+        <source>ждёт</source>
+        <translation>等待中</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/message_captions.py" line="23" />
+        <source>делает</source>
+        <translation>处理中</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/message_captions.py" line="23" />
+        <location filename="../ai_agent/ui/message_captions.py" line="24" />
+        <source>передано</source>
+        <translation>已送达</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/message_captions.py" line="25" />
+        <source>готово</source>
+        <translation>完成</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/message_captions.py" line="34" />
+        <source>Проверить: {count}</source>
+        <translation>待检查：{count}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/connected_agent_chat.py" line="168" />
+        <source>Кто отвечает</source>
+        <translation>由谁回复</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/connected_agent_chat.py" line="169" />
+        <source>Выбрать другого агента или подключить новый чат</source>
+        <translation>选择其他智能体或接入新聊天</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/connected_agent_chat.py" line="316" />
+        <source>Сообщение для {agent}</source>
+        <translation>发给 {agent} 的消息</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/connected_agent_chat.py" line="339" />
+        <source>Открыть ещё раз</source>
+        <translation>再次打开</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/connected_agent_chat.py" line="340" />
+        <source>Подключить снова</source>
+        <translation>重新接入</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/connected_agent_chat.py" line="342" />
+        <source>Открыть этот же чат: он вернётся в диалог и прочтёт ожидающие сообщения.</source>
+        <translation>打开同一个聊天：它会回到此对话并阅读等待中的消息。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/connected_agent_chat.py" line="343" />
+        <source>Открыть новый чат {agent}: он прочтёт этот диалог и продолжит его.</source>
+        <translation>打开新的 {agent} 聊天：它会阅读此对话并继续。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/connected_agent_chat.py" line="544" />
+        <source>ждёт вашего ответа</source>
+        <translation>等待您回答</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/connected_agent_chat.py" line="546" />
+        <source>отказ</source>
+        <translation>已拒绝</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/connected_agent_chat.py" line="590" />
+        <source>Изменено в Screph: {count}</source>
+        <translation>Screph 中的更改：{count}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/connected_agent_chat.py" line="592" />
+        <source>Исход неизвестен: {count}. Проверьте проект.</source>
+        <translation>结果未知：{count}。请检查项目。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/connected_agent_chat.py" line="621" />
+        <source>Объект проекта</source>
+        <translation>项目对象</translation>
     </message>
 </context>
 <context>
@@ -55216,6 +56216,31 @@ Screph 日志：{observability_dir}</translation>
         <source>Text</source>
         <translation>文本</translation>
     </message>
+    <message>
+        <location filename="../screen_selector/cv/programmable/ui_ports.py" line="171" />
+        <source>Передать данные нескольких связей списком через один вход</source>
+        <translation>通过同一输入以列表形式传递多条连线的数据</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/programmable/ui_ports.py" line="174" />
+        <source>Добавить вход типа {kind} в графе</source>
+        <translation>向图中添加类型为 {kind} 的输入</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/programmable/ui_ports.py" line="175" />
+        <source>Добавить выход типа {kind} в графе</source>
+        <translation>向图中添加类型为 {kind} 的输出</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/programmable/ui_ports.py" line="176" />
+        <source>Удалить вход типа {kind}</source>
+        <translation>移除类型为 {kind} 的输入</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/programmable/ui_ports.py" line="177" />
+        <source>Удалить выход типа {kind}</source>
+        <translation>移除类型为 {kind} 的输出</translation>
+    </message>
 </context>
 <context>
     <name>ConversationControls</name>
@@ -55288,6 +56313,16 @@ Screph 日志：{observability_dir}</translation>
         <location filename="../ai_agent/ui/conversation_controls.py" line="107" />
         <source>{model} · нет в аккаунте</source>
         <translation>{model} · 账户中没有</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/conversation_controls.py" line="51" />
+        <source>Кто отвечает</source>
+        <translation>由谁回复</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/conversation_controls.py" line="54" />
+        <source>Кто отвечает: агент Screph или чат Claude Code и Codex, который можно подключить по MCP. Для другого исполнителя начинается новый диалог, прежний остаётся в истории.</source>
+        <translation>由谁回复：Screph 智能体，或可通过 MCP 接入的 Claude Code 和 Codex 聊天。更换回复者会开始新对话，原对话保留在历史记录中。</translation>
     </message>
 </context>
 <context>
@@ -55421,6 +56456,12 @@ Screph 日志：{observability_dir}</translation>
         <location filename="../screen_selector/selector/ui/canvas/project_map/names.py" line="66" />
         <source>Запрос к ИИ</source>
         <translation>AI 请求</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/methods/custom.py" line="179" />
+        <location filename="../screen_selector/selector/ui/canvas/project_map/names.py" line="66" />
+        <source>Запрос к модели VLM</source>
+        <translation>VLM 请求</translation>
     </message>
 </context>
 <context>
@@ -56339,6 +57380,36 @@ Screph 日志：{observability_dir}</translation>
         <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="196" />
         <source>Canvas and CV source metadata have different image digests. Assignment is unavailable until the project owner reconciles the source identity.</source>
         <translation>画布与 CV 来源元数据的图像摘要不同。在项目所有者协调来源身份前，无法分配。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/cv_compute_actions.py" line="51" />
+        <source>Показать обработку на канвасе</source>
+        <translation>在画布上显示处理</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/cv_compute_actions.py" line="55" />
+        <source>Выбрать объект и показать настройки его обработки рядом с ним</source>
+        <translation>选择对象并在其旁边显示处理设置</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/cv_compute_actions.py" line="72" />
+        <source>Показывать на канвасе</source>
+        <translation>在画布上显示</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/cv_compute_actions.py" line="79" />
+        <source>Показывать настройки обработки выбранного объекта рядом с ним поверх изображения</source>
+        <translation>在所选对象旁边、图像上方显示其处理设置</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="212"/>
+        <source>Activate the inspected single Template-Match element first.</source>
+        <translation>请先激活已检查且仅使用单一模板匹配的元素。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="218"/>
+        <source>Choose a different template threshold between zero and one.</source>
+        <translation>请在零与一之间选择不同的模板阈值。</translation>
     </message>
 </context>
 <context>
@@ -57707,16 +58778,6 @@ Screph 日志：{observability_dir}</translation>
         <translation>设置图像输入和操作输出，执行代码，并检查掩码和文本结果。</translation>
     </message>
     <message>
-        <location filename="../application_test_lab/help_topics.py" line="57" />
-        <source>Операция «Запрос к ИИ»</source>
-        <translation>“AI 请求”操作</translation>
-    </message>
-    <message>
-        <location filename="../application_test_lab/help_topics.py" line="58" />
-        <source>Выберите модель, задайте запрос для области изображения и проверьте полученный ответ.</source>
-        <translation>选择模型，为图像区域填写请求，并检查响应。</translation>
-    </message>
-    <message>
         <location filename="../application_test_lab/help_topics.py" line="60" />
         <source>Контуры и пороги Canny</source>
         <translation>轮廓与 Canny 阈值</translation>
@@ -57800,6 +58861,16 @@ Screph 日志：{observability_dir}</translation>
         <location filename="../application_test_lab/help_topics.py" line="41" />
         <source>Компьютерное зрение</source>
         <translation>计算机视觉</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/help_topics.py" line="57" />
+        <source>Операция «Запрос к модели VLM»</source>
+        <translation>“VLM 请求”操作</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/help_topics.py" line="58" />
+        <source>Выберите модель общего назначения с поддержкой изображений. Разрешите отправку области и проверьте ответ модели.</source>
+        <translation>选择支持图像的通用模型。允许发送该区域并检查模型的回复。</translation>
     </message>
 </context>
 <context>
@@ -62429,6 +63500,11 @@ Refs: {refs}</translation>
         <source>Чат поддержки недоступен в этой конфигурации. Выберите Агента или сохраните черновик локально.</source>
         <translation>此配置中无法使用支持聊天。请选择智能体，或将草稿保存在本地。</translation>
     </message>
+    <message>
+        <location filename="../gui/feedback/window.py" line="268" />
+        <source>Подключения к моделям…</source>
+        <translation>模型连接…</translation>
+    </message>
 </context>
 <context>
     <name>FeedbackWindowBinding</name>
@@ -63362,69 +64438,6 @@ X {x:.1f} · Y {y:.1f} 毫米</translation>
         <location filename="../tools/screen_selector/capture/settings_final_test.py" line="92" />
         <source>Запустить все тесты</source>
         <translation>运行所有测试</translation>
-    </message>
-</context>
-<context>
-    <name>FocusHandler</name>
-    <message>
-        <location filename="../voice_control/utils/focus_handler.py" line="42" />
-        <source>Настройка auto_hide_on_focus_loss={}.</source>
-        <translation>设置 auto_hide_on_focus_loss={}。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/utils/focus_handler.py" line="51" />
-        <source>Настройка focus_loss_scope='{}'.</source>
-        <translation>设置 focus_loss_scope='{}'。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/utils/focus_handler.py" line="59" />
-        <source>Не удалось загрузить настройки потери фокуса: {}</source>
-        <translation>无法加载失去焦点设置：{}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/utils/focus_handler.py" line="78" />
-        <source>Потеря фокуса: auto_hide_on_focus_loss выключен — ничего не делаем.</source>
-        <translation>失去焦点：auto_hide_on_focus_loss 已禁用 — 不执行任何操作。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/utils/focus_handler.py" line="92" />
-        <source>Потеря фокуса: вне контекста скрин‑селектора — ничего не делаем.</source>
-        <translation>在屏幕选择器上下文之外失去焦点 — 不执行任何操作。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/utils/focus_handler.py" line="104" />
-        <source>Потеря фокуса в контексте настроек — не скрываем виджет.</source>
-        <translation>在设置上下文中失去焦点 — 保持组件可见。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/utils/focus_handler.py" line="109" />
-        <source>VoiceAnnotationWidget потерял фокус (reason: {}).</source>
-        <translation>VoiceAnnotationWidget 失去焦点（原因：{}）。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/utils/focus_handler.py" line="155" />
-        <source>Потеря фокуса: останавливаем стриминговую сессию.</source>
-        <translation>失去焦点：正在停止流式会话。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/utils/focus_handler.py" line="226" />
-        <source>Потеря фокуса во время активности — подтверждаем аннотацию.</source>
-        <translation>活动期间失去焦点 — 正在确认注释。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/utils/focus_handler.py" line="237" />
-        <source>Активность отсутствует — ничего не делаем.</source>
-        <translation>无活动 — 不执行任何操作。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/utils/focus_handler.py" line="251" />
-        <source>VoiceAnnotationWidget находится в контексте настроек: {}</source>
-        <translation>VoiceAnnotationWidget 位于设置上下文中：{}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/utils/focus_handler.py" line="261" />
-        <source>VoiceAnnotationWidget находится в контексте настроек по имени объекта: {}</source>
-        <translation>根据对象名称，VoiceAnnotationWidget 位于设置上下文中：{}</translation>
     </message>
 </context>
 <context>
@@ -65630,16 +66643,6 @@ X {x:.1f} · Y {y:.1f} 毫米</translation>
         <translation>组合条件 A 和 B。“非”仅需 A；不会计算 B。输入错误不会变成假条件。</translation>
     </message>
     <message>
-        <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_settings.py" line="268" />
-        <source>Объединение масок: пиксель включён, если он включён хотя бы в одной маске. Размеры и координаты должны совпадать.</source>
-        <translation>掩码并集：像素只要在任意一个掩码中启用，就在结果中启用。尺寸和坐标必须一致。</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_settings.py" line="270" />
-        <source>Смешивание изображений поровну (50 / 50). Размеры, формат и координаты должны совпадать.</source>
-        <translation>图像等比例混合 (50 / 50)。尺寸、格式和坐标必须一致。</translation>
-    </message>
-    <message>
         <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_settings.py" line="272" />
         <source>Подключите обе маски A и B из одного источника в одинаковых координатах. Пиксели больше нуля включены; результат — маска 0/255. Для вычитания порядок важен: из A удаляется B. Чёрная маска — допустимый результат.</source>
         <translation>连接来自同一捕获源、坐标相同的掩码 A 和 B。大于零的像素视为启用；结果为 0/255 掩码。差集顺序很重要：从 A 中去除 B。黑色掩码是有效结果。</translation>
@@ -65674,6 +66677,31 @@ X {x:.1f} · Y {y:.1f} 毫米</translation>
         <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_settings.py" line="342" />
         <source>Введите число для сравнения.</source>
         <translation>请输入用于比较的数字。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_settings.py" line="268" />
+        <source>Подключите к одному входу одну или несколько масок в одинаковых координатах. Для каждого пикселя берётся максимум без преобразования в 0 и 255.</source>
+        <translation>将同一坐标系中的一个或多个掩码连接到同一输入。每个像素取最大值，不转换为 0 或 255。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_settings.py" line="270" />
+        <source>Подключите к одному входу одно или несколько изображений в одинаковых координатах. Каждый канал усредняется по всем изображениям с равными весами. Размеры и число каналов должны совпадать.</source>
+        <translation>将同一坐标系中的一张或多张图像连接到同一输入。各通道分别对所有图像取等权平均值。图像尺寸和通道数必须相同。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_settings.py" line="218" />
+        <source>Ключ выхода маски</source>
+        <translation>掩码输出键</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_settings.py" line="275" />
+        <source>Соедините один или несколько списков объектов. Порядок входов и источник каждой находки сохраняются. Совпадающие рамки остаются отдельными объектами.</source>
+        <translation>请连接一个或多个对象列表。输入顺序和每个检测结果的来源都会保留。重合的边界框仍作为独立对象。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/control_settings.py" line="277" />
+        <source>Подключите родительское изображение и результаты шага «Для каждого объекта». Маски переносятся по ближайшему соседу. При пересечении берётся максимум. Выход «Данные» содержит счётчики обработки.</source>
+        <translation>请连接父图像和“对每个对象”步骤的结果。掩码按最近邻插值转换。重叠处取最大值。“数据”输出包含处理计数。</translation>
     </message>
 </context>
 <context>
@@ -65761,6 +66789,26 @@ X {x:.1f} · Y {y:.1f} 毫米</translation>
         <location filename="../screen_selector/cv/pipeline/method_graph_ui/composition_editor.py" line="177" />
         <source>Имя</source>
         <translation>名称</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/composition_editor.py" line="118" />
+        <source>Выход отсутствует</source>
+        <translation>输出不存在</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/composition_editor.py" line="183" />
+        <source>Отметьте выходы шагов и задайте каждому уникальное имя. Дополнительные входы создайте операцией «Вход вложенной схемы». Имена портов и параметров: латинские буквы, цифры и _, начиная с буквы. Отметьте параметры, доступные снаружи.</source>
+        <translation>请勾选步骤输出，并为每个输出指定唯一名称。可使用“嵌套流程输入”操作创建附加输入。端口和参数名称：拉丁字母、数字和 _，以字母开头。请勾选可从外部访问的参数。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/composition_editor.py" line="185" />
+        <source>Выходы вложенной схемы</source>
+        <translation>嵌套流程输出</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/composition_editor.py" line="188" />
+        <source>Шаг и выход</source>
+        <translation>步骤和输出</translation>
     </message>
 </context>
 <context>
@@ -66834,6 +67882,11 @@ X {x:.1f} · Y {y:.1f} 毫米</translation>
         <source>Выбрать output CV</source>
         <translation>选择 CV 输出</translation>
     </message>
+    <message>
+        <location filename="../screen_selector/selector/application/agent_region_review.py" line="186" />
+        <source>Отметить правки агента проверенными</source>
+        <translation>将智能体的编辑标记为已检查</translation>
+    </message>
 </context>
 <context>
     <name>HistoryNavigatorWidget</name>
@@ -66856,6 +67909,11 @@ X {x:.1f} · Y {y:.1f} 毫米</translation>
         <location filename="../screen_selector/selector/ui/history/history_navigator_widget.py" line="125" />
         <source>Нет активной истории</source>
         <translation>无当前历史记录</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/history/history_navigator_widget.py" line="180" />
+        <source>Все</source>
+        <translation>全部</translation>
     </message>
 </context>
 <context>
@@ -68955,6 +70013,11 @@ X {x:.1f} · Y {y:.1f} 毫米</translation>
         <location filename="../screen_selector/cv/processing/image_processor.py" line="152" />
         <source>Pipeline: steps={steps}; {ms}ms; Contours: {contours}</source>
         <translation>Pipeline：步骤={steps}；{ms}ms；轮廓：{contours}</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/processing/image_processor.py" line="149" />
+        <source>Узлов в трассе {nodes} · Методов {methods} ({ms} мс) · Контуров {contours}</source>
+        <translation>跟踪节点：{nodes} · 方法：{methods}（{ms} 毫秒）· 轮廓：{contours}</translation>
     </message>
 </context>
 <context>
@@ -72559,21 +73622,6 @@ candidate={candidate_id}; decision={decision_id}</translation>
         <translation>模型路径（Vosk）</translation>
     </message>
     <message>
-        <location filename="../voice_control/ui/info_tab.py" line="166" />
-        <source>API ключ (Yandex/Google)</source>
-        <translation>API 密钥（Yandex/Google）</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/ui/info_tab.py" line="167" />
-        <source>JSON ключ (Google)</source>
-        <translation>JSON 密钥（Google）</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/ui/info_tab.py" line="169" />
-        <source>Указан</source>
-        <translation>设置</translation>
-    </message>
-    <message>
         <location filename="../voice_control/ui/info_tab.py" line="211" />
         <source>Распознаватель не выбран или не инициализирован.</source>
         <translation>未选择或初始化识别器。</translation>
@@ -73256,21 +74304,6 @@ Screph 会自动对所选 sketch 端口执行 1200 baud reset，
         <translation>PySide6.QtSerialPort 模块不可用。无法为 Arduino Leonardo 自动执行 1200 波特率重置。</translation>
     </message>
     <message>
-        <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="865" />
-        <source>Подготовка прошивки Arduino Leonardo через bootloader...</source>
-        <translation>正在通过引导加载程序准备 Arduino Leonardo 固件...</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="867" />
-        <source>Исходный sketch-порт: {port}</source>
-        <translation>源草图端口：{port}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="872" />
-        <source>Текущий serial-сеанс эмулятора закрыт.</source>
-        <translation>当前串行模拟器会话已关闭。</translation>
-    </message>
-    <message>
         <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="875" />
         <source>Не удалось освободить serial-порт Arduino: {error}</source>
         <translation>释放 Arduino 串行端口失败：{error}</translation>
@@ -73279,21 +74312,6 @@ Screph 会自动对所选 sketch 端口执行 1200 baud reset，
         <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="887" />
         <source>Выбранный COM-порт {port} не найден перед сбросом Arduino. Обновите список портов и выберите порт заново.</source>
         <translation>重置 Arduino 前未找到所选 COM 端口 {port}。请刷新端口列表并重新选择。</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="907" />
-        <source>1200 baud reset отправлен. Жду появления bootloader COM-порта...</source>
-        <translation>已发送 1200 波特率重置。正在等待引导加载程序 COM 端口出现...</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="931" />
-        <source>Перевожу Arduino Leonardo из HID-режима в загрузчик...</source>
-        <translation>正在将 Arduino Leonardo 从 HID 模式切换到引导加载程序模式...</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="1064" />
-        <source>HID-команда принята. Жду появления bootloader COM-порта...</source>
-        <translation>HID 命令已接受。正在等待引导加载程序 COM 端口出现...</translation>
     </message>
     <message>
         <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="968" />
@@ -73307,11 +74325,6 @@ Screph 会自动对所选 sketch 端口执行 1200 baud reset，
         <translation>固件刷写错误…</translation>
     </message>
     <message>
-        <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="969" />
-        <source>Открываю {port} на 1200 baud и закрываю порт.</source>
-        <translation>以 1200 波特率打开 {port}，然后关闭端口。</translation>
-    </message>
-    <message>
         <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="979" />
         <source>Не удалось открыть {port} на 1200 baud: {error}</source>
         <translation>无法以 1200 波特率打开 {port}：{error}</translation>
@@ -73322,29 +74335,14 @@ Screph 会自动对所选 sketch 端口执行 1200 baud reset，
         <translation>无法为 {port} 设置 1200 波特率：{error}</translation>
     </message>
     <message>
-        <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="1082" />
-        <source>Найден bootloader-порт: {port}</source>
-        <translation>找到引导加载程序端口：{port}</translation>
-    </message>
-    <message>
         <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="1098" />
         <source>нет</source>
         <translation>否</translation>
     </message>
     <message>
-        <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="1123" />
-        <source>Запуск avrdude на bootloader-порту {port}...</source>
-        <translation>正在引导加载程序端口 {port} 上运行 avrdude...</translation>
-    </message>
-    <message>
         <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="1157" />
         <source>Ошибка запуска avrdude: {error}</source>
         <translation>avrdude 启动错误：{error}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="1209" />
-        <source>Прошивка завершена успешно.</source>
-        <translation>刷写成功完成。</translation>
     </message>
     <message>
         <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="1212" />
@@ -73355,11 +74353,6 @@ Screph 会自动对所选 sketch 端口执行 1200 baud reset，
         <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="1213" />
         <source>Прошивка Arduino успешно завершена.</source>
         <translation>Arduino 刷写成功完成。</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="1217" />
-        <source>Прошивка завершилась с ошибкой (код {code}).</source>
-        <translation>刷写失败，错误代码为 {code}。</translation>
     </message>
     <message>
         <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="1224" />
@@ -73406,16 +74399,6 @@ Screph 会自动对所选 sketch 端口执行 1200 baud reset，
         <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="1596" />
         <source>Текущее значение коэффициента скорости печати.</source>
         <translation>当前打字速度系数。</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="1600" />
-        <source>Коэффициент 0.5–2.0: 1.0 — базовая скорость движения мыши.</source>
-        <translation>系数范围 0.5–2.0：1.0 为基础鼠标移动速度。</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="1604" />
-        <source>Текущее значение коэффициента скорости движения мыши.</source>
-        <translation>当前鼠标移动速度系数。</translation>
     </message>
     <message>
         <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="1612" />
@@ -73615,11 +74598,6 @@ Screph 会自动对所选 sketch 端口执行 1200 baud reset，
         <translation>页面打开后输入设置已改变。请刷新页面并重新更改。</translation>
     </message>
     <message>
-        <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="1057" />
-        <source>HID-команда ещё не завершена; результат неизвестен, повторная отправка запрещена.</source>
-        <translation>HID 命令尚未完成。结果未知，不得再次发送。</translation>
-    </message>
-    <message>
         <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="929" />
         <source>Настройки ввода изменились после постановки HID-команды в очередь.</source>
         <translation>HID 命令排队后，输入设置已变化。</translation>
@@ -73630,9 +74608,14 @@ Screph 会自动对所选 sketch 端口执行 1200 baud reset，
         <translation>无法发送进入引导加载程序的 HID 命令：{error}</translation>
     </message>
     <message>
-        <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="913" />
-        <source>Предыдущая HID-команда ещё выполняется; повторная отправка запрещена.</source>
-        <translation>上一条 HID 命令仍在执行。请勿再次发送。</translation>
+        <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="1251" />
+        <source>Укажите положительный коэффициент скорости движения мыши.</source>
+        <translation>请输入大于零的鼠标移动速度倍数。</translation>
+    </message>
+    <message>
+        <location filename="../automation_runtime/manager_gui/gui_automation/InputEmulationLibrary/gui/input_emulation_tab.py" line="1582" />
+        <source>1 — базовая скорость. При значении 2 заданное время движения сокращается вдвое.</source>
+        <translation>1 表示基准速度。设为 2 时，指定的移动时间减半。</translation>
     </message>
 </context>
 <context>
@@ -74497,12 +75480,6 @@ Screph 会自动对所选 sketch 端口执行 1200 baud reset，
         <translation>openai/gpt-5 或代理别名</translation>
     </message>
     <message>
-        <location filename="../gui/llm_settings_tab.py" line="429" />
-        <location filename="../gui/llm_settings_tab.py" line="1745" />
-        <source>Профили подключения по назначению модели</source>
-        <translation>按模型分配的连接配置</translation>
-    </message>
-    <message>
         <location filename="../gui/llm_settings_tab.py" line="463" />
         <location filename="../gui/llm_settings_tab.py" line="1746" />
         <source>Расширенные настройки LiteLLM</source>
@@ -74580,11 +75557,6 @@ Screph 会自动对所选 sketch 端口执行 1200 baud reset，
         <location filename="../gui/llm_settings_tab.py" line="1077" />
         <source>Ошибка LLM</source>
         <translation>LLM 错误</translation>
-    </message>
-    <message>
-        <location filename="../gui/llm_settings_tab.py" line="1150" />
-        <source>Не назначен</source>
-        <translation>未分配</translation>
     </message>
     <message>
         <location filename="../gui/llm_settings_tab.py" line="1268" />
@@ -74794,11 +75766,6 @@ Screph 会自动对所选 sketch 端口执行 1200 baud reset，
         <translation>连接配置：</translation>
     </message>
     <message>
-        <location filename="../gui/llm_settings_tab.py" line="1159" />
-        <source>{profile} · недоступен</source>
-        <translation>{profile} · 不可用</translation>
-    </message>
-    <message>
         <location filename="../gui/llm_settings_tab.py" line="1257" />
         <source>Необязательный адрес поставщика модели</source>
         <translation>可选模型提供方地址</translation>
@@ -74825,16 +75792,6 @@ Screph 会自动对所选 sketch 端口执行 1200 baud reset，
         <location filename="../gui/llm_settings_tab.py" line="1448" />
         <source>Ошибок: {value}</source>
         <translation>错误数：{value}</translation>
-    </message>
-    <message>
-        <location filename="../gui/agent_settings_bindings/llm.py" line="33" />
-        <source>{model} · сохранённый выбор</source>
-        <translation>{model} · 已保存的选择</translation>
-    </message>
-    <message>
-        <location filename="../gui/agent_settings_bindings/llm.py" line="122" />
-        <source>Локальный выбор</source>
-        <translation>本地选择</translation>
     </message>
     <message>
         <location filename="../gui/llm_settings_tab.py" line="867" />
@@ -75011,6 +75968,16 @@ Screph 会自动对所选 sketch 端口执行 1200 baud reset，
         <source>Указать модель…</source>
         <translation>指定模型…</translation>
     </message>
+    <message>
+        <location filename="../gui/llm_settings_tab.py" line="722" />
+        <source>Как в профиле «{profile}» · {model}</source>
+        <translation>与配置“{profile}”相同 · {model}</translation>
+    </message>
+    <message>
+        <location filename="../gui/llm_settings_tab.py" line="1444" />
+        <source>Подключение изменилось. Повторите проверку.</source>
+        <translation>连接已更改。请重新检查。</translation>
+    </message>
 </context>
 <context>
     <name>LLMTestWindow</name>
@@ -75172,6 +76139,21 @@ Screph 会自动对所选 sketch 端口执行 1200 baud reset，
         <location filename="../llm/ui/llm_test_window.py" line="626" />
         <source>Готово</source>
         <translation>就绪</translation>
+    </message>
+    <message>
+        <location filename="../llm/ui/llm_test_window.py" line="419" />
+        <source>Модель не выбрана</source>
+        <translation>未选择模型</translation>
+    </message>
+    <message>
+        <location filename="../llm/ui/llm_test_window.py" line="519" />
+        <source>Выберите доступную модель для теста.</source>
+        <translation>请选择可用的模型进行测试。</translation>
+    </message>
+    <message>
+        <location filename="../llm/ui/llm_test_window.py" line="525" />
+        <source>Не удалось подготовить подключение. {}</source>
+        <translation>无法准备连接。{}</translation>
     </message>
 </context>
 <context>
@@ -81316,6 +82298,51 @@ Screph 会自动对所选 sketch 端口执行 1200 baud reset，
         <source>Запускаем отдельный процесс Screph…</source>
         <translation>正在启动独立 Screph 进程…</translation>
     </message>
+    <message>
+        <location filename="../application_test_lab/client.py" line="281" />
+        <source>Screph завершает тестовую сессию…</source>
+        <translation>Screph 正在结束测试会话…</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/client.py" line="285" />
+        <source>Завершаем процесс Screph…</source>
+        <translation>正在停止 Screph 进程…</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/client.py" line="325" />
+        <source>Screph не завершился за отведённое время; процесс остановлен принудительно</source>
+        <translation>Screph 未能及时退出，已强制停止进程。</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/client.py" line="330" />
+        <source>Screph запущен; подключаем Test Lab…</source>
+        <translation>Screph 已启动，正在连接测试实验室…</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/client.py" line="343" />
+        <source>Screph не удалось запустить</source>
+        <translation>无法启动 Screph</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/client.py" line="358" />
+        <source>Screph подключён и готов к тестам</source>
+        <translation>Screph 已连接，可以开始测试</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/client.py" line="367" />
+        <source>Test Lab не подключился к Screph за {seconds} с</source>
+        <translation>测试实验室未能在 {seconds} 秒内连接到 Screph</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/client.py" line="369" />
+        <source>Останавливаем неподключившийся Screph…</source>
+        <translation>连接失败，正在停止 Screph…</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/client.py" line="392" />
+        <source>Screph завершён · код {code}</source>
+        <translation>Screph 已退出 · 退出代码 {code}</translation>
+    </message>
 </context>
 <context>
     <name>MapHud</name>
@@ -82030,6 +83057,11 @@ Screph 会自动对所选 sketch 端口执行 1200 baud reset，
         <source>Надиктовать сообщение агенту</source>
         <translation>口述给智能体的消息</translation>
     </message>
+    <message>
+        <location filename="../ui_common/voice_input.py" line="183" />
+        <source>Галочка отправит всё сообщение вместе с текстом и вложениями из чата. Нажмите «Стоп», чтобы проверить диктовку.</source>
+        <translation>点击对勾将发送整条消息，包括聊天中的文本和附件。点击“停止”可检查听写内容。</translation>
+    </message>
 </context>
 <context>
     <name>MessageHistory</name>
@@ -82320,6 +83352,31 @@ Screph 会自动对所选 sketch 端口执行 1200 baud reset，
         <location filename="../screen_selector/cv/pipeline/method_graph_ui/host_widget_parts/action_tools.py" line="629" />
         <source>Рабочая область установлена в {width}x{height}</source>
         <translation>工作区已设置为 {width}x{height}</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/host_widget_parts/action_tools.py" line="347" />
+        <source>Сделать просмотром</source>
+        <translation>设为预览</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/host_widget_parts/action_tools.py" line="361" />
+        <source>Порядок входов · {port}</source>
+        <translation>输入顺序 · {port}</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/host_widget_parts/action_tools.py" line="368" />
+        <source>Поднять</source>
+        <translation>上移</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/host_widget_parts/action_tools.py" line="369" />
+        <source>Опустить</source>
+        <translation>下移</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/host_widget_parts/action_tools.py" line="520" />
+        <source>Не подключены входы: {ports}</source>
+        <translation>未连接的输入：{ports}</translation>
     </message>
 </context>
 <context>
@@ -83217,6 +84274,11 @@ Screph 会自动对所选 sketch 端口执行 1200 baud reset，
         <source>Математика изображения</source>
         <translation>图像数学</translation>
     </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/host_widget_parts/graph_edit_tools.py" line="1015" />
+        <source> (необязательный)</source>
+        <translation> （可选）</translation>
+    </message>
 </context>
 <context>
     <name>MethodFlowInspectorTools</name>
@@ -83984,6 +85046,16 @@ Screph 会自动对所选 sketch 端口执行 1200 baud reset，
         <location filename="../screen_selector/cv/pipeline/method_graph_ui/host_widget_parts/navigation_tools.py" line="384" />
         <source>{state} · В цепочке: {active} · Вне выходов: {unused}</source>
         <translation>{state} · 链内：{active} · 输出之外：{unused}</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/host_widget_parts/navigation_tools.py" line="354" />
+        <source>Для ручного выделения нужна точка</source>
+        <translation>手动选择需要一个点</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/host_widget_parts/navigation_tools.py" line="379" />
+        <source>Точка понадобится при выборе ручной ветви или её просмотре</source>
+        <translation>选择或预览手动分支时需要一个点</translation>
     </message>
 </context>
 <context>
@@ -85041,6 +86113,11 @@ Use free text or filters like:
         <source>Нечего повторять</source>
         <translation>没有可重做的操作</translation>
     </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/host_widget_parts/view_tools.py" line="162" />
+        <source>Точка нужна только на ручной ветви или для её просмотра</source>
+        <translation>仅手动分支或预览该分支时需要点</translation>
+    </message>
 </context>
 <context>
     <name>MethodParamsEditor</name>
@@ -85519,21 +86596,6 @@ Use free text or filters like:
         <source>Контракт интеграции наземного робота с Nav2. Предметный режим пока отложен.</source>
         <translation>地面机器人与 Nav2 的集成契约。该领域模式尚未实现。</translation>
     </message>
-    <message>
-        <location filename="../welding/platform_profiles.py" line="12" />
-        <source>Пакет ROS 2 публикует принятые линии в пикселях. Движение робота требует отдельного адаптера.</source>
-        <translation>ROS 2 包以像素坐标发布已接受的线段。机器人运动需要单独的适配器。</translation>
-    </message>
-    <message>
-        <location filename="../welding/platform_profiles.py" line="18" />
-        <source>Данные стыка и задание для подготовки RAPID в RobotStudio после калибровки.</source>
-        <translation>接头数据及集成任务，用于校准后在 RobotStudio 中编写 RAPID。</translation>
-    </message>
-    <message>
-        <location filename="../welding/platform_profiles.py" line="24" />
-        <source>Данные стыка и задание для подготовки программы в ROBOGUIDE/WeldPRO после калибровки.</source>
-        <translation>接头数据及集成任务，用于校准后在 ROBOGUIDE/WeldPRO 中编写程序。</translation>
-    </message>
 </context>
 <context>
     <name>ModeTransitionService</name>
@@ -85551,29 +86613,6 @@ Use free text or filters like:
         <location filename="../screen_selector/selector/application/mode_transition_service.py" line="337" />
         <source>Переход режима селектора отклонён: запрошен={requested}, активен={effective}, ошибка={error}</source>
         <translation>选择器模式转换被拒绝：requested={requested}, effective={effective}, error={error}</translation>
-    </message>
-</context>
-<context>
-    <name>ModelAccessLine</name>
-    <message>
-        <location filename="../ai_agent/ui/model_access_line.py" line="118" />
-        <source>Войдите в ChatGPT либо добавьте ключ API или локальную модель и смените исполнителя под полем.</source>
-        <translation>请登录 ChatGPT，或添加 API 密钥或本地模型，并在输入框下方更换执行方式。</translation>
-    </message>
-    <message>
-        <location filename="../ai_agent/ui/model_access_line.py" line="119" />
-        <source>Добавьте ключ API, подключите поставщика или локальную модель.</source>
-        <translation>请添加 API 密钥，或连接提供商或本地模型。</translation>
-    </message>
-    <message>
-        <location filename="../ai_agent/ui/model_access_line.py" line="121" />
-        <source>Агент Screph недоступен.</source>
-        <translation>Screph 智能体不可用。</translation>
-    </message>
-    <message>
-        <location filename="../ai_agent/ui/model_access_line.py" line="122" />
-        <source>Открыть подключения к моделям</source>
-        <translation>打开模型连接</translation>
     </message>
 </context>
 <context>
@@ -87708,8 +88747,8 @@ Tesseract 选项卡中的路径和语言，以及操作参数中的 psm、oem �
     </message>
     <message>
         <location filename="../gui/ocr_server_settings.py" line="423" />
-        <source>Укажите адрес сервера в виде IPv4, например 192.168.1.40.</source>
-        <translation>请输入 IPv4 格式的服务器地址，例如 192.168.1.40。</translation>
+        <source>Укажите адрес сервера в виде IPv4, например 192.168.1.10.</source>
+        <translation>请输入 IPv4 格式的服务器地址，例如 192.168.1.10。</translation>
     </message>
     <message>
         <location filename="../gui/ocr_server_settings.py" line="424" />
@@ -87963,6 +89002,71 @@ Tesseract 选项卡中的路径和语言，以及操作参数中的 psm、oem �
         <location filename="../gui/ocr_server_settings.py" line="522" />
         <source>Оба компьютера должны хранить один и тот же ключ: создайте его на сервере, скопируйте и вставьте на клиенте. Ключ хранится в защищённом хранилище и по сети не передаётся — им подписывается каждый запрос. Изображения и результаты идут по локальной сети без шифрования, поэтому используйте сервер только в доверенной сети. Сервер работает, пока открыта программа; потоки и устройство он берёт с вкладки RapidOCR. Кроме текста сервер исполняет разметку перечисленных проектов на кадрах клиентов; клиент получает документ разметки без изображений-образцов.</source>
         <translation>两台计算机必须保存相同的密钥：在服务器上创建并复制，然后粘贴到客户端。密钥保存在安全存储中，不通过网络传输，用于为每个请求签名。图像和结果在局域网中以未加密方式传输，因此请仅在可信网络中使用服务器。程序打开期间服务器保持运行；线程数和设备取自 RapidOCR 选项卡。除文本外，服务器还会在客户端帧上执行所列项目的标注；客户端收到的标注文档不含样本图像。</translation>
+    </message>
+    <message>
+        <location filename="../gui/ocr_server_settings.py" line="554" />
+        <source>Повторное использование результатов</source>
+        <translation>结果复用</translation>
+    </message>
+    <message>
+        <location filename="../gui/ocr_server_settings.py" line="556" />
+        <source>Проверять шаблон на прежнем месте</source>
+        <translation>在原位置检查模板</translation>
+    </message>
+    <message>
+        <location filename="../gui/ocr_server_settings.py" line="559" />
+        <source>Если изображение на месте совпадения не изменилось, сервер пропускает поиск. Прозрачные части шаблона не учитываются.</source>
+        <translation>如果匹配位置的图像没有变化，服务器会跳过搜索。模板的透明部分不参与比较。</translation>
+    </message>
+    <message>
+        <location filename="../gui/ocr_server_settings.py" line="560" />
+        <source>Запоминать, что шаблон не найден</source>
+        <translation>记住未找到模板的结果</translation>
+    </message>
+    <message>
+        <location filename="../gui/ocr_server_settings.py" line="562" />
+        <source>Сервер пропускает повторный поиск, только если вся область поиска осталась прежней.</source>
+        <translation>仅当整个搜索区域保持不变时，服务器才会跳过重复搜索。</translation>
+    </message>
+    <message>
+        <location filename="../gui/ocr_server_settings.py" line="563" />
+        <source>Использовать прежний текст неизменной области</source>
+        <translation>区域未变化时使用先前的文本</translation>
+    </message>
+    <message>
+        <location filename="../gui/ocr_server_settings.py" line="564" />
+        <source>По возможности передавать только область поиска</source>
+        <translation>尽可能只发送搜索区域</translation>
+    </message>
+    <message>
+        <location filename="../gui/ocr_server_settings.py" line="565" />
+        <source>Максимальная доля площади кадра, %</source>
+        <translation>占帧面积的最大比例，%</translation>
+    </message>
+    <message>
+        <location filename="../gui/ocr_server_settings.py" line="569" />
+        <source>Если область больше указанной доли, клиент отправит весь кадр. Для кадра, который уже есть на сервере, клиент передаст ссылку.</source>
+        <translation>如果区域超过该比例，客户端会发送整个帧。对于服务器上已有的帧，客户端只发送引用。</translation>
+    </message>
+    <message>
+        <location filename="../gui/ocr_server_settings.py" line="571" />
+        <source>Срок хранения результата, с</source>
+        <translation>结果保留时间，秒</translation>
+    </message>
+    <message>
+        <location filename="../gui/ocr_server_settings.py" line="572" />
+        <source>Максимум записей в кэше</source>
+        <translation>缓存记录上限</translation>
+    </message>
+    <message>
+        <location filename="../gui/ocr_server_settings.py" line="573" />
+        <source>Размер кэша, МиБ</source>
+        <translation>缓存大小，MiB</translation>
+    </message>
+    <message>
+        <location filename="../gui/ocr_server_settings.py" line="575" />
+        <source>Чтобы применить изменения, перезапустите службу распознавания и подключите клиент заново.</source>
+        <translation>要应用更改，请重启识别服务并重新连接客户端。</translation>
     </message>
 </context>
 <context>
@@ -89511,11 +90615,6 @@ API base：{api_base}
         <translation>在 Codex 中打开</translation>
     </message>
     <message>
-        <location filename="../ai_agent/ui/own_chats_window.py" line="189" />
-        <source>Подключить…</source>
-        <translation>连接…</translation>
-    </message>
-    <message>
         <location filename="../ai_agent/ui/own_chats_window.py" line="211" />
         <source>Читаю списки чатов…</source>
         <translation>正在读取聊天列表…</translation>
@@ -89551,11 +90650,6 @@ API base：{api_base}
         <translation>聊天未能打开。请检查是否已安装 Codex 应用程序。</translation>
     </message>
     <message>
-        <location filename="../ai_agent/ui/own_chats_window.py" line="252" />
-        <source>Продолжить чат</source>
-        <translation>继续聊天</translation>
-    </message>
-    <message>
         <location filename="../ai_agent/ui/own_chats_window.py" line="253" />
         <source>Имя или папка</source>
         <translation>名称或文件夹</translation>
@@ -89584,6 +90678,51 @@ API base：{api_base}
         <location filename="../ai_agent/ui/own_chats_window.py" line="258" />
         <source>Закрыть</source>
         <translation>关闭</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/own_chats_window.py" line="189" />
+        <source>Настроить подключение…</source>
+        <translation>设置连接…</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/own_chats_window.py" line="114" />
+        <source>Подключались к этому проекту</source>
+        <translation>曾接入此项目</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/own_chats_window.py" line="116" />
+        <source>Другие чаты</source>
+        <translation>其他聊天</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/own_chats_window.py" line="141" />
+        <source>Подключить</source>
+        <translation>接入</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/own_chats_window.py" line="153" />
+        <source>на связи</source>
+        <translation>在线</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/own_chats_window.py" line="155" />
+        <source>открыт, работает</source>
+        <translation>已打开，工作中</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/own_chats_window.py" line="155" />
+        <source>открыт, ждёт вас</source>
+        <translation>已打开，等待您处理</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/own_chats_window.py" line="156" />
+        <source>открыт</source>
+        <translation>已打开</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/own_chats_window.py" line="188" />
+        <source>Закрытый чат Claude Code виден здесь, если он уже подключался к этому проекту.</source>
+        <translation>已关闭的 Claude Code 聊天如果曾接入此项目，则会显示在这里。</translation>
     </message>
 </context>
 <context>
@@ -92162,19 +93301,6 @@ API base：{api_base}
     </message>
 </context>
 <context>
-    <name>PrivacySettingsWidget</name>
-    <message>
-        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1737" />
-        <source>Фильтровать чувствительные поля в agent export</source>
-        <translation>在智能体导出中筛选敏感字段</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/capture/settings/capture_strategy_settings.py" line="1749" />
-        <source>Фильтрация выключена по умолчанию. Если включить этот пункт, typed text, clipboard, заголовки окон, URL, пути и password-поля маскируются перед записью agent/context.json.</source>
-        <translation>默认关闭筛选。启用后，键入的文本、剪贴板、窗口标题、URL、路径和密码字段会在写入 agent/context.json 前进行遮盖。</translation>
-    </message>
-</context>
-<context>
     <name>ProcessingAgentControls</name>
     <message>
         <location filename="../screen_selector/cv/panel/agent_controls.py" line="127" />
@@ -93598,6 +94724,32 @@ API base：{api_base}
         <location filename="../screen_selector/cv/programmable/ui.py" line="255" />
         <source>Настройте операцию. Запуск доступен в панели компьютерного зрения.</source>
         <translation>配置操作后，可在计算机视觉面板中运行。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/programmable/ui.py" line="153" />
+        <location filename="../screen_selector/cv/programmable/ui.py" line="548" />
+        <source>Разрешить отправку изображений и масок модели</source>
+        <translation>允许向模型发送图像和掩码</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/programmable/ui.py" line="269" />
+        <source>Эти порты задаёт код. Измените {name} в редакторе и сохраните код.</source>
+        <translation>这些端口由代码定义。请在编辑器中修改 {name} 并保存代码。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/programmable/ui.py" line="368" />
+        <source>Код сохранён. Входы и выходы обновлены.</source>
+        <translation>代码已保存。输入和输出已更新。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/programmable/ui.py" line="486" />
+        <source>Инструкция для модели</source>
+        <translation>模型指令</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/programmable/ui.py" line="491" />
+        <source>Что нужно проверить на изображении? Например, сравните снимки и опишите изменения.</source>
+        <translation>需要检查图像中的哪些内容？例如，比较快照并描述变化。</translation>
     </message>
 </context>
 <context>
@@ -95565,19 +96717,6 @@ API base：{api_base}
         <translation>项目存储的工作方式</translation>
     </message>
     <message>
-        <location filename="../gui/project_storage_settings_tab.py" line="268" />
-        <source>Screph очищает только проекты с файлом screph-storage.json: в нём проект сам перечисляет папки прогонов и рабочие папки. Остальные проекты показаны только с размером.
-
-Ничего не удаляется сразу: файл переносится в корзину проекта (не в корзину Windows) и удаляется оттуда через заданное число дней. Старые кадры прогонов пережимаются в JPEG; исходный PNG тоже лежит в корзине.
-
-Кадры, на которые ссылается любой проект или таймлайн Screph, шаблон, документ или письмо агентов, не удаляются и не пережимаются. Если какой-то файл ссылок не читается, очистка ничего не трогает.</source>
-        <translation>Screph 仅清理含有 screph-storage.json 文件的项目：项目在该文件中自行列出运行文件夹和工作文件夹。其他项目仅显示大小。
-
-不会立即删除任何内容：文件会移到项目回收站（不是 Windows 回收站），并在设定的天数后从中删除。旧的运行帧会重新压缩为 JPEG；原始 PNG 也保留在回收站中。
-
-任何 Screph 项目或时间轴、模板、文档或智能体消息引用的帧都不会被删除或重新压缩。如果有引用文件无法读取，清理不会触及任何内容。</translation>
-    </message>
-    <message>
         <location filename="../gui/project_storage_settings_tab.py" line="270" />
         <source>Проекты</source>
         <translation>项目</translation>
@@ -95843,6 +96982,19 @@ API base：{api_base}
         <location filename="../gui/project_storage_settings_tab.py" line="487" />
         <source>Партия осталась в корзине: {}</source>
         <translation>该批次仍留在回收站中：{}</translation>
+    </message>
+    <message>
+        <location filename="../gui/project_storage_settings_tab.py" line="268" />
+        <source>Screph очищает только проекты с файлом screph-storage.json: в нём проект сам перечисляет папки прогонов и рабочие папки. Остальные проекты показаны только с размером.
+
+Ничего не удаляется сразу: файл переносится в корзину проекта (не в корзину Windows) и удаляется оттуда через заданное число дней. Старые кадры прогонов пережимаются в JPEG; исходный PNG тоже лежит в корзине.
+
+Если на кадр ссылается проект, таймлайн, шаблон или другой файл из списка проверяемых источников, кадр сохраняется в исходном виде. Если источник ссылок не читается, очистка пропускается.</source>
+        <translation>Screph 仅清理包含 screph-storage.json 文件的项目。该文件列出了项目的运行文件夹和工作文件夹。其他项目仅显示大小。
+
+文件不会立即删除，而是先移入项目回收站，与 Windows 回收站分开存放，经过指定天数后再删除。较早的运行帧会重新压缩为 JPEG，原始 PNG 文件也会移入项目回收站。
+
+如果项目、时间轴、模板或检查列表中的其他文件引用了某一帧，该帧将按原样保留。无法读取引用来源时将跳过清理。</translation>
     </message>
 </context>
 <context>
@@ -96694,6 +97846,11 @@ API base：{api_base}
         <source>Ищите по задаче или названию. Фильтры можно сочетать: in:image out:mask, type:canny, category:text. Математика изображения (градиенты, текстура, статистика) появляется при поиске или выборе категории.</source>
         <translation>按任务或名称搜索。可组合筛选：in:image out:mask, type:canny, category:text。图像数学（梯度、纹理、统计）在搜索或选择该类别时显示。</translation>
     </message>
+    <message>
+        <location filename="../screen_selector/cv/pipeline/method_graph_ui/quick_add_dialog.py" line="450" />
+        <source>Знак ? отмечает необязательные порты. Условия зависят от настроек и связей.</source>
+        <translation>问号 ? 表示可选端口。具体条件取决于设置和连线。</translation>
+    </message>
 </context>
 <context>
     <name>RamUsageWidget</name>
@@ -96876,120 +98033,6 @@ API base：{api_base}
         <location filename="../gui/feedback/recipients.py" line="79" />
         <source>Кому</source>
         <translation>发送给</translation>
-    </message>
-</context>
-<context>
-    <name>RecognitionController</name>
-    <message>
-        <location filename="../voice_control/core/recognition_controller.py" line="101" />
-        <source>Неподдерживаемый формат аудиоданных: {}</source>
-        <translation>不支持的音频数据格式：{}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/core/recognition_controller.py" line="106" />
-        <source>Ошибка: неверный формат аудио.</source>
-        <translation>错误：音频格式无效。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/core/recognition_controller.py" line="119" />
-        <source>Предыдущее распознавание еще выполняется, останавливаем его.</source>
-        <translation>上一次识别仍在运行，正在停止。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/core/recognition_controller.py" line="128" />
-        <source>Распознавание...</source>
-        <translation>正在识别...</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/core/recognition_controller.py" line="162" />
-        <source>Ошибка при настройке или запуске потока распознавания: {}</source>
-        <translation>配置或启动识别流时出错：{}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/core/recognition_controller.py" line="165" />
-        <source>Внутренняя ошибка: {}</source>
-        <translation>内部错误：{}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/core/recognition_controller.py" line="182" />
-        <source>Очистка ссылок на поток и воркер распознавания.</source>
-        <translation>正在清理识别流和工作线程引用。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/core/recognition_controller.py" line="202" />
-        <source>Не удалось завершить ошибочное распознавание без отправки</source>
-        <translation>无法在不提交的情况下结束失败的识别</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/core/recognition_controller.py" line="218" />
-        <source>Не удалось отправить сигнал recognition_error</source>
-        <translation>无法发送 recognition_error 信号</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/core/recognition_controller.py" line="224" />
-        <source>Получен результат распознавания из потока: {}</source>
-        <translation>已从流中收到识别结果：{}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/core/recognition_controller.py" line="249" />
-        <source>Основной текст не найден, пытаемся собрать из 'results'...</source>
-        <translation>未找到主文本，正在尝试从 'results' 组装...</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/core/recognition_controller.py" line="259" />
-        <source>Собранный текст из results: {}</source>
-        <translation>从 results 组装的文本：{}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/core/recognition_controller.py" line="265" />
-        <source>Ошибка при сборке текста из results: {}</source>
-        <translation>从 results 组装文本时出错：{}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/core/recognition_controller.py" line="278" />
-        <source>Распознанный текст: '{}...' ({} символов)</source>
-        <translation>识别文本：'{}...'（{} 个字符）</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/core/recognition_controller.py" line="284" />
-        <source>Ошибка: не удалось распознать текст.</source>
-        <translation>错误：无法识别文本。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/core/recognition_controller.py" line="288" />
-        <source>Ошибка распознавания: не удалось распознать текст.</source>
-        <translation>识别错误：无法识别文本。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/core/recognition_controller.py" line="292" />
-        <source>Неизвестная ошибка распознавания</source>
-        <translation>未知识别错误</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/core/recognition_controller.py" line="293" />
-        <source>Ошибка: {}</source>
-        <translation>错误：{}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/core/recognition_controller.py" line="297" />
-        <location filename="../voice_control/core/recognition_controller.py" line="323" />
-        <source>Ошибка распознавания: {}</source>
-        <translation>识别错误：{}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/core/recognition_controller.py" line="306" />
-        <source>Распознавание завершено, скрываем виджет.</source>
-        <translation>识别完成，正在隐藏组件。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/core/recognition_controller.py" line="317" />
-        <source>Ошибка в потоке распознавания: {}</source>
-        <translation>识别流错误：{}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/core/recognition_controller.py" line="334" />
-        <source>Ошибка распознавания, скрываем виджет.</source>
-        <translation>识别错误，正在隐藏组件。</translation>
     </message>
 </context>
 <context>
@@ -97449,6 +98492,11 @@ API base：{api_base}
         <location filename="../gui/recognition_server_panel.py" line="599" />
         <source>Вывод действий службы</source>
         <translation>服务操作的输出</translation>
+    </message>
+    <message>
+        <location filename="../gui/recognition_server_panel.py" line="422" />
+        <source>Диагностика отключена. Для включения перезапустите службу с ключом -Diagnostics.</source>
+        <translation>诊断已关闭。请使用 -Diagnostics 参数重启服务以启用诊断。</translation>
     </message>
 </context>
 <context>
@@ -98060,11 +99108,6 @@ API base：{api_base}
         <translation>未找到窗口</translation>
     </message>
     <message>
-        <location filename="../automation_runtime/windows_ui/inspector.py" line="226" />
-        <source>Селектор скрыт</source>
-        <translation>选择器已隐藏</translation>
-    </message>
-    <message>
         <location filename="../automation_runtime/windows_ui/inspector.py" line="227" />
         <source>Селектор обрезан</source>
         <translation>选择器已裁剪</translation>
@@ -98509,16 +99552,6 @@ API base：{api_base}
         <location filename="../llm/ui/role_model_selector.py" line="142" />
         <source>Модель профиля не задана</source>
         <translation>未设置配置模型</translation>
-    </message>
-    <message>
-        <location filename="../llm/ui/role_model_selector.py" line="301" />
-        <source>Текущая модель взята из сохранённого профиля.</source>
-        <translation>当前模型来自已保存的配置文件。</translation>
-    </message>
-    <message>
-        <location filename="../llm/ui/role_model_selector.py" line="323" />
-        <source>Доступ к модели ещё не проверен.</source>
-        <translation>尚未检查模型访问权限。</translation>
     </message>
     <message>
         <location filename="../llm/ui/role_model_selector.py" line="332" />
@@ -102162,6 +103195,11 @@ Python 环境：{python_environment}</translation>
         <source>Платформа: {name}. Изменить её можно в панели активного режима.</source>
         <translation>平台：{name}。可在当前模式的面板中更改。</translation>
     </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/dialogs/save_settings_dialog.py" line="103" />
+        <source>Узел ROS 2</source>
+        <translation>ROS 2 节点</translation>
+    </message>
 </context>
 <context>
     <name>SaveSettingsTooltips</name>
@@ -104086,6 +105124,26 @@ Python 环境：{python_environment}</translation>
         <source>Не удалось проверить вход в ChatGPT ({code}).</source>
         <translation>无法检查 ChatGPT 登录状态（{code}）。</translation>
     </message>
+    <message>
+        <location filename="../ai_agent/model_access.py" line="45" />
+        <source>Не удалось проверить подключение к модели.</source>
+        <translation>无法检查模型连接。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/model_access.py" line="93" />
+        <source>Компонент Codex для аккаунта ChatGPT отключён в разделе «Компоненты и среды».</source>
+        <translation>用于 ChatGPT 账户的 Codex 组件已在“组件和环境”部分停用。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/model_access.py" line="96" />
+        <source>Компонент Codex для аккаунта ChatGPT не подходит для этого компьютера.</source>
+        <translation>用于 ChatGPT 账户的 Codex 组件不适用于此计算机。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/model_access.py" line="99" />
+        <source>Компонент Codex для аккаунта ChatGPT не установлен.</source>
+        <translation>用于 ChatGPT 账户的 Codex 组件未安装。</translation>
+    </message>
 </context>
 <context>
     <name>ScriptHistoryWidget</name>
@@ -104104,11 +105162,6 @@ Python 环境：{python_environment}</translation>
 <context>
     <name>ScriptRunner</name>
     <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="772" />
-        <source>Скрипт подтвердил запрос остановки</source>
-        <translation>脚本已确认停止请求</translation>
-    </message>
-    <message>
         <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1203" />
         <source>Среда Python для скрипта не готова</source>
         <translation>脚本 Python 环境未就绪</translation>
@@ -104117,38 +105170,6 @@ Python 环境：{python_environment}</translation>
         <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1214" />
         <source>Automation Manager не может запустить скрипт, потому что компонент script.runtime не готов.</source>
         <translation>Automation Manager 无法运行脚本，因为 script.runtime 组件尚未就绪。</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1445" />
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1450" />
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1478" />
-        <source>Скрипт остановлен до запуска</source>
-        <translation>脚本在启动前已停止</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1512" />
-        <source>Скрипт остановлен пользователем ({mode})</source>
-        <translation>用户已停止脚本（{mode}）</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1520" />
-        <source>Скрипт завершён успешно</source>
-        <translation>脚本已成功完成</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1523" />
-        <source>Скрипт завершён с кодом {exit_code}</source>
-        <translation>脚本以退出码 {exit_code} 结束</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1529" />
-        <source>Ошибка подготовки среды Python для скрипта: {error}</source>
-        <translation>脚本 Python 环境准备错误：{error}</translation>
-    </message>
-    <message>
-        <location filename="../automation_runtime/manager_gui/automation_manager/runner.py" line="1539" />
-        <source>Ошибка запуска скрипта: {error}</source>
-        <translation>脚本启动错误：{error}</translation>
     </message>
 </context>
 <context>
@@ -106379,11 +107400,6 @@ Python 环境：{python_environment}</translation>
         <translation>更改时序轨迹</translation>
     </message>
     <message>
-        <location filename="../screen_selector/local_state_schema.py" line="318" />
-        <source>Скреп, the Screph robot, flies beside the pointer on Canvas.</source>
-        <translation>Screph 机器人 Skrep 在画布上伴随指针飞行。</translation>
-    </message>
-    <message>
         <location filename="../screen_selector/local_state_service.py" line="234" />
         <source>Не удалось загрузить локальное состояние селектора. Состояние будет сброшено по умолчанию.</source>
         <translation>无法加载 Selector 的本地状态，状态将重置为默认值。</translation>
@@ -106992,21 +108008,11 @@ Python 环境：{python_environment}</translation>
         <translation>同名模块文件夹已绑定到其他分支。请选择其他模块名称。</translation>
     </message>
     <message>
-        <location filename="../screen_selector/selector/application/tree_module_service.py" line="258" />
-        <source>JSON модуля записан, но привязку в основном проекте не удалось сохранить. Повторите обновление модуля.</source>
-        <translation>模块 JSON 已写入，但无法在主项目中保存绑定。请重新更新模块。</translation>
-    </message>
-    <message>
         <location filename="../screen_selector/selector/application/tree_module_service.py" line="281" />
         <location filename="../screen_selector/selector/application/tree_module_service.py" line="397" />
         <location filename="../screen_selector/selector/application/tree_module_service.py" line="474" />
         <source>У выбранного элемента нет модульной привязки.</source>
         <translation>所选元素没有模块绑定。</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/selector/application/tree_module_service.py" line="309" />
-        <source>Привязка удалена в текущем сеансе, но основной проект не удалось сохранить. Сохраните проект вручную.</source>
-        <translation>绑定已在当前会话中移除，但无法保存主项目。请手动保存项目。</translation>
     </message>
     <message>
         <location filename="../screen_selector/selector/application/tree_module_service.py" line="407" />
@@ -107017,11 +108023,6 @@ Python 环境：{python_environment}</translation>
         <location filename="../screen_selector/selector/application/tree_module_service.py" line="425" />
         <source>Не удалось записать agent_task.md.</source>
         <translation>无法写入 agent_task.md。</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/selector/application/tree_module_service.py" line="452" />
-        <source>agent_task.md записан, но привязку в основном проекте не удалось сохранить.</source>
-        <translation>agent_task.md 已写入，但无法在主项目中保存绑定。</translation>
     </message>
     <message>
         <location filename="../screen_selector/selector/application/tree_module_service.py" line="538" />
@@ -107349,16 +108350,6 @@ Python 环境：{python_environment}</translation>
         <location filename="../screen_selector/selector/persistence/tree_module_writer.py" line="174" />
         <source>JSON модуля не прошел проверку схемы.</source>
         <translation>模块 JSON 未通过 schema 验证。</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/selector/persistence/tree_module_writer.py" line="198" />
-        <source>Путь модуля выходит за пределы папки проекта.</source>
-        <translation>模块路径超出项目文件夹范围。</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/selector/persistence/tree_module_writer.py" line="226" />
-        <source>Не удалось записать JSON модуля дерева.</source>
-        <translation>无法写入树模块 JSON。</translation>
     </message>
     <message>
         <location filename="../screen_selector/selector/persistence/tree_module_writer.py" line="258" />
@@ -107919,6 +108910,42 @@ Python 环境：{python_environment}</translation>
         <location filename="../screen_selector/selector/persistence/project_location.py" line="122" />
         <source>Имя проекта слишком длинное. Сократите его.</source>
         <translation>项目名称过长。请缩短。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/local_state_schema.py" line="318" />
+        <source>Show the Screph robot on Canvas.</source>
+        <translation>在画布上显示 Screph 机器人。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/tree_module_service.py" line="137" />
+        <location filename="../screen_selector/selector/application/tree_module_service.py" line="738" />
+        <source>Не удалось сохранить проект.</source>
+        <translation>无法保存项目。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/tree_module_service.py" line="219" />
+        <source>В реестре модулей повторяется идентификатор модуля или корневого элемента.</source>
+        <translation>模块注册表中存在重复的模块标识符或根元素标识符。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/tree_module_service.py" line="735" />
+        <source>Не удалось сохранить проект. При откате обнаружены изменения. Проверьте файлы модуля и проект.</source>
+        <translation>无法保存项目。回滚时检测到更改。请检查模块文件和项目。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/tree_module_service.py" line="752" />
+        <source>Файл проекта записан, но сохранение материалов не завершено. Проверьте журнал.</source>
+        <translation>项目文件已写入，但材料未全部保存。请检查日志。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/tree_module_service.py" line="781" />
+        <source>Файл проекта сохранён, но записать изменение в историю отмены не удалось.</source>
+        <translation>项目文件已保存，但无法将更改写入撤销历史记录。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/tree_module_service.py" line="790" />
+        <source>Файл проекта записан, но сохранение завершилось с ошибкой. Проверьте журнал.</source>
+        <translation>项目文件已写入，但保存过程中出现错误。请检查日志。</translation>
     </message>
 </context>
 <context>
@@ -112428,21 +113455,6 @@ x={x:.4g}, y={y:.4g}</translation>
 <context>
     <name>SkillChatController</name>
     <message>
-        <location filename="../ui_common/agent_skills_controller.py" line="38" />
-        <source>Навыки</source>
-        <translation>技能</translation>
-    </message>
-    <message>
-        <location filename="../ui_common/agent_skills_controller.py" line="39" />
-        <source>Выбрать, включить или создать навык агента</source>
-        <translation>选择、启用或创建智能体技能</translation>
-    </message>
-    <message>
-        <location filename="../ui_common/agent_skills_controller.py" line="40" />
-        <source>Навыки агента</source>
-        <translation>智能体技能</translation>
-    </message>
-    <message>
         <location filename="../ui_common/agent_skills_controller.py" line="120" />
         <source>$skill-creator Создай навык для следующей специализации: {objective}
 
@@ -115850,6 +116862,31 @@ x={x:.4g}, y={y:.4g}</translation>
         <source>Подтверждение сохранения отклонено проигрывателем: {error}</source>
         <translation>播放器拒绝保存确认：{error}</translation>
     </message>
+    <message>
+        <location filename="../application_test_lab/controller.py" line="125" />
+        <source>Screph ещё не запущен</source>
+        <translation>Screph 尚未启动</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/controller.py" line="279" />
+        <source>Выполняется набор тестов</source>
+        <translation>正在运行测试套件</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/controller.py" line="295" />
+        <source>Запуск отменён</source>
+        <translation>运行已取消</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/controller.py" line="297" />
+        <source>Ожидаем завершения отмены…</source>
+        <translation>正在等待取消操作完成…</translation>
+    </message>
+    <message>
+        <location filename="../application_test_lab/controller.py" line="426" />
+        <source>Набор тестов завершён</source>
+        <translation>测试套件已完成</translation>
+    </message>
 </context>
 <context>
     <name>TextAnchorRegionCVMethod</name>
@@ -118391,15 +119428,20 @@ x={x:.4g}, y={y:.4g}</translation>
     </message>
     <message>
         <location filename="../screen_selector/selector/ui/tools/panel_components/translation.py" line="596" />
-        <source>Голос → AI</source>
-        <translation>语音 → AI</translation>
+        <source>Диктовать агенту</source>
+        <translation>向智能体听写</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/tools/panel_components/translation.py" line="599" />
+        <source>Надиктовать сообщение агенту Screph.</source>
+        <translation>通过听写向 Screph 智能体发送消息。</translation>
     </message>
     <message>
         <location filename="../screen_selector/selector/ui/tools/panel_components/translation.py" line="606" />
-        <source>Опишите задачу свободной фразой, например: удалить рамки с диагональю меньше 10 пикселей. Текст появится в поле сообщения агенту, отправите его вы.
+        <source>Галочка отправит сообщение. Чтобы сначала проверить текст, нажмите «Стоп». После правки нажмите галочку или Ctrl+Enter.
 Клавиша на холсте: {key}. Повторное нажатие заканчивает запись.</source>
-        <translation>用自然语言描述任务，例如：删除对角线小于 10 像素的框。文本将显示在给智能体的消息输入框中，由您发送。
-画布按键：{key}。再次按下可结束录音。</translation>
+        <translation>点击对勾发送消息。要先检查文本，请点击“停止”。修改后点击对勾或按 Ctrl+Enter。
+画布快捷键：{key}。再次按下可结束录音。</translation>
     </message>
 </context>
 <context>
@@ -119235,6 +120277,11 @@ x={x:.4g}, y={y:.4g}</translation>
         <source>Выберите модель, чтобы увидеть её назначение и ограничения.</source>
         <translation>选择模型以查看其用途和限制。</translation>
     </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="491" />
+        <source>Уже в основном выборе</source>
+        <translation>已在主列表中</translation>
+    </message>
 </context>
 <context>
     <name>TrainingModelSelector</name>
@@ -119424,6 +120471,246 @@ x={x:.4g}, y={y:.4g}</translation>
         <source> · рекомендуется</source>
         <translation> · 推荐</translation>
     </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="72" />
+        <source>Модели для быстрых итераций, CPU и ограниченной видеопамяти.</source>
+        <translation>适合快速迭代、CPU 和显存有限的环境。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="73" />
+        <source>Обучаются и запускаются быстрее, но могут хуже различать мелкие или похожие объекты.</source>
+        <translation>训练和运行速度更快，但可能较难区分小型或相似的物体。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="74" />
+        <source>Основной выбор для большинства задач без заранее известного узкого ограничения.</source>
+        <translation>适合大多数没有特定限制的任务。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="75" />
+        <source>Требуют больше ресурсов, чем компактные модели, зато обычно дают более устойчивое качество.</source>
+        <translation>比紧凑型模型需要更多资源，但效果通常更稳定。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="76" />
+        <source>Более тяжёлые модели для задач, где качество важнее времени обучения и размера.</source>
+        <translation>适合对精度的要求高于训练时间和模型大小的任务。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="77" />
+        <source>Желательна CUDA; обучение, проверка и последующий запуск занимают больше памяти и времени.</source>
+        <translation>建议使用 CUDA。训练、评估和推理需要更多时间和内存。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="78" />
+        <source>Модели YOLO для быстрого обнаружения объектов или выделения их масок в реальном времени.</source>
+        <translation>用于实时目标检测或掩码分割的 YOLO 模型。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="79" />
+        <source>Быстрее тяжёлых двухстадийных моделей, но требуют отдельной оценки мелких и сильно перекрывающихся объектов.</source>
+        <translation>比大型两阶段模型更快。请单独评估小目标和高度重叠目标的效果。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="80" />
+        <source>Первый запуск, CPU, небольшие датасеты и частые эксперименты.</source>
+        <translation>首次运行、CPU 训练、小型数据集和频繁实验。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="81" />
+        <source>Может уступать более крупным моделям на мелких деталях и похожих классах.</source>
+        <translation>较大的模型可能更擅长识别细节和区分相似类别。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="82" />
+        <source>Обычная классификация, когда MobileNet уже недостаточно точен.</source>
+        <translation>MobileNet 精度不足时的常规分类任务。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="83" />
+        <source>Медленнее MobileNetV3; выигрыш зависит от объёма и качества разметки.</source>
+        <translation>比 MobileNetV3 慢。效果提升取决于标注的数量和质量。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="84" />
+        <source>Качественное дообучение на GPU без перехода к очень крупным моделям.</source>
+        <translation>在 GPU 上进行高质量微调，无需使用超大型模型。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="85" />
+        <source>Существенно тяжелее компактных моделей и менее удобен для CPU-инференса.</source>
+        <translation>比紧凑型模型大得多，较不适合在 CPU 上推理。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="86" />
+        <source>Финальные качественные варианты классификации при достаточной видеопамяти.</source>
+        <translation>显存充足时训练最终的高精度分类模型。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="87" />
+        <source>Официальные веса рассчитаны на крупный вход; обучение и инференс дороже.</source>
+        <translation>官方权重针对大尺寸输入图像设计，训练和推理成本更高。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="88" />
+        <source>Сравнимый отраслевой baseline и проекты, где важна узнаваемая архитектура.</source>
+        <translation>需要行业基准进行比较或需要常见架构的项目。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="89" />
+        <source>Обычно тяжелее новых моделей с сопоставимым качеством.</source>
+        <translation>通常比精度相近的新模型更大。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="90" />
+        <source>Диагностика pipeline, воспроизводимые сравнения и очень малые задачи.</source>
+        <translation>流程诊断、可复现的对比实验和小型任务。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="91" />
+        <source>Качество часто ниже MobileNetV3 и EfficientNet при близкой стоимости.</source>
+        <translation>成本相近时，精度往往低于 MobileNetV3 和 EfficientNet。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="92" />
+        <source>Задачи, где полезна transformer-архитектура и доступно обучение на GPU.</source>
+        <translation>适合采用 Transformer 架构且可使用 GPU 训练的任务。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="93" />
+        <source>Тяжелее компактных CNN и не гарантирует выигрыш относительно ConvNeXt на конкретном датасете.</source>
+        <translation>比紧凑型 CNN 更大，在你的数据集上未必优于 ConvNeXt。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="94" />
+        <source>Быстрые эксперименты, крупные объекты и ограниченные ресурсы.</source>
+        <translation>快速实验、大型目标和资源有限的环境。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="95" />
+        <source>Мелкие объекты и сложные сцены распознаёт хуже тяжёлого ResNet-50 V2.</source>
+        <translation>在小目标和复杂场景中，效果不及更大的 ResNet-50 V2。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="96" />
+        <source>Финальное обнаружение мелких и перекрывающихся объектов на GPU.</source>
+        <translation>在 GPU 上对小目标和重叠目标进行最终检测。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="97" />
+        <source>Большие веса, медленное обучение и высокая стоимость инференса.</source>
+        <translation>权重文件大，训练慢，推理成本高。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="98" />
+        <source>Минимальный размер модели и быстрый инференс при крупных хорошо различимых объектах.</source>
+        <translation>以最小的模型快速识别轮廓清晰的大型目标。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="99" />
+        <source>Референсная точность ниже более тяжёлых детекторов, особенно на мелких объектах.</source>
+        <translation>基准精度低于大型检测器，尤其是在小目标上。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="100" />
+        <source>Баланс качества и простой TorchVision-поставки без отдельного backend.</source>
+        <translation>兼顾精度和部署便利性，使用 TorchVision 即可，无需额外后端。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="101" />
+        <source>Тяжелее real-time моделей и требует больше памяти, чем мобильные варианты.</source>
+        <translation>比实时模型更大，比移动版模型需要更多内存。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="102" />
+        <source>Сцены с разнообразными формами и как независимый одностадийный baseline.</source>
+        <translation>形状多样的场景，或作为独立的单阶段基准进行比较。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="103" />
+        <source>Тяжёлый ResNet-50 backbone; практическое преимущество нужно подтверждать на своих данных.</source>
+        <translation>ResNet-50 主干网络资源开销大。请用自己的数据验证实际收益。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="104" />
+        <source>Первое дообучение однопроходного детектора и устройства с ограниченными ресурсами.</source>
+        <translation>首次微调单阶段检测器和资源有限的设备。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="105" />
+        <source>Ниже запас точности на мелких и перекрывающихся объектах, чем у более крупных вариантов.</source>
+        <translation>对小目标和重叠目标的检测精度低于较大的版本。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="106" />
+        <source>Основной real-time детектор, когда YOLO11n уже недостаточно точен.</source>
+        <translation>YOLO11n 精度不足时的主力实时检测器。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="107" />
+        <source>Требует больше памяти и времени обучения, особенно на CPU.</source>
+        <translation>需要更多内存和训练时间，尤其是在 CPU 上。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="108" />
+        <source>Финальное дообучение real-time детектора при достаточной видеопамяти.</source>
+        <translation>显存充足时对实时检测器进行最终微调。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="109" />
+        <source>Существенно тяжелее YOLO11n/s и не предназначен для обычного CPU-обучения.</source>
+        <translation>比 YOLO11n/s 大得多，不适合常规 CPU 训练。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="110" />
+        <source>GPU-обучение и сложные сцены, где качество важнее размера и задержки.</source>
+        <translation>GPU 训练以及对精度要求高于模型大小和延迟的复杂场景。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="111" />
+        <source>Очень тяжёлый для CPU; использует отдельную от YOLO схему preprocessing и postprocessing.</source>
+        <translation>对 CPU 的要求很高，预处理和后处理方式与 YOLO 不同。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="112" />
+        <source>Основной проверенный вариант сегментации общего назначения.</source>
+        <translation>经过验证的通用分割首选方案。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="113" />
+        <source>Требовательна к памяти и заметно медленнее классификаторов.</source>
+        <translation>占用大量内存，运行速度明显慢于分类器。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="114" />
+        <source>Финальная сегментация сложных контуров при доступной CUDA.</source>
+        <translation>可用 CUDA 时对复杂轮廓进行最终分割。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="115" />
+        <source>Самая тяжёлая модель текущего каталога; CPU подходит лишь для проверки.</source>
+        <translation>当前目录中最大的模型。CPU 仅适合验证。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="116" />
+        <source>Первое дообучение масок YOLO и последующий быстрый инференс.</source>
+        <translation>首次微调 YOLO 掩码并进行快速推理。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="117" />
+        <source>Полигонная обучающая материализация приближает сложные растровые маски.</source>
+        <translation>训练时用多边形近似表示复杂的栅格掩码。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="118" />
+        <source>Основной real-time сегментатор при доступной GPU.</source>
+        <translation>有 GPU 时的主力实时分割模型。</translation>
+    </message>
+    <message>
+        <location filename="../learning_workspace/training_model_selector.py" line="119" />
+        <source>Требует больше памяти и всё ещё обучается на полигонном представлении масок.</source>
+        <translation>需要更多内存，训练时仍使用多边形掩码。</translation>
+    </message>
 </context>
 <context>
     <name>TrainingPreviewCanvasController</name>
@@ -119474,19 +120761,6 @@ x={x:.4g}, y={y:.4g}</translation>
         <location filename="../ui_common/agent_chat/search.py" line="99" />
         <source>Совпадение {current} из {total}</source>
         <translation>匹配 {current} / {total}</translation>
-    </message>
-</context>
-<context>
-    <name>TranslationManager</name>
-    <message>
-        <location filename="../translation_manager.py" line="102" />
-        <source>Select interface language</source>
-        <translation>选择界面语言</translation>
-    </message>
-    <message>
-        <location filename="../translation_manager.py" line="106" />
-        <source>Language</source>
-        <translation>语言</translation>
     </message>
 </context>
 <context>
@@ -123333,21 +124607,6 @@ artifact={artifact_ref}; status={artifact_status}; suffix={suffix}; bytes={bytes
         <translation>ROI: {0}</translation>
     </message>
     <message>
-        <location filename="../screen_selector/cv/panel/video_workspace.py" line="2588" />
-        <source>{provider} — недоступен в текущем режиме</source>
-        <translation>{provider} — 在当前模式下不可用</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/cv/panel/video_workspace.py" line="2591" />
-        <source>Выбранный провайдер и параметры сохранены. Вернитесь в совместимый режим или явно выберите другой провайдер.</source>
-        <translation>已保留所选提供方及参数。请返回兼容的模式，或明确选择其他提供方。</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/cv/panel/video_workspace.py" line="2606" />
-        <source>Выбранный провайдер недоступен в текущем режиме; параметры сохранены.</source>
-        <translation>所选提供方在当前模式下不可用；参数已保留。</translation>
-    </message>
-    <message>
         <location filename="../screen_selector/cv/panel/video_workspace.py" line="3972" />
         <source>Запуск {run_id} завершён и сохранён в истории; текущие параметры отличаются. Для применения восстановите параметры запуска.</source>
         <translation>运行 {run_id} 已完成并保存到历史记录；当前参数与该运行不同。请恢复运行参数以应用结果。</translation>
@@ -123358,24 +124617,9 @@ artifact={artifact_ref}; status={artifact_status}; suffix={suffix}; bytes={bytes
         <translation>运行已阻止：程序模式尚未恢复。{reason}</translation>
     </message>
     <message>
-        <location filename="../screen_selector/cv/panel/video_workspace.py" line="3194" />
-        <source>Контекст изменился во время восстановления параметров.</source>
-        <translation>恢复参数期间，上下文已更改。</translation>
-    </message>
-    <message>
         <location filename="../screen_selector/cv/panel/video_workspace.py" line="5081" />
         <source>Модель</source>
         <translation>模型</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/cv/panel/video_workspace.py" line="2703" />
-        <source>Модель обрабатывает полный кадр; ROI анализа и исключающие области не поддерживаются. Для SAM начальная ROI задаёт объект на первом кадре. Очистите ранее выбранные области перед запуском.</source>
-        <translation>模型处理整个帧；不支持分析 ROI 和排除区域。对于 SAM，初始 ROI 用于指定第一帧中的对象。请在运行前清除先前选定的区域。</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/cv/panel/video_workspace.py" line="3192" />
-        <source>Не удалось точно восстановить конфигурацию запуска.</source>
-        <translation>无法准确恢复运行配置。</translation>
     </message>
     <message>
         <location filename="../screen_selector/cv/panel/video_workspace.py" line="1153" />
@@ -123383,49 +124627,9 @@ artifact={artifact_ref}; status={artifact_status}; suffix={suffix}; bytes={bytes
         <translation>清除分析 ROI</translation>
     </message>
     <message>
-        <location filename="../screen_selector/cv/panel/video_workspace.py" line="3060" />
-        <source>Параметры изменены; запуск {run_id} сохранён в истории. Для применения восстановите его параметры либо выполните новый анализ.</source>
-        <translation>参数已更改；运行 {run_id} 已保存到历史记录。要应用结果，请恢复该运行的参数或重新分析。</translation>
-    </message>
-    <message>
         <location filename="../screen_selector/cv/panel/video_workspace.py" line="4650" />
         <source>Подготовьте применение трека заново после изменения редактора.</source>
         <translation>更改编辑器后，请重新准备应用轨迹。</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/cv/panel/video_workspace.py" line="2922" />
-        <source>Привязка проекта Video CV некорректна.</source>
-        <translation>Video CV 项目绑定无效。</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/cv/panel/video_workspace.py" line="3006" />
-        <source>Результат не соответствует текущим параметрам или контексту. Восстановите параметры запуска либо выполните новый анализ.</source>
-        <translation>结果与当前参数或上下文不匹配。请恢复运行参数或重新分析。</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/cv/panel/video_workspace.py" line="3166" />
-        <source>Сохранённый вариант настройки запуска недоступен.</source>
-        <translation>已保存的运行设置选项不可用。</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/cv/panel/video_workspace.py" line="3186" />
-        <source>Сохранённый диапазон нельзя восстановить точно.</source>
-        <translation>无法准确恢复已保存的范围。</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/cv/panel/video_workspace.py" line="3188" />
-        <source>Сохранённый запуск не содержит восстанавливаемого диапазона.</source>
-        <translation>已保存的运行不包含可恢复的范围。</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/cv/panel/video_workspace.py" line="3094" />
-        <source>Сохранённый запуск относится к другому проекту, источнику или таймлайну.</source>
-        <translation>已保存的运行属于其他项目、来源或时间轴。</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/cv/panel/video_workspace.py" line="3171" />
-        <source>Сохранённый масштаб обработки недоступен.</source>
-        <translation>已保存的处理缩放比例不可用。</translation>
     </message>
     <message>
         <location filename="../screen_selector/cv/panel/video_workspace.py" line="4404" />
@@ -123521,6 +124725,136 @@ artifact={artifact_ref}; status={artifact_status}; suffix={suffix}; bytes={bytes
         <location filename="../screen_selector/cv/providers/sequence_models.py" line="75" />
         <source>Шаг векторов</source>
         <translation>矢量间距</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="1916" />
+        <source>Текущий кадр находится вне клипов таймлайна: для режима «Текущий клип» переместите его в клип.</source>
+        <translation>当前帧不在时间轴的任何片段内。要使用“当前片段”模式，请移到片段内的帧。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="1923" />
+        <source>Live поток: кадры обрабатываются по мере поступления, диапазон таймлайна не применяется.</source>
+        <translation>实时流。帧到达后立即处理，不使用时间轴范围。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="1930" />
+        <source>Активный интервал таймлайна. Поля диапазона для запуска не используются, пока на таймлайне есть активный интервал.</source>
+        <translation>时间轴上的活动区间。存在活动区间时，运行不会使用范围字段。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="1934" />
+        <source>Диапазон из полей выше: на таймлайне нет активного интервала.</source>
+        <translation>时间轴上没有活动区间，使用上方字段中的范围。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="1938" />
+        <source>Клип таймлайна под текущим кадром. Поля диапазона для запуска не используются.</source>
+        <translation>当前帧所在的时间轴片段。此次运行不会使用范围字段。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="1942" />
+        <source>Все кадры таймлайна. Поля диапазона для запуска не используются.</source>
+        <translation>时间轴上的所有帧。此次运行不会使用范围字段。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="1947" />
+        <source>Окно вокруг текущего кадра для быстрого просмотра. Поля диапазона для запуска не используются.</source>
+        <translation>使用当前帧周围的窗口进行快速预览。此次运行不会使用范围字段。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="1954" />
+        <source>Будут обработаны кадры с индексами {start}–{end}: {count} шт.</source>
+        <translation>将处理索引为 {start}–{end} 的帧，共 {count} 帧。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="1961" />
+        <source>Шаг {stride}: из {total} кадров диапазона.</source>
+        <translation>步长为 {stride}，范围内共 {total} 帧。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="1969" />
+        <source>Pre/post-roll расширяет исходный диапазон {start}–{end}.</source>
+        <translation>前后扩展会扩大原始范围 {start}–{end}。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="1977" />
+        <source>Остальные выбранные интервалы ({count}) в запуск не входят: обрабатывается только активный.</source>
+        <translation>仅处理活动区间。其他 {count} 个选定区间不参与此次运行。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="1989" />
+        <source>Фильтр кадров таймлайна меняет только показ и воспроизведение: скрытые кадры диапазона ({count}) тоже будут обработаны.</source>
+        <translation>时间轴筛选器仅影响显示和播放。范围内隐藏的 {count} 帧也会处理。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="2588" />
+        <source>{provider} — недоступен в текущем режиме</source>
+        <translation>{provider} — 在当前模式下不可用</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="2591" />
+        <source>Выбранный провайдер и параметры сохранены. Вернитесь в совместимый режим или явно выберите другой провайдер.</source>
+        <translation>已保留所选提供方及参数。请返回兼容的模式，或明确选择其他提供方。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="2606" />
+        <source>Выбранный провайдер недоступен в текущем режиме; параметры сохранены.</source>
+        <translation>所选提供方在当前模式下不可用；参数已保留。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="2703" />
+        <source>Модель обрабатывает полный кадр; ROI анализа и исключающие области не поддерживаются. Для SAM начальная ROI задаёт объект на первом кадре. Очистите ранее выбранные области перед запуском.</source>
+        <translation>模型处理整个帧；不支持分析 ROI 和排除区域。对于 SAM，初始 ROI 用于指定第一帧中的对象。请在运行前清除先前选定的区域。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="2922" />
+        <source>Привязка проекта Video CV некорректна.</source>
+        <translation>Video CV 项目绑定无效。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="3006" />
+        <source>Результат не соответствует текущим параметрам или контексту. Восстановите параметры запуска либо выполните новый анализ.</source>
+        <translation>结果与当前参数或上下文不匹配。请恢复运行参数或重新分析。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="3060" />
+        <source>Параметры изменены; запуск {run_id} сохранён в истории. Для применения восстановите его параметры либо выполните новый анализ.</source>
+        <translation>参数已更改；运行 {run_id} 已保存到历史记录。要应用结果，请恢复该运行的参数或重新分析。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="3094" />
+        <source>Сохранённый запуск относится к другому проекту, источнику или таймлайну.</source>
+        <translation>已保存的运行属于其他项目、来源或时间轴。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="3166" />
+        <source>Сохранённый вариант настройки запуска недоступен.</source>
+        <translation>已保存的运行设置选项不可用。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="3171" />
+        <source>Сохранённый масштаб обработки недоступен.</source>
+        <translation>已保存的处理缩放比例不可用。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="3186" />
+        <source>Сохранённый диапазон нельзя восстановить точно.</source>
+        <translation>无法准确恢复已保存的范围。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="3188" />
+        <source>Сохранённый запуск не содержит восстанавливаемого диапазона.</source>
+        <translation>已保存的运行不包含可恢复的范围。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="3192" />
+        <source>Не удалось точно восстановить конфигурацию запуска.</source>
+        <translation>无法准确恢复运行配置。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/video_workspace.py" line="3194" />
+        <source>Контекст изменился во время восстановления параметров.</source>
+        <translation>恢复参数期间，上下文已更改。</translation>
     </message>
 </context>
 <context>
@@ -124687,29 +126021,6 @@ JSON 根类型：{name}</translation>
     </message>
 </context>
 <context>
-    <name>VoiceAnnotationModel</name>
-    <message>
-        <location filename="../voice_control/voice_annotation_model.py" line="97" />
-        <source>VoiceAnnotationModel: Менеджер настроек не предоставлен. Используются значения по умолчанию.</source>
-        <translation>VoiceAnnotationModel：未提供设置管理器。将使用默认值。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_model.py" line="110" />
-        <source>VoiceAnnotationModel: Настройки загружены: max_duration={}, auto_rec={}, audio_quality={}</source>
-        <translation>VoiceAnnotationModel：设置已加载：max_duration={}，auto_rec={}，audio_quality={}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_model.py" line="122" />
-        <source>VoiceAnnotationModel: Ошибка при загрузке настроек (общая): {}</source>
-        <translation>VoiceAnnotationModel：加载设置时出错（常规）：{}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_model.py" line="134" />
-        <source>VoiceAnnotationModel: Состояние сброшено.</source>
-        <translation>VoiceAnnotationModel：状态已重置。</translation>
-    </message>
-</context>
-<context>
     <name>VoiceAnnotationView</name>
     <message>
         <location filename="../voice_control/voice_annotation_view.py" line="45" />
@@ -124836,6 +126147,21 @@ JSON 根类型：{name}</translation>
         <source>Остановить запись</source>
         <translation>停止录制</translation>
     </message>
+    <message>
+        <location filename="../voice_control/voice_annotation_view.py" line="70" />
+        <source>Отправить сообщение агенту (Ctrl+Enter)</source>
+        <translation>向智能体发送消息 (Ctrl+Enter)</translation>
+    </message>
+    <message>
+        <location filename="../voice_control/voice_annotation_view.py" line="72" />
+        <source>Отменить диктовку без отправки</source>
+        <translation>取消听写且不发送</translation>
+    </message>
+    <message>
+        <location filename="../voice_control/voice_annotation_view.py" line="76" />
+        <source>Остановить и проверить текст</source>
+        <translation>停止并检查文本</translation>
+    </message>
 </context>
 <context>
     <name>VoiceAnnotationWidget</name>
@@ -124853,16 +126179,6 @@ JSON 根类型：{name}</translation>
         <location filename="../voice_control/voice_annotation_widget.py" line="1008" />
         <source>Неизвестная ошибка сеанса распознавания</source>
         <translation>未知识别会话错误</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1082" />
-        <source>Модель: is_recording изменился на {}</source>
-        <translation>模型：is_recording 已更改为 {}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1116" />
-        <source>Модель: is_recognizing изменился на {}</source>
-        <translation>模型：is_recognizing 已更改为 {}</translation>
     </message>
     <message>
         <location filename="../voice_control/voice_annotation_widget.py" line="1127" />
@@ -124905,45 +126221,10 @@ JSON 根类型：{name}</translation>
         <translation>识别的文本将显示在此处...</translation>
     </message>
     <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1175" />
-        <source>Настройка auto_hide_on_focus_loss={}.</source>
-        <translation>正在设置 auto_hide_on_focus_loss={}。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1184" />
-        <source>Настройка focus_loss_scope='{}'.</source>
-        <translation>正在设置 focus_loss_scope='{}'。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1192" />
-        <source>Не удалось загрузить настройку auto_hide_on_focus_loss: {}</source>
-        <translation>加载 auto_hide_on_focus_loss 设置失败：{}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1199" />
-        <source>Перезагрузка распознавателя из-за изменения настроек...</source>
-        <translation>设置已更改，正在重新加载识别器...</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1314" />
-        <source>Начинаем загрузку распознавателя речи...</source>
-        <translation>正在开始加载语音识别器...</translation>
-    </message>
-    <message>
         <location filename="../voice_control/voice_annotation_widget.py" line="1372" />
         <location filename="../voice_control/voice_annotation_widget.py" line="1434" />
         <source>Открыть настройки</source>
         <translation>打开设置</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1390" />
-        <source>Ошибка загрузки распознавателя</source>
-        <translation>识别器加载错误</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1391" />
-        <source>Не удалось загрузить распознаватель речи.</source>
-        <translation>加载语音识别器失败。</translation>
     </message>
     <message>
         <location filename="../voice_control/voice_annotation_widget.py" line="1404" />
@@ -124966,225 +126247,9 @@ JSON 根类型：{name}</translation>
         <translation>语音识别期间发生错误。</translation>
     </message>
     <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1464" />
-        <source>Проверка Yandex креденшелов не выполнена: {}</source>
-        <translation>未执行 Yandex 凭据检查：{}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1469" />
-        <location filename="../voice_control/voice_annotation_widget.py" line="1470" />
-        <source>Ошибка стриминга: {}</source>
-        <translation>流式传输错误：{}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1476" />
-        <source>Открытие окна настроек распознавания речи...</source>
-        <translation>正在打开语音识别设置窗口...</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1565" />
-        <source>Не удалось открыть окно настроек: {}</source>
-        <translation>打开设置窗口失败：{}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1573" />
-        <source>Окно настроек закрыто, перезагружаем распознаватель...</source>
-        <translation>设置窗口已关闭，正在重新加载识别器...</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1654" />
-        <source>Вызван метод start_recording()</source>
-        <translation>已调用 start_recording() 方法</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1678" />
-        <source>Показано уведомление о недостающих креденшелах Yandex.</source>
-        <translation>已显示缺少 Yandex 凭据的通知。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1687" />
-        <source>VoiceAnnotationWidget.start_recording: Попытка начать запись, когда она уже идет. Игнорируется.</source>
-        <translation>VoiceAnnotationWidget.start_recording：录音已处于活动状态，忽略启动请求。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1697" />
-        <source>Ошибка при загрузке распознавателя перед стартом записи: {}</source>
-        <translation>开始录音前加载识别器时出错：{}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1717" />
-        <source>Не найдены микрофоны</source>
-        <translation>未找到麦克风</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1737" />
-        <source>Начата запись звука (макс. длительность: {} сек)</source>
-        <translation>音频录制已开始（最长时长：{} 秒）</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1742" />
-        <source>Не удалось начать запись</source>
-        <translation>开始录音失败</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1744" />
-        <source>Ошибка при запуске записи: {}</source>
-        <translation>开始录音时出错：{}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1771" />
-        <source>Попытка остановить запись...</source>
-        <translation>正在尝试停止录音...</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1780" />
-        <source>audio_capture.stop_recording() не удалось.</source>
-        <translation>audio_capture.stop_recording() 失败。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1800" />
-        <source>Принудительная остановка runnable из stop_recording.</source>
-        <translation>stop_recording 强制停止了 runnable。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1808" />
-        <source>Запись не была активна, вызов stop_recording проигнорирован для audio_capture.</source>
-        <translation>录音未处于活动状态，已忽略 audio_capture 的 stop_recording 调用。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1829" />
-        <source>Принудительная остановка runnable при неактивном флаге записи.</source>
-        <translation>录音标志未激活时强制停止 runnable。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1835" />
-        <source>Ошибка при вызове audio_capture.stop_recording: {}</source>
-        <translation>调用 audio_capture.stop_recording 时出错：{}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1847" />
-        <source>UI кнопки и анимация обновлены после остановки записи.</source>
-        <translation>停止录音后，按钮 UI 和动画已更新。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1851" />
-        <source>Получен сигнал о завершении записи от audio_capture</source>
-        <translation>已从 audio_capture 收到录音完成信号</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1860" />
-        <source>audio_capture отсутствует при обработке завершения записи.</source>
-        <translation>处理录音完成事件时缺少 audio_capture。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1881" />
-        <source>Аудиоданные успешно получены из буфера.</source>
-        <translation>已成功从缓冲区检索音频数据。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1888" />
-        <source>Режим Streaming: воркер распознавания не запускается.</source>
-        <translation>流式传输模式：不启动识别工作线程。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1898" />
-        <source>Автоматическое распознавание включено, запускаем контроллер распознавания.</source>
-        <translation>自动识别已启用，正在启动识别控制器。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1901" />
-        <source>Автоматическое распознавание выключено.</source>
-        <translation>自动识别已禁用。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1906" />
-        <source>Запись завершена. Отредактируйте текст или нажмите 'Готово'.</source>
-        <translation>录音已结束。请编辑文本或按“完成”。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1917" />
-        <source>Ошибка при обработке аудиоданных в _on_recording_stopped: {}</source>
-        <translation>_on_recording_stopped 中处理音频数据时出错：{}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="1920" />
-        <source>Ошибка обработки аудио: {}</source>
-        <translation>音频处理错误：{}</translation>
-    </message>
-    <message>
         <location filename="../voice_control/voice_annotation_widget.py" line="1954" />
         <source>Говорите...</source>
         <translation>请说话...</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="2000" />
-        <source>Модель не найдена</source>
-        <translation>未找到模型</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="2003" />
-        <source>Не удалось инициализировать распознаватель речи. Возможно, модель не выбрана или не загружена или API ключ не указан.</source>
-        <translation>初始化语音识别器失败。可能未选择或加载模型，或未指定 API 密钥。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="2018" />
-        <source>Настройки распознавания применены из диалога.</source>
-        <translation>已应用对话框中的识别设置。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="2059" />
-        <source>Завершение аннотации...</source>
-        <translation>正在完成注释...</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="2067" />
-        <source>Запись активна. Устанавливаем флаг для завершения после распознавания.</source>
-        <translation>录音处于活动状态。已设置在识别后完成的标志。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="2072" />
-        <source>Распознавание активно. Устанавливаем флаг для завершения.</source>
-        <translation>识别处于活动状态。已设置完成标志。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="2077" />
-        <source>Запись и распознавание неактивны. Немедленное завершение.</source>
-        <translation>录音和识别均未激活。立即终止。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="2086" />
-        <source>Аннотация уже была отправлена один раз, повторная отправка отменена.</source>
-        <translation>注释已发送过一次，已取消重复发送。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="2114" />
-        <source>VoiceAnnotationWidget reset, hidden, and keyboard released.</source>
-        <translation>VoiceAnnotationWidget 已重置并隐藏，键盘已释放。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="2122" />
-        <source>Распознавание завершилось ошибкой, распознанный текст не отправляется.</source>
-        <translation>识别失败；不会发送识别文本。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="2136" />
-        <source>Нажата клавиша Enter/Return, завершаем аннотацию.</source>
-        <translation>已按 Enter/Return 键，正在完成注释。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="2143" />
-        <source>Нажата клавиша Escape, закрываем окно аналогично нажатию на крестик.</source>
-        <translation>已按 Escape 键，将像单击关闭按钮一样关闭窗口。</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="2161" />
-        <source>VoiceAnnotationWidget closeEvent</source>
-        <translation>VoiceAnnotationWidget closeEvent</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/voice_annotation_widget.py" line="2167" />
-        <source>Не удалось отправить сигнал отмены голосовой аннотации.</source>
-        <translation>无法发送语音注释取消信号。</translation>
     </message>
 </context>
 <context>
@@ -125579,37 +126644,6 @@ JSON 根类型：{name}</translation>
         <translation>请显式传入 settings_manager，或通过 set_voice_settings_backend(...) 注册。</translation>
     </message>
     <message>
-        <location filename="../voice_control/streaming/voice_streaming_controller.py" line="90" />
-        <source>Промежуточное: </source>
-        <translation>中间结果： </translation>
-    </message>
-    <message>
-        <location filename="../voice_control/streaming/voice_streaming_controller.py" line="123" />
-        <source>Ошибка стриминга: {message}</source>
-        <translation>流式识别错误：{message}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/streaming/voice_streaming_controller.py" line="195" />
-        <source>Стриминг активен...</source>
-        <translation>流式识别已启用...</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/streaming/voice_streaming_controller.py" line="216" />
-        <source>Ошибка запуска стриминга: {e}</source>
-        <translation>启动流式识别出错：{e}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/streaming/voice_streaming_controller.py" line="304" />
-        <source>Ошибка остановки стриминга: {e}</source>
-        <translation>停止流式识别出错：{e}</translation>
-    </message>
-    <message>
-        <location filename="../voice_control/streaming/voice_streaming_controller.py" line="376" />
-        <location filename="../voice_control/streaming/voice_streaming_controller.py" line="468" />
-        <source>{stream_chunk_count} чанков (~{elapsed_sec:.1f}с)</source>
-        <translation>{stream_chunk_count} 个数据块（约 {elapsed_sec:.1f}s）</translation>
-    </message>
-    <message>
         <location filename="../voice_control/ui/settings_tab_models.py" line="48" />
         <source>Google Web больше не поддерживается</source>
         <translation>不再支持 Google Web</translation>
@@ -125848,11 +126882,6 @@ JSON 根类型：{name}</translation>
         <translation>支持多种语言</translation>
     </message>
     <message>
-        <location filename="../voice_control/utils/recognizer_loader.py" line="75" />
-        <source>Ошибка при загрузке распознавателя: {e}</source>
-        <translation>加载识别器出错：{e}</translation>
-    </message>
-    <message>
         <location filename="../voice_control/utils/vosk_model_loader.py" line="348" />
         <source>Путь к модели не указан</source>
         <translation>未指定模型路径</translation>
@@ -126041,15 +127070,6 @@ JSON 根类型：{name}</translation>
         <location filename="../voice_control/ui/provider_usage.py" line="251" />
         <source>Оценка стоимости:</source>
         <translation>估计成本：</translation>
-    </message>
-</context>
-<context>
-    <name>VoiceStreamingController</name>
-    <message>
-        <location filename="../voice_control/streaming/voice_streaming_controller.py" line="368" />
-        <location filename="../voice_control/streaming/voice_streaming_controller.py" line="460" />
-        <source>Потоковое распознавание остановлено: достигнут лимит длительности. Измените лимит в Настройках.</source>
-        <translation>流式识别已停止：已达到时长限制。请在“设置”中更改限制。</translation>
     </message>
 </context>
 <context>
@@ -126727,349 +127747,6 @@ JSON 根类型：{name}</translation>
         <location filename="../voice_control/ui/settings_tabs/vosk_settings_tab.py" line="1660" />
         <source>Тест вкладки настроек Vosk</source>
         <translation>Vosk 设置选项卡测试</translation>
-    </message>
-</context>
-<context>
-    <name>WeldingPlugin</name>
-    <message>
-        <location filename="../welding/plugin.py" line="24" />
-        <source>Сварочные роботы</source>
-        <translation>焊接机器人</translation>
-    </message>
-</context>
-<context>
-    <name>WeldingWorkspace</name>
-    <message>
-        <location filename="../welding/widgets.py" line="304" />
-        <location filename="../welding/widgets.py" line="319" />
-        <source>Сначала проверьте и примите хотя бы одну линию стыка.</source>
-        <translation>请先检查并接受至少一条接头线。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="305" />
-        <source>Выберите папку для нового пакета</source>
-        <translation>选择新交付包的保存文件夹</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="339" />
-        <source>Подготовьте новый пакет для текущей проверки и выбранной платформы.</source>
-        <translation>请为当前检查结果和所选平台重新准备交付包。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="342" />
-        <source>Папка пакета больше не доступна. Подготовьте пакет заново.</source>
-        <translation>交付包文件夹已不可用。请重新准备交付包。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="347" />
-        <source>Данные или цель пакета изменены. Подготовьте новый пакет из текущей проверки.</source>
-        <translation>交付包数据或目标已更改。请根据当前检查结果重新准备交付包。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="385" />
-        <source>Кадр или параметры изменились. Выполните новый поиск.</source>
-        <translation>图像帧或参数已更改。请重新搜索。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="397" />
-        <source>Исправьте координаты концов перед принятием.</source>
-        <translation>接受前，请修正端点坐标。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="450" />
-        <source>вручную</source>
-        <translation>手动</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="451" />
-        <source>пара границ</source>
-        <translation>边缘对</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="451" />
-        <source>%1 · %2 · %3</source>
-        <translation>%1 · %2 · %3</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="457" />
-        <source>Источник: %1 · ревизия %2 · SHA-256 %3
-Координаты: пиксели исходного изображения.</source>
-        <translation>来源：%1 · 修订版本 %2 · SHA-256 %3
-坐标：源图像像素。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="486" />
-        <source>Для наложения нужен исходный кадр сохранённого результата.</source>
-        <translation>显示叠加层需要已保存结果对应的原始图像帧。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="514" />
-        <source>Открыть проверку сварного стыка</source>
-        <translation>打开焊接接头检查结果</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="515" />
-        <location filename="../welding/widgets.py" line="523" />
-        <source>Проверка сварного стыка (*.json)</source>
-        <translation>焊接接头检查结果 (*.json)</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="522" />
-        <source>Сохранить проверку сварного стыка</source>
-        <translation>保存焊接接头检查结果</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="555" />
-        <source>Сварка: дождитесь завершения операции или нажмите «Стоп».</source>
-        <translation>焊接：请等待操作完成，或点击“停止”。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="585" />
-        <source>требует проверки</source>
-        <translation>待检查</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="585" />
-        <source>принят</source>
-        <translation>已接受</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="586" />
-        <source>отклонён</source>
-        <translation>已拒绝</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="590" />
-        <source>Выберите кадр и область с видимым зазором между двумя пластинами.</source>
-        <translation>请选择图像帧，以及两块板之间可见间隙所在的区域。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="591" />
-        <source>Кадр зафиксирован. Уточните область, затем найдите пары границ или добавьте линию вручную.</source>
-        <translation>已固定图像帧。请调整区域，然后查找边缘对或手动添加线段。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="592" />
-        <source>Поиск пар границ…</source>
-        <translation>正在查找边缘对…</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="593" />
-        <source>Найдена одна пара границ. Проверьте её соответствие стыку и направление.</source>
-        <translation>找到一对边缘。请检查是否对应目标接头，并确认方向。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="594" />
-        <source>Подходящий видимый зазор не найден. Уточните область или добавьте линию вручную.</source>
-        <translation>未找到合适的可见间隙。请调整区域或手动添加线段。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="595" />
-        <source>Неоднозначный результат: несколько зазоров или слишком много границ. Выберите и проверьте кандидата либо сузьте область.</source>
-        <translation>结果不明确：存在多个间隙或过多边缘。请选择并检查候选项，或缩小区域。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="596" />
-        <source>Линия задана вручную. Проверьте концы и направление перед принятием.</source>
-        <translation>线段已手动添加。接受前，请检查端点和方向。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="597" />
-        <source>Геометрия изменена. Требуется повторное принятие; автоматическая ширина зазора сброшена.</source>
-        <translation>几何形状已更改，需要重新接受；自动测得的间隙宽度已清除。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="598" />
-        <source>Кандидат принят в исходных пикселях. Нажмите «Подготовить результат» для выбранной платформы или сохраните проверку в JSON.</source>
-        <translation>候选项已接受，坐标为源图像像素。请为所选平台点击“准备结果”，或将检查结果保存为 JSON。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="599" />
-        <source>Кандидат отклонён пользователем.</source>
-        <translation>用户已拒绝此候选项。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="600" />
-        <source>Источник изменился или недоступен. Результат сохранён для просмотра; принятие запрещено. Выполните новый поиск.</source>
-        <translation>数据源已更改或不可用。结果保留以供查看，但无法接受。请重新搜索。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="601" />
-        <source>Область или параметры изменились. Выполните новый поиск перед проверкой.</source>
-        <translation>区域或参数已更改。检查前，请重新搜索。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="602" />
-        <source>Операция отменена. Новый результат не опубликован.</source>
-        <translation>操作已取消，未发布新结果。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="603" />
-        <source>Чтение проверки…</source>
-        <translation>正在读取检查结果…</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="603" />
-        <source>Сохранение проверки…</source>
-        <translation>正在保存检查结果…</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="604" />
-        <source>Проверка сохранена в JSON. Исходное изображение в файл не включено.</source>
-        <translation>检查结果已保存为 JSON。文件中不包含源图像。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="605" />
-        <source>Подготовка пакета для выбранной платформы…</source>
-        <translation>正在为所选平台准备交付包…</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="606" />
-        <source>Пакет подготовлен. Откройте его в Code или в папке и выполните шаги README.md.</source>
-        <translation>交付包已准备好。请在 Code 中或文件夹中打开，并按照 README.md 操作。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="607" />
-        <source>Операция не выполнена: %1</source>
-        <translation>操作失败：%1</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="615" />
-        <source>До сварки · экспериментальная 2D-подготовка
-Прямой видимый зазор, камера неподвижна. Результат требует проверки человека. Единицы — пиксели; калибровка и управление роботом не подключены.</source>
-        <translation>焊前 · 实验性二维准备
-适用于相机固定、间隙可见且呈直线的场景。结果需要人工检查。单位为像素；尚未接入校准和机器人控制。</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="616" />
-        <source>Предпросмотр области и направлений кандидатов</source>
-        <translation>区域和候选方向预览</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="617" />
-        <source>Взять кадр</source>
-        <translation>获取图像帧</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="618" />
-        <source>Найти зазор</source>
-        <translation>查找间隙</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="619" />
-        <source>Стоп</source>
-        <translation>停止</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="620" />
-        <source>Область и параметры поиска</source>
-        <translation>搜索区域和参数</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="621" />
-        <source>X области</source>
-        <translation>区域 X</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="621" />
-        <source>Y области</source>
-        <translation>区域 Y</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="622" />
-        <source>Ширина области</source>
-        <translation>区域宽度</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="622" />
-        <source>Высота области</source>
-        <translation>区域高度</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="625" />
-        <source>Минимальный зазор, px</source>
-        <translation>最小间隙，px</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="626" />
-        <source>Максимальный зазор, px</source>
-        <translation>最大间隙，px</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="626" />
-        <source>Контраст, 0–255</source>
-        <translation>对比度，0–255</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="629" />
-        <location filename="../welding/widgets.py" line="630" />
-        <source>Кандидаты стыка</source>
-        <translation>接头候选项</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="631" />
-        <source>Начало X, px</source>
-        <translation>起点 X，px</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="631" />
-        <source>Начало Y, px</source>
-        <translation>起点 Y，px</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="632" />
-        <source>Конец X, px</source>
-        <translation>终点 X，px</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="632" />
-        <source>Конец Y, px</source>
-        <translation>终点 Y，px</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="635" />
-        <source>Добавить вручную</source>
-        <translation>手动添加</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="636" />
-        <source>Сменить направление</source>
-        <translation>反转方向</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="637" />
-        <source>Принять</source>
-        <translation>接受</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="638" />
-        <source>Отклонить</source>
-        <translation>拒绝</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="639" />
-        <source>Открыть JSON…</source>
-        <translation>打开 JSON…</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="640" />
-        <source>Сохранить JSON…</source>
-        <translation>保存 JSON…</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="641" />
-        <source>Открыть папку результата</source>
-        <translation>打开结果文件夹</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="642" />
-        <source>Открыть проверку сварного стыка…</source>
-        <translation>打开焊接接头检查结果…</translation>
-    </message>
-    <message>
-        <location filename="../welding/widgets.py" line="643" />
-        <source>Сохранить проверку сварного стыка…</source>
-        <translation>保存焊接接头检查结果…</translation>
     </message>
 </context>
 <context>
@@ -128332,6 +129009,11 @@ JSON 根类型：{name}</translation>
         <location filename="../ai_agent/ui/workspace_page_menu.py" line="98" />
         <source>Другие разделы и сведения о диалоге</source>
         <translation>其他功能及对话信息</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/workspace_page_menu.py" line="128" />
+        <source>Журнал</source>
+        <translation>日志</translation>
     </message>
 </context>
 <context>
@@ -130804,14 +131486,6 @@ JSON 根类型：{name}</translation>
     </message>
 </context>
 <context>
-    <name>page</name>
-    <message>
-        <location filename="../gui/agent_settings_bindings/llm.py" line="246" />
-        <source>Не назначен</source>
-        <translation>未分配</translation>
-    </message>
-</context>
-<context>
     <name>panel</name>
     <message>
         <location filename="../screen_selector/cv/panel/translation.py" line="137" />
@@ -131550,6 +132224,2851 @@ JSON 根类型：{name}</translation>
         <location filename="../application_test_lab/selection_autosave_scenario.py" line="195" />
         <source>Результат сохранён</source>
         <translation>结果已保存</translation>
+    </message>
+</context>
+<context>
+    <name>AgentCVRuns</name>
+    <message>
+        <location filename="../ai_agent/ui/agent_cv_runs.py" line="109" />
+        <source>Кадра этого запуска на таймлайне нет.</source>
+        <translation>时间轴上没有此次运行的帧。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_cv_runs.py" line="131" />
+        <source>Сейчас настройки редактора CV недоступны для сравнения.</source>
+        <translation>当前无法使用计算机视觉编辑器的设置进行比较。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_cv_runs.py" line="133" />
+        <source>В редакторе CV выбран другой элемент.</source>
+        <translation>计算机视觉编辑器中选中了其他元素。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_cv_runs.py" line="151" />
+        <source>Параметры этого запуска больше не хранятся.</source>
+        <translation>此次运行的参数已不再保留。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_cv_runs.py" line="155" />
+        <source>Запуск больше недоступен в журнале этой панели CV.</source>
+        <translation>此计算机视觉面板的历史记录中已没有此次运行。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_cv_runs.py" line="179" />
+        <source>Панель CV не опубликовала результат этого запуска.</source>
+        <translation>计算机视觉面板未发布此次运行的结果。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_cv_runs.py" line="196" />
+        <source>В панели CV сейчас нет результата этого запуска.</source>
+        <translation>计算机视觉面板中当前没有此次运行的结果。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_cv_runs.py" line="200" />
+        <source>Панель CV недоступна.</source>
+        <translation>计算机视觉面板不可用。</translation>
+    </message>
+</context>
+<context>
+    <name>AgentEditDetails</name>
+    <message>
+        <location filename="../ai_agent/ui/agent_edit_details.py" line="61" />
+        <source>границы те же, форма изменена</source>
+        <translation>边界相同，形状已更改</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_edit_details.py" line="62" />
+        <source>форма изменена</source>
+        <translation>形状已更改</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_edit_details.py" line="89" />
+        <source>Сдвиг границ в пикселях кадра</source>
+        <translation>边界偏移量（帧像素）</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_edit_details.py" line="91" />
+        <source>Объект</source>
+        <translation>对象</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_edit_details.py" line="91" />
+        <source>Левый</source>
+        <translation>左</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_edit_details.py" line="92" />
+        <source>Верхний</source>
+        <translation>上</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_edit_details.py" line="92" />
+        <source>Правый</source>
+        <translation>右</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_edit_details.py" line="93" />
+        <source>Нижний</source>
+        <translation>下</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_edit_details.py" line="93" />
+        <source>Размер, px</source>
+        <translation>大小（像素）</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_edit_details.py" line="96" />
+        <source>Сдвиг края в пикселях кадра: плюс вправо и вниз, минус влево и вверх</source>
+        <translation>边缘偏移量以帧像素为单位。正值表示向右或向下，负值表示向左或向上。</translation>
+    </message>
+</context>
+<context>
+    <name>AgentHistoryPanel</name>
+    <message>
+        <location filename="../ai_agent/ui/dialogue_history.py" line="102" />
+        <source>Ищем в сообщениях…</source>
+        <translation>正在搜索消息…</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/dialogue_history.py" line="128" />
+        <source>Не удалось выполнить поиск по сообщениям.</source>
+        <translation>无法搜索消息。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/dialogue_history.py" line="156" />
+        <source>Поиск по истории</source>
+        <translation>搜索历史记录</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/dialogue_history.py" line="157" />
+        <source>Поиск по диалогам и сообщениям</source>
+        <translation>搜索对话和消息</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/dialogue_history.py" line="160" />
+        <source>Архив</source>
+        <translation>归档</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/dialogue_history.py" line="161" />
+        <source>Показать только диалоги в архиве</source>
+        <translation>仅显示已归档的对话</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/dialogue_history.py" line="162" />
+        <source>Технические сведения</source>
+        <translation>技术详情</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/dialogue_history.py" line="164" />
+        <source>Нет записей.</source>
+        <translation>暂无记录。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/dialogue_history.py" line="165" />
+        <source>Все проекты</source>
+        <translation>所有项目</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/dialogue_history.py" line="166" />
+        <source>Показать технические сведения по всем проектам без переключения чата.</source>
+        <translation>无需切换聊天即可查看所有项目的技术详情。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/workspace_records.py" line="413" />
+        <source>В архиве</source>
+        <translation>已归档</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/workspace_records.py" line="414" />
+        <source>Сообщений {messages} · действий {actions} · снимков контекста {contexts}</source>
+        <translation>消息 {messages} 条 · 操作 {actions} 次 · 上下文快照 {contexts} 张</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/workspace_records.py" line="421" />
+        <source>Последнее сообщение · {role}</source>
+        <translation>最新消息 · {role}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/workspace_records.py" line="425" />
+        <source>Последнее действие</source>
+        <translation>最近的操作</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/workspace_records.py" line="430" />
+        <source>Последний контекст</source>
+        <translation>最近的上下文</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/workspace_records.py" line="434" />
+        <source>Фрагмент совпадения</source>
+        <translation>匹配片段</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/dialogue_history.py" line="114" />
+        <source>Нет совпадений.</source>
+        <translation>没有匹配项。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/dialogue_history.py" line="219" />
+        <source>Скрыть список диалогов</source>
+        <translation>隐藏对话列表</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/dialogue_history.py" line="219" />
+        <source>Показать список диалогов</source>
+        <translation>显示对话列表</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/dialogue_history.py" line="224" />
+        <source>Поиск</source>
+        <translation>搜索</translation>
+    </message>
+</context>
+<context>
+    <name>AgentPixelView</name>
+    <message>
+        <location filename="../ai_agent/ui/agent_pixel_view.py" line="49" />
+        <source>добавлено {count} px</source>
+        <translation>新增 {count} 像素</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_pixel_view.py" line="50" />
+        <source>убрано {count} px</source>
+        <translation>移除 {count} 像素</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_pixel_view.py" line="51" />
+        <source>изменено {count} px</source>
+        <translation>修改 {count} 像素</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_pixel_view.py" line="55" />
+        <source>Пиксели не изменились</source>
+        <translation>像素未更改</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_pixel_view.py" line="104" />
+        <source>Было</source>
+        <translation>之前</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_pixel_view.py" line="105" />
+        <source>Стало</source>
+        <translation>之后</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_pixel_view.py" line="106" />
+        <source>Разница</source>
+        <translation>差异</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_pixel_view.py" line="107" />
+        <source>Загрузка изображения…</source>
+        <translation>正在加载图像…</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_pixel_view.py" line="143" />
+        <source>Снимка для указания пока нет.</source>
+        <translation>暂无可标记的快照。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_pixel_view.py" line="145" />
+        <source>Укажите место на снимке «Стало» или «Разница».</source>
+        <translation>请在“之后”或“差异”快照上标记位置。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_pixel_view.py" line="148" />
+        <source>Сетка изображения изменилась: место на этом снимке нельзя назвать в исходном кадре.</source>
+        <translation>像素网格已更改，无法将此位置映射到原始帧。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_pixel_view.py" line="164" />
+        <source>Было: {method}</source>
+        <translation>之前：{method}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_pixel_view.py" line="184" />
+        <source>{place} на снимке</source>
+        <translation>快照上的{place}</translation>
+    </message>
+</context>
+<context>
+    <name>AgentPixels</name>
+    <message>
+        <location filename="../ai_agent/ui/agent_pixels.py" line="163" />
+        <source>Сетка маски не совпадает с исходным изображением.</source>
+        <translation>掩码网格与源图像不匹配。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_pixels.py" line="166" />
+        <source>Формат или размер маски не подходит для сравнения.</source>
+        <translation>掩码格式或大小不适合比较。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_pixels.py" line="173" />
+        <source>Для этой области пока нет предыдущей маски агента.</source>
+        <translation>智能体没有此区域的历史掩码。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_pixels.py" line="182" />
+        <source>Черновик слишком большой для сравнения пикселей.</source>
+        <translation>草稿过大，无法比较像素。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_pixels.py" line="194" />
+        <source>Сетка изображения изменилась. Доступны снимки до и после шага.</source>
+        <translation>像素网格已更改。可以查看此步骤前后的快照。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_pixels.py" line="214" />
+        <source>Снимки этого шага больше не хранятся.</source>
+        <translation>此步骤的快照已不再保留。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_pixels.py" line="252" />
+        <source>Не удалось сравнить пиксели.</source>
+        <translation>无法比较像素。</translation>
+    </message>
+</context>
+<context>
+    <name>AgentPlaceView</name>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="103" />
+        <source>правка объектов</source>
+        <translation>编辑对象</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="104" />
+        <source>переход к кадру</source>
+        <translation>跳转到帧</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="105" />
+        <source>рамки</source>
+        <translation>标注框</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="106" />
+        <source>запуск CV</source>
+        <translation>计算机视觉运行</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="107" />
+        <source>черновик изображения</source>
+        <translation>图像草稿</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="109" />
+        <source>чтение кадра</source>
+        <translation>读取帧</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="111" />
+        <source>кадр не на таймлайне</source>
+        <translation>时间轴上没有此帧</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="112" />
+        <source>кадр {number}, скрыт фильтром</source>
+        <translation>第 {number} 帧，已被筛选器隐藏</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="114" />
+        <location filename="../ai_agent/ui/agent_place_view.py" line="304" />
+        <source>кадр {number}</source>
+        <translation>第 {number} 帧</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="122" />
+        <source>считает: {method}</source>
+        <translation>正在运行 {method}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="125" />
+        <source>готовит правку объектов</source>
+        <translation>正在准备编辑对象</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="125" />
+        <source>переходит</source>
+        <translation>正在跳转</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="126" />
+        <source>готовит рамки</source>
+        <translation>正在准备标注框</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="127" />
+        <source>меняет черновик</source>
+        <translation>正在编辑草稿</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="129" />
+        <source>читает</source>
+        <translation>正在读取</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="133" />
+        <location filename="../ai_agent/ui/agent_place_view.py" line="163" />
+        <source>{method}: готово в {time}</source>
+        <translation>{method}：已于 {time} 完成</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="136" />
+        <source>открыт агентом в {time}</source>
+        <translation>智能体于 {time} 打开</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="138" />
+        <source>изображение передано в {time}</source>
+        <translation>已于 {time} 发送图像</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="140" />
+        <source>только данные, без изображения, {time}</source>
+        <translation>仅数据，无图像，{time}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="142" />
+        <source>предлагает изменить объектов: {count}</source>
+        <translation>建议修改的对象数：{count}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="143" />
+        <source>предлагает правку объектов</source>
+        <translation>建议修改对象</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="144" />
+        <source>изменено объектов: {count}, {time}</source>
+        <translation>已修改对象数：{count}，{time}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="145" />
+        <source>объекты изменены в {time}</source>
+        <translation>已于 {time} 修改对象</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="146" />
+        <source>правка отклонена в {time}</source>
+        <translation>已于 {time} 拒绝修改</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="147" />
+        <source>предлагает рамок: {count}</source>
+        <translation>建议添加的标注框数：{count}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="148" />
+        <source>добавлено рамок: {count}, {time}</source>
+        <translation>已添加标注框数：{count}，{time}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="149" />
+        <source>рамки отклонены в {time}</source>
+        <translation>已于 {time} 拒绝添加标注框</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="150" />
+        <source>отказ в {time}</source>
+        <translation>已于 {time} 拒绝</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="151" />
+        <source>отменено в {time}</source>
+        <translation>已于 {time} 取消</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="152" />
+        <source>ошибка в {time}</source>
+        <translation>{time} 出错</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="154" />
+        <source>результат неизвестен</source>
+        <translation>结果未知</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="161" />
+        <source>результат устарел · {method}, {time}</source>
+        <translation>结果已过期 · {method}，{time}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="165" />
+        <source>{method}: найдено {count}, {time}</source>
+        <translation>{method}：找到 {count} 个，{time}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="277" />
+        <source>и ещё {count}</source>
+        <translation>另有 {count} 个</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="280" />
+        <source>Выбрать агента, чья работа с кадрами показана здесь</source>
+        <translation>选择要在此查看哪个智能体对帧的操作</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="287" />
+        <source>Снова открыть кадр, который был у вас до перехода агента</source>
+        <translation>重新打开智能体跳转前你查看的帧</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="288" />
+        <source>Показать</source>
+        <translation>显示</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="292" />
+        <source>Открыть кадр в отдельном окне. Текущий кадр, масштаб и выделение не изменятся</source>
+        <translation>在单独的窗口中打开此帧。当前帧、缩放比例和选择将保持不变。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="294" />
+        <source>Открыть параметры запуска. Кадра этого запуска на таймлайне нет</source>
+        <translation>打开运行参数。时间轴上没有此次运行的帧。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="334" />
+        <source>Работавший последним</source>
+        <translation>最近活跃的智能体</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="352" />
+        <source>Следить за агентом в отдельном окне</source>
+        <translation>在单独的窗口中跟随智能体</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="356" />
+        <source>Открыть запуск в панели CV</source>
+        <translation>在计算机视觉面板中打开此次运行</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="358" />
+        <source>Открыть диалог с агентом</source>
+        <translation>打开与智能体的对话</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="545" />
+        <source>{agent}: черновик изображения</source>
+        <translation>{agent}：图像草稿</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="546" />
+        <source>{agent}: запуск CV</source>
+        <translation>{agent}：计算机视觉运行</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="548" />
+        <source>{agent}: кадр {number}</source>
+        <translation>{agent}：第 {number} 帧</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="551" />
+        <source>Открыть диалог</source>
+        <translation>打开对话</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="552" />
+        <source>Следить</source>
+        <translation>跟随</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="555" />
+        <source>Показывать здесь новые шаги этого агента. Ваш кадр не меняется, а любое действие с картинкой в этом окне останавливает слежение</source>
+        <translation>在此显示该智能体的新步骤。当前帧保持不变。在此窗口中操作图像将停止跟随。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="559" />
+        <source>Открыть в CV</source>
+        <translation>在计算机视觉中打开</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="561" />
+        <source>Пиксели</source>
+        <translation>像素</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="567" />
+        <source>Загрузка изображения…</source>
+        <translation>正在加载图像…</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="581" />
+        <source>Решение по этой правке смотрите в диалоге.</source>
+        <translation>请在对话中查看对此修改的决定。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="582" />
+        <source>Решение по этим рамкам смотрите в диалоге.</source>
+        <translation>请在对话中查看对这些标注框的决定。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="616" />
+        <source>Снимка для указания пока нет.</source>
+        <translation>暂无可标记的快照。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="628" />
+        <source>Сравнить пиксели до и после. Снимки остаются на этом компьютере</source>
+        <translation>比较前后的像素。快照保留在此计算机上。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="791" />
+        <source>Агент</source>
+        <translation>智能体</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="812" />
+        <source>Вернуться</source>
+        <translation>返回</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="813" />
+        <source>К кадру {number}</source>
+        <translation>转到第 {number} 帧</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="817" />
+        <source>Вернуться к прежнему кадру нельзя</source>
+        <translation>无法返回之前的帧</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="972" />
+        <source>Кадра этого запуска на таймлайне нет.</source>
+        <translation>时间轴上没有此次运行的帧。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="310" />
+        <source>Вернуть</source>
+        <translation>还原</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="310" />
+        <source>Вернуть свой кадр {number} на холст</source>
+        <translation>将您的帧 {number} 还原到画布</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="316" />
+        <source>Поменять кадры местами и показать кадр агента на холсте</source>
+        <translation>交换两个帧，并在画布上显示智能体的帧</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="320" />
+        <source>Кадр агента уже на холсте</source>
+        <translation>智能体的帧已在画布上</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="323" />
+        <source>Нет кадра для обмена. Подробности шага доступны в меню агента</source>
+        <translation>没有可交换的帧。可在智能体菜单中查看步骤详情</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_place_view.py" line="386" />
+        <source>Подробности шага…</source>
+        <translation>步骤详情…</translation>
+    </message>
+</context>
+<context>
+    <name>AgentPlaces</name>
+    <message>
+        <location filename="../ai_agent/ui/agent_places.py" line="218" />
+        <source>Этот переход уже недоступен.</source>
+        <translation>此次跳转已不可用。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_places.py" line="225" />
+        <source>Вы уже на этом кадре.</source>
+        <translation>你已在此帧上。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_places.py" line="227" />
+        <source>После перехода агента кадр или таймлайн уже изменился.</source>
+        <translation>智能体跳转后，帧或时间轴已更改。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_places.py" line="230" />
+        <source>Сейчас выбран другой кадр.</source>
+        <translation>当前选中了其他帧。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_places.py" line="245" />
+        <location filename="../ai_agent/ui/agent_places.py" line="259" />
+        <source>Диалог агента больше недоступен.</source>
+        <translation>智能体对话已不可用。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_places.py" line="266" />
+        <source>Не удалось открыть выбранный диалог агента в этом окне.</source>
+        <translation>无法在此窗口中打开所选的智能体对话。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_places.py" line="324" />
+        <source>Сведения о действии на кадре устарели.</source>
+        <translation>此帧上的操作信息已过期。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_turn.py" line="65" />
+        <source>Не удалось связать правку с кадром на таймлайне.</source>
+        <translation>无法将修改关联到时间轴上的帧。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_turn.py" line="72" />
+        <source>Не все контуры можно показать в пикселях исходного кадра.</source>
+        <translation>部分轮廓无法以原始帧的像素坐标显示。</translation>
+    </message>
+</context>
+<context>
+    <name>AgentRunDetails</name>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="34" />
+        <source>да</source>
+        <translation>是</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="35" />
+        <source>нет</source>
+        <translation>否</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="54" />
+        <location filename="../ai_agent/ui/agent_run_details.py" line="156" />
+        <source>выключен</source>
+        <translation>已停用</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="56" />
+        <source>не выполнялся</source>
+        <translation>未运行</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="58" />
+        <source>ошибка</source>
+        <translation>错误</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="61" />
+        <source>пустой результат</source>
+        <translation>结果为空</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="64" />
+        <source>выполнен</source>
+        <translation>已完成</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="127" />
+        <source>Источник сейчас другой.</source>
+        <translation>源已更改。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="132" />
+        <source>Сейчас в редакторе: {method}. По параметрам не сравнить.</source>
+        <translation>编辑器当前显示 {method}，无法比较参数。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="147" />
+        <source>другой шаг: {title}</source>
+        <translation>步骤不同：{title}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="149" />
+        <source>добавлен</source>
+        <translation>已添加</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="155" />
+        <source>включён</source>
+        <translation>已启用</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="168" />
+        <source>другое значение</source>
+        <translation>值不同</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="174" />
+        <source>не задан</source>
+        <translation>未设置</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="177" />
+        <source>убран</source>
+        <translation>已移除</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="179" />
+        <source>параметров: {count}</source>
+        <translation>参数数：{count}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="181" />
+        <source>шагов: {count}</source>
+        <translation>步骤数：{count}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="183" />
+        <source>В редакторе изменено {what}.</source>
+        <translation>编辑器中的更改：{what}。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="186" />
+        <source>В редакторе изменён порядок или связи шагов.</source>
+        <translation>编辑器中的步骤顺序或连线已更改。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="188" />
+        <source>Настройки в редакторе те же.</source>
+        <translation>编辑器中的设置未更改。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="190" />
+        <source>В записанной части отличий нет, но записаны не все значения.</source>
+        <translation>已记录的值一致，但部分值未记录。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="232" />
+        <source>Параметры запуска</source>
+        <translation>运行参数</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="234" />
+        <source>Настройки, с которыми выполнен этот запуск. Редактор CV не изменится</source>
+        <translation>此次运行使用的设置。计算机视觉编辑器不会更改。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="236" />
+        <source>Шаг и параметр</source>
+        <translation>步骤和参数</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="237" />
+        <source>Значение</source>
+        <translation>值</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="238" />
+        <source>Сейчас в редакторе</source>
+        <translation>编辑器中的当前值</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_run_details.py" line="282" />
+        <source>Длинные значения сокращены или не вошли в журнал.</source>
+        <translation>较长的值已在日志中缩短或省略。</translation>
+    </message>
+</context>
+<context>
+    <name>AgentSpotBar</name>
+    <message>
+        <location filename="../ai_agent/ui/agent_spots.py" line="158" />
+        <source>оставить</source>
+        <translation>保留</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_spots.py" line="159" />
+        <source>исключить</source>
+        <translation>排除</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_spots.py" line="209" />
+        <source>Точка</source>
+        <translation>点</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_spots.py" line="210" />
+        <source>Рамка</source>
+        <translation>标注框</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_spots.py" line="211" />
+        <source>Убрать</source>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_spots.py" line="212" />
+        <source>Сообщить агенту…</source>
+        <translation>告知智能体…</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_spots.py" line="213" />
+        <source>Замечание</source>
+        <translation>备注</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_spots.py" line="213" />
+        <source>Оставить</source>
+        <translation>保留</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_spots.py" line="214" />
+        <source>Исключить</source>
+        <translation>排除</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_spots.py" line="217" />
+        <source>О чём просить агента в следующем указанном месте. Маска и проект не изменятся</source>
+        <translation>选择希望智能体如何处理下一个标记位置。掩码和项目不会更改。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_spots.py" line="246" />
+        <source>Указать место агенту. Кадр, выделение и проект не изменятся</source>
+        <translation>为智能体标记位置。帧、选择和项目不会更改。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_spots.py" line="255" />
+        <source>Написать агенту об этих местах. Изображение само не прикладывается</source>
+        <translation>向智能体发送有关这些位置的消息。图像不会自动附加。</translation>
+    </message>
+</context>
+<context>
+    <name>ChatFooter</name>
+    <message>
+        <location filename="../ui_common/agent_chat/footer.py" line="68" />
+        <source>Ещё</source>
+        <translation>更多</translation>
+    </message>
+</context>
+<context>
+    <name>CompanionContact</name>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_contact.py" line="45" />
+        <source>Разговор со Скрепом</source>
+        <translation>与 Screph 聊天</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_contact.py" line="65" />
+        <source>Диктовка недоступна.</source>
+        <translation>听写不可用。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_contact.py" line="193" />
+        <source>Вы</source>
+        <translation>你</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_contact.py" line="71" />
+        <source>Настройки Скрепа…</source>
+        <translation>Skrep 设置…</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_contact.py" line="233" />
+        <source>ждёт вашего ответа</source>
+        <translation>等待您回答</translation>
+    </message>
+</context>
+<context>
+    <name>CompanionConversation</name>
+    <message>
+        <location filename="../ai_agent/ui/agent_conversation.py" line="70" />
+        <source>Скреп</source>
+        <translation>Screph</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_conversation.py" line="87" />
+        <source>Выберите собеседника в окне «Агенты» или в подписи над Canvas.</source>
+        <translation>请在“智能体”窗口或画布上方的标签中选择对话对象。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_conversation.py" line="88" />
+        <source>Сначала откройте диалог в окне «Агенты».</source>
+        <translation>请先在“智能体”窗口中打开对话。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_conversation.py" line="110" />
+        <source>Откройте диалог и щёлкните по Скрепу ещё раз.</source>
+        <translation>请打开对话，然后再次点击 Screph。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_conversation.py" line="164" />
+        <source>Сначала дождитесь сохранения предыдущего сообщения.</source>
+        <translation>请先等待上一条消息保存完毕。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_conversation.py" line="186" />
+        <source>Сообщение №{n} сохранено. {agent} {hint}.</source>
+        <translation>消息 #{n} 已保存。{agent} {hint}。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_conversation.py" line="77" />
+        <source>Писать пока некому.</source>
+        <translation>目前还没有可以联系的智能体。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_conversation.py" line="128" />
+        <source>Не остановлено: работа агента уже изменилась.</source>
+        <translation>未停止：智能体的工作状态已经改变。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_conversation.py" line="140" />
+        <source>Здесь сейчас написать нельзя. Откройте чат.</source>
+        <translation>现在无法在此处发送消息。请打开聊天。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_conversation.py" line="239" />
+        <source>Отправлено · {hint}</source>
+        <translation>已发送 · {hint}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_conversation.py" line="209" />
+        <source>Ваше сообщение: {state}</source>
+        <translation>您的消息：{state}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_conversation.py" line="254" />
+        <source>Отправлено</source>
+        <translation>已发送</translation>
+    </message>
+</context>
+<context>
+    <name>CompanionSpeech</name>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_speech.py" line="30" />
+        <source>Не удалось прочитать ответ вслух. Проверьте голос в настройках системы.</source>
+        <translation>无法朗读回复。请检查系统设置中的语音。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_speech.py" line="40" />
+        <source>Локальная озвучка недоступна. Установите голос в настройках системы.</source>
+        <translation>本地语音合成不可用。请在系统设置中安装语音。</translation>
+    </message>
+</context>
+<context>
+    <name>CompanionTalk</name>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_talk.py" line="43" />
+        <source>Как обращаться</source>
+        <translation>交流方式</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_talk.py" line="44" />
+        <source>Писать текстом</source>
+        <translation>输入文本</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_talk.py" line="45" />
+        <source>Говорить голосом</source>
+        <translation>使用语音</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_talk.py" line="55" />
+        <source>Читать ответы вслух</source>
+        <translation>朗读回复</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_talk.py" line="56" />
+        <source>Показывать последние сообщения</source>
+        <translation>显示最近的消息</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_talk.py" line="348" />
+        <source>Написать агенту</source>
+        <translation>给智能体发消息</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_talk.py" line="350" />
+        <source>Отправить</source>
+        <translation>发送</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_talk.py" line="351" />
+        <source>Открыть диалог</source>
+        <translation>打开对话</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_talk.py" line="66" />
+        <source>Показывать последний ответ</source>
+        <translation>显示最近的回复</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_talk.py" line="382" />
+        <source>Ответить в чате</source>
+        <translation>在聊天中回复</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_talk.py" line="383" />
+        <source>Открыть чат</source>
+        <translation>打开聊天</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_talk.py" line="384" />
+        <source>Остановить</source>
+        <translation>停止</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_talk.py" line="385" />
+        <source>Подключить агента…</source>
+        <translation>接入智能体…</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_talk.py" line="378" />
+        <source>Ответить агенту</source>
+        <translation>回复智能体</translation>
+    </message>
+</context>
+<context>
+    <name>DetectionFilterStep</name>
+    <message>
+        <location filename="../screen_selector/cv/methods/detection_filter.py" line="30" />
+        <source>Классы</source>
+        <translation>类别</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/methods/detection_filter.py" line="31" />
+        <source>Точные имена через запятую; регистр учитывается. Пустое поле — все классы.</source>
+        <translation>输入准确的类别名称，用逗号分隔，区分大小写。留空表示所有类别。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/methods/detection_filter.py" line="32" />
+        <source>Минимальная уверенность</source>
+        <translation>最低置信度</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/methods/detection_filter.py" line="33" />
+        <source>Не проверять</source>
+        <translation>不检查</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/methods/detection_filter.py" line="34" />
+        <source>Оценка от 0 до 1. Для ненулевого порога каждый входной объект должен иметь score.</source>
+        <translation>分数范围为 0 到 1。阈值大于零时，每个输入对象都必须包含 score。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/methods/detection_filter.py" line="35" />
+        <source>Минимальная площадь рамки</source>
+        <translation>最小边界框面积</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/methods/detection_filter.py" line="36" />
+        <location filename="../screen_selector/cv/methods/detection_filter.py" line="38" />
+        <source> пикс.²</source>
+        <translation> 像素²</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/methods/detection_filter.py" line="37" />
+        <source>Максимальная площадь рамки</source>
+        <translation>最大边界框面积</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/methods/detection_filter.py" line="38" />
+        <source>Без ограничения</source>
+        <translation>无限制</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/methods/detection_filter.py" line="39" />
+        <source>Площадь прямоугольной рамки во входных координатах; это не площадь маски объекта.</source>
+        <translation>按输入坐标计算矩形边界框的面积，与对象蒙版面积无关。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/methods/detection_filter.py" line="40" />
+        <source>Порядок объектов</source>
+        <translation>对象顺序</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/methods/detection_filter.py" line="41" />
+        <source>Как на входе</source>
+        <translation>输入顺序</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/methods/detection_filter.py" line="41" />
+        <source>Сначала уверенные</source>
+        <translation>置信度从高到低</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/methods/detection_filter.py" line="42" />
+        <source>Сначала крупные</source>
+        <translation>面积从大到小</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/methods/detection_filter.py" line="42" />
+        <source>Слева направо</source>
+        <translation>从左到右</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/methods/detection_filter.py" line="43" />
+        <source>Сверху вниз</source>
+        <translation>从上到下</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/methods/detection_filter.py" line="44" />
+        <source>При равных значениях сохраняется исходный порядок.</source>
+        <translation>数值相同时保留原始顺序。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/methods/detection_filter.py" line="45" />
+        <source>Максимум объектов</source>
+        <translation>对象数量上限</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/methods/detection_filter.py" line="46" />
+        <source>Все подходящие</source>
+        <translation>所有符合条件的对象</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/methods/detection_filter.py" line="47" />
+        <source>Ограничение применяется после фильтрации и сортировки.</source>
+        <translation>先筛选和排序，再限制数量。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/methods/detection_filter.py" line="61" />
+        <source>Не удалось отфильтровать объекты: {}</source>
+        <translation>无法筛选对象：{}</translation>
+    </message>
+</context>
+<context>
+    <name>FrameRemarks</name>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="55" />
+        <source>Диалог агента больше недоступен.</source>
+        <translation>智能体对话已不可用。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="57" />
+        <source>Для этого шага нет исходного кадра на таймлайне.</source>
+        <translation>时间轴上没有此步骤的原始帧。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="69" />
+        <source>Размер исходного кадра не подтверждён. Откройте кадр ещё раз.</source>
+        <translation>无法确认原始帧的大小。请重新打开该帧。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="71" />
+        <source>Укажите от 1 до 16 мест.</source>
+        <translation>请标记 1 至 16 个位置。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="78" />
+        <source>Проверьте вид отметки и её назначение.</source>
+        <translation>请检查标记类型及其用途。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="83" />
+        <source>Снимок результата изменился. Укажите место заново.</source>
+        <translation>结果快照已更改。请重新标记位置。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="85" />
+        <source>Место №{number} за пределами изображения.</source>
+        <translation>位置 #{number} 在图像范围之外。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="90" />
+        <source>Не удалось определить проект кадра.</source>
+        <translation>无法确定此帧所属的项目。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="99" />
+        <source>Предыдущее замечание ещё сохраняется.</source>
+        <translation>正在保存上一条备注。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="103" />
+        <source>Сначала завершите открытое сообщение. Его места не изменились.</source>
+        <translation>请先完成当前消息。其标记位置未更改。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="116" />
+        <source>В этот диалог сейчас нельзя написать.</source>
+        <translation>目前无法在此对话中发送消息。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="142" />
+        <source>Сообщение №{n} сохранено. {agent} {hint}.</source>
+        <translation>消息 #{n} 已保存。{agent} {hint}。</translation>
+    </message>
+</context>
+<context>
+    <name>LaunchTitle</name>
+    <message>
+        <location filename="../ui_common/launch_title.py" line="26" />
+        <source>агент MCP «{name}»</source>
+        <translation>MCP 智能体“{name}”</translation>
+    </message>
+    <message>
+        <location filename="../ui_common/launch_title.py" line="30" />
+        <source>агент MCP</source>
+        <translation>MCP 智能体</translation>
+    </message>
+    <message>
+        <location filename="../ui_common/launch_title.py" line="45" />
+        <source>Application Test Lab</source>
+        <translation>应用测试实验室</translation>
+    </message>
+    <message>
+        <location filename="../ui_common/launch_title.py" line="48" />
+        <source>пользователь</source>
+        <translation>用户</translation>
+    </message>
+    <message>
+        <location filename="../ui_common/launch_title.py" line="53" />
+        <source>запустил: {owner}</source>
+        <translation>启动者：{owner}</translation>
+    </message>
+    <message>
+        <location filename="../ui_common/launch_title.py" line="57" />
+        <source>работает: {agent}</source>
+        <translation>当前智能体：{agent}</translation>
+    </message>
+    <message>
+        <location filename="../ui_common/launch_title.py" line="59" />
+        <source>старт {start}</source>
+        <translation>启动时间 {start}</translation>
+    </message>
+    <message>
+        <location filename="../ui_common/launch_title.py" line="60" />
+        <source>PID {pid}</source>
+        <translation>PID {pid}</translation>
+    </message>
+</context>
+<context>
+    <name>PairedWindowClose</name>
+    <message>
+        <location filename="../screen_selector/tray/paired_window_close.py" line="102" />
+        <source>Закрыть оба окна?</source>
+        <translation>关闭两个窗口？</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/tray/paired_window_close.py" line="105" />
+        <source>Закрыть также окно «Настройки и инструменты» этого экземпляра Screph?</source>
+        <translation>同时关闭此 Screph 实例的“设置和工具”窗口吗？</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/tray/paired_window_close.py" line="107" />
+        <source>Закрыть также рабочее окно этого экземпляра Screph?</source>
+        <translation>同时关闭此 Screph 实例的工作窗口吗？</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/tray/paired_window_close.py" line="109" />
+        <source>Закрыть оба окна</source>
+        <translation>关闭两个窗口</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/tray/paired_window_close.py" line="110" />
+        <source>Только это окно</source>
+        <translation>仅关闭此窗口</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/tray/paired_window_close.py" line="111" />
+        <source>Отмена</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/tray/paired_window_close.py" line="118" />
+        <source>Запомнить выбор (изменить: Настройки трея → При закрытии одного из окон)</source>
+        <translation>记住此选择（可在“托盘设置 → 关闭其中一个窗口时”中更改）</translation>
+    </message>
+</context>
+<context>
+    <name>TaskModeCombo</name>
+    <message>
+        <location filename="../ai_agent/ui/task_mode.py" line="24" />
+        <source>Спрашивать</source>
+        <translation>询问</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/task_mode.py" line="27" />
+        <source>Разрешения для задачи в Screph</source>
+        <translation>Screph 中的任务权限</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/task_mode.py" line="48" />
+        <source>Вы проверяете каждое изменение. Агент может задать вопрос.</source>
+        <translation>每次更改都由你审核。智能体可以提问。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/task_mode.py" line="51" />
+        <source>Агент выполняет разрешённые действия в Screph без вопросов и подтверждений. Если продолжить нельзя, он укажет причину в итоге. Остановить задачу можно в любой момент.</source>
+        <translation>智能体会在 Screph 中执行获准的操作，无需提问或请求确认。若无法继续，智能体将在总结中说明原因。你可以随时停止任务。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/task_mode.py" line="55" />
+        <source>Полный доступ отключён в настройке «Разрешения агента и кодовых задач». Она также определяет доступ встроенного Codex к файлам и командам.</source>
+        <translation>“智能体和编码任务权限”设置中已停用完全访问。该设置还控制内置 Codex 对文件和命令的访问权限。</translation>
+    </message>
+</context>
+<context>
+    <name>_Remark</name>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="162" />
+        <source>Сообщить агенту</source>
+        <translation>告知智能体</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="170" />
+        <source>Кому • {name} · {title}</source>
+        <translation>收件人 • {name} · {title}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="174" />
+        <source>Места в исходных пикселях</source>
+        <translation>原始像素坐标中的位置</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="175" />
+        <source>кадр</source>
+        <translation>帧</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="175" />
+        <source>маска</source>
+        <translation>掩码</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="176" />
+        <source>черновик</source>
+        <translation>草稿</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="176" />
+        <source>оставить</source>
+        <translation>保留</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="177" />
+        <source>исключить</source>
+        <translation>排除</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="187" />
+        <source>На маске {intent} место №{n}.</source>
+        <translation>在掩码上{intent}位置 #{n}。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="189" />
+        <source>Что нужно проверить в этих местах?</source>
+        <translation>需要智能体在这些位置检查什么？</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="190" />
+        <source>Сообщение агенту</source>
+        <translation>发送给智能体的消息</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="195" />
+        <source>Агент получит координаты и ссылку на кадр. Снимок не прикреплён.</source>
+        <translation>智能体将收到坐标和帧链接。未附加快照。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="207" />
+        <location filename="../ai_agent/ui/agent_remarks.py" line="239" />
+        <source>Отмена</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="209" />
+        <source>Отправить</source>
+        <translation>发送</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="229" />
+        <source>Проект изменился. Укажите места заново.</source>
+        <translation>项目已更改。请重新标记位置。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="232" />
+        <source>Закрыть</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_remarks.py" line="234" />
+        <source>Сохраняем сообщение в диалоге…</source>
+        <translation>正在将消息保存到对话中…</translation>
+    </message>
+</context>
+<context>
+    <name>CharacterActionCatalog</name>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="19" />
+        <source>Помахать</source>
+        <translation>挥手</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="20" />
+        <source>Поклониться</source>
+        <translation>鞠躬</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="21" />
+        <source>Отдать честь</source>
+        <translation>敬礼</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="22" />
+        <source>Кивнуть</source>
+        <translation>点头</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="23" />
+        <source>Покачать головой</source>
+        <translation>摇头</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="24" />
+        <source>Объяснить руками</source>
+        <translation>用手势讲解</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="25" />
+        <source>Указать двумя руками</source>
+        <translation>双手指向</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="26" />
+        <source>Представить элемент</source>
+        <translation>展示元素</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="27" />
+        <source>Показать размер элемента</source>
+        <translation>比划元素大小</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="28" />
+        <source>Сопоставить варианты</source>
+        <translation>比较选项</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="29" />
+        <source>Пожать плечами</source>
+        <translation>耸肩</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="30" />
+        <source>Задуматься</source>
+        <translation>思考</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="31" />
+        <source>Ждать, сверяясь с часами</source>
+        <translation>等待时看表</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="32" />
+        <source>Прислушаться</source>
+        <translation>侧耳倾听</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="33" />
+        <source>Осмотреться с лупой</source>
+        <translation>用放大镜四处查看</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="34" />
+        <source>Палец вверх</source>
+        <translation>竖起大拇指</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="35" />
+        <source>Жест победы</source>
+        <translation>做胜利手势</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="36" />
+        <source>Порадоваться</source>
+        <translation>欢呼</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="37" />
+        <source>Отпраздновать успех</source>
+        <translation>庆祝成功</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="38" />
+        <source>Показать затруднение</source>
+        <translation>露出为难的表情</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="39" />
+        <source>Закрыть лицо ладонью</source>
+        <translation>用手捂脸</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="40" />
+        <source>Нервно потирать руки</source>
+        <translation>紧张地搓手</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="41" />
+        <source>Нервно прикурить и вздохнуть</source>
+        <translation>紧张地点烟并叹气</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="42" />
+        <source>Сделать глоток кофе</source>
+        <translation>喝一口咖啡</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="43" />
+        <source>Станцевать</source>
+        <translation>跳舞</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/action_catalog.py" line="44" />
+        <source>Потянуться</source>
+        <translation>伸懒腰</translation>
+    </message>
+</context>
+<context>
+    <name>AnimationStage</name>
+    <message>
+        <location filename="../screph_character/demos/animation_stage.py" line="77" />
+        <source>Что внутри рамки</source>
+        <translation>框内有什么</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stage.py" line="77" />
+        <source>Посмотреть и решить самому</source>
+        <translation>自行查看并决定</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stage.py" line="79" />
+        <source>Сценки у предмета</source>
+        <translation>物体旁的短场景</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stage.py" line="82" />
+        <source>Работа агента</source>
+        <translation>智能体的工作</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stage.py" line="82" />
+        <source>Чтение кадра</source>
+        <translation>读取帧</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stage.py" line="82" />
+        <source>Обводка контура</source>
+        <translation>描绘轮廓</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stage.py" line="83" />
+        <source>Анализ области</source>
+        <translation>区域分析</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stage.py" line="83" />
+        <source>Готовый результат</source>
+        <translation>最终结果</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stage.py" line="85" />
+        <source>Перемещение</source>
+        <translation>移动</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stage.py" line="85" />
+        <source>Перелёт</source>
+        <translation>飞行</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stage.py" line="85" />
+        <source>Прогулка</source>
+        <translation>行走</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stage.py" line="86" />
+        <source>Прыжок</source>
+        <translation>跳跃</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stage.py" line="86" />
+        <source>Перенос через экран</source>
+        <translation>穿过屏幕转移</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stage.py" line="87" />
+        <source>Выключиться и включиться</source>
+        <translation>关机再开机</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stage.py" line="88" />
+        <source>Жесты</source>
+        <translation>手势</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stage.py" line="90" />
+        <source>Спокойствие</source>
+        <translation>平静</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stage.py" line="90" />
+        <source>Радость</source>
+        <translation>喜悦</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stage.py" line="90" />
+        <source>Интерес</source>
+        <translation>兴趣</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stage.py" line="91" />
+        <source>Удивление</source>
+        <translation>惊讶</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stage.py" line="91" />
+        <source>Внимание</source>
+        <translation>专注</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stage.py" line="91" />
+        <source>Сон</source>
+        <translation>睡眠</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stage.py" line="92" />
+        <source>Лицо</source>
+        <translation>表情</translation>
+    </message>
+</context>
+<context>
+    <name>CharacterSkit</name>
+    <message>
+        <location filename="../screph_character/skits/progress.py" line="18" />
+        <source>Подтолкнуть застрявший расчёт</source>
+        <translation>推动卡住的计算</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/skits/juggle_words.py" line="19" />
+        <source>Жонглировать словами с картинки</source>
+        <translation>用图片中的单词玩杂耍</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/skits/fishing.py" line="41" />
+        <source>Порыбачить признаки</source>
+        <translation>钓特征</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/skits/stamp.py" line="18" />
+        <source>Поставить печать «Готово»</source>
+        <translation>盖上“完成”印章</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/skits/stamp.py" line="128" />
+        <source>ГОТОВО</source>
+        <translation>完成</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/skits/tumbleweed.py" line="16" />
+        <source>Ничего не найдено</source>
+        <translation>未找到任何内容</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/skits/rabbit_hole.py" line="18" />
+        <source>Прыгнуть в кроличью нору</source>
+        <translation>跳进兔子洞</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/skits/rabbit_hole.py" line="118" />
+        <source>круг</source>
+        <translation>圆形</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/skits/ski.py" line="18" />
+        <source>Прокатиться по контуру</source>
+        <translation>沿轮廓滑行</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/skits/vacuum.py" line="21" />
+        <source>Пропылесосить шум</source>
+        <translation>吸除噪声</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/skits/photo.py" line="20" />
+        <source>Сфотографировать кадр</source>
+        <translation>给帧拍照</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/skits/photo.py" line="62" />
+        <source>Кадр сохранён</source>
+        <translation>帧已保存</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/skits/letters.py" line="20" />
+        <source>Распознать текст на вкус</source>
+        <translation>用味觉识别文本</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/skits/net.py" line="19" />
+        <source>Поймать убегающую рамку</source>
+        <translation>捕捉逃跑的边界框</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/skits/juggle.py" line="21" />
+        <source>Жонглировать ключевыми точками</source>
+        <translation>用关键点玩杂耍</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/skits/hammer.py" line="15" />
+        <source>Прибить рамку гвоздём</source>
+        <translation>用钉子固定边界框</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/skits/swim.py" line="19" />
+        <source>Искупаться в границах</source>
+        <translation>在边界内游泳</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/skits/tune.py" line="17" />
+        <source>Подобрать значение параметра</source>
+        <translation>调整参数值</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/skits/measure_tape.py" line="19" />
+        <source>Измерить рулеткой</source>
+        <translation>用卷尺测量</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/skits/measure_tape.py" line="96" />
+        <source>{0} px</source>
+        <translation>{0} px</translation>
+    </message>
+</context>
+<context>
+    <name>ResponderMenu</name>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="68" />
+        <source>Подключить по MCP</source>
+        <translation>通过 MCP 接入</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="70" />
+        <source>Другой агент или настройки…</source>
+        <translation>其他智能体或设置…</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="78" />
+        <source>Агент Screph</source>
+        <translation>Screph 智能体</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="84" />
+        <source>Codex внутри Screph</source>
+        <translation>Screph 内置的 Codex</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="114" />
+        <source>Уже подключены</source>
+        <translation>已接入</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="132" />
+        <source>Ищу Claude Code и Codex…</source>
+        <translation>正在查找 Claude Code 和 Codex…</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="133" />
+        <source>Claude Code и Codex на этом компьютере не найдены</source>
+        <translation>在此计算机上未找到 Claude Code 和 Codex</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="145" />
+        <source>Новый чат в приложении</source>
+        <translation>在应用程序中新建聊天</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="146" />
+        <source>Откроется приложение с готовой просьбой подключиться: останется нажать Enter.</source>
+        <translation>将打开应用程序，其中已填好接入请求：只需按 Enter。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="147" />
+        <source>Новый чат в терминале</source>
+        <translation>在终端中新建聊天</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="148" />
+        <source>Откроется окно терминала, чат подключится сам. Настройки программы не меняются.</source>
+        <translation>将打开终端窗口，聊天会自动接入。该程序的设置不会改变。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="156" />
+        <source>Подключались к этому проекту</source>
+        <translation>曾接入此项目</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="156" />
+        <source>Папка этого проекта</source>
+        <translation>此项目的文件夹</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="158" />
+        <source>Другие чаты</source>
+        <translation>其他聊天</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="164" />
+        <source>Читаю список чатов…</source>
+        <translation>正在读取聊天列表…</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="166" />
+        <source>Список чатов прочитать не удалось</source>
+        <translation>无法读取聊天列表</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="168" />
+        <source>Все чаты…</source>
+        <translation>所有聊天…</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="172" />
+        <source>на связи</source>
+        <translation>在线</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="172" />
+        <source>открыт</source>
+        <translation>已打开</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="175" />
+        <source>Без имени</source>
+        <translation>未命名</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="191" />
+        <source>Откроется диалог с этим агентом.</source>
+        <translation>将打开与此智能体的对话。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="193" />
+        <source>Продолжить чат Claude Code можно только в терминале, а он не найден.</source>
+        <translation>Claude Code 聊天只能在终端中继续，但未找到其终端版本。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="195" />
+        <source>Чат открыт в другом окне, поэтому в терминале продолжится его копия со всей перепиской.</source>
+        <translation>该聊天已在另一个窗口中打开，因此将在终端中继续其包含全部消息的副本。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="195" />
+        <source>Чат продолжится в приложении.</source>
+        <translation>聊天将在应用程序中继续。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/responder_choice.py" line="196" />
+        <source>Чат продолжится в терминале.</source>
+        <translation>聊天将在终端中继续。</translation>
+    </message>
+</context>
+<context>
+    <name>SupportDetails</name>
+    <message>
+        <location filename="../ai_agent/ui/support_details.py" line="33" />
+        <source>Этот экземпляр: {details}</source>
+        <translation>此实例：{details}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/support_details.py" line="41" />
+        <location filename="../ai_agent/ui/support_details.py" line="42" />
+        <source>Сведения для поддержки</source>
+        <translation>供技术支持使用的信息</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/support_details.py" line="43" />
+        <source>Нет записей.</source>
+        <translation>暂无记录。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/support_details.py" line="44" />
+        <source>Все проекты</source>
+        <translation>所有项目</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/support_details.py" line="45" />
+        <source>Показать сведения по всем проектам без переключения чата.</source>
+        <translation>显示所有项目的信息，无需切换聊天。</translation>
+    </message>
+</context>
+<context>
+    <name>CVSettingsCard</name>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/widgets/cv_settings_overlay.py" line="185" />
+        <source>Цепочка обработки</source>
+        <translation>处理链</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/widgets/cv_settings_overlay.py" line="187" />
+        <source>Граф обработки</source>
+        <translation>处理图</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/widgets/cv_settings_overlay.py" line="246" />
+        <source>Агент: {before} → {after}</source>
+        <translation>智能体：{before} → {after}</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/cv_settings_card.py" line="198" />
+        <source>{step}: шаг выключен</source>
+        <translation>{step}：步骤已关闭</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/cv_settings_card.py" line="267" />
+        <source>Настраивается только в CV-панели</source>
+        <translation>只能在计算机视觉面板中设置</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/cv_settings_card.py" line="268" />
+        <source>Нет параметров</source>
+        <translation>无参数</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/cv_settings_card.py" line="364" />
+        <source>Свернуть или развернуть настройки</source>
+        <translation>折叠或展开设置</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/cv_settings_card.py" line="365" />
+        <source>Рассчитать</source>
+        <translation>计算</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/cv_settings_card.py" line="366" />
+        <source>Открыть в CV-панели</source>
+        <translation>在计算机视觉面板中打开</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/cv_settings_card.py" line="367" />
+        <source>Скрыть настройки этой области</source>
+        <translation>隐藏此区域的设置</translation>
+    </message>
+</context>
+<context>
+    <name>AgentRegionReview</name>
+    <message>
+        <location filename="../ai_agent/ui/agent_region_review.py" line="196" />
+        <source>Проверено: {count}</source>
+        <translation>已检查：{count}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_region_review.py" line="206" />
+        <source>Показать это на кадре не удалось. Нажмите «Дальше».</source>
+        <translation>无法在帧上显示此内容。请点击“下一个”。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_region_review.py" line="246" />
+        <source>Объект удалён</source>
+        <translation>对象已删除</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_region_review.py" line="247" />
+        <source>Осталось проверить: {count}</source>
+        <translation>剩余待检查：{count}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_region_review.py" line="261" />
+        <source>проверено</source>
+        <translation>已检查</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_region_review.py" line="262" />
+        <source>создано</source>
+        <translation>已创建</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_region_review.py" line="262" />
+        <source>изменены границы</source>
+        <translation>边界已更改</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_region_review.py" line="263" />
+        <source>изменено описание</source>
+        <translation>描述已更改</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_region_review.py" line="263" />
+        <source>изменено содержание признака</source>
+        <translation>特征内容已更改</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_region_review.py" line="272" />
+        <source>убрана обработка</source>
+        <translation>处理已移除</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_region_review.py" line="273" />
+        <source>изменена обработка: {title}</source>
+        <translation>处理已更改：{title}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_region_review.py" line="279" />
+        <source>изменена обработка</source>
+        <translation>处理已更改</translation>
+    </message>
+</context>
+<context>
+    <name>ChangeAuthor</name>
+    <message>
+        <location filename="../screen_selector/selector/application/change_author.py" line="38" />
+        <source>вы</source>
+        <translation>您</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/change_author.py" line="40" />
+        <source>автоматически</source>
+        <translation>自动</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/change_author.py" line="43" />
+        <source>агент</source>
+        <translation>智能体</translation>
+    </message>
+</context>
+<context>
+    <name>ChatSettingsButton</name>
+    <message>
+        <location filename="../ui_common/agent_chat/controls.py" line="144" />
+        <source>Настройки агентов</source>
+        <translation>智能体设置</translation>
+    </message>
+    <message>
+        <location filename="../ui_common/agent_chat/controls.py" line="145" />
+        <source>Агент Screph, подключение по MCP, модели и доступ</source>
+        <translation>Screph 智能体、MCP 接入、模型和访问权限</translation>
+    </message>
+</context>
+<context>
+    <name>ReviewBar</name>
+    <message>
+        <location filename="../ai_agent/ui/agent_region_review.py" line="82" />
+        <source>Верно</source>
+        <translation>正确</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_region_review.py" line="83" />
+        <source>Всё верно, показать следующее (Enter)</source>
+        <translation>全部正确，显示下一个 (Enter)</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_region_review.py" line="84" />
+        <source>Не так…</source>
+        <translation>不对…</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_region_review.py" line="85" />
+        <source>Написать об этом агенту (N)</source>
+        <translation>就此给智能体发消息 (N)</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_region_review.py" line="86" />
+        <source>Весь кадр верно</source>
+        <translation>整个帧都正确</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_region_review.py" line="87" />
+        <source>Принять всё, что агент сделал на этом кадре</source>
+        <translation>接受智能体在此帧上完成的全部内容</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_region_review.py" line="88" />
+        <source>Дальше</source>
+        <translation>下一个</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_region_review.py" line="89" />
+        <source>Оставить непроверенным и показать следующее (Page Down)</source>
+        <translation>保留为未检查并显示下一个 (Page Down)</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_region_review.py" line="90" />
+        <source>Закончить проверку (Esc). Непроверенное останется отмеченным в проекте</source>
+        <translation>结束检查 (Esc)。未检查的内容会在项目中保留标记</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/agent_region_review.py" line="91" />
+        <source>Закончить проверку</source>
+        <translation>结束检查</translation>
+    </message>
+</context>
+<context>
+    <name>CompanionSettings</name>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="134" />
+        <source>Скреп и работа агента</source>
+        <translation>Skrep 与智能体的工作</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="135" />
+        <source>Показывать Скрепа</source>
+        <translation>显示 Skrep</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="136" />
+        <source>На холсте</source>
+        <translation>画布上</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="137" />
+        <source>Другой кадр</source>
+        <translation>其他帧</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="138" />
+        <source>Разговор</source>
+        <translation>交谈</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="139" />
+        <source>Подлетать к месту правки</source>
+        <translation>飞到编辑位置</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="140" />
+        <source>Приближать правку и возвращать общий вид</source>
+        <translation>放大编辑处，然后恢复整体视图</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="141" />
+        <source>Обводить контуры лазером</source>
+        <translation>用激光描绘轮廓</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="142" />
+        <source>Светить прожектором и подсвечивать результаты</source>
+        <translation>用聚光灯照亮并突出显示结果</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="143" />
+        <source>Показывать рукой и отвечать жестами</source>
+        <translation>用手指示并以手势回应</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="144" />
+        <source>Менять позу и место в ожидании</source>
+        <translation>等待时改变姿势和位置</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="145" />
+        <source>Показывать кадр агента внизу слева</source>
+        <translation>在左下角显示智能体的帧</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="146" />
+        <source>Сворачивать миниатюру в значок</source>
+        <translation>将缩略图折叠为图标</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="147" />
+        <source>Приближать мелкие правки внутри миниатюры</source>
+        <translation>在缩略图内放大细小编辑</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="148" />
+        <source>Показывать координаты под указателем</source>
+        <translation>显示指针处的坐标</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="149" />
+        <source>Подлетать к монитору и работать рядом</source>
+        <translation>飞到监视画面旁并在一旁工作</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="150" />
+        <source>Размер</source>
+        <translation>大小</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="151" />
+        <source>Компактный</source>
+        <translation>紧凑</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="152" />
+        <source>Обычный</source>
+        <translation>标准</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="153" />
+        <source>Крупный</source>
+        <translation>大</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="155" />
+        <source>Щелчок по миниатюре меняет кадры местами. Повторный щелчок возвращает ваш кадр. Это работает и без Скрепа.</source>
+        <translation>单击缩略图可交换两个帧，再次单击可还原您的帧。未启用 Skrep 时同样有效。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="156" />
+        <source>Начинать диктовку по щелчку на Скрепе</source>
+        <translation>单击 Skrep 时开始听写</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="157" />
+        <source>Читать ответы вслух</source>
+        <translation>朗读回复</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="158" />
+        <source>Показывать последний ответ</source>
+        <translation>显示最近的回复</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/companion_settings.py" line="159" />
+        <source>По умолчанию</source>
+        <translation>默认</translation>
+    </message>
+</context>
+<context>
+    <name>DecisionPanel</name>
+    <message>
+        <location filename="../ai_agent/ui/decision_panel.py" line="97" />
+        <source>Напишите, что не так, и отправьте. Предложение будет отклонено вместе с этим сообщением.</source>
+        <translation>请写明哪里不对并发送。该建议会随此消息一起被拒绝。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/decision_panel.py" line="98" />
+        <source>Отмена</source>
+        <translation>取消</translation>
+    </message>
+</context>
+<context>
+    <name>EmbeddedCanvas</name>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/embedded/widget.py" line="132" />
+        <source>Кадр проекта</source>
+        <translation>项目帧</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/embedded/widget.py" line="184" />
+        <source>Предыдущий кадр</source>
+        <translation>上一帧</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/embedded/widget.py" line="185" />
+        <source>Следующий кадр</source>
+        <translation>下一帧</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/embedded/widget.py" line="405" />
+        <source>Удалить нельзя: объект заблокирован.</source>
+        <translation>无法删除：对象已锁定。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/embedded/widget.py" line="187" />
+        <source>Показать все элементы кадра</source>
+        <translation>显示该帧的所有元素</translation>
+    </message>
+</context>
+<context>
+    <name>ProcessingSettings</name>
+    <message>
+        <location filename="../screen_selector/cv/panel/processing_settings.py" line="228" />
+        <source>Граф, узлов: {count}</source>
+        <translation>处理图，节点数：{count}</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/processing_settings.py" line="234" />
+        <source>да</source>
+        <translation>是</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/cv/panel/processing_settings.py" line="235" />
+        <source>нет</source>
+        <translation>否</translation>
+    </message>
+</context>
+<context>
+    <name>AgentMonitor</name>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="300" />
+        <source>Ваш кадр {number}</source>
+        <translation>您的帧 {number}</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="301" />
+        <source>Ваш кадр {number} · Агент здесь</source>
+        <translation>您的帧 {number} · 智能体在此</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="302" />
+        <source>Ваш кадр {number} · Вернуть</source>
+        <translation>您的帧 {number} · 还原</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="305" />
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="509" />
+        <source>Вернуть свой кадр на холст</source>
+        <translation>将您的帧还原到画布</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="306" />
+        <source>Агент · кадр {number}</source>
+        <translation>智能体 · 帧 {number}</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="309" />
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="510" />
+        <source>Поменять кадры местами</source>
+        <translation>交换两个帧</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="309" />
+        <source>Свернуть миниатюру</source>
+        <translation>折叠缩略图</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="311" />
+        <source>Развернуть миниатюру</source>
+        <translation>展开缩略图</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="320" />
+        <source>Предложено {count}</source>
+        <translation>建议：{count}</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="322" />
+        <source>Добавлено {count}</source>
+        <translation>已添加：{count}</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="323" />
+        <source>Изменено {count}</source>
+        <translation>已更改：{count}</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="326" />
+        <source>Найдено {count}</source>
+        <translation>已找到：{count}</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="328" />
+        <source>Изображение передано</source>
+        <translation>图像已传送</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="329" />
+        <source>Только данные</source>
+        <translation>仅数据</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="333" />
+        <source>В работе</source>
+        <translation>进行中</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="333" />
+        <source>Агент · {number}</source>
+        <translation>智能体 · {number}</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="495" />
+        <source>Для обмена откройте исходный кадр таймлайна на холсте.</source>
+        <translation>要交换，请在画布上打开时间轴的原始帧。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="513" />
+        <source>Подробности шага…</source>
+        <translation>步骤详情…</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="515" />
+        <source>Повторить анимацию</source>
+        <translation>重新播放动画</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="520" />
+        <source>Показать весь кадр</source>
+        <translation>显示整个帧</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="522" />
+        <source>Приблизить правку</source>
+        <translation>放大编辑处</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="523" />
+        <source>Настройки Скрепа…</source>
+        <translation>Skrep 设置…</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="619" />
+        <source>Нет снимка</source>
+        <translation>没有快照</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/agent_monitor.py" line="620" />
+        <source>Загрузка…</source>
+        <translation>正在加载…</translation>
+    </message>
+</context>
+<context>
+    <name>AnimationStand</name>
+    <message>
+        <location filename="../screph_character/demos/animation_stand.py" line="51" />
+        <source>Анимации Скрепа</source>
+        <translation>Skrep 动画</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stand.py" line="71" />
+        <source>Анимации</source>
+        <translation>动画</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stand.py" line="81" />
+        <source>Остановить или продолжить</source>
+        <translation>暂停或继续</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stand.py" line="86" />
+        <source>Перемотать сценку или жест</source>
+        <translation>调整场景或手势的播放位置</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stand.py" line="101" />
+        <source>Подряд</source>
+        <translation>连续播放</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stand.py" line="102" />
+        <source>Показывать анимации раздела по очереди</source>
+        <translation>依次播放该分区的动画</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stand.py" line="103" />
+        <source>Поверх окон</source>
+        <translation>窗口置顶</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stand.py" line="107" />
+        <source>Картинка. Рамку для сценки можно обвести мышью прямо на ней</source>
+        <translation>图片。可直接用鼠标在图片上框选场景区域</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stand.py" line="109" />
+        <source>Скорость</source>
+        <translation>速度</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stand.py" line="110" />
+        <source>Рост</source>
+        <translation>身高</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stand.py" line="179" />
+        <source>{0} — код загружен{1}</source>
+        <translation>{0} — 代码已加载{1}</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stand.py" line="183" />
+        <source>Ошибка: {0}</source>
+        <translation>错误：{0}</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stand.py" line="184" />
+        <source>Пока играет последний рабочий вариант.</source>
+        <translation>目前播放的是上一个可用版本。</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stand.py" line="185" />
+        <source>Анимация остановлена и запустится снова после исправления кода.</source>
+        <translation>动画已停止，修复代码后会重新启动。</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stand.py" line="256" />
+        <source>Открыть свою…</source>
+        <translation>打开自己的图片…</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stand.py" line="263" />
+        <source>Картинка для анимаций</source>
+        <translation>动画所用图片</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stand.py" line="264" />
+        <source>Изображения</source>
+        <translation>图像</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stand.py" line="283" />
+        <source>Читаю текст на картинке…</source>
+        <translation>正在读取图片中的文本…</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stand.py" line="295" />
+        <source>Текст не распознан: компонент распознавания не установлен или не ответил.</source>
+        <translation>未识别到文本：识别组件未安装或没有响应。</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_stand.py" line="298" />
+        <source>Прочитано строк: {0}</source>
+        <translation>已读取行数：{0}</translation>
+    </message>
+</context>
+<context>
+    <name>EmbeddedFrames</name>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/embedded/frames.py" line="117" />
+        <source>Откройте это изображение на Canvas, чтобы увидеть его здесь.</source>
+        <translation>请在 Canvas 上打开此图像，以便在此处查看。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/embedded/frames.py" line="134" />
+        <source>Этого кадра нет на таймлайне открытого проекта.</source>
+        <translation>此帧不在已打开项目的时间轴上。</translation>
+    </message>
+</context>
+<context>
+    <name>AnimationPictures</name>
+    <message>
+        <location filename="../screph_character/demos/animation_pictures.py" line="76" />
+        <source>Помидоры: предметы и цвет</source>
+        <translation>西红柿：物体和颜色</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_pictures.py" line="78" />
+        <source>Монеты: круги и подсчёт</source>
+        <translation>硬币：圆形和计数</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_pictures.py" line="80" />
+        <source>Документ: распознавание текста</source>
+        <translation>文档：文本识别</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_pictures.py" line="82" />
+        <source>Озеро: рябь на воде</source>
+        <translation>湖面：水波</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_pictures.py" line="84" />
+        <source>Горы: линии и контуры</source>
+        <translation>山峦：线条和轮廓</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_pictures.py" line="86" />
+        <source>Интерфейс: кнопки и подписи</source>
+        <translation>界面：按钮和标签</translation>
+    </message>
+    <message>
+        <location filename="../screph_character/demos/animation_pictures.py" line="88" />
+        <source>Пустой лист: искать нечего</source>
+        <translation>空白页：没有可查找的内容</translation>
+    </message>
+</context>
+<context>
+    <name>ModelAccessWatch</name>
+    <message>
+        <location filename="../ai_agent/ui/model_access_watch.py" line="62" />
+        <source>Войдите в ChatGPT либо добавьте ключ API или локальную модель и смените исполнителя под полем.</source>
+        <translation>请登录 ChatGPT，或添加 API 密钥或本地模型，并在输入框下方更换执行方式。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/model_access_watch.py" line="62" />
+        <source>Добавьте ключ API, подключите поставщика или локальную модель.</source>
+        <translation>请添加 API 密钥，或连接提供商或本地模型。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/model_access_watch.py" line="63" />
+        <source>Агент Screph недоступен.</source>
+        <translation>Screph 智能体不可用。</translation>
+    </message>
+</context>
+<context>
+    <name>CanvasQuickCommands</name>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/interaction/quick_commands.py" line="36" />
+        <source>Выбор, перемещение и создание</source>
+        <translation>选择、移动和创建</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/interaction/quick_commands.py" line="37" />
+        <source>Нарисовать рамку</source>
+        <translation>绘制边界框</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/interaction/quick_commands.py" line="38" />
+        <source>Нарисовать признак</source>
+        <translation>绘制特征</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/interaction/quick_commands.py" line="39" />
+        <source>Нарисовать многоугольник</source>
+        <translation>绘制多边形</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/interaction/quick_commands.py" line="40" />
+        <source>Связать объекты</source>
+        <translation>关联对象</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/interaction/quick_commands.py" line="41" />
+        <source>Рука: двигать изображение</source>
+        <translation>手形工具：移动图像</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/interaction/quick_commands.py" line="42" />
+        <source>Показать кадр целиком</source>
+        <translation>显示整个帧</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/interaction/quick_commands.py" line="43" />
+        <source>Отменить</source>
+        <translation>撤销</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/ui/canvas/interaction/quick_commands.py" line="44" />
+        <source>Повторить</source>
+        <translation>重做</translation>
+    </message>
+</context>
+<context>
+    <name>ChatConnector</name>
+    <message>
+        <location filename="../ai_agent/ui/chat_connector.py" line="199" />
+        <source>Открываю чат {program}…</source>
+        <translation>正在打开 {program} 聊天…</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/chat_connector.py" line="250" />
+        <source>Доступ агентов к Screph выключен</source>
+        <translation>智能体对 Screph 的访问已关闭</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/chat_connector.py" line="252" />
+        <source>Подключённым агентам закрыт доступ к проекту и программе. Открыть его? Закрыть доступ снова можно в настройках агентов.</source>
+        <translation>接入的智能体无权访问项目和程序。要允许访问吗？之后可在智能体设置中再次关闭访问。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/chat_connector.py" line="252" />
+        <source>Открыть доступ и чат</source>
+        <translation>允许访问并打开聊天</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/chat_connector.py" line="257" />
+        <source>В настройках {program} записан другой экземпляр Screph. Заменить его этим?</source>
+        <translation>{program} 的设置中记录的是另一个 Screph 实例。要替换为此实例吗？</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/chat_connector.py" line="259" />
+        <source>Приложение {program} узнаёт о Screph из своих настроек. Добавить туда сервер «screph»? Остальные настройки не изменятся.</source>
+        <translation>应用程序 {program} 通过自身设置识别 Screph。要在其中添加“screph”服务器吗？其他设置不会改变。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/chat_connector.py" line="263" />
+        <source>Codex не будет спрашивать разрешения на инструменты Screph: изменения проекта показывает сама Screph.</source>
+        <translation>Codex 不会询问 Screph 工具的使用权限：项目更改由 Screph 自行显示。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/chat_connector.py" line="263" />
+        <source>Заменить и открыть</source>
+        <translation>替换并打开</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/chat_connector.py" line="263" />
+        <source>Добавить и открыть</source>
+        <translation>添加并打开</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/chat_connector.py" line="265" />
+        <location filename="../ai_agent/ui/chat_connector.py" line="285" />
+        <source>Подключение {program}</source>
+        <translation>连接 {program}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/chat_connector.py" line="271" />
+        <source>Открыть в терминале</source>
+        <translation>在终端中打开</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/chat_connector.py" line="276" />
+        <source>{program} на этом компьютере не найден.</source>
+        <translation>在此计算机上未找到 {program}。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/chat_connector.py" line="277" />
+        <source>В папке Screph нет файлов подключения. Установите Screph заново.</source>
+        <translation>Screph 文件夹中没有连接文件。请重新安装 Screph。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/chat_connector.py" line="279" />
+        <source>Screph не нашла Python, который запускает подключение. Выберите его в настройках, в разделе «Компоненты и среды».</source>
+        <translation>Screph 未找到用于运行连接的 Python。请在设置的“组件和环境”部分选择。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/chat_connector.py" line="280" />
+        <source>Настройки {program} изменить не удалось, Screph их не тронула.</source>
+        <translation>无法更改 {program} 的设置，Screph 未对其做任何改动。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/chat_connector.py" line="281" />
+        <source>Чат {program} не открылся.</source>
+        <translation>{program} 聊天未能打开。</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/chat_connector.py" line="284" />
+        <source>Другие способы…</source>
+        <translation>其他方式…</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/chat_connector.py" line="295" />
+        <source>Закрыть</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/chat_connector.py" line="295" />
+        <source>Отмена</source>
+        <translation>取消</translation>
+    </message>
+</context>
+<context>
+    <name>ChangedObjects</name>
+    <message>
+        <location filename="../ai_agent/ui/changed_objects.py" line="60" />
+        <location filename="../ai_agent/ui/changed_objects.py" line="68" />
+        <source>Изменено: {objects}</source>
+        <translation>已更改：{objects}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/changed_objects.py" line="62" />
+        <source>рамок — {count}</source>
+        <translation>边界框：{count}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/changed_objects.py" line="62" />
+        <source>областей — {count}</source>
+        <translation>区域：{count}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/changed_objects.py" line="63" />
+        <source>признаков — {count}</source>
+        <translation>特征：{count}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/changed_objects.py" line="63" />
+        <source>связей — {count}</source>
+        <translation>关系：{count}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/changed_objects.py" line="64" />
+        <source>групп — {count}</source>
+        <translation>组：{count}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/changed_objects.py" line="64" />
+        <source>удалено — {count}</source>
+        <translation>已删除：{count}</translation>
+    </message>
+    <message>
+        <location filename="../ai_agent/ui/changed_objects.py" line="67" />
+        <source>ещё {count}</source>
+        <translation>另有 {count} 个</translation>
+    </message>
+</context>
+<context>
+    <name>ChatSubmitButton</name>
+    <message>
+        <location filename="../ui_common/agent_chat/composer.py" line="109" />
+        <source>Остановить</source>
+        <translation>停止</translation>
+    </message>
+    <message>
+        <location filename="../ui_common/agent_chat/composer.py" line="110" />
+        <source>Отправить</source>
+        <translation>发送</translation>
     </message>
 </context>
 </TS>

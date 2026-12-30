@@ -9,6 +9,8 @@ from ui_common.agent_chat.controls import ChatChoiceCombo, ChatOptionsMenu
 from ui_common.combobox import set_combo_item_enabled
 from ui_common.icons import themed_icon
 
+from .responder_choice import ResponderChoice
+
 
 class ConversationControls(QObject):
     backend_selected = Signal(str)
@@ -18,7 +20,7 @@ class ConversationControls(QObject):
     def __init__(self, settings_manager, parent):
         super().__init__(parent)
         self.settings_manager = settings_manager
-        self.backend = ChatChoiceCombo(parent)
+        self.backend = ResponderChoice(parent)
         self.model = ChatChoiceCombo(parent, compact_model=True)
         self.options_menu = ChatOptionsMenu(parent)
         self._native = False
@@ -46,12 +48,10 @@ class ConversationControls(QObject):
 
     def retranslate_ui(self):
         self.options_menu.setTitle(self.tr("Подключение и поставщик"))
-        self.backend.setAccessibleName(self.tr("Исполнитель агента"))
-        self.backend.setToolTip(
-            self.tr(
-                "Смена исполнителя агента создаёт новый диалог; предыдущий остаётся в истории."
-            )
-        )
+        self.backend.setAccessibleName(self.tr("Кто отвечает"))
+        self.backend.setToolTip(self.tr(
+            "Кто отвечает: агент Screph или чат Claude Code и Codex, который можно подключить по MCP. "
+            "Для другого исполнителя начинается новый диалог, прежний остаётся в истории."))
         self.backend.setItemData(self.backend.findData("openhands"), self.tr(
             "OpenHands: API и локальные модели, история диалога и шаги плана. Другое подключение открывается в новом диалоге. Отмена ожидает завершения текущего запроса к модели."
         ), Qt.ItemDataRole.ToolTipRole)
@@ -118,6 +118,8 @@ class ConversationControls(QObject):
         self._refused = refused
         self.model.setEnabled(self.backend.isEnabled() and not refused)
         del blockers
+        for choice in (self.backend, self.model):  # the row has not heard of the new texts either
+            choice.updateGeometry()
 
     def _provider_changed(self):
         current = self.model.currentData()

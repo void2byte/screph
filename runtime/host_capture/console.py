@@ -139,7 +139,7 @@ def main():
             worker(pipe)
     else:
         with ExitStack() as stack:
-            serve_exchange(relay(stack, args), image_sender=True)
+            serve_exchange(relay(stack, args))
 
 
 if __name__ == "__main__":

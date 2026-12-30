@@ -10,22 +10,24 @@ from ai_agent.adapters.cv import CVAgentAdapter
 from ai_agent.adapters.cv_modes import generic, ground_robotics, industrial, uav
 from ai_agent.contracts import ActionRequest, ActionSpec, ActionStatus
 from screen_selector.cv.agent_contracts import CVModeAgentOutcome
+from screen_selector.cv.panel import gui_automation_workspace as workspace
 
 KIND = "cv.gui_automation.prepare_markup_promotion_patch"
 SPEC = ActionSpec(
     kind=KIND, competence="cv", title="Prepare promotion", permission_required=True
 )
 DRAFT = {"schema_version": "cv-mode-markup-promotion.v1", "element_id": "save_button"}
+REVISION = "sha256:" + "0" * 64
 
 
 def adapter_for(panel, *, apply_status="applied", preview_status="preview"):
     provider = SimpleNamespace(
-        command_snapshot=lambda _: {"context_revision": "sha256:" + "0" * 64},
+        command_snapshot=lambda _: {"context_revision": REVISION},
         preview=lambda _: CVModeAgentOutcome(
-            preview_status, {"promotion_patch": deepcopy(DRAFT)}
+            preview_status, {"promotion_patch": deepcopy(DRAFT), "context_revision": REVISION}
         ),
         apply=lambda _: CVModeAgentOutcome(
-            apply_status, {"promotion_patch": deepcopy(DRAFT)}
+            apply_status, {"promotion_patch": deepcopy(DRAFT), "context_revision": REVISION}
         ),
     )
     return CVAgentAdapter(
@@ -65,26 +67,25 @@ def test_provider_cannot_substitute_preview_and_apply(operation, returned, code)
     assert "revert_token" not in result.output_payload
 
 
-@pytest.mark.parametrize(
-    "write_mode", ["copy", "ignore", "change_argument", "change_on_refresh"]
-)
+@pytest.mark.parametrize("write_mode", ["copy", "ignore", "change_argument", "change_on_refresh"])
 def test_applied_draft_matches_owner_state_after_refresh(write_mode, monkeypatch):
     panel = SimpleNamespace(gui_automation_cv_markup_promotion_patch=None)
+    write = workspace._write_promotion_state
 
-    def store(draft):
-        if write_mode == "ignore":
+    def store(panel, state):
+        if state["patch"] and write_mode == "ignore":
             return
-        if write_mode == "change_argument":
-            draft["element_id"] = "other"
-        panel.gui_automation_cv_markup_promotion_patch = deepcopy(draft)
+        if state["patch"] and write_mode == "change_argument":
+            state = deepcopy(state)
+            state["patch"]["element_id"] = "other"
+        write(panel, state)
 
-    panel.set_gui_automation_markup_promotion_patch = store
-    if write_mode == "change_on_refresh":
-        monkeypatch.setattr(
-            generic,
-            "_refresh_generic_mode_workspace",
-            lambda *a: store({"element_id": "other"}),
-        )
+    def refresh(panel):
+        if write_mode == "change_on_refresh" and panel.gui_automation_cv_markup_promotion_patch:
+            panel.gui_automation_cv_markup_promotion_patch["element_id"] = "other"
+
+    monkeypatch.setattr(workspace, "_write_promotion_state", store)
+    monkeypatch.setattr(workspace, "refresh_gui_automation_cv_workspace", refresh)
     adapter = adapter_for(panel)
     request = ActionRequest(kind=KIND, confirmed=True)
     preview = adapter.preview(request, SPEC)
@@ -98,6 +99,8 @@ def test_applied_draft_matches_owner_state_after_refresh(write_mode, monkeypatch
         assert result.error_code == "agent.cv.mode_draft_postcondition_failed"
         assert result.output_payload["verification"]["reason"] == "owner_state_mismatch"
         assert "revert_token" not in result.output_payload
+        assert panel.gui_automation_cv_markup_promotion_patch is None
+        assert panel.gui_automation_cv_markup_promotion_patch_outcome is None
 
 
 def test_provider_cannot_change_the_approved_draft_before_owner_write():
@@ -111,6 +114,97 @@ def test_provider_cannot_change_the_approved_draft_before_owner_write():
     assert result.status is ActionStatus.BLOCKED
     assert result.error_code == "agent.cv.mode_proposal_changed"
     assert not hasattr(panel, "gui_automation_cv_markup_promotion_patch")
+
+
+def test_gui_promotion_uses_installed_commands_only_for_explicit_canvas_apply(qapp, monkeypatch):
+    from PySide6.QtWidgets import QVBoxLayout, QWidget
+    from tests.test_mode_promotion_freshness import _panel
+
+    panel = _panel("gui_automation")
+    host = QWidget()
+    monkeypatch.setattr(workspace, "_gui_automation_surface_enabled", lambda _: True)
+    workspace.install_gui_automation_cv_workspace(panel, QVBoxLayout(host))
+    adapter = CVAgentAdapter(panel)
+    request = ActionRequest(kind=KIND, confirmed=True, input_payload={"target_ref": "save_button"})
+
+    def prepare():
+        preview = adapter.preview(request, SPEC)
+        assert preview.status is ActionStatus.PREVIEW
+        result = adapter.apply(replace(request, preview_token=preview.preview_token), SPEC)
+        assert result.status is ActionStatus.APPLIED
+        assert panel.gui_automation_cv_markup_promotion_patch == preview.preview_payload["promotion_patch"]
+        assert not panel.canvas_controller.elements_cache
+        return result.output_payload["revert_token"]
+
+    token = prepare()
+    assert adapter.revert(token).status is ActionStatus.APPLIED
+    assert panel.gui_automation_cv_markup_promotion_patch is None
+    assert panel.gui_automation_cv_markup_promotion_patch_outcome is None
+    token = prepare()
+    assert panel.apply_gui_automation_markup_promotion_patch()["applied"]
+    assert list(panel.canvas_controller.elements_cache) == ["save_button"]
+    with pytest.raises(ValueError, match="required"):
+        panel.apply_gui_automation_markup_promotion_patch()
+    assert adapter.revert(token).status is ActionStatus.BLOCKED
+    host.close()
+
+
+def test_gui_promotion_stale_revision_and_revert_preserve_newer_draft():
+    panel = SimpleNamespace()
+    adapter = adapter_for(panel)
+    request = ActionRequest(kind=KIND, confirmed=True)
+
+    def preview():
+        return replace(request, preview_token=adapter.preview(request, SPEC).preview_token)
+
+    stale = preview()
+    first = adapter.apply(preview(), SPEC)
+    assert first.status is ActionStatus.APPLIED
+    assert adapter.apply(stale, SPEC).status is ActionStatus.BLOCKED
+    second = adapter.apply(preview(), SPEC)
+    assert second.status is ActionStatus.APPLIED
+    assert adapter.revert(first.output_payload["revert_token"]).status is ActionStatus.BLOCKED
+    assert adapter.revert(second.output_payload["revert_token"]).status is ActionStatus.APPLIED
+    assert panel.gui_automation_cv_markup_promotion_patch == DRAFT
+    stale = preview()
+    panel.gui_automation_cv_session_id = "other"
+    assert adapter.apply(stale, SPEC).status is ActionStatus.BLOCKED
+    assert panel.gui_automation_cv_markup_promotion_patch == DRAFT
+
+
+def test_gui_promotion_rejects_unapproved_provider_revision():
+    panel = SimpleNamespace()
+    adapter = adapter_for(panel)
+    request = ActionRequest(kind=KIND, confirmed=True)
+    preview = adapter.preview(request, SPEC)
+    provider = adapter.mode_actions.provider_registry.require("gui_automation")
+    provider.apply = lambda _: CVModeAgentOutcome(
+        "applied", {"promotion_patch": DRAFT, "context_revision": "sha256:" + "1" * 64},
+    )
+    result = adapter.apply(replace(request, preview_token=preview.preview_token), SPEC)
+    assert result.status is ActionStatus.BLOCKED
+    assert not hasattr(panel, "gui_automation_cv_markup_promotion_patch")
+
+
+def test_gui_promotion_revert_rolls_back_partial_clear(monkeypatch):
+    panel = SimpleNamespace()
+    adapter = adapter_for(panel)
+    request = ActionRequest(kind=KIND, confirmed=True)
+    preview = adapter.preview(request, SPEC)
+    result = adapter.apply(replace(request, preview_token=preview.preview_token), SPEC)
+    token = result.output_payload["revert_token"]
+    write = workspace._write_promotion_state
+
+    def partial_clear(panel, state):
+        if state["patch"] is None:
+            panel.gui_automation_cv_markup_promotion_patch = None
+            return
+        write(panel, state)
+
+    monkeypatch.setattr(workspace, "_write_promotion_state", partial_clear)
+    reverted = adapter.revert(token)
+    assert reverted.error_code == "agent.cv.mode_draft_postcondition_failed"
+    assert workspace.gui_automation_cv_promotion_draft_state(panel) == token["applied_owner_state"]
 
 
 def _target_patch(kind):
@@ -129,7 +223,8 @@ def _apply_target_pair(approved, fresh):
     adapter = adapter_for(panel)
     provider = adapter.mode_actions.provider_registry.require("gui_automation")
     provider.preview = lambda _: CVModeAgentOutcome("preview", {"promotion_patch": deepcopy(approved)})
-    provider.apply = lambda _: CVModeAgentOutcome("applied", {"promotion_patch": deepcopy(fresh)})
+    provider.apply = lambda _: CVModeAgentOutcome("applied", {"promotion_patch": deepcopy(fresh),
+                                                             "context_revision": REVISION})
     request = ActionRequest(kind=KIND, confirmed=True)
     preview = adapter.preview(request, SPEC)
     assert preview.status is ActionStatus.PREVIEW
@@ -206,7 +301,7 @@ def test_revert_to_empty_plan_checks_that_owner_cleared_it(mode):
     assert result.error_code == "agent.cv.mode_draft_postcondition_failed"
 
 
-@pytest.mark.parametrize("mode", ["industrial", "uav", "gui_automation"])
+@pytest.mark.parametrize("mode", ["industrial", "uav"])
 def test_revert_to_empty_auxiliary_draft_checks_owner_state(mode):
     panel = SimpleNamespace(
         **{

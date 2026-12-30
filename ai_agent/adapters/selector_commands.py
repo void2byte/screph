@@ -123,6 +123,9 @@ class SelectorCommandsAgentAdapter:
     def require_turn_revision(self, revision):
         self.commands.require_turn_revision(revision)
 
+    def require_turn_frame(self, revision):
+        self.commands.require_turn_frame(revision)
+
     def preview_after_first_save(self, token, revision, path):
         return self.commands.preview_after_first_save(token, revision, path)
 
@@ -206,6 +209,7 @@ def element_command_error_message(error: ElementCommandError) -> str:
         "owner_rejected": QCoreApplication.translate("AgentSelectorCommands", "Selector отклонил изменение. Проверьте состояние рамок."),
         "hierarchy_failed": QCoreApplication.translate("AgentSelectorCommands", "Не удалось связать ячейки сетки. Изменение отменено."),
         "turn_stale": QCoreApplication.translate("AgentSelectorCommands", "Проект изменился во время подготовки ответа. Отправьте запрос заново."),
+        "frame_changed": QCoreApplication.translate("AgentSelectorCommands", "На Canvas открыт другой кадр, а это действие работает с пикселями исходного. Вернитесь к нему и повторите."),
         "unsupported_operation": QCoreApplication.translate("AgentSelectorCommands", "Это действие с рамками не поддерживается."),
         "empty_query": QCoreApplication.translate("AgentSelectorCommands", "По заданным условиям рамки не найдены."),
         "history_unavailable": QCoreApplication.translate("AgentSelectorCommands", "История проекта недоступна. Изменение не подготовлено."),

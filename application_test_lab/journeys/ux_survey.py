@@ -225,7 +225,7 @@ def _close_if_alive(window):
 
 def ux_survey(ex):
     selector = ex.selector
-    from translation_manager import get_translation_manager
+    from i18n.translation_manager import get_translation_manager
 
     language = str(get_translation_manager(selector.settings_manager).current_language or "")
     russian = language.lower().startswith("ru") if language else (

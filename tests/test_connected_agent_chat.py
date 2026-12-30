@@ -79,8 +79,13 @@ def label(window, message_id):
     return window.shown()[message_id].label.split(" · ", 1)[1]
 
 
+def details(window, message_id):
+    return window.shown()[message_id].details.split("\n")
+
+
 def visible(window, name):
-    return getattr(window.chat, name).isVisible()
+    """Offered to the person: in the row, or in its menu «Ещё» when the row is narrow."""
+    return not getattr(window.chat, name).isHidden()
 
 
 def test_switch_removes_old_name_and_controls_before_the_new_agent_is_read(window):
@@ -89,14 +94,14 @@ def test_switch_removes_old_name_and_controls_before_the_new_agent_is_read(windo
     chat.field.setPlainText("Первый вопрос")
     chat.send_button.click()
     window.shown()
-    assert chat.phrase_button.isVisible()
+    assert visible(window, "phrase_button")
     second = window.service.create(session="2" * 32, agent="Codex")
     chat.show_conversation(second)
     assert chat.recipient is None and not chat.send_button.isEnabled()
     assert not chat.phrase_button.isVisible() and not chat.stop_button.isVisible()
-    assert chat.recipient_label.text() == "Открываем диалог…" and not chat.hint_label.text()
+    assert chat.hint_label.text() == "Открываем диалог…" and not chat.field.placeholderText()
     window.shown()
-    assert "Codex" in chat.recipient_label.text()
+    assert "Codex" in chat.field.placeholderText()
 
 
 def test_failure_from_previous_agent_does_not_replace_the_new_chat_notice(window):
@@ -109,7 +114,7 @@ def test_failure_from_previous_agent_does_not_replace_the_new_chat_notice(window
     chat.show_conversation(second)
     chat._refused(first_ticket, "Не удалось открыть предыдущий диалог")
     window.shown()
-    assert "Codex" in chat.recipient_label.text()
+    assert "Codex" in chat.field.placeholderText()
     assert not chat.notice_label.isVisible()
 
 
@@ -119,7 +124,7 @@ def test_a_message_shows_what_becomes_of_it(window):
     chat.field.setPlainText("Сдвинь рамку")
     chat.send_button.click()
     (message,) = window.shown()
-    assert not chat.field.toPlainText() and label(window, message) == "№ 1 · в очереди"
+    assert not chat.field.toPlainText() and label(window, message) == "ждёт"
     assert visible(window, "phrase_button") and not visible(window, "stop_button")  # the agent is not there
     chat.phrase_button.click()
     assert QApplication.clipboard().text() == f"Прочитай в Screph сообщение № 1 диалога {code} и выполни его"
@@ -129,15 +134,19 @@ def test_a_message_shows_what_becomes_of_it(window):
     chat.send_button.click()
     assert window.shown()[message].content == "Сдвинь рамку влево"
     service.inbox(AGENT)
-    assert label(window, message) == "№ 1 · выдано" and visible(window, "stop_button")
+    assert label(window, message) == "передано" and not visible(window, "stop_button")
+    window.activity.client_signal(AGENT, "alive")
+    assert window.shown() and visible(window, "stop_button")  # there is somebody to stop
     service.open_task(AGENT, "t1", message_id=message)
-    assert label(window, message).startswith("№ 1 · в работе с ") and "обращение" not in label(window, message)
+    assert label(window, message) == "делает"
+    assert details(window, message)[0] == "№ 1" and details(window, message)[1].startswith("в работе с ")
     window.activity.record_call("screph_app_view", AGENT)
-    assert ", последнее обращение " in label(window, message)
+    assert details(window, message)[2].startswith("последнее обращение ")
     service.begin_change("t1")
     service.record_change("t1", "elements.update", "applied")
     reply = service.reply(AGENT, key="1", outcome="done", message_id=message, text="Готово")["reply_id"]
-    assert label(window, message) == "№ 1 · отвечено · применено 1"
+    assert label(window, message) == "готово" and details(window, message)[-1] == "применено 1"
+    assert window.shown()[reply].content == "Готово\n\nИзменено в Screph: 1"
     assert window.shown()[reply].label.startswith("Claude Code, ") and not window.shown()[message].actions
 
     chat.stop_button.click()
@@ -154,13 +163,13 @@ def test_a_question_is_answered_or_dismissed(window):
     service.inbox(AGENT)
     first = service.reply(AGENT, key="1", outcome="question", message_id=message, text="Какой кадр?",
                           needs=["кадр с меню", "рамка кнопки"])["reply_id"]
-    assert label(window, first) == "ждёт ответа"
+    assert label(window, first) == "ждёт ответа" and label(window, message) == "ждёт вашего ответа"
     chat.field.setPlainText("Кадр 12")
     window.click(first, "Ответить")
     assert chat.field.toPlainText() == "Кадр 12" and "Какой кадр?" in chat.mode_label.text()
     chat.send_button.click()
     *_rest, answer = window.shown()
-    assert "ответ на вопрос" in label(window, answer) and not visible(window, "mode_row")
+    assert "ответ на вопрос" in details(window, answer) and not visible(window, "mode_row")
     assert window.shown()[first].content.endswith("Нужно: кадр с меню; рамка кнопки")
 
     second = service.reply(AGENT, key="2", outcome="question", text="Ещё один?")["reply_id"]
@@ -204,9 +213,10 @@ def test_result_links_and_owner_outcomes_are_distinct(window):
         {"object": object_address(FRAME), "status": "done"}, {"object": 1, "status": "done"}])["reply_id"]
     row = window.shown()[reply]
     assert len(row.objects) == 1 and row.objects[0][1].startswith("address:")
-    assert "Готово" in row.content and "Screph" in row.content
+    assert "Изменено в Screph: 1" in row.content and "Исход неизвестен: 1" in row.content
+    assert "заблокировано" not in row.content  # what was refused has changed nothing
     for badge in ("применено 1", "заблокировано 1", "с ошибкой 1", "исход неизвестен 1"):
-        assert badge in row.content
+        assert badge in row.details
     assert "Вход" in row.objects[0][0] and "агента" in row.objects[0][0]
     window.click(reply, row.objects[0][0])
     assert window.owner.shown == [FRAME]
@@ -218,6 +228,15 @@ def test_result_links_and_owner_outcomes_are_distinct(window):
     assert window.shown()[explanation["reply_id"]].content == "Ответ"
 
 
+def test_an_object_which_only_the_agent_names_is_called_by_its_name(window):
+    message = window.service.send(window.code, "Проверь вход")
+    window.service.inbox(AGENT)
+    reply = window.service.reply(AGENT, key="1", outcome="done", message_id=message, text="Готово", results=[
+        {"object": object_address(FRAME), "status": "done"}])["reply_id"]
+    ((caption, _command),) = window.shown()[reply].objects
+    assert "screph://" not in caption and "Вход" in caption
+
+
 def test_question_reports_attachment_and_actual_delivery_only(window):
     service, code = window.service, window.code
     question = service.reply(AGENT, key="q", outcome="question", text="Покажите", needs=["узел графа"])["reply_id"]
@@ -225,7 +244,7 @@ def test_question_reports_attachment_and_actual_delivery_only(window):
     answer = service.send(code, "Вот рамка", answers=question, objects=[frame])
     text = window.shown()[question].content
     assert "узел графа" in text and "1 из 1" not in text
-    assert "Приложено объектов — 1" in text and "в очереди" in text
+    assert "Приложено объектов — 1" in text and "ждёт" in text
     service.withdraw(code, answer)
     assert "отозвано" in window.shown()[question].content
 
@@ -269,7 +288,7 @@ def test_no_text_is_lost(window):
     chat.field.setPlainText("Черновик")
     other = service.create(session="2" * 32, agent="codex-mcp-client")
     chat.show_conversation(other)
-    assert not window.shown() and not chat.field.toPlainText() and "Codex" in chat.recipient_label.text()
+    assert not window.shown() and not chat.field.toPlainText() and "Codex" in chat.field.placeholderText()
     chat.show_conversation(window.code)
     window.shown()
     assert chat.field.toPlainText() == "Черновик"
@@ -331,8 +350,31 @@ def test_the_rows_of_a_task_belong_to_the_agent(window):
     aim = store.append_message(role="user", content="Разметить меню", metadata={"input_channel": "control"})["id"]
     done = store.append_message(role="assistant", content="Рамка создана")["id"]
     rows = window.shown()
-    assert rows[aim].role == "assistant" and rows[aim].label.endswith("начал задачу")
-    assert rows[done].label.startswith("Claude Code, ")
+    assert list(rows) == [done] and rows[done].label.startswith("Claude Code, ")
+    (begun,) = rows[done].activity
+    assert begun.id == aim and begun.role == "assistant" and begun.label.endswith("начал задачу")
+
+
+def test_a_request_its_steps_and_its_answer_are_one_block(window):
+    service, code = window.service, window.code
+    message = service.send(code, "Отметь глаз")
+    service.inbox(AGENT)
+    working = service.reply(AGENT, key="1", outcome="working", message_id=message, text="Смотрю кадр")["reply_id"]
+    _code, store = service.open_task(AGENT, "t1", message_id=message)
+    aim = store.append_message(role="user", content="Отметить", metadata={"input_channel": "control"})["id"]
+    asked = store.append_message(role="assistant", content="Проверьте рамку",
+                                 metadata={"chat_result_status": "awaiting_confirmation"})["id"]
+    assert list(window.shown()) == [message, aim]  # the card over the field says what it waits for
+    step = store.append_message(role="assistant", content="Рамка создана")["id"]
+    rows = window.shown()
+    assert list(rows) == [message, step]  # while it works, the last step is in sight
+    reply = service.reply(AGENT, key="2", outcome="done", message_id=message, text="Отмечен")["reply_id"]
+    after = store.append_message(role="assistant", content="Проверено")["id"]
+    rows = window.shown()
+    assert list(rows) == [message, reply]
+    assert [part.id for part in rows[reply].activity] == [working, aim, asked, step, after]
+    begun = store.append_message(role="user", content="Ещё раз", metadata={"input_channel": "control"})["id"]
+    assert list(window.shown()) == [message, reply, begun]  # work it has begun by itself does not hide in the answer
 
 
 def test_the_page_of_actions_hears_of_work_while_it_covers_the_chat(window):
@@ -343,3 +385,31 @@ def test_the_page_of_actions_hears_of_work_while_it_covers_the_chat(window):
     window.service.begin_change("t1")
     window.service.record_change("t1", "capture.seek_frame", "applied")
     window.until(lambda: len(heard) >= 2)
+
+
+def test_the_last_answer_leads_to_the_frames_nobody_has_looked_at(window):
+    started = []
+    review = SimpleNamespace(fresh=("1", "2"), start=lambda: started.append(True))
+    window.chat.region_review = lambda: review
+    _code, store = window.service.open_task(AGENT, "t1")
+    store.append_message(role="user", content="Отметить", metadata={"input_channel": "control"})
+    step = store.append_message(role="assistant", content="Сначала посмотрю")["id"]
+    assert not window.shown()[step].actions  # the work has not changed anything yet
+    store.append_message(role="assistant", content="Рамки созданы",
+                         metadata={"action_kind": "canvas.create_regions", "status": "applied"})
+    answer = store.append_message(role="assistant", content="Готово")["id"]
+    assert window.shown()[answer].actions == (("Проверить: 2", "review"),)
+    window.chat.transcript.command_activated.emit(answer, "review")
+    assert started
+    review.fresh = ()
+    assert not window.shown()[answer].actions
+
+
+@pytest.mark.parametrize(("tool", "asked", "chat", "works"), [
+    ("canvas.create_regions", 0, "", True), ("screph_finish", 0, "", False), ("screph_app_reply", 1, "", True),
+    ("screph_app_reply", 0, "", False), ("screph_finish", 0, "busy", True),
+    ("canvas.create_regions", 0, "idle", False)])
+def test_an_agent_that_has_said_its_last_word_does_not_work(tool, asked, chat, works):
+    record = SimpleNamespace(working=True, last_tool=tool, chat_state=chat)
+    assert AgentMessages._works({"unanswered": asked}, record) is works
+    assert AgentMessages._works({"messages": {"1": {"state": "received"}} if asked else {}}, record) is works

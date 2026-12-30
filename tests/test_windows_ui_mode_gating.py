@@ -143,7 +143,7 @@ def test_recorded_automation_context_blocks_codegen_before_backend_dispatch(
     monkeypatch.setattr(
         code_tool_service,
         "_resolve_backend",
-        lambda _handler: pytest.fail("blocked recording context must not resolve a backend"),
+        lambda _handler, *, selection=None: pytest.fail("blocked recording context must not resolve a backend"),
     )
 
     result = code_tool_service.send_code_context(

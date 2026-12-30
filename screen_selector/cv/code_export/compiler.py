@@ -61,8 +61,10 @@ def compile_subject(subject: CVCodeSubject) -> CVPortablePlan:
     cv_mode = config.get("cv_mode") or subject.recipe.get("cv_mode") or "general"
     run_kind = config.get("run_kind", "")
     operations = []
+    omitted_node_ids = []
     if graph and (run_kind == "advanced_method_flow" or not linear):
         from screen_selector.cv.pipeline.method_graph_ui.compiler import compile_graph_spec
+        from screen_selector.cv.pipeline.method_graph_ui.execution_scope import collect_dependency_ids
         from screen_selector.cv.pipeline.method_graph_ui.models import deserialize_graph_spec_strict
         spec = deserialize_graph_spec_strict(graph)
         compiled = compile_graph_spec(spec)
@@ -71,9 +73,18 @@ def compile_subject(subject: CVCodeSubject) -> CVPortablePlan:
         if compiled.execution_family != "frame":
             _fail(subject, "unsupported_family", "Only stateless frame graphs have portable Python bindings.")
         nodes = {n.node_id: n for n in compiled.nodes}
-        edges = [e.to_digest_payload() for e in compiled.edges]
+        binding = compiled.output_binding
+        reachable = collect_dependency_ids((binding.result_node_id, binding.preview_node_id), compiled.edges)
+        omitted_node_ids = sorted(n.id for n in spec.nodes if n.id not in reachable)
+        edges = [e.to_digest_payload() for e in compiled.edges if e.target_node_id in reachable]
         for node_id in compiled.ordered_node_ids:
+            if node_id not in reachable:
+                continue
             node = nodes[node_id]
+            for port in node.inputs:
+                if port.multi_input and any(e["target_node_id"] == node_id and e["target_port_key"] == port.key for e in edges):
+                    _fail(subject, "unsupported_multi_input",
+                          f"Portable Python does not support ordered lists at {node_id}.{port.key}.", node_id)
             if node.role == "method":
                 operation = {"id": node_id, "step_type": node.node_type,
                              "params": materialize_compiled_value(node.canonical_params),
@@ -139,7 +150,8 @@ def compile_subject(subject: CVCodeSubject) -> CVPortablePlan:
             parsed = CVExecutionRecipeGraph.from_dict(recipe)
             if parsed.recipe_hash != expected_hash:
                 _fail(subject, "recipe_hash", "Frozen config and execution recipe hash disagree.")
-    payload = {"schema_version": "1.0.0", "kind": kind, "compiled_plan_digest": compiled.plan_digest,
+    payload = {"schema_version": "1.1.0", "kind": kind, "compiled_plan_digest": compiled.plan_digest,
+               "omitted_node_ids": omitted_node_ids,
                "cv_mode": compiled.cv_mode, "source": source, "operations": operations, "edges": edges,
                "outputs": outputs, "presentation_operations": prefix,
                "recipe_hash": digest(subject.recipe_bytes) if recipe else "", "draft": subject.draft}

@@ -380,10 +380,7 @@ class FinalCodeFileRunner:
                 }
             )
         if pending is None:
-            self._append_log(QCoreApplication.translate(
-                "CodeIntegrationMessages",
-                "[Final Code] запуск отменён до создания процесса.\n",
-            ))
+            self._append_log("[Final Code] Launch cancelled before the process was created.\n")
             self._emit_terminal_summary(
                 state=ProcessTerminalState.CANCELLED.value,
                 error="",

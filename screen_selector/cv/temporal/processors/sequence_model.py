@@ -55,9 +55,7 @@ class SequenceModelProcessor:
                 common[key] = raw.pop(key)
         if common.get("analysis_roi") or common.get("exclusion_masks"):
             raise ValueError("sequence_model_requires_full_frame: clear analysis ROI and exclusion masks")
-        # Method graph metadata belongs to the graph, not the ML adapter.
-        for key in ("provider_id", "history_frames", "future_frames", "_processing_scale"):
-            raw.pop(key, None)
+        raw.pop("_processing_scale", None)
         if "seed_bbox" in common:
             bbox = common["seed_bbox"]
             if (not isinstance(bbox, (list, tuple)) or len(bbox) != 4 or
@@ -183,6 +181,7 @@ class SequenceModelProcessor:
             observations.append(TemporalObservation(packet.sequence_number, packet.source_frame_ref,
                 "track_observation", {**self._contract("screph.temporal.track_observation.bbox.v1"),
                     "track_id": track_id, "bbox": list(bbox), "confidence": confidence,
+                    "confidence_kind": "detection_score",
                     "state": "tracked", "keyframe": keyframe, "class_id": int(row["class_id"]),
                     "class_name": str(row["class_name"]), "entity_type": str(row["class_name"]),
                     "units": {"confidence": "ratio"}, "algorithm": self.contribution.adapter_id,
@@ -190,7 +189,7 @@ class SequenceModelProcessor:
         if not observations:
             observations.append(TemporalObservation(packet.sequence_number, packet.source_frame_ref,
                 "track_observation", {**self._contract("screph.temporal.track_observation.bbox.v1"),
-                    "track_id": "", "bbox": [], "state": "empty", "confidence": 0.0,
+                    "track_id": "", "bbox": [], "state": "empty",
                     "keyframe": False, "class_name": "", "units": {"confidence": "ratio"}}, empty=True))
         return tuple(observations)
 

@@ -13,7 +13,7 @@ class EdgesHeuristic(BaseHeuristic):
     """Heuristic for Canny edge detection."""
 
     algorithm = "Edges"
-    description = "Автоподбор параметров Canny на основе гистограммы яркости"
+    description = "Tune Canny parameters using the brightness histogram"
 
     def analyze(self, image: np.ndarray, analysis: ImageAnalysis) -> HeuristicResult:
         if image.ndim == 3:

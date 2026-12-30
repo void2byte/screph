@@ -327,6 +327,40 @@ def test_english_catalog_translates_every_cyrillic_source_safely():
     )
 
 
+def test_english_catalog_is_used_for_history_and_agent_status(qapp):
+    from types import SimpleNamespace
+
+    from PySide6.QtCore import QTranslator
+
+    from ai_agent.ui.workspace_records import (
+        _action_result_answer,
+        _chat_result_status_text,
+        _compact_session_row,
+    )
+
+    translator = QTranslator()
+    assert translator.load(str(Path("i18n/en_US_auto.qm").resolve()))
+    assert qapp.installTranslator(translator)
+    try:
+        # Keep a user's own words intact even when the surrounding UI changes.
+        text = _compact_session_row({
+            "archived": True,
+            "message_count": 3,
+            "last_message": {"role": "user", "content": "Мой текст"},
+        })
+        assert "Archived" in text
+        assert "Messages: 3" in text
+        assert "Last message · user" in text
+        assert "Мой текст" in text
+        failure = SimpleNamespace(status="failed", diagnostics={}, answer="disk full")
+        assert _chat_result_status_text(failure) == "Agent error: disk full"
+        answer = _action_result_answer("rollback", SimpleNamespace(message="OK"), "Edit")
+        assert not re.search(r"[А-Яа-яЁё]", answer)
+        assert answer.endswith(": Edit. OK")
+    finally:
+        qapp.removeTranslator(translator)
+
+
 def _rich_text_tags(text):
     # CLI metavariables such as <package> and <file> are translatable text.
     tags = (

@@ -55,7 +55,7 @@ def test_zoom_navigation_association_undo_and_reopen(qtbot, monkeypatch, tmp_pat
         assert frames[0] in owner.viewport
         # Zooming out reveals the neighbourhood without an explicit expand command.
         canvas.primary_view.set_scale_factor(0.15)
-        qtbot.waitUntil(lambda: layer.isVisible() and frames[0] in layer._cards)
+        qtbot.waitUntil(lambda: layer.isVisible() and frames[0] in layer.drawing.cards)
         assert not layer.stacks["before"].isVisible() and not layer._free
         assert window.info_panel_controller.view.element_graph is inspector
         assert owner.placements(frames[0], owner.revision).indices == (0,)
@@ -100,17 +100,16 @@ def test_zoom_navigation_association_undo_and_reopen(qtbot, monkeypatch, tmp_pat
         # places: a card must not pass under the point that is about to be hovered.
         qtbot.waitUntil(lambda: not layer._moving(), timeout=10000)
         for kind, title in (("association", "Ассоциации"), ("next_frame", "Соседние кадры")):
-            qtbot.waitUntil(lambda: any(line[2].kind == kind for line in layer._lines))
-            link = next(line[2] for line in layer._lines if line[2].kind == kind)
-            path = next(path for path, pair in layer._groups if pair == {link.source, link.target})
+            qtbot.waitUntil(lambda: any(link.kind == kind for _, _, link in layer.drawing.groups))
+            path, _, link = next(row for row in layer.drawing.groups if row[2].kind == kind)
             # A card answers for itself, a link where it runs between the cards.
             open_part = [point for point in (path.pointAtPercent(n / 50) for n in range(51))
                          if layer._node_at(point) is None]
             point = open_part[len(open_part) // 2].toPoint()
             layer.event(QHelpEvent(QEvent.Type.ToolTip, point, layer.mapToGlobal(point)))
             assert title in hints[-1]
-        assert not any(line[2].kind == "cross_frame" for line in layer._lines)
-        qtbot.mouseClick(layer, Qt.MouseButton.LeftButton, pos=layer._cards[frames[0]].center().toPoint())
+        assert not any(link.kind == "cross_frame" for _, _, link in layer.drawing.groups)
+        qtbot.mouseClick(layer, Qt.MouseButton.LeftButton, pos=layer.drawing.cards[frames[0]].center().toPoint())
         qtbot.waitUntil(lambda: owner.current == frames[0], timeout=10000)
         _wait_index(qtbot, owner)
         owner.navigate(subjects[1], owner.revision)
@@ -289,6 +288,14 @@ def test_auto_map_follows_fitted_size_after_switching_between_real_clips(qtbot, 
         viewport = view.parentWidget()
         assert _wheel(viewport, QPointF(12, 12), -240)
         qtbot.waitUntil(lambda: layer._free)
+        # Click from the portrait frame to a much smaller one. Fitting the
+        # previous image would leave the new one at overview size.
+        strip = capture.get_timeline_presentation_host().timeline_canvas
+        qtbot.mouseClick(strip, Qt.MouseButton.LeftButton, pos=strip.frame_marker_rect(2).center().toPoint())
+        qtbot.waitUntil(lambda: owner.current == frame_key(mapping.resolve_placement(2).source_frame_ref),
+                        timeout=10000)
+        qtbot.waitUntil(lambda: not layer.covers_image and not layer.isVisible(), timeout=5000)
+        assert layer._share() == pytest.approx(1.0, abs=0.02)
         layer.toggle.click()
         window.fit_zoom()
         _wheel(viewport, QPointF(12, 12), -240)
@@ -323,7 +330,7 @@ def test_free_camera_continues_canvas_zoom_and_hands_the_image_back(qtbot, monke
         qtbot.waitUntil(lambda: layer.stacks["before"].isVisible(), timeout=10000)
         fitted = view.scale_factor
         window.view_transform.apply_zoom_at_viewport_center(fitted / 4)
-        qtbot.waitUntil(lambda: layer.isVisible() and bool(layer._cards), timeout=10000)
+        qtbot.waitUntil(lambda: layer.isVisible() and bool(layer.drawing.cards), timeout=10000)
         assert not layer._free and layer.hud.isVisible() and not layer.stacks["before"].isVisible()
         # A non-wheel zoom can already be at the boundary. Continue in the map.
         before = layer._screen_rect(owner.current)
@@ -353,7 +360,7 @@ def test_free_camera_continues_canvas_zoom_and_hands_the_image_back(qtbot, monke
         _wheel(view, QPointF(view.width() / 2, view.height() / 2), -120)
         qtbot.waitUntil(lambda: layer._free and not layer._free_wheel.running)
         # Commands carry the revision of the scene the user saw.
-        qtbot.waitUntil(lambda: layer._revision == owner.revision and frames[0] in layer._cards)
+        qtbot.waitUntil(lambda: layer._revision == owner.revision and frames[0] in layer.drawing.cards)
         layer._open(frames[0], edit=False)
         qtbot.waitUntil(lambda: owner.current == frames[0] and not layer._free, timeout=10000)
         # An explicit full map is the free camera too; ending it hides the map at a large zoom.
@@ -375,6 +382,8 @@ def test_map_frames_reuse_timeline_previews_without_the_filmstrip(qtbot, monkeyp
     try:
         canvas, capture = window.canvas_controller, window.screen_capture_widget
         owner, layer = canvas.project_map, window.canvas_map_layer
+        host = capture.get_timeline_presentation_host()
+        host.set_filmstrip_enabled(False)
         frames = []
         for color in ("#ff0000", "#00ff00", "#0000ff"):
             previous = owner.current
@@ -383,7 +392,6 @@ def test_map_frames_reuse_timeline_previews_without_the_filmstrip(qtbot, monkeyp
             assert capture.add_captured_frame(QPixmap.fromImage(shot))
             qtbot.waitUntil(lambda: owner.current is not None and owner.current != previous, timeout=10000)
             frames.append(owner.current)
-        host = capture.get_timeline_presentation_host()
         assert not host.has_timeline_filmstrip_enabled()
         thumbs = layer._thumbs
         thumbs.clear()  # forget what Canvas showed: pictures must come from the timeline
@@ -446,9 +454,9 @@ def test_branches_start_as_preview_stacks_that_fan_out_and_expand(qtbot, monkeyp
         assert side == "before"
         qtbot.mouseClick(before, Qt.MouseButton.LeftButton, pos=tile.center().toPoint())
         # The branch is open on the map; Canvas zoomed out so it can be seen.
-        qtbot.waitUntil(lambda: layer.isVisible() and frames[1] in layer._cards, timeout=10000)
+        qtbot.waitUntil(lambda: layer.isVisible() and frames[1] in layer.drawing.cards, timeout=10000)
         assert "before" in layer._expanded and not before.isVisible() and after.isVisible()
-        assert frames[3] not in layer._cards  # the other branch stays folded
+        assert frames[3] not in layer.drawing.cards  # the other branch stays folded
         layer.collapse()
         qtbot.waitUntil(lambda: not layer.isVisible() and before.isVisible())
         assert owner.viewport == layer._stacked_refs()

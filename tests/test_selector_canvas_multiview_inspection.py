@@ -11,9 +11,6 @@ from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QApplication, QScrollArea, QWidget
 
 from screen_selector.selector.application.canvas.projection.hub import (CanvasProjectionHub)
-from screen_selector.selector.application.image_analysis_controller import (
-    ImageAnalysisController,
-)
 from screen_selector.selector.application.image_inspection_controller import (
     ImageInspectionController,
 )
@@ -28,6 +25,7 @@ from screen_selector.selector.domain.canvas_presentation import (
     CanvasPresentationSampleability,
 )
 from screen_selector.selector.ui.canvas.widgets.canvas import (CanvasWidgetView)
+from tests.canvas_analysis_stand import AnalysisCanvas
 
 _APP = QApplication.instance() or QApplication([])
 
@@ -193,24 +191,15 @@ def test_magnifier_draft_overlay_rebinds_to_active_canvas_view() -> None:
     assert provider.snapshot().draft_frames == (QRectF(10, 20, 30, 40),)
 
 
-def test_profile_samples_canonical_source_once_and_projects_shared_measurement() -> None:
-    source = _source()
-    primary = CanvasWidgetView()
-    secondary = CanvasWidgetView()
-    hub = CanvasProjectionHub()
-    hub.publish_source(
-        source,
-        source.context,
-        source_revision=1,
-        context_revision=1,
-    )
-    hub.register_pane("primary", primary)
-    hub.register_pane("view_b", secondary)
-    analysis = ImageAnalysisController(canvas_view=primary, projection_hub=hub)
-    analysis.set_source(source)
+def test_profile_samples_canonical_source_once_and_projects_shared_measurement(qtbot) -> None:
+    canvas = AnalysisCanvas(qtbot, _source())
+    assert canvas.workspace.set_split_vertical_layout().ok
+    primary = canvas.primary
+    secondary = canvas.workspace.pane("view_b").canvas_view
+    analysis = canvas.analysis
     analysis.set_profile_mode(True)
 
-    analysis.bind_canvas_view(secondary)
+    analysis.bind_canvas_view(secondary, "view_b")
     assert primary.input_state().profile_line_enabled is False
     assert secondary.input_state().profile_line_enabled is True
     analysis.handle_profile_line_started(QPointF(1, 1))
@@ -225,15 +214,10 @@ def test_profile_samples_canonical_source_once_and_projects_shared_measurement()
     assert analysis.profile.end == QPointF(8, 1)
 
 
-def test_profile_and_histogram_source_use_material_not_painted_display() -> None:
+def test_profile_and_histogram_source_use_material_not_painted_display(qtbot) -> None:
     source = _source()
-    view = CanvasWidgetView()
-    view.apply_source_projection(
-        source,
-        source.context,
-        source_revision=1,
-        context_revision=1,
-    )
+    canvas = AnalysisCanvas(qtbot, source)
+    view = canvas.primary
     material = source.image.copy()
     material.fill(QColor(70, 80, 90, 255))
     display = source.image.copy()
@@ -256,7 +240,7 @@ def test_profile_and_histogram_source_use_material_not_painted_display() -> None
         canvas_interaction_eligible=True,
     )
     assert view.apply_presentation_frame(frame)
-    analysis = ImageAnalysisController(canvas_view=view)
+    analysis = canvas.analysis
     sources = []
     analysis.analysis_source_changed.connect(sources.append)
 

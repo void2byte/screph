@@ -8,7 +8,7 @@ from pathlib import Path
 # Add the root directory to the path
 sys.path.insert(0, str(Path(__file__).parent.absolute()))
 
-from main import setup_environment_mode
+from utils.runtime_mode import setup_environment_mode
 from auth_core.auth_manager import ModernAuthManager
 from settings_modules.settings_manager import SettingsManager
 

@@ -34,14 +34,6 @@ class _FakeSettingsManager:
         return True
 
 
-class _LegacyShapeSettingsManager:
-    def __init__(self, values=None):
-        self.values = dict(values or {})
-
-    def get_setting(self, key, default=None):
-        return self.values.get(key, default)
-
-
 class _BrokenReadSettingsManager:
     def get_setting(self, *_args, **_kwargs):
         raise RuntimeError("settings read failed")
@@ -69,8 +61,8 @@ def test_ide_launcher_settings_load_pearai_runtime_payload():
     assert settings.extra_args == ("--trace", "two words")
 
 
-def test_ide_launcher_settings_load_codex_runtime_payload_from_legacy_shape():
-    manager = _LegacyShapeSettingsManager(
+def test_ide_launcher_settings_load_typed_codex_runtime_payload():
+    manager = _FakeSettingsManager(
         {
             "codex_vscode.executable_path": "C:/VSCode/Code.exe",
             "codex_vscode.workspace": "D:/Work/Codex",
@@ -84,6 +76,7 @@ def test_ide_launcher_settings_load_codex_runtime_payload_from_legacy_shape():
     assert settings.executable_path.endswith("Code.exe")
     assert settings.workspace == Path("D:/Work/Codex")
     assert settings.extra_args == ("--reuse-window",)
+    assert [call[3] for call in manager.calls] == [str, str, str]
 
 
 def test_ide_launcher_settings_report_read_error_before_default():

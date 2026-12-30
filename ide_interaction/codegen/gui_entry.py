@@ -261,7 +261,7 @@ def launch_codegen_gui(
     settings_manager = SettingsManager.instance()
     voice_session_runtime = None
     try:
-        from translation_manager import get_translation_manager
+        from i18n.translation_manager import get_translation_manager
 
         from voice_control.settings_access import set_voice_settings_backend
         from voice_control.screph_integration.session_runtime import (

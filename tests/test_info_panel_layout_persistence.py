@@ -552,6 +552,10 @@ def test_capture_dock_uses_scrollable_roi_and_info_panels(monkeypatch, qtbot):
         "screen_selector.selector.application.action_recording_workspace.ActionRecordingWorkspace",
         lambda owner, *_args: QObject(owner),
     )
+    monkeypatch.setattr(
+        "screen_selector.selector.ui.canvas.widgets.cv_settings_overlay.CanvasCVSettings",
+        lambda owner, *_args, **_kwargs: QObject(owner),
+    )
 
     window = QMainWindow()
     qtbot.addWidget(window)
@@ -565,7 +569,7 @@ def test_capture_dock_uses_scrollable_roi_and_info_panels(monkeypatch, qtbot):
     window.translation_manager = object()
     window.image_analysis_widget = QWidget()
 
-    dock_builder_module.DockBuilder().build(window)
+    surfaces = dock_builder_module.DockBuilder().build(window)
 
     assert window.canvas_cv_compute_prompt.policy is window.cv_panel_widget.automatic_compute
     assert window.deferred_cv_binding.panel is window.cv_panel_widget
@@ -574,7 +578,24 @@ def test_capture_dock_uses_scrollable_roi_and_info_panels(monkeypatch, qtbot):
     assert window.dockWidgetArea(window.capture_dock) == (
         Qt.DockWidgetArea.BottomDockWidgetArea
     )
-    assert window.capture_dock.widget() is window.capture_container
+    tools, inspector, image = surfaces
+    assert [surface.id for surface in surfaces] == [
+        "selector.tools", "selector.inspector", "selector.image_work",
+    ]
+    assert all(surface.visible() for surface in surfaces)
+    assert window.capture_dock.widget().layout().itemAt(0).widget() is window.capture_container
+    assert window.tools_dock.widget().isAncestorOf(window.tools_scroll)
+    assert not window.info_panel_scroll.parentWidget().isAncestorOf(window.info_dock_tabs.chat_place)
+    inspector.allow(False)
+    assert not inspector.visible() and tools.visible() and image.visible()
+    inspector.allow(True)
+    assert inspector.visible()
+    image.allow(False)
+    window.capture_container.hide()
+    image.allow(True)
+    assert not image.visible()
+    window.capture_container.show()
+    assert image.visible()
     assert window.capture_layout.indexOf(window.capture_timeline_host) == 0
     assert window.capture_layout.indexOf(window.capture_tabs) == 1
     assert window.capture_timeline_host.property(

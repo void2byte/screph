@@ -10,6 +10,7 @@ driver packages, the default mouse-track set) live inside this package.
 from __future__ import annotations
 
 import os
+from functools import cache
 from pathlib import Path
 from typing import Callable
 
@@ -50,7 +51,9 @@ def legacy_runtime_file(*relative_parts: str) -> Path:
     return data_dir().joinpath(*LEGACY_DATA_PARTS, *relative_parts)
 
 
+@cache
 def resource_dir() -> Path:
+    """Bundled paths share one package root. The host's data directory stays dynamic."""
     return Path(__file__).resolve().parent
 
 

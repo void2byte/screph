@@ -10,19 +10,20 @@ from PySide6.QtGui import QUndoStack
 
 from ui_common.undo_stack import destroy_undo_owner_before_collection
 
-from screen_selector.selector.application.canvas.presentations.pixel_source_resolver import (CanvasPixelLayer, CanvasPixelSourceResolver)
-from screen_selector.selector.application.display_transform_processor import (
-    DisplayTransformProcessor,
+from screen_selector.selector.application.canvas.presentations.controller import (
+    CanvasPresentationController,
 )
+from screen_selector.selector.application.canvas.presentations.pixel_source_resolver import (
+    CanvasPixelLayer,
+    CanvasPixelSourceResolver,
+)
+from screen_selector.selector.application.canvas.projection.hub import CanvasProjectionHub
 from screen_selector.selector.application.line_profile_export import (
     copy_profile,
     write_profile_csv,
 )
 from screen_selector.selector.application.line_profile_sampler import (
     LineProfileSampler,
-)
-from screen_selector.selector.application.legacy_canvas_display_adapter import (
-    LegacyCanvasDisplayAdapter,
 )
 from screen_selector.selector.application.measurement_commands import (
     AddMeasurementCommand,
@@ -69,32 +70,19 @@ class ImageAnalysisController(QObject):
         self,
         *,
         canvas_view,
-        projection_hub=None,
-        presentation_controller=None,
-        pixel_source_resolver=None,
+        projection_hub: CanvasProjectionHub,
+        presentation_controller: CanvasPresentationController,
+        pixel_source_resolver: CanvasPixelSourceResolver,
         parent=None,
     ) -> None:
         super().__init__(parent)
         self._canvas_view = canvas_view
         self._projection_hub = projection_hub
         self._presentation_controller = presentation_controller
-        self._legacy_display_adapter = (
-            None
-            if presentation_controller is not None
-            else LegacyCanvasDisplayAdapter(
-                projection_hub=projection_hub,
-                canvas_view=canvas_view,
-            )
-        )
-        self._active_pane_id = str(getattr(canvas_view, "pane_id", "primary") or "primary")
-        self._canonical_source = None
+        self._active_pane_id = canvas_view.pane_id
         self._source = None
         self._analysis_resolution = None
-        self._pixel_sources = pixel_source_resolver or CanvasPixelSourceResolver(
-            source_provider=lambda: self._canonical_source,
-            frame_provider=getattr(presentation_controller, "frame", None),
-        )
-        self._display_processor = DisplayTransformProcessor()
+        self._pixel_sources = pixel_source_resolver
         self._profile_sampler = LineProfileSampler()
         self.measurement_store = MeasurementStore(self)
         self.undo_stack = QUndoStack(self)
@@ -121,16 +109,12 @@ class ImageAnalysisController(QObject):
         )
         self.undo_stack.canUndoChanged.connect(self._emit_undo_state)
         self.undo_stack.canRedoChanged.connect(self._emit_undo_state)
-        frame_changed = getattr(presentation_controller, "frame_changed", None)
-        if frame_changed is not None:
-            frame_changed.connect(self._handle_presentation_frame_changed)
-        assignment_changed = getattr(
-            presentation_controller,
-            "assignment_changed",
-            None,
+        presentation_controller.frame_changed.connect(
+            self._handle_presentation_frame_changed
         )
-        if assignment_changed is not None:
-            assignment_changed.connect(self._handle_presentation_assignment_changed)
+        presentation_controller.assignment_changed.connect(
+            self._handle_presentation_assignment_changed
+        )
 
     @property
     def display_state(self) -> DisplayTransform:
@@ -148,20 +132,16 @@ class ImageAnalysisController(QObject):
     def profile_gesture_active(self) -> bool:
         return self._profile_start is not None
 
-    def bind_canvas_view(self, canvas_view, pane_id: str | None = None) -> None:
+    def bind_canvas_view(self, canvas_view, pane_id: str) -> None:
         if canvas_view is None:
             raise ValueError("canvas_view is required")
+        changed = canvas_view is not self._canvas_view or pane_id != self._active_pane_id
         if canvas_view is not self._canvas_view:
             self._canvas_view.set_profile_line_mode(False)
             self._canvas_view = canvas_view
             self._canvas_view.set_profile_line_mode(self._profile_mode_enabled)
-        self._active_pane_id = str(pane_id or getattr(canvas_view, "pane_id", "primary") or "primary")
-        if self._presentation_controller is not None:
-            self._display_state = self._presentation_controller.display_transform_for_pane(
-                self._active_pane_id
-            )
-            self.display_state_changed.emit(self._display_state)
-        self._refresh_analysis_source()
+        self._active_pane_id = pane_id
+        self._refresh_analysis_source(cancel_pending=changed)
         self.history_context_changed.emit(self.history_context())
 
     def history_context(self) -> dict[str, str]:
@@ -179,80 +159,59 @@ class ImageAnalysisController(QObject):
         }
 
     def set_source(self, source) -> None:
-        self._canonical_source = source
         self._pixel_sources.invalidate()
-        self._refresh_analysis_source()
+        self._refresh_analysis_source(cancel_pending=True)
         self._profile = None
         self._profile_start = None
         self._pending_profile_end = None
         self._profile_timer.stop()
-        self._display_timer.stop()
-        self._pending_display_state = None
         self.undo_stack.clear()
         self.measurement_store.clear()
         self._measurement_ordinal = 0
-        self._publish_profile_line(None)
+        self._projection_hub.publish_profile_line(None)
         self.history_context_changed.emit(self.history_context())
-        if source is None:
-            if self._legacy_display_adapter is not None:
-                self._publish_display_image(None, active=False)
-            self._profile_mode_enabled = False
-            self._canvas_view.set_profile_line_mode(False)
-            self.profile_mode_changed.emit(False)
-            self.profile_changed.emit(None)
-            return
-        self.apply_display_transform(self._display_state)
+        if source is None and self._profile_mode_enabled:
+            self.set_profile_mode(False)
         self.profile_changed.emit(None)
 
     def request_display_transform(self, transform: DisplayTransform) -> None:
-        try:
-            self._pending_display_state = transform.normalized()
-        except Exception as exc:
-            logger.exception("Invalid selector display transform")
-            self.error_occurred.emit(str(exc))
-            return
+        # Only the last request reaches the presentation command for validation.
+        self._pending_display_state = transform
         self._display_timer.start()
 
+    def _cancel_pending_display(self) -> None:
+        self._display_timer.stop()
+        self._pending_display_state = None
+
     def apply_display_transform(self, transform: DisplayTransform) -> None:
-        try:
-            state = transform.normalized()
-            if self._presentation_controller is not None and self._source is not None:
-                apply_to_pane = getattr(
-                    self._presentation_controller,
-                    "set_display_transform_for_pane",
-                    None,
-                )
-                if not callable(apply_to_pane):
-                    raise RuntimeError(
-                        "Canvas presentation display command is unavailable."
-                    )
-                result = apply_to_pane(self._active_pane_id, state)
-                if not result.ok:
-                    issue = result.primary_issue
-                    logger.warning(
-                        "Selector display transform rejected: code=%s "
-                        "context=%s",
-                        issue.code,
-                        dict(issue.context),
-                    )
-                    self.error_occurred.emit(issue.message)
-                    return
-                self._display_state = state
-                self.display_state_changed.emit(state)
-                return
-            if self._source is None:
-                self._display_state = state
-                self.display_state_changed.emit(state)
-                return
-            display_image = self._display_processor.apply(self._source, state)
-            self._publish_display_image(
-                display_image if state.active else None,
-                active=state.active,
-            )
-        except Exception as exc:
-            logger.exception("Failed to apply selector display transform")
-            self.error_occurred.emit(str(exc))
+        self._cancel_pending_display()
+        if self._source is None:
             return
+        result = self._presentation_controller.set_display_transform_for_pane(
+            self._active_pane_id, transform
+        )
+        if not result.ok:
+            issue = result.primary_issue
+            logger.warning(
+                "Selector display transform rejected: code=%s context=%s",
+                issue.code,
+                dict(issue.context),
+            )
+            self.error_occurred.emit(issue.message)
+            self.display_state_changed.emit(self._display_state)
+            return
+        # A workspace transaction can suppress individual assignment signals.
+        self._sync_display_state()
+
+    def _sync_display_state(self, *, cancel_pending: bool = False) -> None:
+        state = self._presentation_controller.display_transform_for_pane(
+            self._active_pane_id
+        )
+        if state == self._display_state and not (
+            cancel_pending and self._pending_display_state is not None
+        ):
+            return
+        self._cancel_pending_display()
         self._display_state = state
         self.display_state_changed.emit(state)
 
@@ -273,7 +232,7 @@ class ImageAnalysisController(QObject):
         self._pending_profile_end = None
         self._canvas_view.set_profile_line_mode(False)
         self._canvas_view.set_profile_line_mode(self._profile_mode_enabled)
-        self._publish_profile_line(None)
+        self._projection_hub.publish_profile_line(None)
 
     def handle_profile_line_started(self, position: QPointF) -> None:
         if self._source is None:
@@ -283,7 +242,7 @@ class ImageAnalysisController(QObject):
             return
         self._profile_start = QPointF(position)
         self._pending_profile_end = QPointF(position)
-        self._publish_profile_line(
+        self._projection_hub.publish_profile_line(
             (self._profile_start, self._pending_profile_end)
         )
 
@@ -291,7 +250,7 @@ class ImageAnalysisController(QObject):
         if self._profile_start is None:
             return
         self._pending_profile_end = QPointF(position)
-        self._publish_profile_line(
+        self._projection_hub.publish_profile_line(
             (self._profile_start, self._pending_profile_end)
         )
         if not self._profile_timer.isActive():
@@ -317,7 +276,7 @@ class ImageAnalysisController(QObject):
         )
         self._profile_start = None
         self._pending_profile_end = None
-        self._publish_profile_line(None)
+        self._projection_hub.publish_profile_line(None)
 
     def select_measurement(self, measurement_id: str) -> None:
         try:
@@ -415,27 +374,22 @@ class ImageAnalysisController(QObject):
             self.error_occurred.emit(str(exc))
             return None
         self._profile = profile
-        self._publish_profile_line((profile.start, profile.end))
+        self._projection_hub.publish_profile_line((profile.start, profile.end))
         self.profile_changed.emit(profile)
         return profile
 
     def _flush_display_transform(self) -> None:
-        if self._pending_display_state is None:
-            return
-        state = self._pending_display_state
-        self._pending_display_state = None
-        self.apply_display_transform(state)
+        if self._pending_display_state is not None:
+            self.apply_display_transform(self._pending_display_state)
 
     def _handle_presentation_frame_changed(
         self,
         presentation_id: str,
         _frame,
     ) -> None:
-        if self._presentation_controller is None:
-            return
         if (
             self._presentation_controller.assignment(self._active_pane_id)
-            == str(presentation_id or "")
+            == presentation_id
         ):
             self._pixel_sources.invalidate()
             self._refresh_analysis_source()
@@ -445,12 +399,12 @@ class ImageAnalysisController(QObject):
         pane_id: str,
         _presentation_id: str,
     ) -> None:
-        if str(pane_id or "") != self._active_pane_id:
+        if pane_id != self._active_pane_id:
             return
         self._refresh_analysis_source()
         self.history_context_changed.emit(self.history_context())
 
-    def _refresh_analysis_source(self) -> None:
+    def _refresh_analysis_source(self, *, cancel_pending: bool = False) -> None:
         resolution = self._pixel_sources.resolve(
             CanvasPixelLayer.MATERIAL,
             canvas_view=self._canvas_view,
@@ -458,23 +412,15 @@ class ImageAnalysisController(QObject):
         previous = self._analysis_resolution
         self._analysis_resolution = resolution
         self._source = resolution.source
-        previous_identity = (
-            getattr(previous, "sampled_layer", ""),
-            getattr(previous, "source_revision", -1),
-            getattr(previous, "context_revision", -1),
-            getattr(previous, "material_revision", -1),
-            id(getattr(previous, "source", None)),
-            getattr(previous, "error_code", ""),
-        )
-        current_identity = (
-            resolution.sampled_layer,
-            resolution.source_revision,
-            resolution.context_revision,
-            resolution.material_revision,
-            id(resolution.source),
-            resolution.error_code,
-        )
-        if current_identity != previous_identity:
+        # Rebinding after a workspace commit can change the assignment even
+        # when both the view and pane id stay the same.
+        target_changed = previous is None or previous.input_token != resolution.input_token
+        self._sync_display_state(cancel_pending=cancel_pending or target_changed)
+        if (
+            target_changed
+            or previous.source is not resolution.source
+            or previous.error_code != resolution.error_code
+        ):
             self._profile = None
             self._profile_start = None
             self._pending_profile_end = None
@@ -491,12 +437,12 @@ class ImageAnalysisController(QObject):
         measurements: tuple[LineMeasurement, ...],
     ) -> None:
         selected_id = self.measurement_store.selected_id
-        self._publish_measurements(measurements, selected_id)
+        self._projection_hub.publish_measurements(measurements, selected_id)
         self.measurements_changed.emit(measurements, selected_id)
 
     def _handle_measurement_selection(self, selected_id: str) -> None:
         measurements = self.measurement_store.measurements
-        self._publish_measurements(measurements, selected_id)
+        self._projection_hub.publish_measurements(measurements, selected_id)
         self.measurements_changed.emit(measurements, selected_id)
         self.measurement_selection_changed.emit(selected_id)
         selected = self.measurement_store.selected
@@ -512,24 +458,3 @@ class ImageAnalysisController(QObject):
             stack.canUndo(),
             stack.canRedo(),
         )
-
-    def _publish_display_image(self, image, *, active: bool) -> None:
-        if self._legacy_display_adapter is None:
-            raise RuntimeError(
-                "Legacy display publication is disabled when presentations own the canvas"
-            )
-        self._legacy_display_adapter.publish(image, active=active)
-
-    def _publish_profile_line(self, line) -> None:
-        publisher = getattr(self._projection_hub, "publish_profile_line", None)
-        if callable(publisher):
-            publisher(line)
-            return
-        self._canvas_view.set_profile_line(line)
-
-    def _publish_measurements(self, measurements, selected_id: str) -> None:
-        publisher = getattr(self._projection_hub, "publish_measurements", None)
-        if callable(publisher):
-            publisher(tuple(measurements), selected_id)
-            return
-        self._canvas_view.set_measurements(tuple(measurements), selected_id)

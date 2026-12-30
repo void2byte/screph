@@ -14,10 +14,6 @@ from screen_selector.selector.persistence.project_location import resolve_projec
 from ..journeys.base import PrerequisiteUnavailable
 
 
-def _text(value):
-    return QCoreApplication.translate("ApplicationTestLabCatalog", value)
-
-
 class ProjectCaptureScope:
     """Load synchronous image timelines only, starting from an idle empty owner."""
 
@@ -35,7 +31,7 @@ class ProjectCaptureScope:
         self._require_empty()
         if (self.settings.source_settings.source_type not in {"screen", "media_files"}
                 or self.settings.source_settings.auto_start_stream):
-            raise PrerequisiteUnavailable(_text("Обзор проекта требует неактивный экранный или файловый источник"))
+            raise PrerequisiteUnavailable(QCoreApplication.translate("ApplicationTestLabCatalog", "Обзор проекта требует неактивный экранный или файловый источник"))
         self._original_timeline = deepcopy(self.widget.get_project_timeline_state())
         self._original_settings = deepcopy(asdict(self.settings.source_settings))
         self._original_selection = deepcopy(self.widget.get_timeline_selection_snapshot())
@@ -50,11 +46,11 @@ class ProjectCaptureScope:
                 or self.capture.playback_controller.is_playing or self.source.is_stream_active
                 or self.widget.has_pending_media_import() or self.source.is_media_update_pending
                 or self.source.has_active_media_import()):
-            raise PrerequisiteUnavailable(_text("Обзор проекта требует свободный Capture без записи, воспроизведения и импорта"))
+            raise PrerequisiteUnavailable(QCoreApplication.translate("ApplicationTestLabCatalog", "Обзор проекта требует свободный Capture без записи, воспроизведения и импорта"))
 
     def _require_empty(self):
         if self.widget.get_frame_count() or self.frames.get_timeline_media_source_specs():
-            raise PrerequisiteUnavailable(_text("Обзор проекта требует пустую временную ленту без чужих источников"))
+            raise PrerequisiteUnavailable(QCoreApplication.translate("ApplicationTestLabCatalog", "Обзор проекта требует пустую временную ленту без чужих источников"))
 
     def timeline_signature(self):
         return {"timeline_id": self.frames.timeline_id,
@@ -87,7 +83,7 @@ class ProjectCaptureScope:
 
     def load_project(self, descriptor):
         if self.closed or self._owned_binding is not None:
-            raise RuntimeError(_text("Контекст обзорного проекта уже использован или закрыт"))
+            raise RuntimeError(QCoreApplication.translate("ApplicationTestLabCatalog", "Контекст обзорного проекта уже использован или закрыт"))
         self._require_idle()
         self._require_empty()
         descriptor = Path(descriptor).resolve(strict=True)
@@ -96,7 +92,7 @@ class ProjectCaptureScope:
         if state is not None:
             if state.kind not in {"empty", "media"} or any(
                     spec.kind != SOURCE_KIND_IMAGE_FILE for spec in state.sources):
-                raise PrerequisiteUnavailable(_text("Обзорный проект требует синхронную ленту изображений"))
+                raise PrerequisiteUnavailable(QCoreApplication.translate("ApplicationTestLabCatalog", "Обзорный проект требует синхронную ленту изображений"))
             for spec in state.sources:
                 Path(spec.path).resolve(strict=True).relative_to(self.ex.output.resolve())
         try:
@@ -116,21 +112,21 @@ class ProjectCaptureScope:
                 self._require_empty()
                 if (self._binding() != self._original_binding
                         or asdict(self.settings.source_settings) != self._original_settings):
-                    raise RuntimeError(_text("Неиспользованный обзор не владеет изменённым Capture"))
+                    raise RuntimeError(QCoreApplication.translate("ApplicationTestLabCatalog", "Неиспользованный обзор не владеет изменённым Capture"))
             else:
                 if self._binding() != self._owned_binding or self._settings_binding() != self._owned_settings:
-                    raise RuntimeError(_text("Лента обзорного проекта заменена; чужое состояние не очищается"))
+                    raise RuntimeError(QCoreApplication.translate("ApplicationTestLabCatalog", "Лента обзорного проекта заменена; чужое состояние не очищается"))
                 if not self.widget.restore_project_timeline_state(deepcopy(self._original_timeline)):
-                    raise RuntimeError(_text("Исходная пустая лента Capture не восстановлена"))
+                    raise RuntimeError(QCoreApplication.translate("ApplicationTestLabCatalog", "Исходная пустая лента Capture не восстановлена"))
                 if not self.settings.update_source_settings(**deepcopy(self._original_settings)):
-                    raise RuntimeError(_text("Исходные настройки источника Capture не восстановлены"))
+                    raise RuntimeError(QCoreApplication.translate("ApplicationTestLabCatalog", "Исходные настройки источника Capture не восстановлены"))
                 self.capture.apply_timeline_selection_snapshot(deepcopy(self._original_selection))
                 self._require_idle()
                 self._require_empty()
                 if (self.widget.get_project_timeline_state() != self._original_timeline
                         or asdict(self.settings.source_settings) != self._original_settings
                         or self.widget.get_timeline_selection_snapshot() != self._original_selection):
-                    raise RuntimeError(_text("Состояние Capture после обзора не совпадает с исходным"))
+                    raise RuntimeError(QCoreApplication.translate("ApplicationTestLabCatalog", "Состояние Capture после обзора не совпадает с исходным"))
             self.closed = True
         except Exception:
             self.ex.context.session_tainted = True
@@ -164,12 +160,12 @@ def project_capture_cleanup_result(ex, error, details, *, blocked=False):
                                                    blocked=ex._project_capture_finish[2]))
             return None
         ex.context.session_tainted = True
-        return (error + "; " + _text("CV-задача не завершилась до освобождения обзорной ленты")).lstrip("; "), details, False
+        return (error + "; " + QCoreApplication.translate("ApplicationTestLabCatalog", "CV-задача не завершилась до освобождения обзорной ленты")).lstrip("; "), details, False
     try:
         nav.restore_capture_source()
         scope.close()
     except Exception as failure:
         ex.context.session_tainted = True
-        error = (error + "; " + _text("Не удалось освободить Capture обзорного проекта") + ": " + str(failure)).lstrip("; ")
+        error = (error + "; " + QCoreApplication.translate("ApplicationTestLabCatalog", "Не удалось освободить Capture обзорного проекта") + ": " + str(failure)).lstrip("; ")
         blocked = False
     return error, details, blocked

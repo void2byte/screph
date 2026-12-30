@@ -179,14 +179,14 @@ def _prompt_user_for_pearai_path() -> Optional[str]:
             webbrowser.open(PEARAI_DOWNLOAD_URL)
         except Exception:
             messagebox.showerror(
-                "Ошибка",
+                translate("CodeIntegrationMessages", "Ошибка"),
                 translate("CodeIntegrationMessages", "Не удалось открыть страницу загрузки PearAI."),
             )
 
     def on_ok() -> None:
         raw_path = path_var.get().strip()
         if not raw_path:
-            messagebox.showerror("Ошибка", translate(
+            messagebox.showerror(translate("CodeIntegrationMessages", "Ошибка"), translate(
                 "CodeIntegrationMessages",
                 "Укажите папку установки PearAI.",
             ))
@@ -200,7 +200,7 @@ def _prompt_user_for_pearai_path() -> Optional[str]:
         candidate = _find_executable_in_directory(base)
         if not candidate:
             messagebox.showerror(
-                "Ошибка",
+                translate("CodeIntegrationMessages", "Ошибка"),
                 translate(
                     "CodeIntegrationMessages",
                     "В указанной папке не найден исполняемый файл PearAI.exe.",
@@ -570,12 +570,10 @@ class PearAIInteraction(CodeInteractionBase):
 
     def open(self, workspace: Optional[Path] = None) -> bool:
         try:
-            sm = getattr(self, "settings_manager", None)
-            # if not self.is_enabled():
-            #     return False
             launcher_settings = load_pearai_launcher_settings(
-                sm,
+                self.settings_manager,
                 context="PearAIInteraction.open",
+                raise_on_error=True,
             )
             target_workspace = workspace
             if target_workspace is None:
@@ -603,7 +601,7 @@ class PearAIInteraction(CodeInteractionBase):
                         )
                 except Exception:
                     logger.exception("Failed to check the state of the PearAI process")
-            bridge_ready = _ensure_screph_bridge_installed(sm)
+            bridge_ready = _ensure_screph_bridge_installed(self.settings_manager)
             logger.info("PearAI Bridge install result=%s", bridge_ready)
             launcher = PearAILauncher(
                 PearAIConfig(

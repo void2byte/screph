@@ -80,9 +80,48 @@ press, also after input has stopped, and `Esc` three times only while input is o
 called from the keyboard observer and must return at once. A stop by a program is not reported. The call returns
 a function that unsubscribes.
 
+## Moving around an area
+
+```python
+from screph_input import move_to, move_to_area
+
+panel = (350, 240, 280, 320)  # x, y, width, height
+badge = {"shape": "circle", "center": (710, 300), "radius": 28}
+move_to(950, 410, avoid=panel)
+move_to_area((840, 420, 40, 30), avoid=[panel, badge])
+```
+
+`avoid` applies to one move. It accepts a single `parse_area` shape or a sequence,
+including polygons with holes. Obstacles use absolute physical desktop pixels
+even for `move_relative`. A free part of an area target is preferred. If a
+detour is impossible the pointer still moves to the target, following an edge
+where possible. This is a routing preference and cannot guarantee exclusion.
+
+The speed field shows the reciprocal of the stored duration factor
+`mouse_move_duration`. At speed 1 the planner uses the prepared recording clock.
+Device step and timing limits can extend playback.
+
+For accelerated free moves of 216 pixels or more, the planner uses the
+original recording timestamps where available. Held paths retain their
+requested timing. Leonardo HID advertises its single-report limit during
+HELLO. Free movement may use up to nine counts per axis on a qualified
+pointer. Without the capability, the host stays at five. A USB write
+failure leaves delivery uncertain and never triggers an automatic resend.
+
+## Preparing the first movement
+
+Creating a live actuator starts one background request for the recorded paths
+and their timing data. Window admission waits for it before the decision frame.
+With a direct API, call `screph_input.prepare_mouse_tracks()` during startup
+if the first move is time-sensitive. It waits for the data without opening
+an input device, showing a warning or sending reports. An early command waits
+for any remaining work. Imports, recording and disabled mode start no reader.
+The first action still checks the current file and speed.
+
 ## Pauses after movement and checking the result
 
-After each movement the live executor waits a random **70–100 ms**.
+At the end of a movement the cursor must remain still within one pixel per
+axis of the target for **40 ms**. The live executor then waits **70–100 ms**.
 This applies to ordinary and relative movement, to moving to the point of a click,
 a scroll or the start of a drag, and to restoring focus. If the cursor is already at the
 target or a click uses `move=False`, there is no movement and no such pause.
@@ -93,8 +132,13 @@ A drag has two more pauses with the button held:
 2. After the path and its usual 70–100 ms pause the executor waits another **350–500 ms**,
    then releases the button.
 
-The intervals are chosen independently. From reaching the target to release
-it takes **420–600 ms** plus OS scheduling time.
+The intervals are chosen independently. After confirming that the cursor is
+stable, the executor waits **420–600 ms** in total before releasing the button.
+
+For clicks and drags each omitted pause (`None`) is sampled independently
+between **45 and 55 ms**. A click applies `pause_before` after aiming and before
+pressing. A drag applies it before the approach. Both apply `pause_after` after
+release. Explicit numerical values keep their specified duration.
 
 The library chooses the delay anew at each movement. The rule is the same
 for all devices. There is no need to change node settings or add `sleep`

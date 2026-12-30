@@ -8,12 +8,14 @@ class FacingController:
     def __init__(self):
         self.view = "auto"
         self.body_yaw = self.head_yaw = 0.0
+        self.turning = False
         self.walk_time = 0.0
         self.heading = 1
 
     def set_view(self, view):
         if view not in self.VIEWS:
             raise ValueError(view)
+        self.turning = self.turning or view != self.view
         self.view = view
         if view in {"left", "right"}:
             self.heading = -1 if view == "left" else 1
@@ -43,6 +45,7 @@ class FacingController:
             body, head = 0.0, 0.0
         self.body_yaw += (body-self.body_yaw)*(1-math.exp(-dt/.12))
         self.head_yaw += (head-self.head_yaw)*(1-math.exp(-dt/.16))
+        self.turning = max(abs(body-self.body_yaw), abs(head-self.head_yaw)) > .01
         if command == "point" and abs(self.body_yaw) <= .015:
             self.body_yaw = 0.0  # The existing exact planar arm IK starts here.
         return self.body_yaw, self.head_yaw

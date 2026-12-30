@@ -22,12 +22,14 @@ class Child(QWidget):
         self.views.stop_all_button = StopAllAgentsButton(self)
         layout = QVBoxLayout(self)
         for name in ("history_panel", "conversation_controls", "llm_model_selector", "codex_desktop_btn",
-                     "reopen_codex_btn", "compact_chat_btn", "task_mode_combo", "composer_frame"):
+                     "reopen_codex_btn", "task_mode_combo", "composer_frame"):
             widget = QWidget(self)
             widget.setObjectName(name)
             setattr(self.views, name, widget)
             layout.addWidget(widget)
         self.views.composer_menu = QMenu(self)
+        self.views.offer_compact = lambda _available: None
+        self.views.decisions = SimpleNamespace(offer_explanation=lambda _offered: None)
         self.views.conversation_controls.set_displayed = self.views.conversation_controls.setVisible
         self.views.conversation_controls.options_menu = QMenu(self)
         self.views.composer_menu.addMenu(self.views.conversation_controls.options_menu)

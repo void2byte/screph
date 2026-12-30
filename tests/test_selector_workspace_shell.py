@@ -9,11 +9,11 @@ from shiboken6 import isValid
 
 from screen_selector.selector.ui.canvas.workspace.authoring_status_bar import IntentLabel
 from screen_selector.selector.ui.canvas.workspace.pane_widget import PaneTitleEdit
-from screen_selector.selector.ui.shell import dock_corners
+from screen_selector.selector.ui.shell import dock_corners, window_state
 from screen_selector.selector.ui.shell.panel_toggles import PanelToggles
 
 
-def _window(qtbot, *, closable=True):
+def _window(qtbot, *, closable=True, show=True):
     window = QMainWindow()
     qtbot.addWidget(window)
     pane = QWidget(window)
@@ -39,8 +39,9 @@ def _window(qtbot, *, closable=True):
         setattr(window, name + "_dock", dock)
         setattr(window, f"_selector_{name}_dock_action", action)
     window.resize(900, 600)
-    window.show()
-    qtbot.waitExposed(window)
+    if show:
+        window.show()
+        qtbot.waitExposed(window)
     return window, pane
 
 
@@ -137,6 +138,34 @@ def test_the_lower_panel_lies_between_the_side_panels(qtbot):
 
     info.hide()  # its room goes to the lower panel
     qtbot.waitUntil(lambda: capture.geometry().right() == window.width() - 1)
+
+
+def test_maximized_startup_keeps_the_lower_panel_between_both_sides(qtbot, tmp_path, monkeypatch):
+    monkeypatch.setenv("SCREPH_CONFIG_DIR", str(tmp_path))
+    previous, _ = _window(qtbot, show=False)
+    previous.showMaximized()
+    qtbot.waitExposed(previous)
+    window_state.SelectorLocalStateService().save_window_layout_state(
+        window_state.SelectorWindowLayoutState(
+            geometry=bytes(previous.saveGeometry()),
+            state=bytes(previous.saveState()),  # Qt's default: the bottom dock owns both corners.
+            version=window_state._LAYOUT_VERSION,
+        )
+    )
+    previous.close()
+
+    window, _ = _window(qtbot, show=False)
+    dock_corners.apply(window)
+    window_state.load_window_state(window)
+    window.show()
+    window_state.finalize_window_state_after_show(window)
+    qtbot.waitExposed(window)
+
+    assert window.isMaximized()
+    assert window.corner(Qt.Corner.BottomLeftCorner) == Qt.DockWidgetArea.LeftDockWidgetArea
+    assert window.corner(Qt.Corner.BottomRightCorner) == Qt.DockWidgetArea.RightDockWidgetArea
+    assert window.capture_dock.geometry().left() == window.centralWidget().geometry().left()
+    assert window.capture_dock.geometry().right() == window.centralWidget().geometry().right()
 
 
 def test_status_hint_takes_only_free_room_and_hides_when_too_narrow(qtbot):

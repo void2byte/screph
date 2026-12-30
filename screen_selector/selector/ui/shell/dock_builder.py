@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from application_plugins.workspace_ui import WorkspaceSurface, gated_surface
 from screen_selector.capture.widget import ScreenCaptureWidget
 from screen_selector.cv.action_consumer.ui import ActionCvReviewPanel
 from screen_selector.selector.ui.cv_panel import CVPanel
@@ -30,7 +31,7 @@ def _bind_timeline_preview_width(timeline, info_scroll) -> None:
 
 
 class DockBuilder:
-    def build(self, mw):
+    def build(self, mw) -> tuple[WorkspaceSurface, ...]:
         from application_test_lab.context_help import DemoHelpButton
         mw.tools_dock = QDockWidget(mw)
         try:
@@ -38,7 +39,15 @@ class DockBuilder:
         except Exception:
             pass
 
-        tools_scroll = QScrollArea(mw)
+        # Mount each empty surface in its final parent. Reparenting a populated
+        # dock makes Qt propagate style and parent changes through every page.
+        tools_host = QWidget(mw.tools_dock)
+        tools_host.setObjectName("selectorToolsHost")
+        tools_surface = gated_surface(
+            "selector.tools", tools_host, dock=mw.tools_dock,
+            get_title=mw.tools_dock.windowTitle, set_title=mw.tools_dock.setWindowTitle,
+        )
+        tools_scroll = QScrollArea(tools_host)
         tools_scroll.setWidget(mw.tools_panel)
         tools_scroll.setWidgetResizable(True)
         tools_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -57,8 +66,6 @@ class DockBuilder:
 
         # File commands and the project name stay above the scrolled tools,
         # so a short dock never hides Open and Save.
-        tools_host = QWidget(mw)
-        tools_host.setObjectName("selectorToolsHost")
         tools_host_layout = QVBoxLayout(tools_host)
         tools_host_layout.setContentsMargins(0, 0, 0, 0)
         tools_host_layout.setSpacing(0)
@@ -74,7 +81,6 @@ class DockBuilder:
         tools_host_layout.addWidget(project_bar_edge)
         tools_host_layout.addWidget(tools_scroll, 1)
 
-        mw.tools_dock.setWidget(tools_host)
         mw.tools_dock.setAllowedAreas(
             Qt.DockWidgetArea.LeftDockWidgetArea | Qt.DockWidgetArea.RightDockWidgetArea
         )
@@ -111,7 +117,6 @@ class DockBuilder:
         except Exception:
             pass
         info_scroll = QScrollArea(mw)
-        info_scroll.setWidget(mw.info_panel_widget)
         info_scroll.setWidgetResizable(True)
         info_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         info_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
@@ -126,13 +131,25 @@ class DockBuilder:
         from .info_dock_tabs import InfoDockTabs
 
         mw.info_dock_tabs = InfoDockTabs(mw.info_dock, info_scroll)
+        # The adjacent chat page is independent of inspector visibility.
+        inspector_surface = gated_surface(
+            "selector.inspector", info_scroll, layout=info_scroll.parentWidget().layout(),
+            get_title=mw.info_dock.windowTitle, set_title=mw.info_dock.setWindowTitle,
+        )
+        info_scroll.setWidget(mw.info_panel_widget)
         mw.info_panel_widget.opened_by_command.connect(mw.info_dock_tabs.show_information)
         mw.info_dock.setAllowedAreas(
             Qt.DockWidgetArea.LeftDockWidgetArea | Qt.DockWidgetArea.RightDockWidgetArea
         )
         mw.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, mw.info_dock)
 
-        mw.capture_container = QWidget()
+        capture_dock = QDockWidget(QCoreApplication.translate('SelectorDockBuilder', "Работа с изображениями"), mw)
+        capture_dock.setObjectName("capture_dock")
+        mw.capture_container = QWidget(capture_dock)
+        image_surface = gated_surface(
+            "selector.image_work", mw.capture_container, dock=capture_dock,
+            get_title=capture_dock.windowTitle, set_title=capture_dock.setWindowTitle,
+        )
         mw.capture_layout = QVBoxLayout(mw.capture_container)
         mw.capture_layout.setContentsMargins(5, 5, 5, 5)
         mw.capture_timeline_host = QWidget(mw.capture_container)
@@ -284,6 +301,11 @@ class DockBuilder:
 
         mw.canvas_cv_compute_prompt = CanvasCVComputePrompt(mw, mw.cv_panel_widget)
         mw.deferred_cv_binding = DeferredCVBindingController(mw, mw.cv_panel_widget)
+        from ai_agent.activity import agent_action_running
+        from screen_selector.selector.ui.canvas.widgets.cv_settings_overlay import CanvasCVSettings
+
+        mw.canvas_cv_settings = CanvasCVSettings(
+            mw, mw.cv_panel_widget, agent_acting=agent_action_running)
         mw.cv_panel_scroll = QScrollArea(mw.capture_container)
         mw.cv_panel_scroll.setObjectName("selectorRoiAnalysisScroll")
         mw.cv_panel_scroll.setMinimumSize(0, 0)
@@ -768,12 +790,6 @@ class DockBuilder:
         except Exception:
             pass
 
-        capture_dock = QDockWidget(QCoreApplication.translate('SelectorDockBuilder', "Работа с изображениями"), mw)
-        try:
-            capture_dock.setObjectName("capture_dock")
-        except Exception:
-            pass
-        capture_dock.setWidget(mw.capture_container)
         # Pages manage their own overflow, so their tall size hints must not lock
         # the user-controlled dock; its floor is the content minimum (timeline
         # strip and tab bar, well above SELECTOR_CAPTURE_MIN_HEIGHT). No explicit
@@ -864,3 +880,4 @@ class DockBuilder:
         from . import dock_corners
 
         dock_corners.apply(mw)
+        return tools_surface, inspector_surface, image_surface

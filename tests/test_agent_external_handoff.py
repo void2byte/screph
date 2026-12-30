@@ -257,6 +257,9 @@ def test_finite_packaging_manifest_delivers_standalone_client_sources():
     for name in ("client.py", "connection.py", "workspace_router.py"):
         assert {"source": "ai_agent\\external\\" + name, "target": "ai_agent/external/" + name} in rows
         assert (root / "ai_agent" / "external" / name).is_file()
+    # In the root of the bundle, where an agent looks first.
+    assert {"source": "ai_agent\\external\\CONNECT.md", "target": "AGENTS.md"} in rows
+    assert (root / "ai_agent" / "external" / "CONNECT.md").is_file()
 
 
 def test_failed_bundle_leaves_no_live_descriptor(tmp_path):

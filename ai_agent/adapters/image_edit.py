@@ -461,6 +461,16 @@ class ImageEditAgentAdapter(PlatformActionPreviewOwner):
 
     # -- presentation ----------------------------------------------------------------------
 
+    def operation_title(self, request):
+        operation = request.input_payload["operation"]
+        if operation["kind"] == "rotate" and operation.get("quarter_turns") == 2:
+            return QCoreApplication.translate("AgentImageEdit", "Поворот на 180°")
+        block = self._block()
+        button = block._buttons.get(self._button_key(request)) if block is not None else None
+        if button is not None:
+            return button.accessibleName().removesuffix("…")
+        return QCoreApplication.translate("AgentImageEdit", "Правка изображения")
+
     def presentation_steps(self, request, result):
         """Show the applied step on the block button that does it, then on Canvas."""
         if result.status != ActionStatus.APPLIED or request.kind == "image_edit.inspect":

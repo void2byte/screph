@@ -85,6 +85,7 @@ class _Conversation(MessageRows):
     def __init__(self, store: AgentWorkspaceStore, binding: Mapping[str, Any]) -> None:
         super().__init__(store, str(binding["conversation_id"]))
         self.log.holder = {"session": binding["client_session"], "name": binding["agent"], "former": ""}
+        self.chat: Mapping[str, str] = binding["chat"]
         self.halts: list[str] = []  # stops and withdrawals on their way to the file
         self.stop_not_written = False  # the file could not take the last stop; it holds all the same
         # Client processes that were refused the conversation, by session; None when the person has said no.
@@ -116,6 +117,8 @@ class ConversationService:
         self._waiting_calls = 0
         self._closed = False
         self._listeners: list[Callable[[str], None]] = []
+        self._sent: list[Callable[[str, str], None]] = []
+        self._submitted_here: set[str] = set()
 
     # -- the project
 
@@ -155,17 +158,58 @@ class ConversationService:
     # -- the person
 
     def create(self, *, session: str, agent: str) -> str:
-        """A conversation with a connected client that has none in the open project."""
+        """A conversation with a connected client that has none in the open project.
+
+        Without a ``session`` it waits for the first client which comes with its number.
+        """
         with self._changed:
             return self._create(session, agent).id
 
+    def remember_chat(self, conversation_id: str, chat: Mapping[str, str]) -> None:
+        """The own chat of the agent: ``program``, ``id``, ``name``, ``folder`` and ``place``, as far as known.
+
+        By it the person finds the chat and opens it again. It tells nothing about who may read the
+        conversation. What is not given stays while the chat is the same one.
+        """
+        with self._changed:
+            conversation = self._known(conversation_id)
+            known, new = conversation.chat, {key: str(value) for key, value in chat.items() if value}
+            other = new.get("program", known.get("program")) != known.get("program") or (
+                known.get("id") and new.get("id") and known["id"] != new["id"])
+            chat = new if other else {**known, **new}
+            if chat != known:
+                holder = conversation.log.holder
+                ConversationStore(conversation.store).bind_external(
+                    conversation.id, agent=holder["name"], client_session=holder["session"], chat=chat)
+                conversation.chat = chat
+                self._tell(conversation)
+
     def send(self, conversation_id: str, text: str, *, channel: str = "text", objects: Iterable[Mapping] = (),
-             images: Iterable[MessageImage] = (), answers: str = "") -> str:
+             images: Iterable[MessageImage] = (), answers: str = "",
+             expected_dialogue: tuple[str, str] | None = None) -> str:
         with self._command(conversation_id) as (conversation, log):
+            # A message written over a particular step belongs to that dialogue and
+            # its holder, even if a handover happened while the person was typing.
+            if expected_dialogue is not None and expected_dialogue != (conversation.store.session_id, log.holder["session"]):
+                raise MessageRefused("dialogue_changed")
             row = log.send(answers=answers)
             self._write(conversation, row, **_user_message(conversation.store, text, channel, objects, images))
             conversation.stop_not_written = False
-            return row["id"]
+            self._submitted_here.add(row["id"])
+        # Only a new submission in this program instance may wake a client.
+        # Edits, history reads, task status and a shared on-disk log never do.
+        for listener in tuple(self._sent):
+            try:
+                listener(conversation_id, row["id"])
+            except Exception:
+                logger.warning("agent.conversation.notice_unavailable")
+        return row["id"]
+
+    def subscribe_sent(self, listener: Callable[[str, str], None]) -> None:
+        self._sent.append(listener)
+
+    def unsubscribe_sent(self, listener: Callable[[str, str], None]) -> None:
+        self._sent.remove(listener)
 
     def edit(self, conversation_id: str, message_id: str, text: str) -> None:
         """Another text of a message which the agent has not received; what is attached to it stays."""
@@ -344,6 +388,41 @@ class ConversationService:
         if message is None or message.state == QUEUED:
             raise MessageRefused("message_unknown")
         return conversation, message
+
+    def notifications(self, session: str, conversation_id: str = "", *, message_id: str = "") -> list[dict]:
+        """A searchable copy for the current agent, without a receipt, cursor change or claim.
+
+        Only the instance-local queue worker can request picture bytes for a specific
+        submission. An MCP channel receives text and attachment descriptions only.
+        """
+        with self._changed:
+            if self._closed or general_stop().active():
+                return []
+            self._look()
+            if conversation_id:
+                item = self._conversations.get(conversation_id)
+                candidates = [item] if item is not None else []
+            else:
+                candidates = self._of(session)
+            notices = []
+            for item in candidates:
+                if not self.project.owns(item.metadata):
+                    continue
+                item.refresh()
+                if (item.log.holder["session"] != session or item.stopped or item.log.halted or item.halts
+                        or self._waits(item)):
+                    continue
+                for message in item.log.messages.values():
+                    if (message.id not in self._submitted_here or message.state != QUEUED
+                            or message_id and message_id != message.id):
+                        continue
+                    row = item.rows[message.id]
+                    copy = {"conversation_id": item.id, "message_id": message.id, "text": row["content"],
+                            "attachments": _notice_attachments(row)}
+                    if message_id:
+                        copy["pictures"] = _notice_pictures(item.store.paths.attachment_files_dir, row)
+                    notices.append(copy)
+            return notices
 
     def pending(self, client, conversation_id: str = "") -> dict[str, int]:
         """What waits for this agent in the open project; empty when nothing does.
@@ -549,7 +628,7 @@ class ConversationService:
             mine = [{**self._summary(item), "agent": item.log.holder["name"],
                      "client_session": item.log.holder["session"], "waiting": self._waits(item),
                      "task_id": item.log.task.id if item.log.task else "",
-                     "stopped": item.stopped, "unfinished": item.log.unfinished,
+                     "stopped": item.stopped, "unfinished": item.log.unfinished, "chat": item.chat,
                      "unanswered": sum(message.open for message in item.log.messages.values()),
                      "question": next((item.rows[question.id]["content"] for question in item.log.questions.values()
                                        if question.open), ""),
@@ -566,7 +645,7 @@ class ConversationService:
             log, times = conversation.log, conversation.times
             return {
                 **self._summary(conversation), "session_id": conversation.store.session_id,
-                "agent": log.holder["name"], "client_session": log.holder["session"],
+                "agent": log.holder["name"], "client_session": log.holder["session"], "chat": conversation.chat,
                 "waiting": self._waits(conversation), "stopped": conversation.stopped,
                 "claims": dict(conversation.claims),
                 "task_id": log.task.id if log.task else "",
@@ -746,6 +825,9 @@ class ConversationService:
                 self._tell(conversation)
 
     def _tell(self, conversation: _Conversation) -> None:
+        for key in tuple(self._submitted_here):
+            if (message := conversation.log.messages.get(key)) is not None and message.state != QUEUED:
+                self._submitted_here.discard(key)
         for listener in tuple(self._listeners):
             listener(conversation.id)
 
@@ -897,6 +979,54 @@ def keep_attached(store: AgentWorkspaceStore, objects: Iterable[Mapping], images
 def object_heads(objects: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
     """Without what the program keeps for itself; the members of a set are read apart, a set can be large."""
     return [{name: value for name, value in item.items() if name not in ("target", "members")} for item in objects]
+
+
+def _notice_attachments(row: Mapping[str, Any]) -> str:
+    """Searchable labels and short excerpts only, never internal references or filenames."""
+    lines = []
+    remaining = 2048
+    for number, obj in enumerate(row["metadata"]["objects"], 1):
+        label = f'#{obj.get("number", number)} {obj.get("label", "")}'
+        excerpt = obj.get("captured_text", "")
+        if excerpt and len(label) + len(excerpt) + 1 <= remaining:
+            label += " " + excerpt
+        if len(label) > remaining:
+            lines.append("… screph_app_resolve")
+            break
+        remaining -= len(label) + 1
+        lines.append(label)
+    for pic in row["metadata"]["images"]:
+        lines.append(f'image #{pic["image"]} ({pic["width"]}×{pic["height"]})')
+    return "\n".join(lines)
+
+
+def _notice_pictures(files: Path, row: Mapping[str, Any]) -> list[str]:
+    """Bound both wire size and decoded RGBA size, retaining originals in Screph."""
+    from base64 import b64encode
+
+    capacity, pixels = 128 * 1024, 1024 * 1024
+    result = []
+    for image in row["metadata"]["images"]:
+        cost = image["width"] * image["height"] * 4
+        if cost <= 0 or cost > pixels:
+            continue
+        try:
+            path = message_image_path(files, image)
+            kind = next(kind for kind, suffix in IMAGE_SUFFIXES.items() if suffix == path.suffix)
+            if path.stat().st_size > capacity:
+                continue
+            with path.open("rb") as source:
+                data = source.read(capacity + 1)
+        except (OSError, ValueError, StopIteration, MessageRefused):
+            continue
+        if not data or len(data) > capacity:
+            continue
+        result.append(f"data:{kind};base64," + b64encode(data).decode("ascii"))
+        pixels -= cost
+        capacity -= len(data)
+        if len(result) == 4:
+            break
+    return result
 
 
 def _images(row: Mapping[str, Any]) -> list[dict[str, Any]]:

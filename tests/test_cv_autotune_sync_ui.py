@@ -19,6 +19,7 @@ from gui.cv_settings_tab import CVSettingsTab
 from llm.core.connections import LLMAvailableModel
 from settings_core.issues import get_settings_issue_reporter
 from settings_core.stores import get_nested, set_nested
+from tests.settings_test_double import SettingsPatchTestDouble
 from screen_selector.cv.auto_tune.llm_dialog import (
     LLMProgressDialog,
     LLMWorker,
@@ -68,7 +69,7 @@ def _wait_until(predicate, timeout_s: float = 2.0) -> bool:
     return predicate()
 
 
-class _FakeSettingsManager:
+class _FakeSettingsManager(SettingsPatchTestDouble):
     _instance_calls = 0
 
     def __init__(self):
@@ -119,6 +120,15 @@ class _DummySignal:
 
 class _DummyTranslationManager:
     language_changed = _DummySignal()
+
+
+@pytest.fixture(autouse=True)
+def _fixture_profile_keys(monkeypatch):
+    keys = {"LLM_PROFILE_CV_MAIN_API_KEY", "LLM_PROFILE_VISION_FLASH_API_KEY", "LLM_PROFILE_CV_OPENAI_API_KEY"}
+    monkeypatch.setattr(
+        "llm.core.profiles.read_profile_secret",
+        lambda key, default="": "fixture" if key in keys else default,
+    )
 
 
 def _patch_cv_settings_tab_construction(monkeypatch) -> None:
@@ -237,7 +247,7 @@ def test_cv_settings_tab_materializes_openai_profile_before_saving_role(monkeypa
                 )
             ],
         )
-        tab._populate_cv_llm_profiles("", "")
+        tab._populate_cv_llm_profiles()
         tab.cv_llm_provider_combo.setCurrentIndex(
             tab.cv_llm_provider_combo.findData("openai_direct")
         )
@@ -1328,6 +1338,24 @@ def test_selection_coordinator_does_not_apply_new_roi_when_auto_apply_disabled(m
     assert main_window.cv_panel_widget.apply_calls == []
     assert main_window.cv_panel_widget.async_auto_tune_calls == []
     assert main_window.capture_tabs.indices == []
+    assert main_window.info_panel_controller.added_views == ["el-1"]
+
+
+def test_selection_coordinator_logs_no_processing_without_changing_cv_mode(monkeypatch, caplog):
+    import logging
+
+    from screen_selector.cv.panel.constants import UI_MODE_NO_PROCESSING, UI_MODE_TO_EFFECTIVE_MODE
+
+    _run_single_shot_immediately(monkeypatch)
+    mode = UI_MODE_TO_EFFECTIVE_MODE[UI_MODE_NO_PROCESSING]
+    main_window = _build_main_window(auto_apply=True, mode=mode)
+    coordinator = SelectionCoordinator(main_window)
+
+    with caplog.at_level(logging.INFO, logger=SelectionCoordinator.__module__):
+        coordinator.on_element_created_on_canvas("el-1")
+
+    assert "mode=no_processing use_cv=False" in caplog.text
+    assert main_window.cv_panel_widget.apply_calls == []
     assert main_window.info_panel_controller.added_views == ["el-1"]
 
 

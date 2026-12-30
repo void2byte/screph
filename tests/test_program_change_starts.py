@@ -10,6 +10,7 @@ from types import ModuleType, SimpleNamespace
 import pytest
 
 import main
+from runtime.startup import session
 from gui.program_changes.review import received_changes
 from runtime.program_changes import startup
 from runtime.program_changes.places import copy_dir
@@ -174,9 +175,9 @@ def program(monkeypatch):
     monkeypatch.setitem(sys.modules, "gui.app", window)
     for name in ("setup_environment_mode", "register_exception_logger", "initialize_crash_reporting",
                  "shutdown_crash_reporting"):
-        monkeypatch.setattr(main, name, lambda *_arguments, **_options: None)
-    monkeypatch.setattr(main, "_configure_startup_logging", lambda _arguments: (None, None))
-    monkeypatch.setattr(main, "get_default_dev_server_supervisor", lambda: None)
+        monkeypatch.setattr(session, name, lambda *_arguments, **_options: None)
+    monkeypatch.setattr(session, "configure_startup_logging", lambda _arguments: (None, None))
+    monkeypatch.setattr(session, "get_default_dev_server_supervisor", lambda: None)
     monkeypatch.setattr(main.program_changes, "finish_start",
                         lambda *, confirm=True: events.append(("finished", confirm)))
 

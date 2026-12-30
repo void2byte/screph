@@ -22,6 +22,8 @@ import logging
 from PySide6.QtCore import QObject, QEvent, Qt
 from PySide6.QtWidgets import QAbstractSpinBox, QComboBox, QApplication, QWidget, QSlider
 
+from ui_common.widget_events import watch_widget_events
+
 logger = logging.getLogger(__name__)
 
 # Widget types for which scrolling is blocked
@@ -121,7 +123,7 @@ def apply_wheel_filter_to_app(app: QApplication):
         The global filter instance
     """
     global_filter = WheelEventFilter(app)
-    app.installEventFilter(global_filter)
+    watch_widget_events(app, global_filter, QEvent.Type.Wheel)
 
     total_count = 0
     for widget in app.allWidgets():

@@ -253,13 +253,13 @@ class ProcessRun(RunRecord):
             with process_lease(access, binding, self.run_id) as lease:
                 grant = lease.grant
                 self._publish(status="active", grant=grant.identity, session_id=grant.generation)
-                self._history = RunHistory(self.directory / "history.sqlite3", run_id=self.run_id,
-                                           versions=_versions(self.state))
-                self._history.claim_session(grant.generation)
-                session = ProcessSession(lease, expected=previous, checkpoint=checkpoint, record=self._record)
-                with supervising(session, self.stopped):
-                    yield session
-                    checkpoint()
+                with RunHistory(self.directory / "history.sqlite3", run_id=self.run_id,
+                                versions=_versions(self.state)) as self._history:
+                    self._history.claim_session(grant.generation)
+                    session = ProcessSession(lease, expected=previous, checkpoint=checkpoint, record=self._record)
+                    with supervising(session, self.stopped):
+                        yield session
+                        checkpoint()
         finally:
             if lease is not None:
                 report = lease.stop_report

@@ -1,7 +1,12 @@
 import os
 import re
+from xml.etree.ElementTree import SubElement
 
 from defusedxml import ElementTree as ET
+
+
+def _unescape_line(text):
+    return re.sub(r"\\([\\n|])", lambda m: "\n" if m[1] == "n" else m[1], text)
 
 
 def load_source_mapping(mapping_file_path):
@@ -17,12 +22,13 @@ def load_source_mapping(mapping_file_path):
                 if not line:
                     continue
                 # Format: number|context|source_text
-                parts = line.split("|", 2)
-                if len(parts) == 3:
-                    num = int(parts[0])
-                    context = parts[1].replace("\\|", "|")
-                    source = parts[2].replace("\\n", "\n").replace("\\|", "|")
-                    mapping[num] = {"context": context, "source": source}
+                # Only an unescaped pipe ends the context.
+                match = re.fullmatch(r"(\d+)\|((?:\\.|[^\\|])*)\|(.*)", line)
+                if match:
+                    mapping[int(match[1])] = {
+                        "context": _unescape_line(match[2]),
+                        "source": _unescape_line(match[3]),
+                    }
     except FileNotFoundError:
         print(f"Mapping file not found: {mapping_file_path}")
     except Exception as e:
@@ -42,11 +48,10 @@ def load_translations(translated_file_path):
                 line = line.rstrip("\n")
                 if not line:
                     continue
-                match = re.match(r"(\d+):\s*(.*)", line)
+                match = re.fullmatch(r"(\d+): (.*)", line)
                 if match:
                     index = int(match.group(1))
-                    text = match.group(2).replace("\\n", "\n")
-                    translations[index] = text
+                    translations[index] = _unescape_line(match[2])
     except FileNotFoundError:
         print(f"Translation file not found: {translated_file_path}")
     except Exception as e:
@@ -90,7 +95,6 @@ def insert_translations_from_file(
                 lookup[(ctx, src)] = trans_text
 
         updated_count = 0
-        not_found_count = 0
         skipped_count = 0
 
         for context in root.findall("context"):
@@ -108,8 +112,7 @@ def insert_translations_from_file(
                 if source is None or source.text is None:
                     continue
 
-                source_text = source.text.strip()
-                key = (context_name_text, source_text)
+                key = (context_name_text, source.text)
 
                 if key in lookup:
                     trans_text = lookup[key]
@@ -129,7 +132,7 @@ def insert_translations_from_file(
                             skipped_count += 1
                     else:
                         # Create the translation tag if it is missing
-                        translation = ET.SubElement(message, "translation")
+                        translation = SubElement(message, "translation")
                         translation.text = trans_text
                         updated_count += 1
 

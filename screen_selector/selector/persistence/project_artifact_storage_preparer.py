@@ -7,6 +7,7 @@ import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
+from uuid import uuid4
 
 from project_core.paths import project_artifact_dir, project_artifact_dir_name
 from project_core.storage import ArtifactStore
@@ -40,7 +41,6 @@ class ProjectArtifactStoragePreparer:
             filepath
         )
         staging_dir_path = cls.staging_artifact_storage_path(artifact_dir_path)
-        previous_dir_path = cls.previous_artifact_storage_path(artifact_dir_path)
         cls.recover_interrupted_publication(
             canonical_path=filepath,
             artifact_dir_path=artifact_dir_path,
@@ -53,6 +53,7 @@ class ProjectArtifactStoragePreparer:
         cls.preserve_derived_modules(
             active_artifact_dir_path=present_dir_path,
             staging_dir_path=staging_dir_path,
+            copy_to_staging=present_dir.name != artifact_dir_name,
         )
         cls.preserve_agent_document_archive(
             active_artifact_dir_path=present_dir_path,
@@ -127,18 +128,18 @@ class ProjectArtifactStoragePreparer:
         *,
         active_artifact_dir_path: str,
         staging_dir_path: str,
+        copy_to_staging: bool,
     ) -> None:
         active_path = Path(str(active_artifact_dir_path or "")).resolve()
         staging_path = Path(str(staging_dir_path or "")).resolve()
         source = active_path / "modules"
         target = staging_path / "modules"
-        if source.is_symlink():
+        if source.is_symlink() or source.is_junction():
             raise ValueError(f"Refusing to preserve symlinked modules path: {source}")
         if not source.exists():
             return
         if not source.is_dir():
-            logger.error("Project artifact modules path is not a directory: %s", source)
-            return
+            raise ValueError(f"Project artifact modules path is not a directory: {source}")
         if not active_path.name.endswith("_artifacts"):
             raise ValueError(
                 f"Refusing to preserve modules from unexpected artifact path: {active_path}"
@@ -147,10 +148,41 @@ class ProjectArtifactStoragePreparer:
             raise ValueError(
                 f"Refusing to preserve modules into unexpected staging path: {staging_path}"
             )
-        if target.exists():
-            shutil.rmtree(target)
         ProjectArtifactStoragePreparer._reject_symlink_tree(source)
-        shutil.copytree(source, target, symlinks=False)
+        # Only a folder migration needs a detached copy for rewriting references.
+        # Ordinary saves transfer the live directory after rotating the roots.
+        if copy_to_staging:
+            shutil.copytree(source, target, symlinks=False)
+
+    @classmethod
+    def _transfer_modules(cls, source_root: Path, target_root: Path) -> None:
+        source = source_root / "modules"
+        target = target_root / "modules"
+        if source.is_symlink() or source.is_junction():
+            raise ValueError(f"Refusing to move linked modules: {source}")
+        if not source.exists():
+            return
+        if not source.is_dir() or target.exists() or target.is_symlink() or target.is_junction():
+            raise RuntimeError(f"Conflicting module paths: {source} and {target}")
+        cls._safe_rename(source, target)
+
+    @staticmethod
+    def _remove_rotated_root(root: Path, *, keep_modules: bool = False) -> None:
+        # Never rmtree a root where a concurrent editor can create modules.
+        # A new entry after enumeration makes rmdir fail and leaves the journal.
+        children = list(root.iterdir())
+        modules = [child for child in children if child.name.casefold() == "modules"]
+        if modules and not keep_modules:
+            raise RuntimeError(f"Unexpected modules in retired artifact root: {root}")
+        for child in children:
+            if child in modules:
+                continue
+            if child.is_dir() and not child.is_symlink():
+                shutil.rmtree(child)
+            else:
+                child.unlink()
+        if not modules:
+            root.rmdir()
 
     @staticmethod
     def preserve_agent_document_archive(
@@ -207,7 +239,7 @@ class ProjectArtifactStoragePreparer:
             current = Path(current_root)
             for name in (*directory_names, *file_names):
                 candidate = current / name
-                if candidate.is_symlink():
+                if candidate.is_symlink() or candidate.is_junction():
                     raise ValueError(
                         f"Refusing to preserve artifact tree containing symlink: {candidate}"
                     )
@@ -243,7 +275,8 @@ class ProjectArtifactStoragePreparer:
         """
         active_candidate = Path(storage.artifact_dir_path)
         staging_candidate = Path(storage.staging_dir_path)
-        if active_candidate.is_symlink() or staging_candidate.is_symlink():
+        if (active_candidate.is_symlink() or active_candidate.is_junction()
+                or staging_candidate.is_symlink() or staging_candidate.is_junction()):
             raise ValueError("Artifact publication paths must not be symlinks")
         active_path = active_candidate.resolve()
         staging_path = staging_candidate.resolve()
@@ -258,13 +291,17 @@ class ProjectArtifactStoragePreparer:
             raise FileNotFoundError(f"Artifact staging directory not found: {staging_path}")
         if not staging_path.is_dir():
             raise ValueError(f"Artifact staging path is not a directory: {staging_path}")
-        if active_path.exists() and not active_path.is_dir():
+        had_active = active_path.exists()
+        if had_active and not active_path.is_dir():
             raise ValueError(f"Active artifact path is not a directory: {active_path}")
+        if had_active and storage.earlier_dir_name:
+            raise RuntimeError("Artifact migration destination appeared during save")
 
         marker_path = cls.publication_marker_path(storage.artifact_dir_path)
         if marker_path.is_symlink():
             raise ValueError("Artifact publication marker must not be a symlink")
-        if previous_path.exists() or marker_path.exists():
+        if (previous_path.exists() or previous_path.is_symlink()
+                or previous_path.is_junction() or marker_path.exists()):
             raise RuntimeError("An unresolved artifact publication transaction exists")
         new_sha256 = cls._file_sha256(Path(canonical_tmp_path))
         if not new_sha256:
@@ -274,6 +311,8 @@ class ProjectArtifactStoragePreparer:
             json.dumps(
                 {
                     "canonical_path": storage.canonical_path,
+                    "had_active": had_active,
+                    "folder_migration": bool(storage.earlier_dir_name),
                     "old_sha256": cls._file_sha256(Path(storage.canonical_path)),
                     "new_sha256": new_sha256 if canonical_verified else "",
                     "unverified_sha256": "" if canonical_verified else new_sha256,
@@ -283,7 +322,7 @@ class ProjectArtifactStoragePreparer:
             encoding="utf-8",
         )
         marker_tmp.replace(marker_path)
-        if active_path.exists():
+        if had_active:
             try:
                 cls._safe_rename(active_path, previous_path)
             except PermissionError as exc:
@@ -298,21 +337,31 @@ class ProjectArtifactStoragePreparer:
         try:
             cls._safe_rename(staging_path, active_path)
         except Exception:
-            if previous_path.exists() and not active_path.exists():
+            if previous_path.exists() and active_path.exists():
+                raise
+            if previous_path.exists():
                 cls._safe_rename(previous_path, active_path)
             if marker_path.exists():
                 marker_path.unlink()
             raise
+        if had_active:
+            try:
+                cls._transfer_modules(previous_path, active_path)
+            except Exception:
+                # A failed publish returns no marker to the caller for rollback.
+                # On a second conflict both trees and the journal must survive.
+                cls.rollback_published_storage(storage)
+                raise
         return marker_path
 
     @classmethod
     def commit_published_storage(cls, storage: ProjectArtifactStorage) -> None:
         previous_path = Path(cls.previous_artifact_storage_path(storage.artifact_dir_path))
         marker_path = cls.publication_marker_path(storage.artifact_dir_path)
-        if previous_path.is_symlink() or marker_path.is_symlink():
+        if previous_path.is_symlink() or previous_path.is_junction() or marker_path.is_symlink():
             raise ValueError("Artifact publication transaction paths must not be symlinks")
         if previous_path.exists():
-            shutil.rmtree(previous_path)
+            cls._remove_rotated_root(previous_path)
         if marker_path.exists():
             marker_path.unlink()
 
@@ -343,27 +392,31 @@ class ProjectArtifactStoragePreparer:
     @classmethod
     def rollback_published_storage(cls, storage: ProjectArtifactStorage) -> None:
         active_candidate = Path(storage.artifact_dir_path)
-        if active_candidate.is_symlink():
+        if active_candidate.is_symlink() or active_candidate.is_junction():
             raise ValueError("Active artifact path must not be a symlink")
         active_path = active_candidate.resolve()
         previous_path = Path(cls.previous_artifact_storage_path(storage.artifact_dir_path))
         marker_path = cls.publication_marker_path(storage.artifact_dir_path)
-        if marker_path.is_symlink() or previous_path.is_symlink():
+        if marker_path.is_symlink() or previous_path.is_symlink() or previous_path.is_junction():
             raise ValueError("Artifact publication transaction paths must not be symlinks")
-        old_sha256 = ""
-        if marker_path.exists():
-            payload = json.loads(marker_path.read_text(encoding="utf-8"))
-            old_sha256 = str(payload.get("old_sha256") or "")
+        payload = json.loads(marker_path.read_text(encoding="utf-8"))
+        if type(payload.get("had_active")) is not bool or type(payload.get("folder_migration")) is not bool:
+            raise ValueError("Missing artifact rotation state in publication journal")
         if previous_path.exists():
-            if active_path.is_symlink():
-                raise ValueError("Active artifact path must not be a symlink")
             if active_path.exists():
-                shutil.rmtree(active_path)
+                cls._transfer_modules(active_path, previous_path)
+                cls._remove_rotated_root(active_path)
             cls._safe_rename(previous_path, active_path)
-        elif not old_sha256 and active_path.exists():
-            shutil.rmtree(active_path)
-        if marker_path.exists():
-            marker_path.unlink()
+        elif not payload["had_active"] and active_path.exists():
+            if payload["folder_migration"] and (active_path / "modules").exists():
+                # Keep possible edits to the rewritten copies without hiding the
+                # original, still authoritative folder from project_artifact_dir.
+                saved = active_path.with_name(f"{active_path.name}.__recovered-{uuid4().hex}")
+                cls._safe_rename(active_path, saved)
+                logger.warning("Retained interrupted module migration at %s", saved)
+            else:
+                cls._remove_rotated_root(active_path, keep_modules=True)
+        marker_path.unlink()
 
     @staticmethod
     def publication_marker_path(artifact_dir_path: str) -> Path:
@@ -380,7 +433,7 @@ class ProjectArtifactStoragePreparer:
     ) -> None:
         marker = cls.publication_marker_path(artifact_dir_path)
         previous = Path(cls.previous_artifact_storage_path(artifact_dir_path))
-        if marker.is_symlink() or previous.is_symlink():
+        if marker.is_symlink() or previous.is_symlink() or previous.is_junction():
             raise ValueError("Artifact publication transaction paths must not be symlinks")
         if not marker.exists():
             if previous.exists():
@@ -388,6 +441,8 @@ class ProjectArtifactStoragePreparer:
                     f"Orphan artifact backup has no transaction marker: {previous}"
                 )
             return
+        if Path(artifact_dir_path).is_symlink() or Path(artifact_dir_path).is_junction():
+            raise ValueError("Active artifact path must not be a link")
         payload = json.loads(marker.read_text(encoding="utf-8"))
         actual = cls._file_sha256(Path(canonical_path))
         storage = ProjectArtifactStorage(

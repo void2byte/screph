@@ -1,6 +1,6 @@
 # Documentation, translations and runtime delivery
 
-Owners: `gui.docs`, `translation_manager`, `runtime.dependencies`.
+Owners: `gui.docs`, `i18n.translation_manager`, `runtime.dependencies`.
 Contract: [delivery.json](delivery.json).
 
 ## User help

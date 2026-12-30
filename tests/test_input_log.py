@@ -27,3 +27,10 @@ def test_module_loggers_of_the_package_reach_the_log_file_once(log_path, name):
     assert input_log.configure_from_environment() == str(log_path)
     logging.getLogger(name).error("release failed")
     assert log_path.read_text(encoding="utf-8").count("release failed") == 1
+
+
+def test_unavailable_log_never_breaks_a_replay_diagnostic(log_path):
+    log_path.mkdir()
+    configured = input_log.configure_from_environment()
+    logging.getLogger("InputEmulation").info("Input recorded replay diagnostic")
+    assert configured is None

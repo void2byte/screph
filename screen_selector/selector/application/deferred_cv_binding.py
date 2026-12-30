@@ -44,6 +44,8 @@ class DeferredCVBindingController(QObject):
         self.mw = main_window
         self.panel = panel
         self.cv_states = CanvasCVStateStore()
+        # Per object: the revision of its latest run and the state before the run.
+        self._runs: dict[str, tuple[int, object]] = {}
         self._batch: list[_BatchItem] = []
         self._batch_skipped: list[dict[str, str]] = []
         self._batch_advance_scheduled = False
@@ -200,6 +202,31 @@ class DeferredCVBindingController(QObject):
     def assign_request(self, request, *, element_id: str) -> dict:
         """Revalidate and persist CV intent through the canonical Canvas command."""
         binding = self.validate_assignment(request, element_id=element_id)
+        return self._persist_assignment(element_id, binding)
+
+    def preview_template_threshold(self, element_id, expected_binding, threshold):
+        """Edit one scalar on an existing, self-contained template without loading its historic frame."""
+        from screen_selector.cv.reference_assets import reference_digest
+        binding = element_binding(self._element(element_id))
+        if (binding is None or binding != expected_binding or binding["mode"] != "Template-Match"
+                or binding["ui_mode"] != "single_method" or binding["pipeline"] or binding["graph"]
+                or str(self.panel.current_selection_context_token().element_id) != element_id):
+            raise ValueError(QCoreApplication.translate(
+                "DeferredCVBinding", "Activate the inspected single Template-Match element first."))
+        params = binding["params"]
+        reference_digest(params.get("template_path"))
+        if (type(threshold) not in (int, float) or not 0 <= threshold <= 1
+                or type(params.get("threshold")) not in (int, float) or params["threshold"] == threshold):
+            raise ValueError(QCoreApplication.translate(
+                "DeferredCVBinding", "Choose a different template threshold between zero and one."))
+        params["threshold"] = float(threshold)
+        return binding
+
+    def set_bound_template_threshold(self, element_id, expected_binding, threshold):
+        binding = self.preview_template_threshold(element_id, expected_binding, threshold)
+        return self._persist_assignment(element_id, binding)
+
+    def _persist_assignment(self, element_id, binding):
         context = self.panel.current_selection_context_token()
         element = self._element(element_id)
         source_identity = self._element_source_identity(element, binding)
@@ -237,6 +264,9 @@ class DeferredCVBindingController(QObject):
         if not element_id:
             return
         previous = self.cv_states.get(element_id)
+        replaces_run = previous is not None and previous.state is CanvasCVLifecycle.RUNNING
+        before = self._runs[element_id][1] if replaces_run and element_id in self._runs else previous
+        self._runs[element_id] = (request.automatic_revision, before)
         if previous is None or previous.context_key != request.context_revision:
             self.cv_states.assigned(element_id, request.context_revision)
         self.cv_states.transition(
@@ -269,13 +299,30 @@ class DeferredCVBindingController(QObject):
         ):
             # A superseded worker can terminate inside the geometry dialog's
             # nested event loop, before the result owner's revision check.
-            # Its terminal signal must not replace the newer run's lifecycle
-            # or advance a batch for that same current ROI.
-            logger.info("Ignoring superseded automatic CV lifecycle completion")
-            return
+            outcome = "discarded"
         element_id = self._bound_element_for_request(request)
         if not element_id:
             return
+        if outcome == "discarded":
+            # Replaced, cancelled or left for another object: that says nothing about
+            # the object, it is again what it was before the run. Changed geometry or
+            # source still makes it stale, they are compared in state_for. A newer run
+            # of the object keeps its own lifecycle.
+            revision, before = self._runs.get(element_id, (None, None))
+            current = self.cv_states.get(element_id)
+            if (revision != request.automatic_revision or current is None
+                    or current.state is not CanvasCVLifecycle.RUNNING):
+                logger.info("Ignoring the end of a CV run that is no longer the object's latest")
+                return
+            self._runs.pop(element_id)
+            self.cv_states.put_back(element_id, before)
+            if before is not None and before.state is CanvasCVLifecycle.PENDING:
+                # The run took the offer to calculate, nothing waits any more.
+                self.cv_states.transition(element_id, CanvasCVLifecycle.ASSIGNED)
+            self.mw.canvas_controller.update_view()
+            self._advance_batch(element_id)
+            return
+        self._runs.pop(element_id, None)
         lifecycle = {
             "ready": CanvasCVLifecycle.READY,
             "stale": CanvasCVLifecycle.STALE,
@@ -291,6 +338,9 @@ class DeferredCVBindingController(QObject):
         )
         if lifecycle is not CanvasCVLifecycle.READY:
             self._write_lifecycle(element_id, state)
+        self._advance_batch(element_id)
+
+    def _advance_batch(self, element_id: str) -> None:
         if self._batch and self._batch[0].element_id == element_id:
             self._batch.pop(0)
             self._schedule_next_batch()
@@ -632,12 +682,7 @@ class DeferredCVBindingController(QObject):
             # whichever frame happened to be selected before opening the menu.
             self.mw.selection_coordinator.on_element_selected_from_panel(element_id)
             self.restore(element_id)
-            context = self.panel.current_selection_context_token()
-            self.cv_states.transition(
-                element_id,
-                CanvasCVLifecycle.RUNNING,
-                context_key=context.stable_key,
-            )
+            # The accepted request marks the object as running, a refused one does not.
             self.panel.apply(force_save=True, show_warning_dialogs=True)
             return True
         except (ValueError, RuntimeError) as exc:

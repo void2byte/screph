@@ -11,6 +11,7 @@ from PySide6.QtGui import QUndoCommand
 
 from .history_contracts import HistoryText
 from .snapshot_values import snapshot_values_equal
+from screen_selector.selector.application.change_author import PERSON, ChangeAuthor
 from screph_process.messages import translate
 
 
@@ -55,7 +56,6 @@ class CommandMetadata:
     label: str
     project_generation: int
     command_id: str = field(default_factory=lambda: uuid4().hex)
-    origin: str = "user"
     affected_subjects: tuple[SubjectRef, ...] = ()
     expected_before_revisions: tuple[tuple[SubjectRef, int], ...] = ()
     expected_after_revisions: tuple[tuple[SubjectRef, int], ...] = ()
@@ -106,6 +106,16 @@ class ProjectCommand(QUndoCommand):
         self._failure_handler: Callable[[CommandFailure], None] | None = None
         self._last_failure: CommandFailure | None = None
         self._has_succeeded = False
+        self._author = PERSON
+
+    @property
+    def author(self) -> ChangeAuthor:
+        return self._author
+
+    def record_author(self, author: ChangeAuthor) -> None:
+        """The history service, when it records the command."""
+
+        self._author = author
 
     @property
     def metadata(self) -> CommandMetadata:

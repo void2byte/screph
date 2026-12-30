@@ -6,6 +6,8 @@ from copy import deepcopy
 import hashlib
 import json
 
+from .authoring_json import encode_authoring_json
+
 PROPERTY_KEY = "cv_compute_binding"
 FORMAT = "screph.cv-compute-binding.v1"
 _FIELDS = {
@@ -60,8 +62,7 @@ def validate_binding(value: object) -> dict:
         raise ValueError("CV compute binding requires a linear pipeline")
     if value["ui_mode"] == "pipeline_graph" and not value["graph"]:
         raise ValueError("CV compute binding requires a method graph")
-    if len(json.dumps(value, allow_nan=False).encode()) > 512 * 1024:
-        raise ValueError("CV compute binding exceeds its metadata budget")
+    encode_authoring_json(value, "CV compute binding")
     return deepcopy(value)
 
 

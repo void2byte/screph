@@ -28,7 +28,7 @@ from settings_modules.history_ui_actions import user_settings_action
 from project_core import canonical_json_digest
 from runtime.dependencies import RuntimeDependencyService
 from runtime.qt_jobs import JobResult, JobStatus, QtJobController
-from screph_version import __version__ as SCREPH_VERSION
+from utils.screph_version import __version__ as SCREPH_VERSION
 from training_experiments.execution import RAY_EXECUTOR, TrainingExecutionRequest
 from training_experiments.ray_preflight import (
     RayClusterPreflightResult,

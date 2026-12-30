@@ -7,7 +7,6 @@ from .chatgpt import get_chatgpt_service
 from .connections import LLMConnectionService
 from .contracts import LLMProfile
 from .errors import LLMModelNotAllowedError
-from .lite_runtime import _validate_profile
 
 # Explicit Images API contract additions to the installed LiteLLM catalog.
 # Source: https://developers.openai.com/api/docs/guides/image-generation (2026-09-14).
@@ -64,7 +63,7 @@ def discover_task_models(
     profile_service, *, refresh=False, checkpoint=lambda: None
 ) -> TaskModelCatalog:
     connections = LLMConnectionService(profile_service=profile_service)
-    rows = connections.list_available_models(role="agent", include_advanced=True)
+    rows = connections.list_available_models(role="agent")
     result = {}
     failures = []
     account_profiles = set()
@@ -94,27 +93,6 @@ def discover_task_models(
             generates,
             "installed_litellm_catalog",
         )
-    for profile in profile_service.list_profiles():
-        if (
-            profile.kind == "chatgpt"
-            or not profile.enabled
-            or any(key[0] == profile.id for key in result)
-        ):
-            continue
-        try:
-            _validate_profile(profile, profile_service.get_api_key(profile.id))
-        except Exception:
-            continue
-        if profile.model:
-            accepts, generates = model_capabilities(profile.model)
-            result[profile.id, profile.model] = TaskModel(
-                profile.id,
-                profile.model,
-                f"{profile.model} · {profile.label}",
-                accepts,
-                generates,
-                "installed_litellm_catalog",
-            )
     if refresh:
         catalog = LLMModelCatalogService(profile_service=profile_service)
         for profile_id in dict.fromkeys(

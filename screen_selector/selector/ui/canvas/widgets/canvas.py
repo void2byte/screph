@@ -450,22 +450,6 @@ class CanvasWidgetView(QWidget):
         self.update()
         return True
 
-    def apply_shared_display_image(
-        self,
-        image: QImage | None,
-        *,
-        active: bool,
-        source_revision: int,
-    ) -> bool:
-        if int(source_revision) != self._projection_source_revision:
-            return False
-        self._projection_applying = True
-        try:
-            self.set_display_image(image, active=active)
-        finally:
-            self._projection_applying = False
-        return True
-
     def apply_presentation_frame(self, frame: object) -> bool:
         """Mount one pane-local presentation without changing canonical pixels."""
 
@@ -902,16 +886,6 @@ class CanvasWidgetView(QWidget):
             self.pixel_grid_values_enabled,
         )
 
-    def set_display_image(
-        self,
-        image: QImage | None,
-        *,
-        active: bool,
-    ) -> None:
-        self._raster_surface.set_display_image(image, active=active)
-        self.update()
-        self.publish_view_state()
-
     def visible_display_image(self) -> QImage | None:
         """Return the raster currently painted as the pane base image.
 
@@ -920,10 +894,6 @@ class CanvasWidgetView(QWidget):
         composite cannot provide meaningful exact pixel values.
         """
         return self._raster_surface.visible_display_image()
-
-    def _visible_image_for_sampling(self) -> QImage | None:
-        """Compatibility alias for exact-pixel inspection callers."""
-        return self.visible_display_image()
 
     def set_profile_line_mode(self, enabled: bool) -> None:
         self._input_adapter.set_profile_line_mode(enabled)

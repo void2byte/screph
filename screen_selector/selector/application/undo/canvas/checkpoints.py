@@ -5,7 +5,7 @@ from __future__ import annotations
 from copy import deepcopy
 from dataclasses import dataclass
 from ..canvas_project_state import restore_canvas_project_state
-from ..project_command import CommandMetadata, ProjectCommand, TransitionDirection
+from ..project_command import CommandMetadata, ProjectCommand, SubjectRef, TransitionDirection
 from ..snapshot_values import snapshot_values_equal
 from .support import _preparation_canvas, _source_remap_snapshots
 
@@ -68,6 +68,18 @@ def _owned_values(snapshot: dict, reference: dict) -> list:
     return owned
 
 
+def _changed_subjects(before: dict, after: dict) -> tuple[SubjectRef, ...]:
+    """``after`` shares every unchanged object with ``before``, see ``detach_canvas_snapshot``."""
+
+    return tuple(
+        SubjectRef(kind, str(key))
+        for kind, attribute in (("element", "elements"), ("feature", "features"))
+        for known, now in ((before.get(attribute) or {}, after.get(attribute) or {}),)
+        for key in {**known, **now}
+        if known.get(key) is not now.get(key)
+    )
+
+
 class CanvasProjectSnapshotCommand(ProjectCommand):
     def __init__(
         self,
@@ -78,14 +90,18 @@ class CanvasProjectSnapshotCommand(ProjectCommand):
         label: str,
         generation: int,
         already_applied: bool = False,
-        share_with: dict | None = None,
+        previous: CanvasProjectSnapshotCommand | None = None,
     ) -> None:
-        # ``share_with`` is the detached after-state of the previous checkpoint
-        # command; the new before-state normally equals it value for value.
+        # A source remap replaces the previous command's detached state.
+        # Read it at capture time and retain only the values that still match.
+        share_with = None
+        if (previous is not None and previous._controller is controller
+                and previous.metadata.project_generation == generation):
+            share_with = previous._after
         detached_before = detach_canvas_snapshot(before, share_with)
         detached_after = detach_canvas_snapshot(after, detached_before)
         owned = _owned_values(detached_after, detached_before)
-        if isinstance(share_with, dict):
+        if share_with is not None:
             owned.extend(_owned_values(detached_before, share_with))
         else:
             owned.append(detached_before)
@@ -93,7 +109,7 @@ class CanvasProjectSnapshotCommand(ProjectCommand):
             CommandMetadata(
                 label=label,
                 project_generation=generation,
-                origin="user",
+                affected_subjects=_changed_subjects(detached_before, detached_after),
                 estimated_bytes=256 + len(repr(owned).encode("utf-8", "replace")),
             )
         )
@@ -101,12 +117,6 @@ class CanvasProjectSnapshotCommand(ProjectCommand):
         self._before = detached_before
         self._after = detached_after
         self._skip_first_redo = bool(already_applied)
-
-    @property
-    def detached_after(self) -> dict:
-        """Read-only after-state for sharing with the next checkpoint command."""
-
-        return self._after
 
     def _prepare_source_remap(self, remap_subject):
         def subjects(state):

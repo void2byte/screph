@@ -144,6 +144,52 @@ def test_destructive_proposal_remains_for_user_review(commands, provider, tmp_pa
         window.close()
 
 
+def test_full_access_keeps_receipts_past_64_and_enforces_scope_and_time(tmp_path):
+    kind = "canvas.rename_elements"
+    grant = DelegatedTaskGrant("task", "", str(tmp_path), frozenset({kind}), permission_mode="full_access")
+    args = dict(task_id="task", project_path="", kind=kind, arguments={"text": "Caption"})
+    for index in range(65):
+        action_id = str(index)
+        digest = grant.require(action_id=action_id, **args)
+        grant.begin_action(action_id, kind, digest)
+        grant.finish_action(action_id, "applied")
+    summary = grant.summary()
+    assert summary["max_actions"] is None
+    assert summary["attempted_actions"] == len(summary["receipts"]) == 65
+    assert summary["duration_seconds"] == 3600
+    with pytest.raises(ValueError, match="already_attempted"):
+        grant.require(action_id="0", **args)
+    with pytest.raises(ValueError, match="outside_scope"):
+        grant.require(action_id="new", **{**args, "kind": "canvas.delete_elements"})
+    grant.created_at -= grant.duration_seconds + 1
+    with pytest.raises(ValueError, match="delegation_expired"):
+        grant.require(action_id="new", **args)
+
+
+def test_full_access_counts_only_matching_blocked_attempts(tmp_path):
+    kind = "canvas.rename_elements"
+    grant = DelegatedTaskGrant("task", "", str(tmp_path), frozenset({kind}), permission_mode="full_access")
+    args = dict(task_id="task", project_path="", kind=kind, arguments={"text": "Caption"})
+    for index, status in enumerate(("blocked", "applied", "blocked")):
+        digest = grant.require(action_id=str(index), **args)
+        grant.begin_action(str(index), kind, digest)
+        grant.finish_action(str(index), status)
+    with pytest.raises(ValueError, match="repeated_blocker"):
+        grant.require(action_id="next", **args)
+    grant.require(action_id="next", **{**args, "arguments": {"text": "Changed"}})
+
+
+def test_lab_limits_can_only_tighten_a_full_access_grant(tmp_path):
+    grant = DelegatedTaskGrant("task", "", str(tmp_path), frozenset({"canvas.rename_elements"}),
+                               permission_mode="full_access")
+    grant.tighten_limits(max_actions=24, duration_seconds=1200)
+    grant.tighten_limits(max_actions=32, duration_seconds=1800)
+    assert (grant.max_actions, grant.duration_seconds) == (24, 1200)
+    grant.tighten_limits(max_actions=0, duration_seconds=600)
+    with pytest.raises(ValueError, match="delegation_action_limit"):
+        grant.require(task_id="task", project_path="", action_id="a", kind="canvas.rename_elements", arguments={})
+
+
 def test_scope_rejects_replay_project_change_revocation_and_save_escape(tmp_path):
     grant = DelegatedTaskGrant("task", "", str(tmp_path), frozenset({"canvas.create_regions"}))
     args = dict(task_id="task", project_path="", action_id="action", kind="canvas.create_regions", arguments={})
@@ -184,8 +230,10 @@ def test_code_review_waits_for_user_without_revoking_delegation(commands, tmp_pa
     assert delegated.grant.revoked_reason == "stopped"
 
 
-def test_scope_limits_and_owned_save_identity(tmp_path):
-    grant = DelegatedTaskGrant("task", "", str(tmp_path), frozenset({"project.save_current"}), max_actions=1)
+@pytest.mark.parametrize("permission", ["confirm", "full_access"])
+def test_scope_limits_and_owned_save_identity(tmp_path, permission):
+    grant = DelegatedTaskGrant("task", "", str(tmp_path), frozenset({"project.save_current"}),
+                               permission_mode=permission, max_actions=1)
     path = tmp_path / "project" / "project.json"
     grant.accept_saved_project(str(path))
     args = dict(task_id="task", project_path=str(path), action_id="save", kind="project.save_current", arguments={})
@@ -247,6 +295,7 @@ def test_real_workspace_pauses_for_user_answer_then_resumes_same_goal(
 
 def test_manual_user_edits_discard_old_proposal_and_continue_goal(commands, provider, tmp_path, qtbot):
     window = window_for(commands, tmp_path, qtbot)
+    window.views.task_mode_combo.setCurrentIndex(window.views.task_mode_combo.findData("manual"))
     calls = []
 
     def invoke(call):
@@ -269,6 +318,7 @@ def test_manual_user_edits_discard_old_proposal_and_continue_goal(commands, prov
     try:
         window.submit_task_text("Переименуй рамки и проверь результат.")
         qtbot.waitUntil(lambda: len(calls) == 2 and not window.is_chat_busy(), timeout=10000)
+        assert window._delegated_execution.grant is None
         assert window._pending_preview_tokens
         # A human can edit through the existing owner while the Agent is paused.
         element = next(iter(commands.canvas.elements_cache.values()))

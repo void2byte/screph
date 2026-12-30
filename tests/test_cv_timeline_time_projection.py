@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtCore import QRectF
+from PySide6.QtCore import QPointF, QRectF
 
 from screen_selector.capture.domain.media_timing import MediaTimeMap, TimelineTimeMap
 from screen_selector.cv.timeline.navigation_strip import TimelineNavigationStrip
@@ -9,6 +9,8 @@ from screen_selector.cv.timeline.time_projection import (
     boundary_for_time_ratio, frame_for_time_ratio, frame_ratio_for_time_map,
 )
 from screen_selector.cv.timeline.track_layer import TimelineTrackLayer
+from screen_selector.cv.timeline.tracks.builtin.media_clip_track import MediaClipTrack
+from screen_selector.cv.timeline.tracks.models import TimelineTrackContext
 
 
 def _mixed_time_map():
@@ -54,6 +56,23 @@ def test_mixed_fps_and_vfr_use_equal_time_widths_and_shared_clip_boundaries(qtbo
         assert cell.center().x() == pytest.approx(x)
     assert layer._frame_edge_to_x(2, rect) == canvas._edge_x(2)
     assert layer._frame_edge_to_x(5, rect) == rect.right()
+
+
+def test_clip_hit_uses_source_time_before_hit_padding(qtbot):
+    source = SimpleNamespace(get_timeline_media_clips=lambda: [
+        dict(clip_id="slow", start_frame=0, end_frame=1),
+        dict(clip_id="fast", start_frame=2, end_frame=4),
+    ])
+    layer = TimelineTrackLayer()
+    qtbot.addWidget(layer)
+    layer.set_visible_range(0, 4)
+    layer.set_time_map(_mixed_time_map())
+    layer.set_track_slices([MediaClipTrack(source).build_slice(TimelineTrackContext(5, 0, 1, 0, 0, 4, 1))])
+    _, _, lane = layer._media_clip_layout()
+    # The first two frames occupy half of the source time, not two fifths.
+    for offset, anchor in [(-1, 0), (0, 2), (1, 2)]:
+        hit = layer._hit_test_item(lane.center() + QPointF(offset, 0))
+        assert hit.item.anchor_frame == anchor
 
 
 def test_inverse_returns_nearest_visible_source_pts_with_bounded_queries():

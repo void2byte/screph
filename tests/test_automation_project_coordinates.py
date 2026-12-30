@@ -160,27 +160,15 @@ def test_load_project_exposes_only_global_area(monkeypatch, tmp_path):
     path = tmp_path / "project.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
 
-    class _Recognizer:
-        def add_template(self, *_args):
-            raise AssertionError("No template expected")
+    from automation_runtime.manager_gui.gui_automation import core
 
-    class _Controller:
-        def __init__(self, template_config):
-            self.template_config = template_config
-            self._template_recognizer = _Recognizer()
-
-    def reject_global_default(_controller):
-        raise AssertionError("project materialization must not replace legacy default")
-
-    monkeypatch.setattr(projects, "GuiBotController", _Controller)
-    monkeypatch.setattr(
-        "automation_runtime.manager_gui.gui_automation.core.set_default_controller",
-        reject_global_default,
-    )
-
-    _controller, elements = projects.load_project(path)
-
-    assert elements[0].area == (-200, 90, 200, 100)
+    monkeypatch.setenv("AM_ACTUATION_MODE", "record")
+    monkeypatch.setattr(core, "create_screen_capture", lambda config: object())
+    monkeypatch.setattr(core, "TextRecognizer", lambda *args: None)
+    controller, elements = projects.load_project(path)
+    with controller:
+        assert controller.get_template_metadata("button") is None
+        assert elements[0].area == (-200, 90, 200, 100)
     assert elements[0].source_bounding_box == {
         "x1": 100,
         "y1": 50,

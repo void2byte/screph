@@ -5,7 +5,6 @@ from __future__ import annotations
 import math
 
 import numpy as np
-import pyqtgraph as pg
 from PySide6.QtCore import QSize, Signal
 from PySide6.QtWidgets import (
     QComboBox,
@@ -101,6 +100,30 @@ class HistogramDisplayWidget(QWidget):
         controls.setColumnStretch(1, 1)
         root.addLayout(controls)
 
+        # The LUT builds a full colour-map menu, including optional plotting
+        # libraries. A hidden analysis dock only needs the source and levels.
+        self.image_item = None
+        self.histogram = None
+        self._histogram_key = None
+
+        self.channel_combo.currentIndexChanged.connect(
+            self._handle_channel_changed
+        )
+        self.reset_button.clicked.connect(self.reset_transform)
+        self._updating = False
+        self.retranslate_ui()
+        self._update_badge()
+        self.setEnabled(False)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._ensure_histogram()
+
+    def _ensure_histogram(self) -> None:
+        if self.histogram is not None:
+            return
+        import pyqtgraph as pg
+
         self.image_item = pg.ImageItem(axisOrder="row-major")
         self.histogram = pg.HistogramLUTWidget(
             self,
@@ -108,20 +131,12 @@ class HistogramDisplayWidget(QWidget):
             gradientPosition="bottom",
         )
         self.histogram.item.setImageItem(self.image_item)
-        root.addWidget(self.histogram, 1)
-
-        self.channel_combo.currentIndexChanged.connect(
-            self._handle_channel_changed
-        )
-        self.reset_button.clicked.connect(self.reset_transform)
+        self.layout().addWidget(self.histogram, 1)
+        self.histogram.item.setLevels(self._state.low, self._state.high)
+        self._update_histogram_image()
+        # Restoring the current presentation must not emit a user edit.
         self.histogram.item.sigLevelsChanged.connect(self._emit_transform)
-        self.histogram.item.sigLookupTableChanged.connect(
-            self._handle_lookup_changed
-        )
-        self._updating = False
-        self.retranslate_ui()
-        self._update_badge()
-        self.setEnabled(False)
+        self.histogram.item.sigLookupTableChanged.connect(self._handle_lookup_changed)
 
     def retranslate_ui(self) -> None:
         self.title_label.setText(self.tr("Гистограмма и уровни"))
@@ -142,7 +157,8 @@ class HistogramDisplayWidget(QWidget):
         self._source = source
         if source is None:
             self.setEnabled(False)
-            self.image_item.clear()
+            if self.image_item is not None:
+                self.image_item.clear()
             self._histogram_key = None
             return
         self.setEnabled(True)
@@ -163,8 +179,9 @@ class HistogramDisplayWidget(QWidget):
     def reset_transform(self) -> None:
         self._updating = True
         self.channel_combo.setCurrentIndex(0)
-        self.histogram.item.gradient.loadPreset("grey")
-        self.histogram.item.setLevels(0.0, 255.0)
+        if self.histogram is not None:
+            self.histogram.item.gradient.loadPreset("grey")
+            self.histogram.item.setLevels(0.0, 255.0)
         self._updating = False
         self._state = RAW_DISPLAY_TRANSFORM
         self._update_histogram_image()
@@ -178,7 +195,8 @@ class HistogramDisplayWidget(QWidget):
             raise ValueError(f"Unknown display channel: {state.channel!r}")
         self._updating = True
         self.channel_combo.setCurrentIndex(index)
-        self.histogram.item.setLevels(state.low, state.high)
+        if self.histogram is not None:
+            self.histogram.item.setLevels(state.low, state.high)
         self._updating = False
         self._state = state
         self._update_histogram_image()
@@ -187,6 +205,7 @@ class HistogramDisplayWidget(QWidget):
     def _handle_channel_changed(self) -> None:
         if self._updating:
             return
+        self._ensure_histogram()
         self._update_histogram_image()
         self._emit_transform()
 
@@ -202,7 +221,7 @@ class HistogramDisplayWidget(QWidget):
         self._emit_transform()
 
     def _update_histogram_image(self) -> None:
-        if self._source is None:
+        if self._source is None or self.histogram is None:
             return
         channel = str(self.channel_combo.currentData() or "rgb")
         key = (
@@ -211,7 +230,7 @@ class HistogramDisplayWidget(QWidget):
             int(self._source.height),
             channel,
         )
-        if key == getattr(self, "_histogram_key", None):
+        if key == self._histogram_key:
             # Same pixels and channel: the histogram already shows them. Each
             # pane activation (every press on the Canvas) re-applied the same
             # transform and rebuilt it (about 100 ms on a 1920x1032 frame).

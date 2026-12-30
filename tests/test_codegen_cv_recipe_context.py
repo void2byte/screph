@@ -297,7 +297,7 @@ def test_project_recipe_roundtrip_and_codegen_ir_use_artifacts_only(tmp_path):
     assert ir["inputs"][0]["shape"] == [720, 1280, 3]
     assert ir["inputs"][0]["dtype"] == "uint8"
     assert ir["implementation_provenance"]["producer"] == "Screph"
-    assert ir["implementation_provenance"]["recipe_builder_version"] == "2"
+    assert ir["implementation_provenance"]["recipe_builder_version"] == "3"
     assert ir["implementation_provenance"]["opencv_version"]
     assert ir["declared_output_contract"] == {
         "root_node_id": "pipeline",

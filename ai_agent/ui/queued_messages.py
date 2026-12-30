@@ -27,8 +27,10 @@ from ai_agent.conversations.subject import of_open_project
 from ai_agent.settings_access import AIAgentSettingsAccess, agent_refusal
 from ui_common.agent_chat.rendering import TranscriptMessage
 
+from .changed_objects import ChangedObjects
+from .chat_canvas import ChatCanvases
 from .execution_surface import selected_surface
-from .message_captions import clock, state_caption
+from .message_captions import REVIEW, clock, state_caption, with_review
 from .message_links import attached_links, open_link
 
 # Requests which the person has not typed here, and the next request of the queue itself.
@@ -66,6 +68,8 @@ class QueuedMessages(QObject):
         self.resume_button.clicked.connect(self.go_on)
         self.cancel_edit_button.clicked.connect(lambda: self._dictates() or self.leave_edit())
         views.transcript_view.command_activated.connect(self._carry_out)
+        self._canvases = ChatCanvases(views.transcript_view)
+        self._changed_objects = ChangedObjects(self._metadata)
         views.mark_messages, views.takes_messages = self.shown, self.available
 
         self._settling, self._reading, self._ages = QTimer(self), QTimer(self), QTimer(self)
@@ -205,10 +209,11 @@ class QueuedMessages(QObject):
             views.task_edit.clear()
 
     def _carry_out(self, message_id: str, command: str) -> None:
-        if command not in ("edit", "withdraw"):  # what is attached opens in any dialogue, also one that is only read
-            attached = self.window.views.messages[message_id]["metadata"]
+        if command == REVIEW:
+            self.window.views.region_review().start()
+        elif command not in ("edit", "withdraw"):  # what is attached opens in any dialogue, also one that is only read
             open_link(command, parent=self.window, report=self.window.views.status_label.setText,
-                      objects=attached.get("objects", ()), images=attached.get("images", ()),
+                      objects=self._objects(message_id), images=self._metadata(message_id).get("images", ()),
                       files=self.window.store.paths.attachment_files_dir)
         elif self.queue is None:
             return
@@ -216,6 +221,12 @@ class QueuedMessages(QObject):
             self._begin_edit(message_id)
         else:
             self._withdraw(message_id)
+
+    def _metadata(self, message_id: str) -> Mapping[str, Any]:
+        return self.window.views.messages.get(message_id, {}).get("metadata") or {}
+
+    def _objects(self, message_id: str) -> tuple[Mapping[str, Any], ...]:
+        return *self._metadata(message_id).get("objects", ()), *self._changed_objects.of(message_id)
 
     def _dictates(self) -> bool:
         """The words of a recording belong to the text which is in the field now."""
@@ -559,10 +570,15 @@ class QueuedMessages(QObject):
         marks = queue.marks() if queue is not None else {}
         for message in messages:
             row = rows.get(message.id, {})
-            if message.role == "user" and (links := attached_links(row.get("metadata") or {})):
+            if message.role == "user" and (links := attached_links(self._metadata(message.id))):
                 message = replace(message, objects=links, content=row["content"])
             shown.append(self._marked(message, marks[message.id]) if message.id in marks else message)
-        return shown
+        worked = next((place for place in reversed(range(len(shown)))
+                       if shown[place].role == "assistant" and shown[place].activity), None)
+        if worked is not None:
+            shown[worked] = with_review(shown[worked], self.window.views.region_review())
+        return self._canvases.with_places(self._changed_objects.shown(shown), self._objects,
+                                          self.window.views.decisions.offered())
 
     def _marked(self, message: TranscriptMessage, mark: MessageMark) -> TranscriptMessage:
         actions = [(self.tr("Изменить"), "edit")] if mark.state == QUEUED else []
@@ -571,11 +587,12 @@ class QueuedMessages(QObject):
         if not (mark.late or mark.pictures_lost or mark.state == WITHDRAWN or mark.open and not mark.in_work):
             return replace(message, actions=tuple(actions))  # it began a request at once: nothing to explain
         state = mark.state if mark.in_work or not mark.open else QUEUED
-        about = (f"{message.label}, {clock(datetime.fromisoformat(mark.sent))}", f"№ {mark.number}",
-                 state_caption(state, sent_at=mark.sent, taken_at=mark.taken),
-                 self._waits_for(mark) if state == QUEUED else "",
+        about = (f"{message.label}, {clock(datetime.fromisoformat(mark.sent))}",
+                 state == QUEUED and self._waits_for(mark)
+                 or state_caption(state, sent_at=mark.sent, taken_at=mark.taken),
                  self.tr("без картинки") if mark.pictures_lost else "")
-        return replace(message, label=" · ".join(filter(None, about)), actions=tuple(actions))
+        return replace(message, label=" · ".join(filter(None, about)), actions=tuple(actions),
+                       details="\n".join(filter(None, (f"№ {mark.number}", message.details))))
 
     @property
     def written_at(self) -> str:

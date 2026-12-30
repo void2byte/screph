@@ -153,7 +153,7 @@ def test_pending_authority_is_discarded_at_boundaries(commands, tmp_path, qtbot,
     elif boundary == "context":
         window.set_invocation_context(replace(window.context, subject_id="foreign"))
     elif boundary == "session":
-        window.views.history_panel.new_button.click()
+        window.conversations.new()
     else:
         session.cancel()
     assert not commands.runtime._pending_tool_previews._items

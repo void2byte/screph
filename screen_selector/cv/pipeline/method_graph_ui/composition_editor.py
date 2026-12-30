@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QDialogBut
     QFormLayout, QHeaderView, QLabel, QLineEdit, QTableWidget, QTableWidgetItem,
     QTabWidget, QVBoxLayout, QWidget)
 
-from .composition_contracts import COMPOSITION_NODES, revise_definition, validate_definition
+from .composition_contracts import COMPOSITION_NODES, OUTPUT_KINDS, revise_definition, validate_definition
 
 
 class GraphDefinitionEditor(QDialog):
@@ -46,7 +46,7 @@ class GraphDefinitionEditor(QDialog):
         layout.addWidget(self.help)
         self.tables = {}
         self.section_labels = {}
-        for key, columns in (("inputs", 4), ("outputs", 3), ("parameters", 4)):
+        for key, columns in (("inputs", 4), ("outputs", 4), ("parameters", 4)):
             label = QLabel(self)
             self.section_labels[key] = label
             layout.addWidget(label)
@@ -102,16 +102,23 @@ class GraphDefinitionEditor(QDialog):
             self._cell(table, row, 1, saved.get("label", node.title or key))
             self._cell(table, row, 2, kind, editable=False)
             self._cell(table, row, 3, node.title, editable=False)
-        sink_id = graph.output_binding.result_node_id if graph.output_binding else ""
-        ports = list(dict.fromkeys(edge.target_port_key for edge in graph.edges if edge.enabled and edge.target_node_id == sink_id))
         table = self.tables["outputs"]
-        previous = {entry["port"]: entry for entry in self._interface["outputs"]}
-        table.setRowCount(len(ports))
-        for row, kind in enumerate(ports):
-            saved = previous.get(kind, {})
-            self._cell(table, row, 0, saved.get("key", kind), data=kind)
-            self._cell(table, row, 1, saved.get("label", kind))
-            self._cell(table, row, 2, kind, editable=False)
+        candidates = {(node.id, port.key): (node, port) for node in graph.nodes if node.enabled
+                      for port in node.outputs if port.kind in OUTPUT_KINDS}
+        selected = [(entry["node_id"], entry["port"]) for entry in self._interface["outputs"]]
+        rows = [*selected, *(address for address in candidates if address not in selected)]
+        table.setRowCount(len(rows))
+        for row, address in enumerate(rows):
+            saved = self._interface["outputs"][row] if row < len(selected) else {}
+            node, port = candidates.get(address, (None, None))
+            self._cell(table, row, 0, saved.get("key", address[1]), data=address)
+            self._cell(table, row, 1, saved.get("label", port.label if port else address[1]))
+            self._cell(table, row, 2, port.kind if port else saved["kind"], editable=False)
+            title = node.title if node else self.tr("Выход отсутствует")
+            self._cell(table, row, 3, f"{title} · {address[0]}.{address[1]}", editable=False)
+            check = table.item(row, 3)
+            check.setFlags(check.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            check.setCheckState(Qt.CheckState.Checked if saved else Qt.CheckState.Unchecked)
         table = self.tables["parameters"]
         previous = {(entry["node_id"], entry["parameter"]): entry for entry in self._interface["parameters"]}
         candidates = [(node, key) for node in graph.nodes if node.enabled and node.node_type not in (*COMPOSITION_NODES, "graph_input", "python_code", "ai_request")
@@ -133,8 +140,13 @@ class GraphDefinitionEditor(QDialog):
         self._interface["inputs"] = [{"key": table.item(row, 0).text().strip(), "label": table.item(row, 1).text(),
             "kind": table.item(row, 2).text(), "node_id": table.item(row, 0).data(Qt.ItemDataRole.UserRole)} for row in range(table.rowCount())]
         table = self.tables["outputs"]
-        self._interface["outputs"] = [{"key": table.item(row, 0).text().strip(), "label": table.item(row, 1).text(),
-            "kind": table.item(row, 2).text(), "port": table.item(row, 0).data(Qt.ItemDataRole.UserRole)} for row in range(table.rowCount())]
+        outputs = []
+        for row in range(table.rowCount()):
+            if table.item(row, 3).checkState() == Qt.CheckState.Checked:
+                node_id, port = table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+                outputs.append({"key": table.item(row, 0).text().strip(), "label": table.item(row, 1).text(),
+                                "kind": table.item(row, 2).text(), "node_id": node_id, "port": port})
+        self._interface["outputs"] = outputs
         table = self.tables["parameters"]
         entries = []
         for row in range(table.rowCount()):
@@ -167,13 +179,13 @@ class GraphDefinitionEditor(QDialog):
         self.tabs.setTabText(0, self.tr("Схема"))
         self.tabs.setTabText(1, self.tr("Входы, выходы и параметры"))
         self.title_label.setText(self.tr("Название"))
-        self.help.setText(self.tr("Подключите выходы к «Выходу результата». Дополнительные входы создайте операцией «Вход вложенной схемы». "
+        self.help.setText(self.tr("Отметьте выходы шагов и задайте каждому уникальное имя. Дополнительные входы создайте операцией «Вход вложенной схемы». "
             "Имена портов и параметров: латинские буквы, цифры и _, начиная с буквы. Отметьте параметры, доступные снаружи."))
         self.section_labels["inputs"].setText(self.tr("Входы — все обязательны"))
-        self.section_labels["outputs"].setText(self.tr("Выходы — подключённые каналы результата"))
+        self.section_labels["outputs"].setText(self.tr("Выходы вложенной схемы"))
         self.section_labels["parameters"].setText(self.tr("Параметры — отметьте для настройки снаружи"))
         self.tables["inputs"].setHorizontalHeaderLabels([self.tr("Имя порта"), self.tr("Подпись"), self.tr("Тип"), self.tr("Источник")])
-        self.tables["outputs"].setHorizontalHeaderLabels([self.tr("Имя порта"), self.tr("Подпись"), self.tr("Тип")])
+        self.tables["outputs"].setHorizontalHeaderLabels([self.tr("Имя порта"), self.tr("Подпись"), self.tr("Тип"), self.tr("Шаг и выход")])
         self.tables["parameters"].setHorizontalHeaderLabels([self.tr("Доступен"), self.tr("Шаг · параметр"), self.tr("Имя"), self.tr("Подпись")])
         for key, table in self.tables.items():
             table.setAccessibleName(self.section_labels[key].text())

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter, OrderedDict
+from collections.abc import Mapping
 from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from uuid import uuid4
@@ -16,7 +17,7 @@ from screen_selector.selector.application.canvas.project_map.build import (
 )
 from screen_selector.selector.application.canvas.project_map.decks import deck_scene
 from screen_selector.selector.application.canvas.project_map.model import ProjectMap, Proposal, Ref, Scene, View
-from screen_selector.selector.application.canvas.project_map.timeline import frame_key, placement_page
+from screen_selector.selector.application.canvas.project_map.timeline import frame_key, nearest_placement, placement_page
 from screen_selector.selector.application.canvas.project_map.whole import whole_scene
 from screen_selector.selector.application.temporal_markup_service import TemporalMarkupRevisionConflict
 from screen_selector.selector.domain.selection_subject import SelectionSubject
@@ -247,6 +248,27 @@ class CanvasProjectMap(QObject):
         if source is None:
             return None
         return image_key(source.frame_ref, source.source_ref, source.context.source_image_sha256)
+
+    def timeline_frame(self, index: int) -> Ref:
+        """Resolve an explicit pick even while the displayed map's index is being rebuilt."""
+        mapping = self.frames.timeline_mapping_service()
+        return frame_key(mapping.resolve_placement(index).source_frame_ref)
+
+    @property
+    def entry_source(self) -> tuple:
+        """A seek and its publication change the map revision, but not the source of the request."""
+        stamp = self._identity()
+        return stamp.project, stamp.timeline
+
+    def at_placement(self, index: int) -> bool:
+        """The playhead can already be at a second occurrence of the image still on Canvas."""
+        source = self.canvas.image_source
+        if source is None or index != self.frames.current_frame:
+            return False
+        place = source.context.metadata.get("capture_timeline_placement")
+        return (isinstance(place, Mapping) and place.get("timeline_frame_index") == index
+                and place.get("timeline_id") == self.frames.timeline_id
+                and place.get("timeline_revision") == self.frames.timeline_revision)
 
     @property
     def view(self) -> View:
@@ -521,7 +543,7 @@ class CanvasProjectMap(QObject):
             raise ValueError("stale_map") from exc
         return result.revision
 
-    def navigate(self, ref: Ref, expected: str, *, index: int | None = None) -> str:
+    def navigate(self, ref: Ref, expected: str, *, index: int | None = None, nearest: bool = False) -> str:
         """Return dispatch status. Capture publishes asynchronously via source_image_changed."""
         self._require_visible(expected, ref)
         if ref.kind == "observation":
@@ -556,6 +578,8 @@ class CanvasProjectMap(QObject):
         if ref.kind == "frame":
             if index is None:
                 indices = self.placements(ref, expected, limit=2).indices
+                if nearest and len(indices) > 1:
+                    indices = (nearest_placement(self._mapping, ref, self.frames.current_frame),)
             elif type(index) is int and 0 <= index < self.frames.get_frame_count():
                 indices = self.placements(ref, expected, start=index, stop=index + 1).indices
             else:

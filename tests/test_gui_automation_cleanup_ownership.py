@@ -92,6 +92,42 @@ def test_primary_error_preserves_cleanup_owner_and_original_exception(monkeypatc
     assert not source.live and source.calls == 2
 
 
+def test_nested_controllers_retain_every_pending_owner_in_unwind_order(monkeypatch):
+    first, second = Resource(failures=1), Resource(failures=1)
+    outer = controller(monkeypatch, first, Resource())
+    inner = controller(monkeypatch, second, Resource())
+    primary = ValueError("project operation failed")
+    with pytest.raises(ValueError) as failure:
+        with outer, inner:
+            raise primary
+    assert failure.value is primary
+    assert primary.cleanup_owner is inner
+    assert primary.cleanup_error is primary.gui_cleanup_errors[0]
+    assert [error.owner for error in primary.gui_cleanup_errors] == [inner, outer]
+    assert len(primary.__notes__) == 1
+    for error in primary.gui_cleanup_errors:
+        error.owner.close()
+    assert not first.live and not second.live
+    assert first.calls == second.calls == 2
+
+
+def test_session_and_recording_do_not_overwrite_input_cleanup_owner(monkeypatch):
+    source, capture_source = Resource(failures=1), Resource(failures=1)
+    monkeypatch.setattr(recorded_capture.RecordedScreenCapture, "_build_source", lambda self: capture_source)
+    session = GuiAutomationSession(source)
+    capture = recorded_capture.RecordedScreenCapture("synthetic")
+    primary = ValueError("input failure")
+    backend = primary.cleanup_owner = Resource()
+    with pytest.raises(ValueError) as failure:
+        with session, capture:
+            raise primary
+    assert failure.value is primary and primary.cleanup_owner is backend
+    assert [error.owner for error in primary.gui_cleanup_errors] == [capture, session]
+    for error in primary.gui_cleanup_errors:
+        error.owner.close()
+    assert not source.live and not capture_source.live
+
+
 def test_pending_monitor_does_not_certify_session_cleanup():
     release = threading.Event()
     worker = threading.Thread(target=release.wait)
@@ -128,27 +164,43 @@ def test_session_own_cancel_callback_returns_pending_until_monitor_exits():
     owner.close()
 
 
-def test_default_replacement_waits_for_old_owner_cleanup(monkeypatch):
-    old, new = Resource(failures=1), Resource()
-    monkeypatch.setattr(core, '_default_controller', old)
-    monkeypatch.setattr(core, '_default_project_path', 'old')
-    with pytest.raises(RuntimeError, match='cleanup pending'):
-        core.set_default_controller(new)
-    assert core._default_controller is old and core._default_project_path == 'old'
-    core.set_default_controller(new)
-    assert core._default_controller is new and old.calls == 2
-    core.close_default_controller()
-    assert new.calls == 1
+def test_one_failed_close_never_transfers_ownership_to_another_project(monkeypatch):
+    first_source = Resource(failures=1)
+    second_source = Resource()
+    first = controller(monkeypatch, first_source, Resource())
+    with controller(monkeypatch, second_source, Resource()) as second:
+        with pytest.raises(GuiAutomationCleanupError) as failure:
+            first.close()
+        assert failure.value.owner is first
+        failure.value.owner.close()
+        assert first_source.calls == 2 and not first_source.live
+        assert second_source.calls == 0 and not second.session.is_closed
+    assert second_source.calls == 1
 
 
-def test_default_close_preserves_original_owner_when_cleanup_fails(monkeypatch):
-    old = Resource(failures=1)
-    monkeypatch.setattr(core, '_default_controller', old)
-    with pytest.raises(RuntimeError):
-        core.close_default_controller()
-    assert core._default_controller is old
-    core.close_default_controller()
-    assert core._default_controller is None and old.calls == 2
+def test_template_failure_keeps_primary_error_and_retryable_project_owner(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from automation_runtime import load_project
+    from automation_runtime.manager_gui.gui_automation import projects
+
+    path = tmp_path / "failed.json"
+    path.write_text("{}", encoding="utf-8")
+    source = Resource(failures=1)
+    asset = SimpleNamespace(relative_path="marker.png", resolved_path=tmp_path / "marker.png")
+    report = SimpleNamespace(selected_asset=lambda _: asset, diagnostics=dict)
+    monkeypatch.setattr(projects, "load_and_validate_gui_project",
+                        lambda *a, **kw: (SimpleNamespace(path=path), report))
+    monkeypatch.setattr(projects, "_materialize_project_elements",
+                        lambda *a, **kw: [SimpleNamespace(id="button")])
+    monkeypatch.setattr(core, "create_screen_capture", lambda config: source)
+    monkeypatch.setattr(core, "create_gui_actuator", lambda config: Resource())
+    monkeypatch.setattr(core, "TextRecognizer", lambda *a: None)
+    monkeypatch.setattr(core.GuiBotController, "add_template", lambda *a: False)
+    with pytest.raises(projects.GuiProjectValidationError, match="button") as failure:
+        load_project(path)
+    assert isinstance(failure.value.cleanup_error, GuiAutomationCleanupError)
+    failure.value.cleanup_owner.close()
+    assert not source.live and source.calls == 2
 
 
 def test_reentrant_input_close_reports_pending_and_action_finally_cleans():

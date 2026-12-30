@@ -113,6 +113,15 @@ def _server_config(command, arguments, tool_names, tool_timeout_seconds: int) ->
             ).encode("utf-8")
 
 
+def publish_client_config(command: dict) -> Path:
+    """For a chat of Claude Code which gets the server with its start instead of from the person's settings."""
+    path = application_workspace_path().absolute().with_name("claude-code.json")
+    _directory(path.parent)
+    with AdvisoryFileLock(path.with_name("workspace.lock"), timeout_seconds=15):
+        _replace_file(path, json.dumps({"mcpServers": {"screph": command}}, ensure_ascii=False).encode("utf-8"))
+    return path
+
+
 def publish_application_workspace(command: dict, tool_names) -> Path:
     """Bring the folder in line with this Screph; the same content is not written again."""
     workspace = application_workspace_path().absolute()

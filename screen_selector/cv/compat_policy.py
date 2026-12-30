@@ -43,19 +43,6 @@ _MIGRATION_ONLY_GATE = (
 )
 
 
-CLI_ALIAS_POLICIES: Dict[str, CompatAliasPolicy] = {
-    "--legacy-input": CompatAliasPolicy(
-        alias="--legacy-input",
-        canonical="--import-legacy-automation-context",
-        owner="action_cv_cli",
-        status="deprecated_cli_alias",
-        removal_gate=(
-            "CLI help and tests use --import-legacy-automation-context; old alias "
-            "is kept only for command history compatibility."
-        ),
-    ),
-}
-
 GENERIC_PARAM_ALIASES: Dict[str, str] = {
     "t1": "threshold1",
     "t2": "threshold2",
@@ -113,11 +100,6 @@ RANGE_PARAM_ALIASES: Dict[str, Tuple[str, str]] = {
     "s": ("s_min", "s_max"),
     "v": ("v_min", "v_max"),
 }
-
-
-def deprecated_cli_alias_policy(alias: str) -> Dict[str, Any]:
-    policy = CLI_ALIAS_POLICIES.get(str(alias or "").strip())
-    return policy.to_dict() if policy is not None else {}
 
 
 def param_alias_policy(step_type: str, param_name: str) -> Dict[str, Any]:

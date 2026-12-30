@@ -10,7 +10,7 @@ import logging_config
 from gui.logging_settings_tab import LoggingSettingsTab
 import settings_modules.settings_manager as settings_manager_module
 from settings_modules.settings_manager import SettingsManager
-from translation_manager import cleanup_translation_manager, get_translation_manager
+from i18n.translation_manager import cleanup_translation_manager, get_translation_manager
 from utils.crash_reporting import DiagnosticsBundleEntry
 from utils.diagnostics_upload import DiagnosticsUploadResult
 
@@ -29,6 +29,8 @@ def _isolate_settings_manager(monkeypatch, tmp_path):
         os.fspath(tmp_path / "settings.json"),
     )
     monkeypatch.setattr(SettingsManager, "_instance", None)
+    yield
+    cleanup_translation_manager()
 
 
 def test_logging_settings_tab_exposes_general_and_crash_controls(monkeypatch, tmp_path):
@@ -133,7 +135,7 @@ def test_logging_settings_tab_uploads_diagnostics_without_requiring_auth(monkeyp
     assert captured["note"] == "lang crash"
     assert captured["source"] == "logging_settings_tab"
     assert captured["bundle_path"] is None
-    assert "#77" in tab.status_label.text()
+    assert "D-77" in tab.status_label.text()
     assert tab.report_note_edit.text() == ""
 
 

@@ -16,6 +16,7 @@ from ai_agent.ui.workspace import AgentWorkspaceWindow
 from llm.core.connections import LLMConnectionService
 from tests.test_ai_agent_chat_session_runtime import _FakeSettingsManager
 from ui_common.agent_chat.history_panel import ChatHistoryPanel
+from tests.dialogue_list_support import click_dialogue
 
 
 @pytest.fixture
@@ -79,9 +80,7 @@ def test_history_focuses_existing_chat_without_switching_or_cancelling_busy_owne
     parent.conversations.refresh()
     parent.views.set_chat_input_enabled(not busy, can_stop=busy)
     panel = parent.views.history_panel
-    assert panel.entries.isEnabled()
-    assert panel.new_button.isEnabled() is not busy
-    _click(panel, child.store.session_id, qtbot)
+    click_dialogue(panel, f"screph:{child.store.session_id}", qtbot)
     qtbot.waitUntil(child.isVisible, timeout=3000)
     raised.assert_called_once()
     cancelled.assert_not_called()
@@ -124,7 +123,7 @@ def test_managed_target_keeps_store_until_operation_releases_owner_then_remaps(o
     original = child.store
     child._coordination_managed = True
     child.conversations.refresh()
-    assert not child.views.history_panel.new_button.isEnabled()
+    assert child.conversations.locked
     child.conversations.new()
     child.conversations.open(inactive.session_id)
     child.conversations._switch(inactive)

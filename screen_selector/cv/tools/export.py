@@ -65,23 +65,23 @@ class PyAutoGUIExporter(ExportGenerator):
     def generate(self, elements: List[ElementInfo]) -> str:
         lines = [
             '"""',
-            "Автоматически сгенерированный скрипт PyAutoGUI.",
-            "Для запуска через Screph установите script.runtime во вкладке Зависимости.",
+            "Automatically generated script for PyAutoGUI.",
+            "To run this script in Screph, install script.runtime on the Dependencies tab.",
             '"""',
             "",
             "import pyautogui",
             "import time",
             "",
-            "# Настройки безопасности",
+            "# Safety settings",
             "pyautogui.PAUSE = 0.5",
             "pyautogui.FAILSAFE = True",
             "",
         ]
 
         for i, elem in enumerate(elements):
-            lines.append(f"# Элемент {i+1}: {elem.name}")
+            lines.append(f"# Element {i+1}: {elem.name}")
             lines.append(
-                f"# Позиция: ({elem.x}, {elem.y}), размер: {elem.width}x{elem.height}"
+                f"# Position: ({elem.x}, {elem.y}), size: {elem.width}x{elem.height}"
             )
             lines.append(f"pyautogui.click({elem.center_x}, {elem.center_y})")
             lines.append("")
@@ -98,8 +98,8 @@ class SeleniumExporter(ExportGenerator):
     def generate(self, elements: List[ElementInfo]) -> str:
         lines = [
             '"""',
-            "Автоматически сгенерированный скрипт Selenium.",
-            "Требуется Selenium в выбранном Python runtime.",
+            "Automatically generated script for Selenium.",
+            "The selected Python runtime must include Selenium.",
             '"""',
             "",
             "from selenium import webdriver",
@@ -107,14 +107,14 @@ class SeleniumExporter(ExportGenerator):
             "",
             "driver = webdriver.Chrome()",
             "",
-            "# Получить body для относительных координат",
+            "# Get the body element for relative coordinates",
             'body = driver.find_element("tag name", "body")',
             "",
         ]
 
         for i, elem in enumerate(elements):
-            lines.append(f"# Элемент {i+1}: {elem.name}")
-            lines.append(f"# Позиция: ({elem.x}, {elem.y})")
+            lines.append(f"# Element {i+1}: {elem.name}")
+            lines.append(f"# Position: ({elem.x}, {elem.y})")
             lines.append(
                 f"ActionChains(driver).move_to_element_with_offset("
                 f"body, {elem.center_x}, {elem.center_y}).click().perform()"
@@ -134,8 +134,8 @@ class PlaywrightExporter(ExportGenerator):
     def generate(self, elements: List[ElementInfo]) -> str:
         lines = [
             '"""',
-            "Автоматически сгенерированный скрипт Playwright.",
-            "Требуется Playwright и установленный browser bundle в выбранном runtime.",
+            "Automatically generated script for Playwright.",
+            "The selected runtime must include Playwright and its browser bundle.",
             '"""',
             "",
             "from playwright.sync_api import sync_playwright",
@@ -148,7 +148,7 @@ class PlaywrightExporter(ExportGenerator):
         ]
 
         for i, elem in enumerate(elements):
-            lines.append(f"    # Элемент {i+1}: {elem.name}")
+            lines.append(f"    # Element {i+1}: {elem.name}")
             lines.append(f"    page.mouse.click({elem.center_x}, {elem.center_y})")
             lines.append("")
 

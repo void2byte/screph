@@ -10,8 +10,6 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QHBoxLayout,
     QLabel,
-    QCheckBox,
-    QComboBox,
     QLineEdit,
     QPushButton,
     QVBoxLayout,
@@ -22,6 +20,7 @@ from screen_selector.shared.widgets.json_param_editor import JsonParamEditor
 from ...settings_access import cv_method_catalog_mode_for_panel
 
 from ...auto_tune.method_settings import MethodAutoTuneControls
+from .param_controls import create_param_control, show_param_value
 from .param_normalization import (
     _SKIP,
     coerce_multi_choice_value as _coerce_multi_choice_value,
@@ -119,6 +118,14 @@ class MethodParamsEditor(QWidget):
 
     def get_mode(self) -> str:
         return self._mode
+
+    @property
+    def catalog_mode(self):
+        """The CV mode whose catalog describes the shown method."""
+        return self._cv_mode
+
+    def schema(self) -> Tuple[ParamDef, ...]:
+        return self._schema
 
     def get_params(self) -> Dict[str, Any]:
         return dict(self._params or {})
@@ -642,94 +649,24 @@ class MethodParamsEditor(QWidget):
             editor.setFocus(Qt.FocusReason.OtherFocusReason)
 
     def _create_widget_for_param(self, p: ParamDef) -> QWidget:
-        if p.kind == "json":
-            w = JsonParamEditor(self._params.get(p.name, p.default), self)
-            w.valueCommitted.connect(lambda value, name=p.name: self._on_param_changed(name, value))
-            return w
-        if p.kind in {"int", "float"}:
-            w = NumericParamControl(p, self._params.get(p.name, p.default), self)
-            w.previewValueChanged.connect(
-                lambda v, name=p.name: self._on_param_preview_changed(name, v)
-            )
-            w.valueCommitted.connect(
-                lambda _old, new, name=p.name: self._on_param_changed(name, new)
-            )
-            return w
-        if p.kind == "bool":
-            w = QCheckBox(self)
-            w.setChecked(bool(self._params.get(p.name, p.default)))
-            w.toggled.connect(
-                lambda v, name=p.name: self._on_param_changed(name, bool(v))
-            )
-            return w
-        if p.kind == "choice":
-            w = QComboBox(self)
-            for c in p.choices or ():
-                w.addItem(str(c.label), c.value)
-            current_val = self._params.get(p.name, p.default)
-            idx = w.findData(current_val)
-            if idx < 0:
-                idx = w.findText(str(current_val))
-            if idx >= 0:
-                w.setCurrentIndex(idx)
-            w.currentIndexChanged.connect(
-                lambda _, name=p.name, cb=w: self._on_param_changed(
-                    name, cb.currentData()
-                )
-            )
-            return w
-        if p.kind == "multi_choice":
-            container = QWidget(self)
-            row = QHBoxLayout(container)
-            row.setContentsMargins(0, 0, 0, 0)
-            row.setSpacing(8)
-            current_values = {
-                str(item or "").strip().lower()
-                for item in _coerce_multi_choice_value(
-                    p,
-                    self._params.get(p.name, p.default),
-                )
-            }
-            checkboxes: list[tuple[str, QCheckBox]] = []
-            for c in p.choices or ():
-                choice_value = str(getattr(c, "value", "") or "").strip().lower()
-                cb = QCheckBox(str(c.label), container)
-                cb.setObjectName(f"cvParam_{p.name}_{choice_value}")
-                cb.setAccessibleName(f"{p.label}: {c.label}")
-                cb.setAccessibleDescription(p.help)
-                cb.setChecked(choice_value in current_values)
-                checkboxes.append((choice_value, cb))
-                row.addWidget(cb)
-            row.addStretch(1)
-            if checkboxes:
-                container.setFocusProxy(checkboxes[0][1])
+        return create_param_control(
+            p,
+            self._params.get(p.name, p.default),
+            self,
+            commit=self._on_param_changed,
+            preview=self._on_param_preview_changed,
+            method_key=self._mode,
+        )
 
-            def _emit_multi_choice(name=p.name, items=checkboxes):
-                selected = [value for value, checkbox in items if checkbox.isChecked()]
-                if not selected and items:
-                    value, checkbox = items[0]
-                    checkbox.blockSignals(True)
-                    checkbox.setChecked(True)
-                    checkbox.blockSignals(False)
-                    selected = [value]
-                self._on_param_changed(name, list(selected))
-
-            for _value, checkbox in checkboxes:
-                checkbox.toggled.connect(
-                    lambda _checked, emit=_emit_multi_choice: emit()
-                )
-            return container
-        if p.kind == "str":
-            w = QLineEdit(self)
-            w.setText(str(self._params.get(p.name, p.default) or ""))
-            if self._mode == "Depth" and p.name in {"model_path", "depth_path"}:
-                from ...panel.depth_result import add_depth_path_picker
-                add_depth_path_picker(w, p.name)
-            w.editingFinished.connect(
-                lambda name=p.name, le=w: self._on_param_changed(name, le.text())
-            )
-            return w
-        return QLabel(self.tr("Неподдерживаемый тип"), self)
+    def edit_param(self, name: str, value: Any, *, preview: bool = False) -> None:
+        """Edit one parameter from another view of this method (its card on Canvas)."""
+        (self._on_param_preview_changed if preview else self._on_param_changed)(name, value)
+        param = next((p for p in self._schema if p.name == name), None)
+        control = self._widgets.get(name)
+        if param is not None and control is not None and not show_param_value(
+            control, param, self._params.get(name)
+        ):
+            self._render(text_drafts=self._capture_text_drafts())
 
     def _set_param_value(self, name: str, value: Any) -> bool:
         if not self._mode:

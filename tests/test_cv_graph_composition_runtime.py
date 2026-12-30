@@ -52,11 +52,75 @@ def _python_definition(source, *, outputs=(("image", "image"), ("values", "value
         inputs.append({"key": "item", "label": "Context", "kind": "values", "node_id": "context"})
     edges.extend(new_graph_edge("python", key, "result", kind) for key, kind in outputs)
     graph = GraphSpec(nodes=nodes, edges=edges, output_binding=GraphOutputBinding(result_node_id="result"))
-    return publish_definition(graph, inputs=inputs, outputs=[{"key": kind, "label": kind, "kind": kind, "port": kind} for _key, kind in outputs])
+    return publish_definition(graph, inputs=inputs, outputs=[{"key": key, "label": key, "kind": kind, "node_id": "python", "port": key} for key, kind in outputs])
 
 
 def _worker_kwargs():
     return {"panel": SimpleNamespace(_allow_custom_execution=True), "python_executable": sys.executable}
+
+
+def test_named_masks_share_execution_and_retain_separate_coordinate_frames():
+    graph = GraphSpec(nodes=[
+        build_graph_node("source_image", node_id="source"),
+        build_graph_node("preprocess_grayscale", node_id="common"),
+        build_graph_node("canny", node_id="large"),
+        build_graph_node("preprocess_resize", node_id="scale", params={"mode": "scale", "scale": 0.5}),
+        build_graph_node("canny", node_id="small"),
+    ], edges=[new_graph_edge(start, "image", end, "image") for start, end in (
+        ("source", "common"), ("common", "large"), ("common", "scale"), ("scale", "small"),
+    )])
+    definition = publish_definition(graph,
+        inputs=[{"key": "image", "kind": "image", "label": "Pixels", "node_id": "source"}],
+        outputs=[{"node_id": producer, "port": "mask", "kind": "mask", "key": key, "label": key}
+                 for key, producer in (("edges", "large"), ("detail", "small"), ("again", "large"))])
+    result = _execute("graph_subgraph", definition)
+    assert result.outputs["edges"].shape == (16, 20)
+    assert result.outputs["detail"].shape == (8, 10)
+    np.testing.assert_array_equal(result.outputs["edges"], result.outputs["again"])
+    assert result.frames["detail"].data["spatial"]["current_shape"][:2] == [8, 10]
+    assert result.frames["edges"].data["spatial"]["current_shape"][:2] == [16, 20]
+    assert [step["id"] for step in result.runs[0]["trace"]].count("common") == 1
+    assert [step["id"] for step in result.runs[0]["trace"]].count("large") == 1
+    assert [item["node_id"] for item in result.runs[0]["outputs"]] == ["large", "small", "large"]
+
+
+@pytest.mark.parametrize("preview", [True, False])
+def test_nested_preview_error_does_not_invalidate_sibling_output(preview):
+    body = GraphSpec(nodes=[
+        build_graph_node("source_image", node_id="source"),
+        build_graph_node("canny", node_id="edges"),
+        build_graph_node("if_mask", node_id="blocked"),
+        build_graph_node("const_bool", node_id="condition", params={"value": False}),
+    ], edges=[new_graph_edge(*ports) for ports in (
+        ("source", "image", "edges", "image"), ("edges", "mask", "blocked", "true_mask"),
+        ("condition", "value", "blocked", "condition"),
+    )])
+    definition = publish_definition(body,
+        inputs=[{"key": "image", "label": "Pixels", "kind": "image", "node_id": "source"}],
+        outputs=[{"node_id": name, "port": "mask", "kind": "mask", "key": name, "label": name}
+                 for name in ("edges", "blocked")])
+    graph = GraphSpec(nodes=[
+        build_graph_node("source_image", node_id="source"),
+        build_graph_node("graph_subgraph", node_id="nested", params={"definition": definition}),
+        build_graph_node("result_output", node_id="out"),
+        build_graph_node("preview_output", node_id="preview"),
+        build_graph_node("if_mask", node_id="choice"),
+        build_graph_node("const_bool", node_id="condition", params={"value": False}),
+    ], edges=[new_graph_edge(*ports) for ports in (
+        ("source", "image", "nested", "image"), ("nested", "edges", "choice", "false_mask"),
+        ("nested", "blocked", "choice", "true_mask"), ("condition", "value", "choice", "condition"),
+        ("choice", "mask", "out", "mask"), ("nested", "blocked", "preview", "mask"),
+    )], output_binding=GraphOutputBinding(result_node_id="out", preview_node_id="preview" if preview else ""))
+    frame, trace = run_method_flow_on_frame_traced(_frame(), graph)
+    assert frame.normalized_status() == CVResultStatus.OK, frame.issue_data()
+    assert frame.mask is not None
+    result = frame.metrics["compiled_result_outcome"]
+    assert result["state"] in {"empty", "present"}
+    assert result["preview_state"] == ("error" if preview else "absent")
+    nested, = [step for step in trace if step["id"] == "nested"]
+    run, = nested["nested_runs"]
+    assert [step["id"] for step in run["trace"]].count("edges") == 1
+    assert [step["id"] for step in run["trace"]].count("blocked") == int(preview)
 
 
 def test_default_subgraph_and_exposed_arguments_execute_without_mutating_definition_or_source():
@@ -118,8 +182,8 @@ def test_roi_nested_mask_stays_in_declared_crop_space_and_maps_once_to_parent():
     result = _execute("roi_map", frame=frame, detections=[{"id": "roi", "bbox": [3, 4, 10, 12]}])
     item = result.outputs["values"].value["items"][0]
     assert item["outputs"]["mask"].shape == (8, 7)
-    assert item["output_spatial"]["current_shape"][:2] == [8, 7]
-    matrix = np.array(item["output_spatial"]["current_to_base"])
+    assert item["output_spatial"]["mask"]["current_shape"][:2] == [8, 7]
+    matrix = np.array(item["output_spatial"]["mask"]["current_to_base"])
     np.testing.assert_array_equal(matrix @ np.array([0., 0., 1.]), [3., 4., 1.])
 
 
@@ -241,7 +305,7 @@ def test_two_nested_invocations_share_step_budget_and_keep_frozen_source():
         output_binding=GraphOutputBinding(result_node_id="result"))
     definition = publish_definition(graph,
         inputs=[{"key": "image", "label": "Input", "kind": "image", "node_id": "source"}],
-        outputs=[{"key": "image", "label": "Output", "kind": "image", "port": "image"}])
+        outputs=[{"key": "image", "label": "Output", "kind": "image", "port": "image", "node_id": "nested"}])
     result = _execute("graph_subgraph", definition)
     nested_step = next(step for step in result.runs[0]["trace"] if step["id"] == "nested")
     assert len(nested_step["nested_runs"]) == 1

@@ -5,7 +5,8 @@
 代码代理负责编写程序。用户在输入设置中选择 backend 和设备。不要构造 InputConfig、
 切换 backend 或添加隐藏的 DLL/WinAPI fallback。缺少设备阻止 live 输入，不阻止代码准备。
 
-`load_project` 返回 `(bot, elements)`；`load_project_elements` 只返回元素。
+每次调用 `load_project` 都会返回带有独立控制器的 `(bot, elements)`。
+用 `with bot:` 关闭控制器。`load_project_elements` 只返回元素。
 两者都接受项目文件的绝对路径。生成的根目录 `main.py` 中的 `PROJECT_PATH`
 指向同目录的描述文件，无需修改。程序启动时打开一次
 `open_project_window_binding`，并在整个运行期间保持打开。窗口项目由用户选择窗口，
@@ -24,12 +25,13 @@ from automation_runtime import (
 def run(project_path, element_id):
     with open_project_window_binding(project_path) as window_binding:
         bot, _ = load_project(project_path, window_binding=window_binding)
-        threshold, timeout, interval = get_am_parameters()
-        match = wait_for_image_on_screen(
-            element_id, threshold=threshold, timeout=timeout, interval=interval)
-        if match is None:
-            raise TimeoutError(element_id)
-        bot.click_bbox(match)
+        with bot:
+            threshold, timeout, interval = get_am_parameters()
+            match = wait_for_image_on_screen(
+                bot, element_id, threshold=threshold, timeout=timeout, interval=interval)
+            if match is None:
+                raise TimeoutError(element_id)
+            bot.click_bbox(match)
 ```
 
 模板名称为 `GuiElement.id`。图像和文本搜索返回 `(left, top, right, bottom)`：

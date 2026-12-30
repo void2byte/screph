@@ -109,20 +109,40 @@ class MapThumbnails(QObject):
             if self._loaded(key):
                 continue
             # A picture that is too small waits for a larger one, the timeline has nothing else for it.
-            cached = host.get_timeline_thumbnail(index, _SIZE.width(), _SIZE.height(), allow_sync=False) \
+            # A deferred filmstrip request also queues a decode on the GUI thread for
+            # imported images. A cache miss belongs only to our preview worker.
+            cached = host.peek_timeline_thumbnail(index, _SIZE.width(), _SIZE.height()) \
                 if host is not None and key not in self._timeline else None
             if cached is not None and not cached.isNull():
                 self._store(key, cached, _SIZE)
                 found = True
             if not self._loaded(key):
                 wanted.append((key, index))
-        wanted.sort(key=lambda row: abs(row[1] - playhead))
+        # A refreshed scene can still need the thumbnail currently being decoded.
+        wanted.sort(key=lambda row: (row != self._asked, abs(row[1] - playhead)))
         self._wanted = wanted
         if found:
             self.changed.emit()
         if self._asked is None or self._asked not in wanted:
             self._asked = None
             self._next()
+
+    @property
+    def waiting(self):
+        return len(self._wanted) > 1
+
+    def prioritize(self, placements, viewport, sheet):
+        """One source can appear on a card, as a cover and inside several groups."""
+        if not self.waiting:
+            return
+        rank = {}
+        for ref, rect in placements:
+            if viewport.intersects(rect):
+                rank[ref] = 0
+            elif sheet.intersects(rect):
+                rank.setdefault(ref, 1)
+        first = int(self._asked is not None)
+        self._wanted[first:] = sorted(self._wanted[first:], key=lambda row: rank.get(row[0], 2))
 
     def _bind(self, host):
         if host is self._host:

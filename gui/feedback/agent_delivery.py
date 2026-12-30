@@ -64,7 +64,7 @@ class AgentDelivery(QObject):
             return
         draft, identity, revision = self._taken
         text = self.tr("Сообщение № {number} сохранено. {agent} {hint}.").format(
-            number=sent.number, agent=sent.recipient.agent, hint=sent.recipient.hint)
+            number=sent.number, agent=sent.recipient.name, hint=sent.recipient.hint)
         if (self.workspace.draft, draft.draft_id, draft.revision) == (draft, identity, revision):
             for_support = draft.image_file_path
             draft.clear()

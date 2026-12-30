@@ -13,13 +13,12 @@ import json
 import os
 from pathlib import Path
 import shutil
-import stat
 import time
 
 from . import space
 from .declaration import ProjectStorage
 from .policy import StoragePolicy
-from .walk import folder_bytes, long_path, remove_tree
+from .walk import folder_bytes, long_path, remove_path
 
 BATCH_FORMAT = "%Y%m%dT%H%M%SZ"
 MANIFEST = "manifest.jsonl"
@@ -110,20 +109,9 @@ def discard(project: ProjectStorage, relative: str) -> int:
     for folder, _ in batches(project):
         for row in _present(folder):
             if row["path"] == relative or row["path"].startswith(relative + "/"):
-                _remove(folder / row["stored"])
+                remove_path(folder / row["stored"])
                 removed += row["bytes"]
     return removed
-
-
-def _remove(path: Path) -> None:
-    if os.path.isdir(long_path(path)):
-        remove_tree(path)
-        return
-    try:
-        os.unlink(long_path(path))
-    except PermissionError:
-        os.chmod(long_path(path), stat.S_IWRITE)
-        os.unlink(long_path(path))
 
 
 def describe(project: ProjectStorage, now: float | None = None, *, only: str | None = None) -> list[dict]:
@@ -170,7 +158,7 @@ def purge(project: ProjectStorage, policy: StoragePolicy, *, now: float | None =
         try:
             # The manifest goes last: what could not be deleted stays known.
             for name in sorted(os.listdir(long_path(folder)), key=lambda name: name == MANIFEST):
-                _remove(folder / name)
+                remove_path(folder / name)
             os.rmdir(long_path(folder))
         except OSError as error:
             result["issues"].append(dict(path=str(folder), error=str(error)))

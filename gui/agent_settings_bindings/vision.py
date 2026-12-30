@@ -1,6 +1,5 @@
 """Vision preference projections use local controls and typed Capture editors."""
 
-from dataclasses import fields, replace
 from settings_modules.control_bindings import ControlBinding, ViewModelBinding, control
 
 
@@ -37,6 +36,8 @@ def bind_cv(page):
         "capture.frame_bound.geometry_change_policy": "frame_bound_geometry_policy_combo",
     }
     controls = {k: control(getattr(page, a)) for k, a in attrs.items()}
+    for name, editor in page.ocr_server.reuse_controls.items():
+        controls[f"cv.ocr.server.{name}"] = control(editor)
     controls["cv.autotune.llm.enabled"] = (
         lambda: page.cv_tuning_mode_combo.currentData() != "heuristic",
         lambda _: None,
@@ -63,7 +64,7 @@ def bind_cv(page):
         "algorithm_contexts": "algo_contexts_edit",
     }.items():
         controls["cv.prompts." + f] = control(getattr(page, a))
-    return ControlBinding(page, controls)
+    return ControlBinding(page, controls, after_sync=lambda _: page.ocr_server.update_crop_availability())
 
 
 def bind_graph(page):
@@ -148,22 +149,30 @@ def bind_yolo(page):
 
 
 def bind_cv_routing(page):
-    class CVRoutingBinding(ViewModelBinding):
-        def validate_projection(self, patch):
-            # Owner model catalog includes saved choices; it performs no inference.
-            from settings_modules.control_bindings import validate_control
+    service = page._profile_service()
 
-            profile = patch.get("llm.roles.cv.profile_id")
-            if profile is not None:
-                validate_control(page.cv_llm_provider_combo, profile)
+    def displayed_model_id():
+        # The CV picker displays the effective ID even when the role follows
+        # its profile. Compare drafts against the stored choice, not its label.
+        shown = page._current_autotune_view_model()
+        if (shown.profile_id, shown.model_id) == service.get_role_model_choice("cv"):
+            return service.get_role_model_id("cv")
+        return shown.model_id
 
-    return CVRoutingBinding(
-        page,
-        {"llm.roles.cv.profile_id": "profile_id", "llm.roles.cv.model_id": "model_id"},
-        read_model=page._current_autotune_view_model,
-        apply_model=page._apply_autotune_view_model,
-        controls={
-            "profile_id": "cv_llm_provider_combo",
-            "model_id": "cv_llm_model_combo",
-        },
-    )
+    def project(_changed):
+        choice = service.get_role_selection("cv")
+        page._populate_cv_llm_profiles(choice.profile_id)
+        page._populate_cv_llm_models(choice.profile_id, choice.model_id)
+        page._update_cv_llm_model_status_label()
+
+    # Both controls can display saved choices absent from the local catalog.
+    # Project the committed pair once, without reapplying unrelated CV fields.
+    return ControlBinding(page, {
+        "llm.roles.cv.profile_id": (
+            lambda: str(page.cv_llm_provider_combo.currentData() or ""),
+            lambda _: None, page.cv_llm_provider_combo, lambda _: None,
+        ),
+        "llm.roles.cv.model_id": (
+            displayed_model_id, lambda _: None, page.cv_llm_model_combo, lambda _: None,
+        ),
+    }, after_sync=project)

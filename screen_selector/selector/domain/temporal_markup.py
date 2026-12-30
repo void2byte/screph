@@ -122,7 +122,7 @@ class TemporalTrackObservation:
     source_frame_ref: SourceFrameRef
     bbox: tuple[float, float, float, float] | None
     state: str = "tracked"
-    confidence: float = 1.0
+    confidence: float | None = None
     keyframe: bool = False
     source: str = "cv_candidate"
     protected: bool = False
@@ -141,13 +141,17 @@ class TemporalTrackObservation:
                 "Temporal bbox must be finite (x, y, width, height) "
                 "with positive size."
             )
-        if not math.isfinite(float(self.confidence)) or not 0.0 <= self.confidence <= 1.0:
+        if self.confidence is not None and (
+            isinstance(self.confidence, bool) or not math.isfinite(float(self.confidence))
+            or not 0.0 <= self.confidence <= 1.0
+        ):
             raise ValueError(
                 "Temporal observation confidence must be finite and in [0, 1]."
             )
         if self.bbox is not None:
             object.__setattr__(self, "bbox", tuple(float(value) for value in self.bbox))
-        object.__setattr__(self, "confidence", float(self.confidence))
+        if self.confidence is not None:
+            object.__setattr__(self, "confidence", float(self.confidence))
         if self.source not in {"manual", "cv_candidate", "interpolation"}:
             raise ValueError(f"Unsupported temporal observation source: {self.source!r}.")
         if self.element_membership is not None:
@@ -196,7 +200,7 @@ class TemporalTrackObservation:
             SourceFrameRef.from_dict(payload["source_frame_ref"]),
             tuple(float(value) for value in bbox) if bbox is not None else None,
             str(payload.get("state") or "tracked"),
-            float(payload.get("confidence", 1.0)),
+            payload.get("confidence"),
             bool(payload.get("keyframe", False)),
             str(payload.get("source") or "cv_candidate"),
             bool(payload.get("protected", False)),

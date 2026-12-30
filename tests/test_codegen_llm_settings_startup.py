@@ -39,7 +39,7 @@ def test_llm_settings_tab_does_not_save_on_init(monkeypatch):
         calls.append("save")
         return original_save(self)
 
-    monkeypatch.setattr("gui.llm_settings_tab._SECRETS_AVAILABLE", False)
+    monkeypatch.setattr("llm.core.profiles.read_profile_secret", lambda *_: "")
     monkeypatch.setattr(LLMSettingsTab, "save_settings", _spy_save)
 
     tab = LLMSettingsTab(settings_manager=_Settings())

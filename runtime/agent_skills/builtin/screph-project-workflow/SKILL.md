@@ -44,12 +44,17 @@ agent uses the catalog issued for the current task.
    completed: being queued is not completion. If the document has unsaved changes or is in
    quarantine, or a task is active, save or finish through Screph first. Do not
    change the JSON on disk.
-4. For editing, open a scoped task through `screph_app_open_task` with
-   `execution=external`. Pass the user's full goal, the absolute `output_root` and
-   the user's actual consent to images (`artifact_consent`). When the person asked
-   for it in Screph, pass the `message_id` from `screph_app_inbox` and report the
-   result with `screph_app_reply`. The response contains
-   `control_task_id`; pass it as `task_id` to `screph_app_task_tool`. Inside it,
+4. For editing, call `screph_app_open_task`. Its four required fields are
+   a fresh `idempotency_key` for this task, the user's full goal as `objective`,
+   `execution="external"` and the user's actual consent to images as
+   `artifact_consent`. Leave `mode` out: changes are then made at once. Pass
+   `mode="manual"` only when the user has asked to approve every change. Reusing the key in
+   this session with the same arguments returns the existing task's status.
+   Changing the arguments under the same key causes a conflict.
+   Pass an absolute `output_root` for saving results. When the person asked
+   for this work in Screph, include the `message_id` from `screph_app_inbox`
+   and report the result with `screph_app_reply`. Pass the `control_task_id`
+   from `screph_app_open_task` as `task_id` to `screph_app_task_tool`. Inside it,
    `screph_call` calls a domain command by name. After `agent.use_competence`,
    read the catalog again.
 5. Edit the structure by the [Canvas and saving rules](references/project-operations.md).
@@ -110,14 +115,27 @@ check that it was started with `--runtime-loopback` and that the receiver actual
 gets frames over shared memory (SHM). For another node, check the assigned ports
 of the service. Return a refusal or busy state to the program. Keep the binding to
 the project revision and the source. Pass one immutable frame for a group of
-requests. The program defines the meaning of the result.
+requests. Recognition v3 defaults to `frame_mode="fast"`. Reuse the same
+immutable array and read `frame_id` on a successful evaluation. Choose
+`frame_mode="verified"` to check pixel content and read `frame_sha256`.
+A Zenoh session authenticates both peers when it opens. Use `verified` for
+independent checks of shared memory. For remote capture decoded on the same
+PC as the service, pass `frame_size_px=(width, height)` to `service_client`
+once at startup to size the local image pool.
+Keep the source frame for window actions. The program defines the meaning
+of the result.
 
 ### The window as a resource
 
 If `runtime.host_execution.window_port` is available, read the issued reference
 through `WindowResource.read`. Open
 `open_window(route, resource, history=history, stopped=stop_requested, access="observe")`
-with a `RunHistory` technical log and an independent STOP check. Always pass
+with a `RunHistory` technical log and an independent STOP check. The run owner
+uses `with RunHistory(...) as history` for a new file and keeps that context
+through all window sessions and the last event. Stop dependent actions if a
+write fails. A window session borrows the writer. After a pause or a long
+calculation on borrowed pixels, call `frame.check_pixels()` before using the
+result. Discard the result on failure. Always pass
 `access`: the default is `"input"`. The node kit version `screph.window.windows.17`
 by itself does not confirm that a direct port exists. The old `WindowRun` and plans
 are needed to analyse earlier runs. Do not create a new algorithm or a fallback

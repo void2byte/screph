@@ -14,6 +14,7 @@ from ai_agent.external.activity import ExternalAgentActivity
 from ai_agent.ui import connected_agent_chat, selector_integration as selector_ui
 from ai_agent.ui.agent_messages import AgentMessages
 from ai_agent.ui.workspace import AgentWorkspaceWindow
+from tests.dialogue_list_support import click_dialogue, selected, shown_rows
 from tests.test_agent_conversation_subject import chat
 from tests.test_ai_agent_element_commands import commands
 
@@ -64,7 +65,6 @@ def test_dialogue_of_a_connected_agent_opens_in_the_window_and_starts_no_model(c
 
 
 def test_archived_message_search_restores_mcp_controls_and_keeps_both_drafts(chat, connected, qtbot):
-    from PySide6.QtCore import Qt
     from runtime.agent_hosts.mcp_server import McpClient
     from tests.test_agent_session_archive import age_connected, one_pass
 
@@ -81,21 +81,20 @@ def test_archived_message_search_restores_mcp_controls_and_keeps_both_drafts(cha
     own = window.store.session_id
     window.conversations.refresh()
     panel = views.history_panel
-    panel.archive_button.click()
+    panel.search_button.click()
     panel.search.setText("восемь пикселей")
-    qtbot.waitUntil(lambda: panel.entries.count() == 1, timeout=WAIT)
-    item = panel.entries.item(0)
-    assert item.data(Qt.ItemDataRole.UserRole) == connected.session_id
-    assert "Claude Code" in item.text() and not store.paths.session_dir.exists()
-    qtbot.mouseClick(panel.entries.viewport(), Qt.MouseButton.LeftButton,
-                     pos=panel.entries.visualItemRect(item).center())
+    qtbot.waitUntil(lambda: "восемь пикселей" in "".join(shown_rows(panel).values()), timeout=WAIT)
+    (key, text), = shown_rows(panel).items()
+    assert key == f"screph:{connected.session_id}"
+    assert "Claude Code" in text and not store.paths.session_dir.exists()
+    click_dialogue(panel, key, qtbot)
     qtbot.waitUntil(lambda: window.connected_dialogue == connected.code, timeout=WAIT)
     page = views.connected_chat
     qtbot.waitUntil(lambda: page.recipient is not None, timeout=WAIT)
-    assert views.title_label.text() == "Агент MCP" and "Claude Code" in page.recipient_label.text()
+    assert views.title_label.text() == "Claude Code"
     assert page.isVisible() and not views.composer_frame.isVisible() and views.codex_desktop_btn.isHidden()
-    panel.search.clear()
-    panel.archive_button.click()
+    panel.search_button.click()
+    assert selected(panel) == f"agent:{connected.code}"  # one row for the dialogue which has returned
     page.field.setPlainText("Ещё левее")
     page.send_button.click()
     qtbot.waitUntil(lambda: not page.field.toPlainText(), timeout=WAIT)

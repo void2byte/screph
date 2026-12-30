@@ -3,7 +3,7 @@
   "title": "Documentation, translations and runtime delivery",
   "owners": [
     "gui.docs",
-    "translation_manager",
+    "i18n.translation_manager",
     "runtime.dependencies"
   ],
   "summary": "Help content, Qt retranslation, runtime readiness and installation have separate owners and success indicators.",
@@ -50,7 +50,7 @@
         "register_retranslation_observer"
       ],
       "signature": "TranslationManager.register_widget(widget); unregister_widget(widget); get_current_language()",
-      "access": "from translation_manager import get_translation_manager; only a manager already created by the owner",
+      "access": "from i18n.translation_manager import get_translation_manager; only a manager already created by the owner",
       "description": "Connects retranslate_ui without owning the lifecycle of the observer.",
       "constraints": [
         "Do not call cleanup of the shared singleton from plugin shutdown.",
@@ -114,7 +114,7 @@
   ],
   "python_exports": [
     {
-      "module": "translation_manager",
+      "module": "i18n.translation_manager",
       "selector": [
         "TranslationManager",
         "LanguageChangeResult",

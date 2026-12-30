@@ -101,7 +101,7 @@ class CVAgentWorkspaceWindow(AgentWorkspaceWindow):
         if self.has_live_task():
             if not self.is_chat_busy() and self._task_state.phase == "awaiting_confirmation":
                 show_agent_workspace(self)  # The button answers with the card that waits for the person.
-                self.views.tabs.setCurrentWidget(self.views.actions_scroll)
+                self.views.show_dialogue()
             return
         self._quick_turn = True
         self._quick_submit = True
@@ -465,11 +465,12 @@ def open_roi_agent_workspace(parent, *, settings_manager, target, panel, initial
         window.raise_()
         window.activateWindow()
         if window._task_state.phase == "awaiting_confirmation":
-            window.views.tabs.setCurrentWidget(window.views.actions_scroll)
+            window.views.show_dialogue()
     if submit and not quick:
         window._sends_by_itself = True
         try:
             window.submit_initial_task(initial_task)
         finally:
             window._sends_by_itself = False
+    window._update_quick_status()  # an earlier refusal leaves the line under the button
     return window

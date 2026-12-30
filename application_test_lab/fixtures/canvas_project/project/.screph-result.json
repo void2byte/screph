@@ -1,6 +1,6 @@
 {
   "schema_version": "2.0.0",
-  "transaction_id": ".screph-result-txn-d1e23746",
+  "transaction_id": ".screph-result-txn-fb7b28cf",
   "source_project_ref": "SCREPH_SOURCE_PROJECT/canvas_tutorial.json",
   "outputs": {
     "AGENT_INSTRUCTIONS.md": {
@@ -14,7 +14,7 @@
       "owner": "selector.result_project",
       "role": "generated_workspace",
       "source_ref": "SCREPH_SOURCE_PROJECT/canvas_tutorial.json",
-      "generated_sha256": "8acbae14b8fa6eeb607c712e3474b1c494ddc70cd56b6ff9ce69df741ee82ce8",
+      "generated_sha256": "dbcd05c618eccfade6b96377deba7ab4ce75154721ffc973d9c25401e988e86e",
       "regeneration_policy": "update_if_unmodified"
     },
     "FILES.md": {
@@ -49,7 +49,7 @@
       "owner": "selector.result_project",
       "role": "generated_workspace",
       "source_ref": "SCREPH_SOURCE_PROJECT/cv_delivery.json",
-      "generated_sha256": "6abfbe9d2401f11ff161ddcf269ad433e9fbee7bd793c7b9508bddf7dda3835b",
+      "generated_sha256": "40e6817997933b5cf80dc0eec2a72d57f9d4da3584c43175ea5a0254c749049e",
       "regeneration_policy": "update_if_unmodified"
     },
     "cv_methods/__init__.py": {
@@ -118,8 +118,8 @@
     "cv_methods/cv_0d1a89a87c5f08f9/manifest.json": {
       "owner": "selector.result_project",
       "role": "generated_workspace",
-      "source_ref": "SCREPH_SOURCE_PROJECT/canvas_tutorial_artifacts/cv_code/objects/3e13a792bad08f0512dc6df70ea01244d09f1b65126c0633707034613919b2fc",
-      "generated_sha256": "3e13a792bad08f0512dc6df70ea01244d09f1b65126c0633707034613919b2fc",
+      "source_ref": "SCREPH_SOURCE_PROJECT/canvas_tutorial_artifacts/cv_code/objects/2af0bda48048d80ac1dbadfd33e941702ea508694785639755f447247eacf387",
+      "generated_sha256": "2af0bda48048d80ac1dbadfd33e941702ea508694785639755f447247eacf387",
       "regeneration_policy": "update_if_unmodified"
     },
     "cv_methods/cv_0d1a89a87c5f08f9/pipeline.py": {
@@ -139,8 +139,8 @@
     "cv_methods/cv_0d1a89a87c5f08f9/verify_candidate.py": {
       "owner": "selector.result_project",
       "role": "generated_workspace",
-      "source_ref": "SCREPH_SOURCE_PROJECT/canvas_tutorial_artifacts/cv_code/objects/21e0ffb832fad6eb7e3936e981054d24c89a19c45819ed8d2ec389e0d56ac178",
-      "generated_sha256": "21e0ffb832fad6eb7e3936e981054d24c89a19c45819ed8d2ec389e0d56ac178",
+      "source_ref": "SCREPH_SOURCE_PROJECT/canvas_tutorial_artifacts/cv_code/objects/2679e35719ece7c5fcf4ba6f0b27cb44458fbcfad1ab5a58bbe4ff3b0445652c",
+      "generated_sha256": "2679e35719ece7c5fcf4ba6f0b27cb44458fbcfad1ab5a58bbe4ff3b0445652c",
       "regeneration_policy": "update_if_unmodified"
     },
     "cv_methods/cv_bbfccf30da407db5/__init__.py": {
@@ -202,8 +202,8 @@
     "cv_methods/cv_bbfccf30da407db5/manifest.json": {
       "owner": "selector.result_project",
       "role": "generated_workspace",
-      "source_ref": "SCREPH_SOURCE_PROJECT/canvas_tutorial_artifacts/cv_code/objects/f055acc9acf5e3329011f5ccb49bd616f6e185b8b6c308675cc1443a3ed82f2c",
-      "generated_sha256": "f055acc9acf5e3329011f5ccb49bd616f6e185b8b6c308675cc1443a3ed82f2c",
+      "source_ref": "SCREPH_SOURCE_PROJECT/canvas_tutorial_artifacts/cv_code/objects/b6b368d5da2b9e1085c97a9dce0fe72c06181cbaa034255dcf6069092f8ba8ec",
+      "generated_sha256": "b6b368d5da2b9e1085c97a9dce0fe72c06181cbaa034255dcf6069092f8ba8ec",
       "regeneration_policy": "update_if_unmodified"
     },
     "cv_methods/cv_bbfccf30da407db5/pipeline.py": {
@@ -223,8 +223,8 @@
     "cv_methods/cv_bbfccf30da407db5/verify_candidate.py": {
       "owner": "selector.result_project",
       "role": "generated_workspace",
-      "source_ref": "SCREPH_SOURCE_PROJECT/canvas_tutorial_artifacts/cv_code/objects/21e0ffb832fad6eb7e3936e981054d24c89a19c45819ed8d2ec389e0d56ac178",
-      "generated_sha256": "21e0ffb832fad6eb7e3936e981054d24c89a19c45819ed8d2ec389e0d56ac178",
+      "source_ref": "SCREPH_SOURCE_PROJECT/canvas_tutorial_artifacts/cv_code/objects/2679e35719ece7c5fcf4ba6f0b27cb44458fbcfad1ab5a58bbe4ff3b0445652c",
+      "generated_sha256": "2679e35719ece7c5fcf4ba6f0b27cb44458fbcfad1ab5a58bbe4ff3b0445652c",
       "regeneration_policy": "update_if_unmodified"
     }
   },
@@ -247,7 +247,7 @@
     },
     {
       "path": "PROJECT.md",
-      "action": "update",
+      "action": "unchanged",
       "reason": "Declared output compared with its generated baseline"
     },
     {
@@ -282,7 +282,7 @@
     },
     {
       "path": "cv_methods/cv_0d1a89a87c5f08f9/_trace.py",
-      "action": "update",
+      "action": "unchanged",
       "reason": "Declared output compared with its generated baseline"
     },
     {
@@ -292,7 +292,7 @@
     },
     {
       "path": "cv_methods/cv_0d1a89a87c5f08f9/algorithms/contours.py",
-      "action": "update",
+      "action": "unchanged",
       "reason": "Declared output compared with its generated baseline"
     },
     {
@@ -307,7 +307,7 @@
     },
     {
       "path": "cv_methods/cv_0d1a89a87c5f08f9/algorithms/mask_ops.py",
-      "action": "update",
+      "action": "unchanged",
       "reason": "Declared output compared with its generated baseline"
     },
     {
@@ -327,7 +327,7 @@
     },
     {
       "path": "cv_methods/cv_0d1a89a87c5f08f9/verify_candidate.py",
-      "action": "unchanged",
+      "action": "update",
       "reason": "Declared output compared with its generated baseline"
     },
     {
@@ -342,7 +342,7 @@
     },
     {
       "path": "cv_methods/cv_bbfccf30da407db5/_trace.py",
-      "action": "update",
+      "action": "unchanged",
       "reason": "Declared output compared with its generated baseline"
     },
     {
@@ -352,7 +352,7 @@
     },
     {
       "path": "cv_methods/cv_bbfccf30da407db5/algorithms/contours.py",
-      "action": "update",
+      "action": "unchanged",
       "reason": "Declared output compared with its generated baseline"
     },
     {
@@ -367,7 +367,7 @@
     },
     {
       "path": "cv_methods/cv_bbfccf30da407db5/algorithms/mask_ops.py",
-      "action": "update",
+      "action": "unchanged",
       "reason": "Declared output compared with its generated baseline"
     },
     {
@@ -387,7 +387,7 @@
     },
     {
       "path": "cv_methods/cv_bbfccf30da407db5/verify_candidate.py",
-      "action": "unchanged",
+      "action": "update",
       "reason": "Declared output compared with its generated baseline"
     }
   ]

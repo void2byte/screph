@@ -1265,20 +1265,19 @@ class AgentHandoffRetentionManager:
 
 
 def retention_policy_from_settings(settings_manager: Any = None) -> RetentionPolicy:
-    from ide_interaction.settings_access import IdeInteractionSettingsPayload
+    from ide_interaction.settings_access import IDE_SETTINGS
 
-    payload = IdeInteractionSettingsPayload.load(
-        settings_manager,
-        context="agent_handoff.retention",
-    )
+    def limit(key: str) -> int:
+        return int(IDE_SETTINGS.load(
+            settings_manager, key=key, context="agent_handoff.retention", raise_on_error=True,
+        ))
+
     return RetentionPolicy(
-        settled_age_days=int(payload.retention_settled_age_days),
-        max_settled_deliveries_per_workspace=int(
-            payload.retention_max_deliveries_per_workspace
-        ),
-        max_workspace_bytes=int(payload.retention_max_workspace_mib) * 1024 * 1024,
-        generation_age_days=int(payload.retention_generation_age_days),
-        max_generations_per_project=int(payload.retention_max_generations_per_project),
+        settled_age_days=limit("agent_handoff.retention_settled_age_days"),
+        max_settled_deliveries_per_workspace=limit("agent_handoff.retention_max_deliveries_per_workspace"),
+        max_workspace_bytes=limit("agent_handoff.retention_max_workspace_mib") * 1024 * 1024,
+        generation_age_days=limit("agent_handoff.retention_generation_age_days"),
+        max_generations_per_project=limit("agent_handoff.retention_max_generations_per_project"),
     )
 
 

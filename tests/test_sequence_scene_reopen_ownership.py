@@ -23,7 +23,7 @@ from screen_selector.selector.project_io.history_store import ProjectHistoryStor
 from screen_selector.selector.project_io.metadata_store import ProjectMetadataStore
 from screen_selector.selector.project_io.models import ProjectEntry
 from settings_modules.settings_manager import SettingsManager
-from translation_manager import TranslationManager
+from i18n.translation_manager import TranslationManager
 
 
 class Canvas(QObject):

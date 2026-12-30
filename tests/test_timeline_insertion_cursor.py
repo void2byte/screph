@@ -4,8 +4,12 @@ import pytest
 from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QColor, QFontMetrics, QMouseEvent
 
+from screen_selector.cv.timeline.agent_marks import TimelineAgentMark
 from screen_selector.cv.timeline.frame_projection import TimelineFrameProjection
 from screen_selector.cv.timeline.navigation_strip import TimelineNavigationStrip
+from screen_selector.cv.timeline.track_layer import TimelineTrackLayer
+from screen_selector.cv.timeline.tracks.builtin.media_clip_track import MediaClipTrack
+from screen_selector.cv.timeline.tracks.models import TimelineTrackContext
 from screen_selector.cv.timeline.widget import CVAdvancedTimelineWidget
 
 
@@ -109,6 +113,134 @@ def test_ruler_names_a_boundary_and_a_thumbnail_names_a_frame(qtbot):
     assert boundaries == [(0, 0), (0, 0), (6, 5), (6, 5)]
 
 
+class _Clips:
+    def get_timeline_media_clips(self):
+        return [dict(clip_id=str(i), source_index=i, start_frame=i, end_frame=i) for i in range(326)]
+
+
+@pytest.mark.parametrize("width", [951, 1151, 1500, 1920])
+def test_dense_strip_and_media_lane_activate_the_same_cell_once(timeline, width):
+    widget = timeline(326, frame_source=_Clips())
+    widget.resize(width, 320)
+    strip, layer = widget.timeline_canvas, widget.track_layer
+    activations, gaps = [], []
+    widget.frame_activated.connect(activations.append)
+    strip.insertion_cursor_requested.connect(lambda *args: gaps.append(args))
+    for start, end in [(0, 325), (100, 159)]:
+        widget.set_current_frame(129)
+        widget.set_visible_range(start, end)
+        _, _, lane = layer._media_clip_layout()
+        assert lane.left() == strip._timeline_rect().left()
+        assert lane.width() == strip._timeline_rect().width()
+        strip_y = strip._selection_overlay_rect().center().y()
+        for frame in range(start, end + 1):
+            point = QPointF(round(strip.frame_marker_rect(frame).center().x()), lane.center().y())
+            assert layer._hit_test_item(point).item.anchor_frame == frame
+        for frame in range(127, 133):
+            x = round(strip.frame_marker_rect(frame).center().x())
+            for surface, y in [(strip, strip_y), (layer, lane.center().y())]:
+                widget.set_current_frame(129)
+                activations.clear()
+                _click(surface, x, y)
+                assert activations == [frame], (surface, x, frame)
+                assert not gaps
+        tile, first = strip._tile_frames(strip._timeline_rect())[1]
+        frame = strip.frame_at_position(tile.center())
+        # On the densest view the tile represents a different frame. With
+        # 60 frames its centre may still lie in the first cell of the run.
+        if start == 0:
+            assert frame != first
+        activations.clear()
+        _click(strip, tile.center().x(), strip_y)
+        assert activations == [frame]
+
+
+def test_media_clip_uses_first_visible_frame_even_when_its_start_is_filtered(qtbot):
+    class Clips:
+        def get_timeline_media_clips(self):
+            return [dict(clip_id=str(i), source_index=i, start_frame=i * 4, end_frame=i * 4 + 3)
+                    for i in range(326)]
+
+    layer = TimelineTrackLayer()
+    qtbot.addWidget(layer)
+    layer.resize(1151, 60)
+    context = TimelineTrackContext(1304, 25, 2, 0, 2, 1303, 1)
+    layer.set_visible_range(2, 1303)
+    layer.set_track_slices([MediaClipTrack(Clips()).build_slice(context)])
+    shown = tuple(i for i in range(2, 1304, 2) if i != 520)
+    layer.set_frame_projection(TimelineFrameProjection(1304, shown))
+    _, _, lane = layer._media_clip_layout()
+    seeks, choices, menus, picks = [], [], [], []
+    layer.go_to_frame_requested.connect(seeks.append)
+    layer.track_item_clicked.connect(lambda _, data: choices.append(data["clip_id"]))
+    layer.track_item_context_menu_requested.connect(lambda _, data, pos: menus.append(data["clip_id"]))
+    layer.frames_picked.connect(lambda first, last, mods: picks.append((first, last)))
+    for tool in ("selection", "navigation"):
+        layer.set_interaction_tool(tool)
+        for frame in (2, 6, 522, 1302):
+            pos = QPointF(layer._frame_to_x(frame, lane), lane.center().y()).toPoint()
+            qtbot.mouseClick(layer, Qt.MouseButton.LeftButton, pos=pos)
+        assert seeks == [2, 4, 522, 1300] and choices == ["0", "1", "130", "325"]
+        seeks.clear()
+        choices.clear()
+    pos = QPointF(layer._frame_to_x(526, lane), lane.center().y()).toPoint()
+    qtbot.mouseClick(layer, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ControlModifier, pos=pos)
+    assert picks == [(524, 526)] and not seeks
+    qtbot.mouseClick(layer, Qt.MouseButton.RightButton, pos=pos)
+    assert menus == ["131"] and seeks == [524]
+
+
+def test_only_dragging_a_visible_cursor_moves_the_boundary(timeline):
+    widget = timeline(326)
+    widget.set_live_hover_preview(True)
+    widget.set_current_frame(129)
+    widget.set_visible_range(0, 325)
+    strip = widget.timeline_canvas
+    activations, seeks, gaps = [], [], []
+    widget.frame_activated.connect(activations.append)
+    widget.go_to_frame_requested.connect(seeks.append)
+    strip.insertion_cursor_requested.connect(lambda gap, frame: gaps.append((gap, frame)))
+    x, y = strip.gap_x(130), strip._selection_overlay_rect().center().y()
+    for offset in (-5, 0, 5):
+        widget.set_current_frame(129)
+        widget.set_insertion_cursor(130, accent="gap")
+        activations.clear()
+        seeks.clear()
+        _mouse(strip, QEvent.Type.MouseButtonPress, x + offset, y)
+        _mouse(strip, QEvent.Type.MouseMove, x + offset + 1, y)
+        assert not activations and not seeks and not gaps
+        _mouse(strip, QEvent.Type.MouseButtonRelease, x + offset, y)
+        assert activations == seeks == [strip.frame_at_position(QPointF(x + offset, y))]
+
+    widget.set_current_frame(129)
+    widget.set_insertion_cursor(130, accent="gap")
+    activations.clear()
+    seeks.clear()
+    target = strip.gap_x(150)
+    _mouse(strip, QEvent.Type.MouseButtonPress, x, y)
+    _mouse(strip, QEvent.Type.MouseMove, target, y)
+    _mouse(strip, QEvent.Type.MouseButtonRelease, target, y)
+    assert activations == [] and seeks == [149]
+    assert gaps and set(gaps) == {(150, 149)}
+    assert widget.insertion_cursor()["accent"] == "gap"
+
+
+def test_visible_cursor_does_not_consume_agent_mark_or_modified_pick(qtbot):
+    strip = _strip(qtbot, 326, (0, 325))
+    strip.set_insertion_cursor(130, "gap")
+    strip.set_agent_marks([TimelineAgentMark("agent", 129, "A", "Agent")])
+    marks, picks, gaps = [], [], []
+    strip.agent_mark_activated.connect(marks.append)
+    strip.frames_picked.connect(lambda *args: picks.append(args))
+    strip.insertion_cursor_requested.connect(lambda *args: gaps.append(args))
+    point = strip.placed_agent_marks()[0].rect.center().toPoint()
+    assert abs(strip.gap_x(130) - point.x()) <= 5
+    qtbot.mouseClick(strip, Qt.MouseButton.LeftButton, pos=point)
+    ctrl = Qt.KeyboardModifier.ControlModifier
+    qtbot.mouseClick(strip, Qt.MouseButton.LeftButton, ctrl, pos=point)
+    assert marks == ["agent"] and picks == [(129, 129, ctrl)] and not gaps
+
+
 def test_cursor_follows_the_frame_and_holds_a_chosen_boundary(timeline):
     widget = timeline(8)
     strip = widget.timeline_canvas
@@ -193,11 +325,14 @@ def test_boundary_between_shown_frames_of_a_filtered_view(qtbot):
 
 def _highlight_share(image, x, top, bottom, color):
     hits = 0
-    for y in range(int(top), int(bottom)):
-        pixel = QColor(image.pixel(int(x), y))
+    # The strip reports logical positions, grab() stores physical pixels.
+    scale = image.devicePixelRatio()
+    first, last = int(top * scale), int(bottom * scale)
+    for y in range(first, last):
+        pixel = QColor(image.pixel(int(x * scale), y))
         hits += (abs(pixel.red() - color.red()) + abs(pixel.green() - color.green())
                  + abs(pixel.blue() - color.blue())) < 60
-    return hits / max(1, int(bottom) - int(top))
+    return hits / max(1, last - first)
 
 
 def test_accent_is_drawn_on_the_cursor_or_on_the_frame(qtbot):

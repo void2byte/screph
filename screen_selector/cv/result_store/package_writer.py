@@ -26,6 +26,7 @@ _RETURNED_PAYLOAD_KEYS = (
     "detections",
     "elements",
     "values",
+    "transform",
     "data",
     "artifacts",
     "spatial_mapping",
@@ -59,7 +60,7 @@ def build_returned_data_projection(
             returned_data[key] = value.to_data()
         elif key in canonical_payloads and canonical_payloads.get(key) is not None:
             returned_data[key] = _safe_json_value(canonical_payloads.get(key))
-        elif key in metrics_payload and metrics_payload.get(key) is not None:
+        elif key != "transform" and key in metrics_payload and metrics_payload.get(key) is not None:
             returned_data[key] = _safe_json_value(metrics_payload.get(key))
     canonical_keys = sorted(
         key

@@ -1,8 +1,45 @@
 """Jetpack articulation from actual acceleration, independent of head tracking."""
 import math
+from dataclasses import replace
+
+from PySide6.QtCore import QPointF
 
 from .robot_interactions.geometry import Point
 from .robot_interactions.poses import InteractionPose
+
+
+def glide_anchor(start, end, progress, seconds):
+    """A shallow arch with sine easing supplied by the caller. Return the motion of the jetpack too.
+
+    The vertical offset peaks at mid-flight. Its derivative changes sign before landing.
+    Keep the centre inside the host on a trip from or to its upper edge.
+    """
+    delta = end - start
+    travel = math.hypot(delta.x(), delta.y())
+    lift = min(45., .085 * travel, max(0., min(start.y(), end.y()) - 30.) + abs(delta.y()) * .16)
+    u = progress
+    anchor = start + delta * u - QPointF(0., 4 * lift * u * (1. - u))
+    # u = (1 - cos(pi * t)) / 2. A rest or an interruption leaves no thrust override.
+    if not 0. < u < 1. or travel < 8.:
+        return anchor, None
+    omega = math.pi / seconds
+    rate = omega * math.sqrt(u * (1 - u))
+    acceleration = omega ** 2 * (.5 - u)
+    tangent = delta - QPointF(0., 4 * lift * (1 - 2 * u))
+    velocity = tangent * rate
+    inertia = tangent * acceleration + QPointF(0., 8 * lift * rate ** 2)
+    # The existing flight rig follows the same acceleration used for thrust.
+    # Ease the pose into and out of a hover; avoid snapping at the endpoints.
+    blend = min(1., rate * seconds * 2.)
+    push = Point(inertia.x() * blend, inertia.y() * blend)
+    return anchor, (Point(velocity.x(), velocity.y()), push)
+
+
+def glide_frame(frame, glide):
+    velocity, push = glide
+    thrust = .35 + min(.55, math.hypot(velocity.x, velocity.y) / 580.) - .12 * math.tanh(push.y / 150.)
+    return replace(frame, airborne=True, thrust=thrust, acceleration=push, velocity=velocity,
+                   flight_phase="travel", direction=-1. if velocity.x < 0 else 1.)
 
 
 def exhaust_vector(frame):

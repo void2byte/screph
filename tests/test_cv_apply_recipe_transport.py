@@ -133,6 +133,7 @@ def _branched_graph(*, condition: bool = True) -> GraphSpec:
                 "merge",
                 "images",
                 edge_id="edge-source-merge",
+                input_order=1,
             ),
             new_graph_edge(
                 "merge",
@@ -788,6 +789,34 @@ def test_linear_applied_config_uses_bound_dispatch_not_live_draft(qtbot):
     assert "draft" not in request.pipeline_json
 
 
+def test_codegen_recipe_keeps_exact_port_routes_and_order():
+    from screen_selector.cv.result_store.recipe_persistence import build_codegen_recipe_ir
+    from screen_selector.cv.pipeline.method_graph_ui.edit_ops import move_graph_edge
+
+    graph = _branched_graph()
+
+    def project():
+        payload = json.loads(_capture_graph_request(graph).execution_recipe_json)
+        ir = build_codegen_recipe_ir(payload).to_dict()
+        assert ir["edges"] == payload["edges"]
+        return {
+            (edge["target_node_id"], edge["target_input"], edge["input_order"]):
+            (edge["source_node_id"], edge["source_output"])
+            for edge in ir["edges"]
+        }
+
+    first = project()
+    assert first["branch", "true_image", 0] == ("gamma", "image")
+    assert first["merge", "images", 0] == ("branch", "image")
+    for edge in graph.edges:
+        if edge.target_node_id == "branch" and edge.source_port_key == "image":
+            edge.target_port_key = "false_image" if edge.target_port_key == "true_image" else "true_image"
+    assert move_graph_edge(graph, "edge-source-merge", 0).ok
+    second = project()
+    assert second["branch", "true_image", 0] == ("source", "image")
+    assert second["merge", "images", 0] == ("source", "image")
+
+
 def test_graph_apply_recipe_preserves_structural_nodes_edges_and_output():
     graph = _branched_graph()
     request = _capture_graph_request(graph)
@@ -825,7 +854,7 @@ def test_graph_apply_recipe_preserves_structural_nodes_edges_and_output():
     )
     assert (
         payload["execution_settings"]["compiled_plan_schema_version"]
-        == "0.3.0"
+        == "0.4.0"
     )
     assert payload["reproducibility"] == {
         "status": "non_reproducible",

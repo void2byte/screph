@@ -7,6 +7,8 @@ from PySide6.QtCore import QEvent, QObject, QTimer
 from PySide6.QtWidgets import QApplication, QMainWindow
 from shiboken6 import isValid
 
+from ui_common.widget_events import unwatch_widget_events, watch_widget_events
+
 from .header_controls import install_feedback_header
 
 
@@ -15,7 +17,7 @@ class FeedbackApplicationControls(QObject):
         super().__init__(workspace)
         self.workspace = workspace
         app = QApplication.instance()
-        app.installEventFilter(self)
+        watch_widget_events(app, self, QEvent.Type.Show)
         for window in app.topLevelWidgets():
             if isinstance(window, QMainWindow):
                 self._schedule(window)
@@ -51,4 +53,4 @@ class FeedbackApplicationControls(QObject):
     def cleanup(self):
         app = QApplication.instance()
         if app is not None:
-            app.removeEventFilter(self)
+            unwatch_widget_events(app, self)

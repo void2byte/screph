@@ -48,7 +48,7 @@ def issue(link):
 def test_one_command_has_one_return_and_fresh_visual_settlement(tmp_path, lost):
     endpoint_ = node(tmp_path)
     history = RunHistory(tmp_path / "run.db", run_id="run", versions={"markup": "v1"}, fields=("transfer",))
-    with connect(endpoint_, lose_receipt=lost) as link:
+    with history, connect(endpoint_, lose_receipt=lost) as link:
         program = session(link, history=history)
         with pytest.raises(ValueError, match="confirmation_required"):
             program.step(drag, timeout=1)
@@ -614,10 +614,10 @@ def test_device_cancellation_failure_is_not_reported_as_clean(tmp_path):
 
 
 def test_wrong_evidence_type_is_unknown_and_does_not_break_history(tmp_path, monkeypatch):
-    with connect(node(tmp_path)) as link:
+    history = RunHistory(tmp_path / "run.db", run_id="run", versions={"markup": "v1"})
+    with history, connect(node(tmp_path)) as link:
         submit = link.executor.submit
         monkeypatch.setattr(link.executor, "submit", lambda cmd: replace(submit(cmd), evidence={"ok": True}))
-        history = RunHistory(tmp_path / "run.db", run_id="run", versions={"markup": "v1"})
         api = session(link, history=history)
         assert api.step(drag, timeout=1, confirm=bool).status == "unknown"
         assert api.reconcile().status == "completed"
@@ -698,7 +698,7 @@ def test_owner_filters_queued_pre_effect_pixels_before_encoding_but_never_skips_
     owner = node(tmp_path, tape=tape)
     owner.clock_ns = lambda: 105 if tape.frames == 1 else 110
     history = RunHistory(tmp_path / "run.db", run_id="run", versions={"test": "1"})
-    with connect(owner, lose_receipt=True) as link:
+    with history, connect(owner, lose_receipt=True) as link:
         program = session(link, history=history)
         checks = []
 

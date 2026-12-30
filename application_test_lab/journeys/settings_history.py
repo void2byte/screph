@@ -171,7 +171,7 @@ def settings_history(ex):
     ex.defer(window.stop_task)
     yield ex.wait(lambda: not window.is_chat_busy(), "Agent workspace is idle without inference", 10)
     previous = window.store.session_id
-    window.views.history_panel.new_button.click()
+    window.conversations.new()
     yield ex.wait(lambda: previous != window.store.session_id and not window.is_chat_busy(),
                   "Isolated model-free Agent conversation", 10)
     request = AgentChatRequest(request_id="lab-history-" + uuid4().hex,

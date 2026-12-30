@@ -2,10 +2,22 @@ from types import SimpleNamespace
 
 import pytest
 
+from screph_input.input_devices.arduino_protocol import ArduinoInputEmulator
 from screph_input.input_devices.emergency import InputEmergencyStopped
 from screph_input.input_devices.errors import InputEmulationError
 from screph_input.input_devices.serial_transport import WindowsSerialConnection
-from tests.input_safety_test_support import input_dispatch_ticket, isolated_input_safety
+from tests.input_safety_test_support import assert_move_dispatch, input_dispatch_ticket, isolated_input_safety
+
+
+def test_serial_move_checks_dispatch_once_per_write(monkeypatch, isolated_input_safety):
+    import win32file
+
+    writes = []
+    owner = ArduinoInputEmulator()
+    owner.serial = WindowsSerialConnection("COM12")
+    owner.serial._handle = object()
+    monkeypatch.setattr(win32file, "WriteFile", lambda _handle, packet: writes.append(packet) or (0, len(packet)))
+    assert_move_dispatch(isolated_input_safety, owner, lambda: len(writes))
 
 
 def test_serial_handle_is_exclusive_and_writes_have_finite_timeout(monkeypatch):

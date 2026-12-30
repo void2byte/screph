@@ -1,5 +1,7 @@
 """Capture a project file policy before publication or external execution."""
 
+import logging
+
 from PySide6.QtCore import QEvent, QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout,
@@ -9,7 +11,9 @@ from PySide6.QtWidgets import (
 from ide_interaction.agent_handoff_v2.project_file_policy import (
     PROJECT_FILE_CATEGORIES, normalize_project_file_policy,
 )
-from ide_interaction.settings_access import _load_value, _persist_value
+from ide_interaction.settings_access import IDE_SETTINGS
+
+logger = logging.getLogger(__name__)
 
 
 class ProjectHandoffCancelled(Exception):
@@ -167,13 +171,18 @@ class ProjectHandoffChoiceDialog(QDialog):
 
 
 def choose_project_file_policy(settings_manager, parent=None) -> dict | None:
-    """Return a detached policy, or None on cancellation; never touch project files."""
+    """Return a detached policy, or None on cancellation or unreadable preferences."""
     context = "ProjectHandoffChoice"
-    policy = normalize_project_file_policy(_load_value(
-        settings_manager, key="agent_handoff.project_file_policy", expected_type=dict, context=context))
-    ask = _load_value(settings_manager, key="agent_handoff.ask_project_file_policy", expected_type=bool, context=context)
-    if type(ask) is not bool:
-        raise ValueError("Invalid project handoff dialog preference")
+    try:
+        policy = normalize_project_file_policy(IDE_SETTINGS.load(
+            settings_manager, key="agent_handoff.project_file_policy", context=context, raise_on_error=True))
+        ask = IDE_SETTINGS.load(
+            settings_manager, key="agent_handoff.ask_project_file_policy", context=context, raise_on_error=True)
+        if type(ask) is not bool:
+            raise ValueError("Invalid project handoff dialog preference")
+    except Exception:
+        logger.exception("Project handoff stopped because its preferences could not be read")
+        return None
     if not ask:
         return policy
     dialog = ProjectHandoffChoiceDialog(policy, parent)
@@ -182,8 +191,8 @@ def choose_project_file_policy(settings_manager, parent=None) -> dict | None:
             return None
         policy = normalize_project_file_policy(dialog.selected_policy)
         if dialog.remember_checkbox.isChecked():
-            if _persist_value(settings_manager, key="agent_handoff.project_file_policy", value=policy, context=context):
-                _persist_value(settings_manager, key="agent_handoff.ask_project_file_policy", value=False, context=context)
+            if IDE_SETTINGS.save(settings_manager, key="agent_handoff.project_file_policy", value=policy, context=context):
+                IDE_SETTINGS.save(settings_manager, key="agent_handoff.ask_project_file_policy", value=False, context=context)
         return policy
     finally:
         dialog.deleteLater()

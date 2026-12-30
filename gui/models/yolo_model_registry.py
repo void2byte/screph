@@ -103,7 +103,7 @@ class YoloModelRegistry:
             "params": "3.2M",
             "map50": 37.3,
             "speed": "Самая быстрая",
-            "description": "Nano — самая быстрая, минимальное потребление ресурсов.",
+            "description": "Nano — fastest, with the lowest resource usage.",
         },
         "yolov8s": {
             "type": "detect",
@@ -112,7 +112,7 @@ class YoloModelRegistry:
             "params": "11.2M",
             "map50": 44.9,
             "speed": "Быстрая",
-            "description": "Small — баланс скорости и точности.",
+            "description": "Small — balances speed and accuracy.",
         },
         "yolov8m": {
             "type": "detect",
@@ -121,7 +121,7 @@ class YoloModelRegistry:
             "params": "25.9M",
             "map50": 50.2,
             "speed": "Средняя",
-            "description": "Medium — хорошая точность, умеренные ресурсы.",
+            "description": "Medium — good accuracy with moderate resource usage.",
         },
         "yolov8l": {
             "type": "detect",
@@ -130,7 +130,7 @@ class YoloModelRegistry:
             "params": "43.7M",
             "map50": 52.9,
             "speed": "Медленная",
-            "description": "Large — высокая точность, требует GPU.",
+            "description": "Large — high accuracy, requires a GPU.",
         },
         "yolov8x": {
             "type": "detect",
@@ -139,7 +139,7 @@ class YoloModelRegistry:
             "params": "68.2M",
             "map50": 53.9,
             "speed": "Очень медленная",
-            "description": "Extra Large — максимальная точность, требует мощный GPU.",
+            "description": "Extra Large — highest accuracy, requires a powerful GPU.",
         },
         # Segmentation models
         "yolov8n-seg": {
@@ -149,7 +149,7 @@ class YoloModelRegistry:
             "params": "3.4M",
             "map50": 36.7,
             "speed": "Самая быстрая",
-            "description": "Nano Seg — быстрая сегментация.",
+            "description": "Nano Seg — fast segmentation.",
         },
         "yolov8s-seg": {
             "type": "segment",
@@ -158,7 +158,7 @@ class YoloModelRegistry:
             "params": "11.8M",
             "map50": 44.6,
             "speed": "Быстрая",
-            "description": "Small Seg — баланс для сегментации.",
+            "description": "Small Seg — balances segmentation speed and accuracy.",
         },
         "yolov8m-seg": {
             "type": "segment",
@@ -167,7 +167,7 @@ class YoloModelRegistry:
             "params": "27.3M",
             "map50": 49.9,
             "speed": "Средняя",
-            "description": "Medium Seg — высокая точность сегментации.",
+            "description": "Medium Seg — high segmentation accuracy.",
         },
         "yolov8l-seg": {
             "type": "segment",
@@ -176,7 +176,7 @@ class YoloModelRegistry:
             "params": "46.0M",
             "map50": 52.3,
             "speed": "Медленная",
-            "description": "Large Seg — высокая точность, требует GPU.",
+            "description": "Large Seg — high accuracy, requires a GPU.",
         },
         # Pose models
         "yolov8n-pose": {
@@ -186,7 +186,7 @@ class YoloModelRegistry:
             "params": "3.3M",
             "map50": 50.0,
             "speed": "Самая быстрая",
-            "description": "Nano Pose — быстрая оценка позы.",
+            "description": "Nano Pose — fast pose estimation.",
         },
         "yolov8s-pose": {
             "type": "pose",
@@ -195,7 +195,7 @@ class YoloModelRegistry:
             "params": "11.6M",
             "map50": 60.0,
             "speed": "Быстрая",
-            "description": "Small Pose — хорошая точность позы.",
+            "description": "Small Pose — good pose estimation accuracy.",
         },
         "yolov8m-pose": {
             "type": "pose",
@@ -204,7 +204,7 @@ class YoloModelRegistry:
             "params": "26.4M",
             "map50": 65.0,
             "speed": "Средняя",
-            "description": "Medium Pose — высокая точность позы.",
+            "description": "Medium Pose — high pose estimation accuracy.",
         },
     }
 

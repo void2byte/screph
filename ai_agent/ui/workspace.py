@@ -30,6 +30,7 @@ from ai_agent.chat.workspace_state import WORKSPACE_TAB_IDS
 from ai_agent.chat.session_storage import is_archived, mark_opened
 from ai_agent.chat.task_state import AgentTaskState
 from ai_agent.chat.usage import AgentUsageAccumulator
+from ai_agent.ui.changed_objects import KEY as CHANGED_OBJECTS, changed_objects
 from ai_agent.ui.chat_execution import AgentChatExecution
 from ai_agent.ui.delegated_execution import DelegatedTaskExecution
 from ai_agent.chat.task_grant import TASK_MODES
@@ -44,7 +45,7 @@ from ai_agent.conversations.coordination import LiveDialogue, conversation_coord
 from ai_agent.conversations.message_queue import FAILED, INTERRUPTED
 from ai_agent.conversations.roi_sessions import with_connected_agent
 from ai_agent.conversations.service import ConversationProject, MessageImage, conversation_service
-from ai_agent.external.activity import external_agent_activity
+from ai_agent.external.activity import client_title, external_agent_activity
 from ai_agent.external.task_conversation import TaskConversation
 from ai_agent.conversations.subject import (
     concerns_canvas, follows_selection, of_open_project, refresh_subject, same_subject, saved_subject,
@@ -54,6 +55,7 @@ from ai_agent.settings_access import agent_refusal, agent_refusal_text
 from ai_agent.ui.action_card import (
     action_record_edit_task,
 )
+from runtime.agent_hosts.chats import CODEX
 from runtime.agent_hosts.general_stop import CODE as ALL_STOPPED, general_stop
 from settings_core.requirements import require_settings_manager
 from ui_common.agent_ui_hooks import chat_attachments
@@ -69,7 +71,9 @@ from .hint_inbox import (
     _sort_hints_for_display,
 )
 from .agent_messages import MessageRecipient, agent_messages
-from .screph_dialogues import open_model_connections
+from .agent_places import observe_agent_turn
+from .agent_roster import agent_roster
+from .screph_dialogues import open_agent_settings
 from .history_frames import action_frame, open_history_frame, placed_history_frame, turn_frames
 from .workspace_records import (
     _action_decision_title,
@@ -180,6 +184,9 @@ class AgentWorkspaceWindow(QWidget):
         self._chat_execution.external_changed.connect(self._sync_external_reopen)
         external_agent_activity().access_changed.connect(self._agent_access_changed)
         self._chat_execution.tool_observed.connect(self._record_mcp_tool)
+        self._chat_execution.frame_read.connect(self._record_frame_read)
+        self._place_observer = None
+        self._responders = None  # the menu of everybody who can answer
         self._pending_chat_turns: dict[str, dict[str, Any]] = {}
         self._pending_stream_messages: dict[str, dict[str, Any]] = {}
         self._pending_preview_tokens: dict[str, tuple[str, str]] = {}
@@ -193,6 +200,12 @@ class AgentWorkspaceWindow(QWidget):
         self._init_ui()
         self.views.tabs.currentChanged.connect(self._show_pending_log_page)
         self.views.connected_changed.connect(self._refresh_action_cards)  # written by the window of the task
+        self.views.region_review = lambda: getattr(self.owner, "agent_region_review", None)
+        agent_roster().review_changed.connect(self._show_region_review)
+        self.views.show_region_review()
+        self.views.explanation_sent.connect(self._task_interaction.explanation_sent)
+        self.views.decisions.explanation_cancelled.connect(self._task_interaction.stop_explaining)
+        self.views.decisions.offered_changed.connect(self._show_region_review, Qt.ConnectionType.QueuedConnection)
         from .conversation_subject import ConversationSubjectLine
 
         self.subject_line = ConversationSubjectLine(self)
@@ -233,15 +246,22 @@ class AgentWorkspaceWindow(QWidget):
         install_agent_plugins(self)
         from ..conversations.coordination import conversation_coordinator
         conversation_coordinator().register(self)
+        conversation_coordinator().dialogues_changed.connect(self._show_decisions, Qt.ConnectionType.QueuedConnection)
         agents_stop_port().changed.connect(self._follow_general_stop)
         watch_stop_keys(self)
+        from .agent_list import AgentList
+        self.views.add_dialogues(AgentList(self, self._agent_settings_manager()))
+        self.conversation_changed.connect(self.views.leave_column)
         self.conversations.refresh()
-        if self.is_general:
-            from .agent_list import AgentList
-            self.views.add_agents(AgentList(self, self._agent_settings_manager()))
         from .subagents import SubagentsPanel
         self.subagents = SubagentsPanel(self)
         self.views.transcript_view.parentWidget().layout().insertWidget(0, self.subagents)
+        self.agent_tabs = None
+        if self.is_general:
+            from .agent_tabs import AgentTabs
+
+            self.agent_tabs = AgentTabs(self)
+            self.views.add_agent_tabs(self.agent_tabs)
         if self.is_general and not initial_task:
             self.conversations.return_to_connected()
 
@@ -386,6 +406,8 @@ class AgentWorkspaceWindow(QWidget):
     def follow_place(self) -> None:
         self.views.set_place(docked=self.docked, movable=self.chat_tab is not None)
         self._compact_chat.follow_owner()
+        if self.agent_tabs is not None:
+            self.agent_tabs.refresh()
 
     def _change_place(self) -> None:
         if self.docked:
@@ -540,23 +562,25 @@ class AgentWorkspaceWindow(QWidget):
         self.views.hints_list.accept_requested.connect(self._accept_hint)
         self.views.hints_list.chat_requested.connect(self._open_hint_in_chat)
         self.views.hints_list.dismiss_requested.connect(self._dismiss_hint)
-        self.views.actions_list.apply_requested.connect(self._apply_action_record)
         review = self._task_interaction.review_card
-        self.views.actions_list.approve_requested.connect(
-            lambda record: review(record, type(self)._approve_action_record))
-        self.views.actions_list.reject_requested.connect(
-            lambda record: review(record, type(self)._reject_action_record))
-        self.views.actions_list.revert_requested.connect(self._revert_action_record)
-        self.views.actions_list.edit_requested.connect(self._edit_action_record)
-        self.views.actions_list.inspect_requested.connect(
-            lambda record: review(record, type(self)._inspect_region_record))
-        self.views.actions_list.frame_requested.connect(self._open_history_frame)
+        for cards in (self.views.actions_list, self.views.decisions.cards):
+            cards.apply_requested.connect(self._apply_action_record)
+            cards.approve_requested.connect(lambda record: review(record, type(self)._approve_action_record))
+            cards.reject_requested.connect(lambda record: review(record, type(self)._reject_action_record))
+            cards.explain_requested.connect(self._task_interaction.explain)
+            cards.revert_requested.connect(self._revert_action_record)
+            cards.edit_requested.connect(self._edit_action_record)
+            cards.inspect_requested.connect(lambda record: review(record, type(self)._inspect_region_record))
+            cards.frame_requested.connect(self._open_history_frame)
         self.views.frame_requested.connect(self._open_history_frame)
         self.views.settings_view.settings_changed.connect(
             self._on_workspace_settings_changed
         )
         self.views.usage_requested.connect(self._show_usage_details)
-        self.views.model_access.connections_requested.connect(open_model_connections)
+        self.views.settings_button.clicked.connect(lambda: open_agent_settings())
+        self.views.offer_responders(self.open_responders)
+        self.views.reconnect_requested.connect(self._reconnect)
+        self.views.connected_read.connect(lambda: self.conversations.name_connected())
         self.views.place_button.clicked.connect(self._change_place)
         self.views.codex_desktop_btn.clicked.connect(self.open_in_codex)
         self.views.reopen_codex_btn.clicked.connect(self.reopen_in_codex)
@@ -566,8 +590,26 @@ class AgentWorkspaceWindow(QWidget):
         enabled = self.views.conversation_controls.backend.currentData() in {"custom", "codex", "openhands"}
         self.views.skills_action.setEnabled(enabled)
 
+    def open_responders(self, anchor, *, begin: bool = False) -> None:
+        """Everybody who can answer here, under ``anchor``; ``begin``: with whom a new chat can start."""
+        if self._responders is None:
+            from .responder_choice import ResponderMenu
+
+            self._responders = ResponderMenu(self)
+        self._responders.open_at(anchor, begin=begin)
+
+    def _reconnect(self, agent) -> None:
+        from .chat_connector import chat_connector
+
+        chat_connector().again(self, self._agent_settings_manager(), agent)
+
     def _open_history_frame(self, frame):
         self.views.status_label.setText(open_history_frame(self.runtime, frame))
+
+    @Slot(str, object)
+    def _record_frame_read(self, request_id, place):
+        if self._place_observer is not None and request_id in self._pending_chat_turns:
+            self._place_observer.publish(place)
 
     @Slot(str, object)
     def _record_mcp_tool(self, request_id, receipt):
@@ -737,7 +779,8 @@ class AgentWorkspaceWindow(QWidget):
         # The surfaces which give a context know what is selected, not who runs the task of this window.
         normalized_context = replace(normalized_context, metadata={**dict(normalized_context.metadata),
                                      "agent_workspace_origin": self._presentation_origin},
-                                     connected_agent=getattr(self.context, "connected_agent", False))
+                                     connected_agent=getattr(self.context, "connected_agent", False),
+                                     agent_name=getattr(self.context, "agent_name", ""))
         if _continuation and self.context == normalized_context:
             self._append_context_snapshot(reason="invocation_context")
             return
@@ -806,15 +849,17 @@ class AgentWorkspaceWindow(QWidget):
         if self.queued_messages.save_edit():
             return
         if self.attachments is None or not self.attachments.filled:
-            self.submit_task_text(self.views.task_edit.toPlainText())
+            if self.submit_task_text(self.views.task_edit.toPlainText()):
+                self.views.explanation_sent.emit()
             return
         self.follow_field()  # the settings of the agent may have changed
         self.attachments.send(self._submit_with_objects)
 
     def _submit_with_objects(self, objects: Sequence[Mapping[str, Any]], images: Sequence[Mapping[str, Any]]) -> None:
         try:
-            self.submit_task_text(self.views.task_edit.toPlainText(), objects=objects,
-                                  images=[MessageImage(**image) for image in images])
+            if self.submit_task_text(self.views.task_edit.toPlainText(), objects=objects,
+                                     images=[MessageImage(**image) for image in images]):
+                self.views.explanation_sent.emit()
         finally:
             self.attachments.kept()  # unless the dialogue has taken them
 
@@ -1239,8 +1284,9 @@ class AgentWorkspaceWindow(QWidget):
         )) and not continuation
         # Every check, approval, answer and job of the task learns who runs it from this context.
         # A continuation goes to the open connection, and without one to Screph's own model.
-        context = replace(self.context, connected_agent=external_submission or (
-            continuation and self._chat_execution.external is not None))
+        connected = external_submission or (continuation and self._chat_execution.external is not None)
+        context = replace(self.context, connected_agent=connected,
+                          agent_name=self._connected_name() if connected else "")
         if external_submission and (code := agent_refusal(self.runtime.settings_access.load(), context)):
             self.views.status_label.setText(agent_refusal_text(code))
             return
@@ -1357,7 +1403,8 @@ class AgentWorkspaceWindow(QWidget):
         typed = self.queued_messages.typed or (
             text, () if continuation else self.views.frame_attachment.snapshot_draft())
         self._pending_chat_turns[chat_request_id] = {
-            "history_frames": turn_frames(self.runtime, chat_request) if self.connected_task else {},
+            # Geometry commands address the current Canvas even without a model image attachment.
+            "history_frames": turn_frames(self.runtime, chat_request),
             "context_payload": context_payload,
             "agent_role_payload": agent_role_payload,
             "agent_role_key": agent_role.key,
@@ -1383,6 +1430,8 @@ class AgentWorkspaceWindow(QWidget):
         self._refresh_timeline_view()
 
         try:
+            self._place_observer = observe_agent_turn(
+                self.runtime, self.store.session_id, self.connected_dialogue, continuation=continuation)
             if external_submission:
                 self._chat_execution.start_external(chat_request, self.context,
                     root=self.store.paths.session_dir / "external",
@@ -1584,7 +1633,8 @@ class AgentWorkspaceWindow(QWidget):
         frames = {action.action_id: action_frame(self.runtime, action, turn_history)
                   for action in proposals} if self.connected_task else {}
         delivered = (diagnostics.get("delivered_images") or {}).get("items", ())
-        linked_frames = [turn_history[item["id"]] for item in delivered if item.get("id") in turn_history]
+        linked_frames = [turn_history[item["id"]] for item in delivered
+                         if self.connected_task and item.get("id") in turn_history]
         linked_frames.extend(frame for frame in frames.values() if frame and frame not in linked_frames)
         agent_message = self.queued_messages.answer(
             self._task_state.phase,
@@ -1655,6 +1705,7 @@ class AgentWorkspaceWindow(QWidget):
         prepared_records = self._append_proposed_action_records(
             proposed_actions=proposals,
             frames=frames,
+            attachments=turn_history,
             context_payload=context_payload,
             agent_message=agent_message,
         )
@@ -1770,7 +1821,17 @@ class AgentWorkspaceWindow(QWidget):
         self._refresh_artifacts_view()
         self._refresh_action_cards()
 
+    @Slot()
+    def _show_region_review(self) -> None:
+        self.views.show_region_review()
+        self._refresh_transcript_view()
+
+    @Slot()
+    def _show_decisions(self) -> None:
+        self._task_interaction.show_decisions()
+
     def _refresh_action_cards(self) -> None:
+        self._show_decisions()
         if self._defer_log_page(self.views.actions_scroll, self._refresh_action_cards):
             return
         records = self.store.load_resolved_actions(limit=100)
@@ -1782,7 +1843,6 @@ class AgentWorkspaceWindow(QWidget):
                 pending_record_ids=set(self._pending_preview_tokens),
             )
         self.views.actions_list.set_records(records)
-        self._task_interaction.follow_review(records)
 
     def _refresh_hints_view(self) -> None:
         pruned = self._prune_stale_hints_for_inbox()
@@ -2126,7 +2186,7 @@ class AgentWorkspaceWindow(QWidget):
                 agent_message=agent_message,
             )
             if records:
-                self.views.tabs.setCurrentWidget(self.views.actions_scroll)
+                self.views.show_dialogue()
                 self.views.status_label.setText(
                     self.tr("Подсказка перенесена в действия: {count}.").format(
                         count=len(records)
@@ -2381,10 +2441,28 @@ class AgentWorkspaceWindow(QWidget):
         finally:
             self._discard_pending_preview_token(pending_token)
 
+    def _connected_name(self) -> str:
+        """Of the agent which runs the task; the history of the project shows it."""
+        conversation = self._controlled_conversation
+        return client_title(conversation.service.holder(conversation.id)["name"] if conversation is not None else CODEX)
+
     def _apply_agreed_action(self, request: ActionRequest, *, by_person: bool) -> ActionResult:
         """The dialogue can hold back a change of its task, and keeps what became of it."""
+        def execute() -> ActionResult:
+            observer = self._place_observer
+            if observer is None or observer.session_id != self.store.session_id:
+                return self.runtime.apply_action(request)
+            if request.kind == "capture.seek_frame":
+                return observer.apply_seek(self.runtime, request)
+            if request.kind == "image_edit.apply_operation":
+                return observer.apply_edit(self.runtime, request)
+            result = self.runtime.apply_action(request)
+            if request.kind == "cv.run_current":
+                observer.run_started(self.runtime, result)
+            return result
+
         def apply() -> ActionResult:
-            return self._action_presentation.execute(request, lambda: self.runtime.apply_action(request))
+            return self._action_presentation.execute(request, execute)
 
         conversation = self._controlled_conversation
         competence = getattr(_action_spec_for_kind(request.kind, self.runtime), "competence", "agent")
@@ -2454,6 +2532,8 @@ class AgentWorkspaceWindow(QWidget):
                 request=request,
             )
             self._task_state.decide(request.request_id, decision="rejected", kind=request.kind)
+            if self._place_observer is not None:
+                self._place_observer.decide(request.request_id, "rejected")
             if self._controlled_conversation is not None:
                 self._controlled_conversation.record_decision(applied=False)
             elif not self._task_state.live:
@@ -2533,7 +2613,7 @@ class AgentWorkspaceWindow(QWidget):
         try:
             if frame is None:
                 raise ValueError("canvas.frame_source_unavailable")
-            self.runtime.require_current_canvas_frame(frame)
+            self.runtime.require_delivered_image(frame)
             self._close_region_review()
             self._region_review = AgentRegionReviewDialog(frame, preview, self)
             self._region_review.show()
@@ -2588,6 +2668,8 @@ class AgentWorkspaceWindow(QWidget):
             discard(pending[0], adapter_key=pending[1])
 
     def _discard_all_pending_preview_tokens(self) -> None:
+        if self._place_observer is not None:
+            self._place_observer.cancel_pending()
         self._task_interaction.clear()
         self._close_region_review()
         pending = tuple(self._pending_preview_tokens.values())
@@ -3090,6 +3172,7 @@ class AgentWorkspaceWindow(QWidget):
         context_payload: dict[str, Any],
         agent_message: dict[str, Any],
         frames: Mapping | None = None,
+        attachments: Mapping | None = None,
     ) -> list[dict[str, Any]]:
         records: list[dict[str, Any]] = []
         for action in proposed_actions:
@@ -3148,6 +3231,7 @@ class AgentWorkspaceWindow(QWidget):
                             "input_payload": _mapping(action.input_payload),
                             "request_id": action.action_id,
                             "connected_agent": self.context.connected_agent,
+                            "agent_name": self.context.agent_name,
                             "preview_token_digest": _opaque_token_digest(
                                 action.preview_token
                             ),
@@ -3159,6 +3243,8 @@ class AgentWorkspaceWindow(QWidget):
                 }
             )
             if action.preview_token:
+                if not disabled_policy_gate and self._place_observer is not None:
+                    self._place_observer.propose(action, attachments or {}, self.runtime)
                 action_spec = _action_spec_for_kind(action.kind, self.runtime)
                 adapter_key = str(
                     getattr(action_spec, "adapter_key", "") or ""
@@ -3201,11 +3287,16 @@ class AgentWorkspaceWindow(QWidget):
     ) -> dict[str, Any]:
         store = self.store if store is None else store
         spec = _action_spec_for_kind(result.kind, self.runtime)
+        if (update_task and request is not None and self._place_observer is not None
+                and phase in {"apply", "approve_apply"}):
+            self._place_observer.decide(request.request_id, result)
         if update_task and phase in {"apply", "approve_apply", "revert"} and getattr(spec, "risk_level", None) != ActionRiskLevel.READ_ONLY:
             self._task_state.observe_mutation(result)
             self._persist_task_state()
         context_payload = self._context_payload() if context_payload is None else context_payload
         answer = _action_result_answer(phase, result, _action_title(result.kind, self.runtime))
+        changed = ({CHANGED_OBJECTS: changed_objects(getattr(self.runtime, "selector_window", None), result.changes)}
+                   if result.changes else {})
         request_payload = _action_request_payload(request)
         frame = _mapping(source_record.get("metadata")).get("history_frame")
         if result.preview_token:
@@ -3223,6 +3314,7 @@ class AgentWorkspaceWindow(QWidget):
                 "action_kind": result.kind,
                 "status": result.status.value,
                 **({"history_frames": [frame]} if frame else {}),
+                **changed,
             },
         )
         record = store.append_action_record(
@@ -3276,6 +3368,7 @@ class AgentWorkspaceWindow(QWidget):
                 "source_action_record_id": str(source_record.get("id") or ""),
                 "action_kind": result.kind,
                 **({"history_frame": frame} if frame else {}),
+                **changed,
                 "status": result.status.value,
                 "error_code": result.error_code,
                 "project_path": context_payload.get("project_path", ""),

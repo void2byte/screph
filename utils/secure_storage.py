@@ -21,32 +21,32 @@ logger = logging.getLogger(__name__)
 
 class _SecretsConfigBackend:
     def read_persistent(self, key: str) -> SecretReadResult:
-        from secrets_config import secrets
+        from utils.secrets_config import secrets
 
         return secrets.read_persistent(key)
 
     def set_persistent(self, key: str, value: str) -> bool:
-        from secrets_config import secrets
+        from utils.secrets_config import secrets
 
         return secrets.set_persistent(key, value)
 
     def delete_persistent(self, key: str) -> bool:
-        from secrets_config import secrets
+        from utils.secrets_config import secrets
 
         return secrets.delete_persistent(key)
 
     def read(self, key: str) -> SecretReadResult:
-        from secrets_config import read_secret
+        from utils.secrets_config import read_secret
 
         return read_secret(key)
 
     def set(self, key: str, value: str) -> bool:
-        from secrets_config import set_secret
+        from utils.secrets_config import set_secret
 
         return bool(set_secret(key, value))
 
     def delete(self, key: str) -> bool:
-        from secrets_config import delete_secret
+        from utils.secrets_config import delete_secret
 
         return bool(delete_secret(key))
 

@@ -25,7 +25,7 @@ class TextDetectionHeuristic(BaseHeuristic):
     """
 
     algorithm = "Text / OCR"
-    description = "Эвристика наличия текста для OCR"
+    description = "Estimate whether the image contains text for OCR"
 
     def analyze(self, image: np.ndarray, analysis: ImageAnalysis) -> HeuristicResult:
         """

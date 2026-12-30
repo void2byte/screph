@@ -81,7 +81,8 @@ def test_motion_duration_scales_only_selected_move_and_drag_without_rebuilding(m
         plan = emulator._commands_for_delta((60, 0), (100, 100), duration_seconds=drag)
         reports = plan.commands if drag is None else plan
         assert sum(dx for dx, _, _ in reports) == 60
-        assert all(delay >= 3 and max(abs(x), abs(y)) <= motion.HID_REPORT_MAX_MOVE_STEP for x, y, delay in reports)
+        floor = 3 if drag is not None else 2
+        assert all(delay >= floor and max(abs(x), abs(y)) <= motion.HID_REPORT_MAX_MOVE_STEP for x, y, delay in reports)
         return sum(row[2] for row in reports)
 
     assert (duration(), duration(.72)) == (180, 360)
@@ -108,7 +109,7 @@ def test_projection_uses_cached_clock_and_checks_physical_steps(monkeypatch, del
     visited = [(0, 0)]
     for dx, dy, delay in reports:
         assert max(abs(dx), abs(dy)) <= motion.HID_REPORT_MAX_MOVE_STEP
-        assert delay >= 3
+        assert delay >= 2
         x, y = visited[-1]
         visited.append((x + dx, y + dy))
     assert visited[-1] == delta
@@ -142,7 +143,8 @@ def test_cached_projection_keeps_fast_report_count_on_lab_geometry(factor):
         track = database.tracks[selection]
         projected = motion._transform_track_points(track.source, delta)
         projected[-1] = delta
-        expected = motion._commands_from_points(projected, track.source.times, time_factor=factor)
+        expected = motion._commands_from_points(projected, track.source.times, time_factor=factor,
+                                               recorded_clock=track.source.recorded_clock)
         actual = motion._project_prepared_track(track, delta)
         assert len(actual) == len(expected)
         assert [(dx, dy) for dx, dy, _ in actual] == [(dx, dy) for dx, dy, _ in expected]

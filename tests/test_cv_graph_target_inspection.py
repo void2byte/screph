@@ -160,7 +160,7 @@ def test_named_non_image_nested_input_uses_its_actual_port_contract(qapp):
         output_binding=GraphOutputBinding(result_node_id="result"))
     definition = publish_definition(body,
         inputs=[{"key": "segment", "label": "My mask", "kind": "mask", "node_id": "segment"}],
-        outputs=[{"key": "score", "label": "Measured coverage", "kind": "values", "port": "values"}])
+        outputs=[{"key": "score", "label": "Measured coverage", "kind": "values", "port": "values", "node_id": "coverage"}])
     graph = GraphSpec(nodes=[build_graph_node("source_image", node_id="source"), build_graph_node("canny", node_id="edges"),
         build_graph_node("graph_subgraph", node_id="nested", params={"definition": definition}), build_graph_node("result_output", node_id="result")],
         edges=[new_graph_edge(*edge) for edge in (("source", "image", "edges", "image"), ("edges", "mask", "nested", "segment"),
@@ -189,3 +189,35 @@ def test_nested_methods_cannot_bypass_presentation_policy_or_mode(qapp):
     graph.nodes[1] = build_graph_node("graph_subgraph", node_id="nested")
     graph.cv_mode = "industrial"
     assert not compile_graph_spec(graph).compatible
+
+
+def test_built_in_port_names_are_translated_and_authored_ones_are_kept(qtbot, qapp):
+    from pathlib import Path
+
+    from PySide6.QtCore import QTranslator
+
+    from screen_selector.cv.pipeline.method_graph_ui.models import GraphPortSpec
+
+    nested = build_graph_node("graph_subgraph", node_id="nested")
+    nested.outputs = (*nested.outputs, GraphPortSpec("mask", "mask", "Маска"), GraphPortSpec("other", "image", "Мой выход"))
+    graph = _graph()
+    panel = _Panel(graph)
+    qtbot.addWidget(panel)
+    host = AdvancedCVMethodFlowHost(panel)
+    qtbot.addWidget(host)
+
+    def names(node):
+        dialog = GraphTargetInspectionDialog(host, node)
+        qtbot.addWidget(dialog)
+        return [dialog.ports.itemText(index) for index in range(dialog.ports.count())]
+
+    translator = QTranslator()
+    assert translator.load(str(Path(__file__).parents[1] / "i18n" / "en_US_auto.qm"))
+    qapp.installTranslator(translator)
+    try:
+        assert names(nested) == ["Image · image", "Маска · mask", "Мой выход · image"]
+        assert names(build_graph_node("roi_map", node_id="roi")) == ["Data · values"]
+        roi_masks = build_graph_node("place_roi_masks", node_id="masks")
+        assert names(roi_masks) == ["Mask · mask", "Data · values"]
+    finally:
+        qapp.removeTranslator(translator)

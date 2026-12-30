@@ -5,13 +5,16 @@ from __future__ import annotations
 from PySide6.QtCore import QCoreApplication, QSize, Qt
 from PySide6.QtGui import QActionGroup
 from PySide6.QtWidgets import (
+    QButtonGroup,
     QHBoxLayout,
     QLabel,
     QMenu,
     QToolButton,
     QWidget,
+    QWidgetAction,
 )
 
+from screen_selector.selector.application.change_author import PERSON
 from screen_selector.selector.application.undo.undo_context_registry import (
     UndoContextRegistry,
 )
@@ -131,6 +134,12 @@ class HistoryNavigatorWidget(QWidget):
         group = QActionGroup(self.history_menu)
         group.setExclusive(True)
         current_id = adapter.current_entry_id()
+        authors = self.model.authors()
+        # A history of the person alone names nobody.
+        named = any(author != PERSON for author in authors)
+        rows = []
+        if named:
+            self.history_menu.addAction(self._author_choice(authors, rows))
         # Newest state first; index remains visible to make long histories
         # unambiguous while labels are repeated.
         for row in reversed(range(self.model.rowCount())):
@@ -139,9 +148,13 @@ class HistoryNavigatorWidget(QWidget):
             entry_index = self.model.data(index, self.model.EntryIndexRole)
             label = self.model.data(index, Qt.ItemDataRole.DisplayRole)
             stale_reason = self.model.data(index, self.model.StaleReasonRole)
+            made_by = self.model.data(index, self.model.AuthorsRole)
+            if named and made_by:
+                label = f"{label} · {', '.join(author.title for author in made_by)}"
             action = self.history_menu.addAction(
                 f"{entry_index:>3}  {label}"
             )
+            rows.append((action, made_by))
             action.setCheckable(True)
             action.setChecked(entry_id == current_id)
             action.setEnabled(not stale_reason and entry_id != current_id)
@@ -155,4 +168,33 @@ class HistoryNavigatorWidget(QWidget):
             group.addAction(action)
         # QActionGroup must outlive the method while the popup is open.
         self._menu_group = group
+
+    def _author_choice(self, authors, rows) -> QWidgetAction:
+        """Whose changes the open menu shows; it stays open when the choice is made."""
+        line = QWidget(self.history_menu)
+        layout = QHBoxLayout(line)
+        layout.setContentsMargins(8, 2, 8, 4)
+        layout.setSpacing(4)
+        choice = QButtonGroup(line)
+        everything = QCoreApplication.translate("HistoryNavigatorWidget", "Все")
+        for author, title in ((None, everything), *((author, author.title) for author in authors)):
+            button = QToolButton(line)
+            button.setObjectName("selectorHistoryAuthor")
+            button.setAutoRaise(True)
+            button.setCheckable(True)
+            button.setChecked(author is None)
+            button.setText(title[:1].upper() + title[1:])
+            button.clicked.connect(lambda _checked=False, author=author: self._show_only(author, rows))
+            choice.addButton(button)
+            layout.addWidget(button)
+        layout.addStretch(1)
+        line.setFocusProxy(choice.buttons()[0])
+        action = QWidgetAction(self.history_menu)
+        action.setDefaultWidget(line)
+        return action
+
+    @staticmethod
+    def _show_only(author, rows) -> None:
+        for action, made_by in rows:
+            action.setVisible(author is None or author in made_by)
 

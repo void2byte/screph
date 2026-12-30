@@ -11,7 +11,7 @@ from .io_utils import owned_path, rgba_png
 class PngWriter:
     def __init__(self, root: Path, *, capacity: int = 6, max_bytes: int = 2_000_000_000):
         if type(capacity) is not int or capacity < 1 or max_bytes < 1:
-            raise ValueError('Очередь и лимит записи должны быть положительными')
+            raise ValueError('Queue capacity and recording limit must be positive')
         self.root = root
         self.queue: Queue = Queue(maxsize=capacity)
         self.max_bytes = max_bytes
@@ -24,15 +24,15 @@ class PngWriter:
 
     def submit(self, name: str, width: int, height: int, rgba: bytes) -> None:
         if self.closed or self.error:
-            raise RuntimeError(self.error or 'Запись уже закрыта')
+            raise RuntimeError(self.error or 'Recording is already closed')
         if not re.fullmatch(r'frames/\d{6}\.png', name):
-            raise ValueError('Недопустимое имя видеокадра')
+            raise ValueError('Invalid video frame name')
         if type(rgba) is not bytes or len(rgba) != width * height * 4:
-            raise ValueError('Требуется отделённая неизменяемая копия пикселей')
+            raise ValueError('A detached, immutable copy of the pixels is required')
         try:
             self.queue.put_nowait((name, width, height, rgba))
         except Full as exc:
-            self.error = 'Очередь записи переполнена; кадры не отбрасываются молча'
+            self.error = 'Recording queue is full. Recording stopped to prevent silent frame loss.'
             raise RuntimeError(self.error) from exc
 
     def _run(self) -> None:
@@ -46,7 +46,7 @@ class PngWriter:
                 name, width, height, rgba = item
                 data = rgba_png(width, height, rgba)
                 if self.bytes_written + len(data) > self.max_bytes:
-                    raise OSError('Превышен лимит размера кадров фильма')
+                    raise OSError('Movie frame size limit exceeded')
                 path = owned_path(self.root, name)
                 path.parent.mkdir(exist_ok=True)
                 with path.open('xb') as f:
@@ -61,7 +61,7 @@ class PngWriter:
     def close(self, timeout: float = 8.0) -> None:
         if self.closed:
             if self.thread.is_alive():
-                raise RuntimeError('Writer не остановился; требуется остановка managed процесса')
+                raise RuntimeError('The writer did not stop. Shut down the managed process.')
             if self.error:
                 raise RuntimeError(self.error)
             return
@@ -70,24 +70,24 @@ class PngWriter:
         try:
             self.queue.put(None, timeout=max(0.01, timeout / 2))
         except Full as exc:
-            raise RuntimeError('Не удалось завершить очередь PNG; managed shutdown обязателен') from exc
+            raise RuntimeError('Could not close the PNG queue. Shut down the managed process.') from exc
         self.thread.join(max(0.01, deadline - monotonic()))
         if self.thread.is_alive():
-            raise RuntimeError('PNG writer превысил срок остановки; managed shutdown обязателен')
+            raise RuntimeError('The PNG writer timed out while stopping. Shut down the managed process.')
         if self.error:
             raise RuntimeError(self.error)
 
 
 def concat_text(frames: list[dict]) -> str:
     if not frames:
-        raise ValueError('Нет снятых кадров')
+        raise ValueError('No frames were recorded')
     lines = ['ffconcat version 1.0']
     for item in frames:
         if not re.fullmatch(r'frames/\d{6}\.png', item['file']):
-            raise ValueError('Небезопасный путь concat')
+            raise ValueError('Unsafe concat path')
         duration = float(item['duration'])
         if not 0 < duration <= 120:
-            raise ValueError('Недопустимая длительность видеокадра')
+            raise ValueError('Invalid video frame duration')
         # image2 defaults to 25 Hz, which quantizes packet PTS to 40 ms.
         # Match the six-decimal concat clock without changing recorded times.
         lines += [f"file '{item['file']}'", 'option framerate 1000000',

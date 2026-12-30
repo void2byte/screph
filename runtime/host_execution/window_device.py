@@ -119,7 +119,7 @@ class _WindowResource(GuardedInput, DevicePort):
         if self.direct:
             return self._mount.resolve(operation, arguments, binding)
         capability = self._allowance.check(operation)
-        return capability, capability.placement(arguments, binding)
+        return capability.resolve(arguments, binding)
 
     def check_frame(self):
         require(self._lifetime.alive(), "window.process_changed")
@@ -288,7 +288,7 @@ class WindowDevice(_WindowResource):
             self._actuator.enable_cursor_takeover(pause_on_focus_loss=False)  # focus belongs to the application
             # Plan capabilities carry no motion or pacing options. Direct requests may.
             with _motion(getattr(capability, "motion", ())):
-                self._dispatch(capability, points, action, guard, progress, lambda: dispatched, arguments)
+                self._dispatch(capability, points, action, guard, progress, lambda: dispatched, arguments, binding)
             expected = "not_held" if action in (MOVE, SCROLL, CLIPBOARD) else "confirmed"
             require(progress.release == expected, "window.release_unknown")
             # The actuator owns release. A key held by the user after its
@@ -306,7 +306,7 @@ class WindowDevice(_WindowResource):
             self._guard.activity = None
         return progress.release
 
-    def _dispatch(self, capability, points, action, guard, progress, dispatched, arguments):
+    def _dispatch(self, capability, points, action, guard, progress, dispatched, arguments, binding):
         from screph_input.input_devices import desktop
 
         options = dict(getattr(capability, "options", ()))
@@ -338,6 +338,9 @@ class WindowDevice(_WindowResource):
                                       clicks=2 if action == DOUBLE_CLICK else 1, terminal=self._terminal_click,
                                       **{"pause_before": 0, **options})
         elif action == MOVE:
+            if capability.avoid:
+                offset = binding.physical_point(0, 0)
+                options["avoid"] = tuple(area.translated(*offset) for area in capability.avoid)
             progress.phase = "applying"
             self._actuator.move_to_area(points[0], before_dispatch=guard, **options)
         elif action == SCROLL:

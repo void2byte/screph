@@ -21,6 +21,7 @@ from .models import (
     GraphEdgeSpec,
     GraphNodeSpec,
     GraphSpec,
+    graph_edge_order_errors,
     graph_node_is_active_for_spec,
     resolve_graph_output_binding,
 )
@@ -78,14 +79,14 @@ class _LineageState:
 _IMAGE_DERIVED_KINDS = {"mask", "contours", "detections", "elements", "text"}
 
 
-def analyze_presentation_graph_spec(spec: GraphSpec) -> CVPresentationEligibility:
+def analyze_presentation_graph_spec(spec: GraphSpec, *, target_ids=None) -> CVPresentationEligibility:
     """Return the shared presentation-policy reason for method graph import."""
     cv_mode = graph_spec_cv_mode(spec)
     binding = resolve_graph_output_binding(spec)
     required_ids = None
-    if str(spec.execution_family or "frame") == "frame" and binding.result_node_id:
+    if str(spec.execution_family or "frame") == "frame" and (target_ids or binding.result_node_id):
         required_ids = collect_dependency_ids(
-            (binding.result_node_id, binding.preview_node_id), active_graph_edges(spec)
+            target_ids or (binding.result_node_id, binding.preview_node_id), active_graph_edges(spec)
         )
     found = 0
     for index, node in enumerate(tuple(getattr(spec, "nodes", ()) or ())):
@@ -99,7 +100,9 @@ def analyze_presentation_graph_spec(spec: GraphSpec) -> CVPresentationEligibilit
                 _definition, body = validate_definition(node.params.get("definition"), compile_body=False)
             except (ValueError, TypeError) as exc:
                 return CVPresentationEligibility.reject("nested_graph_invalid", str(exc))
-            decision = analyze_presentation_graph_spec(body)
+            decision = analyze_presentation_graph_spec(
+                body, target_ids=tuple(entry["node_id"] for entry in _definition["outputs"])
+            )
             if not decision.allowed:
                 return decision
             found += 1
@@ -449,22 +452,22 @@ def _enabled_nodes(spec: GraphSpec) -> List[GraphNodeSpec]:
     ]
 
 
-def analyze_graph_spec(spec: GraphSpec) -> GraphValidationReport:
+def analyze_graph_spec(spec: GraphSpec, *, target_ids: tuple[str, ...] | None = None) -> GraphValidationReport:
     """Block only errors on selected output paths; retain other diagnostics."""
-    report = _analyze_complete_graph_spec(spec)
+    report = _analyze_complete_graph_spec(spec, require_sink=target_ids is None)
     if str(spec.execution_family or "frame") != "frame":
         return report
     binding = resolve_graph_output_binding(spec)
     active_edges = active_graph_edges(spec)
     required_ids = collect_dependency_ids(
-        (binding.result_node_id, binding.preview_node_id), active_edges
+        target_ids if target_ids is not None else (binding.result_node_id, binding.preview_node_id), active_edges
     )
     required_spec = replace(
         spec,
         nodes=[node for node in spec.nodes if node.id in required_ids],
         edges=[edge for edge in active_edges if edge.target_node_id in required_ids],
     )
-    required = _analyze_complete_graph_spec(required_spec)
+    required = _analyze_complete_graph_spec(required_spec, require_sink=target_ids is None)
     report.compatible = required.compatible
     report.warnings.extend(
         f"Unused branch: {issue}" for issue in report.issues if issue not in required.issues
@@ -491,7 +494,7 @@ def analyze_graph_spec(spec: GraphSpec) -> GraphValidationReport:
     return report
 
 
-def _analyze_complete_graph_spec(spec: GraphSpec) -> GraphValidationReport:
+def _analyze_complete_graph_spec(spec: GraphSpec, *, require_sink: bool = True) -> GraphValidationReport:
     from .parameter_validation import validate_graph_node_params
     reconciliation = reconcile_graph_node_contracts(spec)
     spec = reconciliation.spec
@@ -537,7 +540,11 @@ def _analyze_complete_graph_spec(spec: GraphSpec) -> GraphValidationReport:
                 f'Graph contains {len(node_ids)} enabled "{node_type}" nodes; only one is allowed.'
             )
 
-    if str(spec.execution_family or "frame") == "frame":
+    order_errors = graph_edge_order_errors(spec.edges)
+    if order_errors:
+        report.compatible = False
+        report.issues.extend(order_errors)
+    if require_sink and str(spec.execution_family or "frame") == "frame":
         output_binding = resolve_graph_output_binding(spec)
         result_node = node_by_id.get(output_binding.result_node_id)
         if not output_binding.result_node_id:

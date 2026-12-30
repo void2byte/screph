@@ -84,7 +84,7 @@ class AgentCompactChatController(QObject):
     def follow_owner(self) -> None:
         owner = self._selector_owner()
         self._bind_owner(owner)
-        self.workspace.views.compact_chat_btn.setVisible(owner is not None and not self.workspace.docked)
+        self.workspace.views.offer_compact(owner is not None and not self.workspace.docked)
 
     def _bind_owner(self, owner: QWidget | None) -> None:
         if owner is self._owner:
@@ -322,7 +322,7 @@ class AgentCompactChatController(QObject):
         if self.workspace.docked:
             self.workspace.bring_to_person(activate=False)
         if actions:
-            self.workspace.views.tabs.setCurrentIndex(2)
+            self.workspace.views.show_dialogue()  # with the decision over the field
 
     def task_state_changed(self) -> None:
         phase = self.workspace._task_state.phase

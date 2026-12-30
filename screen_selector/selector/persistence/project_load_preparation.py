@@ -71,17 +71,21 @@ def _prepare_regions(read, draft, report):
             if not isinstance(region_id, str) or region_id != region_id.strip():
                 raise ValueError("project_region_id_invalid")
             info = read.regions.get(region_id, {})
-            image_path = entry.image_path or info.get("image_path", "")
-            if not image_path:
-                raise ValueError("project_region_image_missing")
-            path = Path(image_path)
-            path = path if path.is_absolute() else root / path
-            path = path.resolve(strict=True)
-            if not path.is_relative_to(root):
-                raise ValueError("project_region_image_outside_project")
             kind = info.get("kind", "element_view")
             if not isinstance(kind, str) or not kind:
                 raise ValueError("project_region_kind_invalid")
+            image_path = entry.image_path or info.get("image_path", "")
+            path = root / image_path  # An absolute image path replaces the root.
+            if kind == "cv_result" and entry.cv_run_id and (not image_path or not path.exists()):
+                # A CV result is derived: Save writes one without a picture, and the project opens without it.
+                report.warn("cv_result_region_image_missing", element_id=str(element.id), region_id=region_id,
+                            cv_run_id=entry.cv_run_id, image_path=image_path)
+                continue
+            if not image_path:
+                raise ValueError("project_region_image_missing")
+            path = path.resolve(strict=True)
+            if not path.is_relative_to(root):
+                raise ValueError("project_region_image_outside_project")
             rgba = to_rgba(reader.read(path, verify=True))
             if rgba.dtype != np.uint8 or rgba.ndim != 3 or rgba.shape[2] != 4 or not rgba.size:
                 raise ValueError("project_region_pixels_invalid")

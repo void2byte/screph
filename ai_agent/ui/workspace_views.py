@@ -27,8 +27,9 @@ from ai_agent.chat.transcript import allows_demonstration_link, transcript_messa
 from ai_agent.chat.history_frame_link import frame_url
 from ai_agent.model_access import UNCHECKED
 from .history_timeline import render_history_timeline
+from .message_links import open_link
 from ui_common.agent_chat.composer import ChatComposer, ChatComposerFrame, ChatSubmitButton
-from ui_common.agent_chat.controls import ChatChoiceCombo, ChatIconButton, ChatMenuButton
+from ui_common.agent_chat.controls import ChatChoiceCombo, ChatIconButton, ChatMenuButton, ChatSettingsButton
 from ui_common.agent_chat.footer import ChatFooter
 from ui_common.agent_chat.transcript_view import ChatTranscriptView
 from .dialogue_history import AgentHistoryPanel
@@ -36,8 +37,9 @@ from ui_common.agents_stop import StopAllAgentsButton
 from ui_common.icons import themed_icon
 from ui_common.voice_input import MessageDictation
 from .action_card import AgentActionRecordList, AgentHintList
+from .decision_panel import DecisionPanel
 from .frame_attachment import AgentFrameAttachment
-from .model_access_line import ModelAccessLine
+from .model_access_watch import ModelAccessWatch
 from .task_mode import TaskModeCombo
 from .workspace_records import (
     _compact_attachment_record,
@@ -68,6 +70,9 @@ class AgentWorkspaceViews(QWidget):
 
     frame_requested = Signal(object)
     field_changed = Signal()  # to whom the text of the connected dialogue goes, or what stands in its field
+    connected_read = Signal()  # its page shows what the dialogue has now
+    reconnect_requested = Signal(object)  # the agent of the connected dialogue has to come back
+    explanation_sent = Signal()  # what the person has written in the field is in the dialogue
     connected_changed = Signal()  # the agent of the connected dialogue, or the person, has done something
     _hints_total = 0
     _rest_text = ""
@@ -90,6 +95,7 @@ class AgentWorkspaceViews(QWidget):
         # The window with a queue of messages puts its own functions here, see ``QueuedMessages``.
         self.takes_messages: Callable[[], bool] = lambda: False  # also while the agent works
         self.mark_messages: Callable[[list], list] = lambda messages: messages
+        self.region_review: Callable[[], Any] = lambda: None  # of the Selector where the window stands
         self._external_reopen_available = False
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -142,10 +148,9 @@ class AgentWorkspaceViews(QWidget):
         self.search_button = ChatIconButton("magnifier", self)
         self.search_button.setObjectName("agentWorkspaceSearch")
         header.addWidget(self.search_button)
-        self.compact_chat_btn = ChatIconButton("compact_chat", self)
+        self.compact_chat_btn = ChatIconButton("compact_chat", self)  # offered by the menu of the header
         self.compact_chat_btn.setObjectName("agent_workspace_compact_chat")
         self.compact_chat_btn.hide()
-        header.addWidget(self.compact_chat_btn)
         self.usage_button = ChatIconButton("usage", self)
         self.usage_button.setObjectName("agent_workspace_usage_button")
         self.usage_button.clicked.connect(self.usage_requested)
@@ -183,6 +188,7 @@ class AgentWorkspaceViews(QWidget):
 
         self.chat_pages = QStackedWidget(self.tabs)
         self.connected_chat = None  # made with the first dialogue of a connected agent
+        self._open_responders = None
         chat_tab = QWidget(self.chat_pages)
         chat_tab.setMinimumWidth(0)
         chat_layout = QVBoxLayout(chat_tab)
@@ -220,20 +226,16 @@ class AgentWorkspaceViews(QWidget):
             Qt.ScrollBarPolicy.ScrollBarAsNeeded
         )
         self.composer_frame.setObjectName("agentWorkspaceComposer")
-        self.composer_footer = ChatFooter(self.composer_frame)
+        self.composer_footer = ChatFooter(self.composer_frame, spacing=2)  # the access stays in sight in the panel
         self.composer_menu_button = ChatMenuButton(self.composer_frame)
         self.composer_menu_button.setObjectName("agentComposerTools")
         self.composer_menu = self.composer_menu_button.menu()
         self.composer_footer.add(self.composer_menu_button, leading=True)
-        self.send_btn = ChatSubmitButton(
-            self.composer_frame,
-            translate=lambda text: QCoreApplication.translate("AgentWorkspaceWindow", text),
-        )
+        self.settings_button = ChatSettingsButton(self.composer_frame)
+        self.composer_footer.add(self.settings_button, leading=True)
+        self.send_btn = ChatSubmitButton(self.composer_frame)
         self.send_btn.bind_composer(self.task_edit)
-        self.stop_btn = ChatSubmitButton(
-            self.composer_frame,
-            translate=lambda text: QCoreApplication.translate("AgentWorkspaceWindow", text),
-        )
+        self.stop_btn = ChatSubmitButton(self.composer_frame)
         self.stop_btn.set_busy(True)
         self.stop_btn.hide()
         from llm.ui.role_model_selector import RoleLlmModelSelector
@@ -255,7 +257,8 @@ class AgentWorkspaceViews(QWidget):
         )
         from .conversation_controls import ConversationControls
         self.conversation_controls = ConversationControls(settings_manager, self.composer_frame)
-        self.composer_footer.add(self.conversation_controls.backend, priority=1)
+        # Who answers stays in sight longest: all other agents are reached from there.
+        self.composer_footer.add(self.conversation_controls.backend, priority=4)
         self.composer_footer.add(self.conversation_controls.model, priority=2)
         self.composer_footer.add(self.llm_model_selector, priority=2, field=self.llm_model_selector.combo)
         self.composer_footer.add(self.stop_btn)
@@ -285,11 +288,21 @@ class AgentWorkspaceViews(QWidget):
         self.task_mode_combo.setVisible(allow_frame_attachment)
         self.composer_footer.add(self.task_mode_combo, leading=True, priority=3)
         self.composer_frame.content_layout.addWidget(self.composer_footer)
-        self.model_access = ModelAccessLine(settings_manager, chat_tab)
-        chat_layout.addWidget(self.model_access)
+        self.model_access = ModelAccessWatch(settings_manager, chat_tab)
         chat_layout.addWidget(self.composer_frame)
+        self.hints_button = QPushButton(chat_tab)
+        self.hints_button.setObjectName("agentHintsLine")
+        self.hints_button.setFlat(True)
+        self.hints_button.hide()
+        chat_layout.insertWidget(chat_layout.indexOf(self.composer_frame), self.hints_button, 0,
+                                 Qt.AlignmentFlag.AlignLeft)
+        self.continue_edits_btn = QPushButton(self)
+        self.continue_edits_btn.setObjectName("agent_continue_user_edits")
+        self.continue_edits_btn.hide()
+        self.decisions = DecisionPanel(self.continue_edits_btn, chat_tab)
         self.chat_pages.addWidget(chat_tab)
         self.tabs.addTab(self.chat_pages, "")
+        self._place_over_field(self.decisions)
 
         hints_tab = QWidget(self.tabs)
         hints_layout = QVBoxLayout(hints_tab)
@@ -321,6 +334,7 @@ class AgentWorkspaceViews(QWidget):
         hints_layout.addWidget(self.hints_digest_label)
         hints_layout.addWidget(self.hints_scroll, 1)
         self.tabs.addTab(hints_tab, "")
+        self.hints_button.clicked.connect(lambda: self.tabs.setCurrentWidget(hints_tab))
 
         self.actions_scroll = QScrollArea(self.tabs)
         self.actions_scroll.setWidgetResizable(True)
@@ -328,16 +342,11 @@ class AgentWorkspaceViews(QWidget):
         self.actions_scroll.setWidget(self.actions_list)
         self.tabs.addTab(self.actions_scroll, "")
 
-        self.continue_edits_btn = QPushButton(self)
-        self.continue_edits_btn.setObjectName("agent_continue_user_edits")
-        self.continue_edits_btn.hide()
-        layout.addWidget(self.continue_edits_btn)
-
         self.timeline_view = QTextBrowser(self.tabs)
         self._timeline_links = {}
         self.timeline_view.setOpenLinks(False)
         self.timeline_view.setOpenExternalLinks(False)
-        self.timeline_view.anchorClicked.connect(self._open_timeline_frame)
+        self.timeline_view.anchorClicked.connect(self._open_timeline_link)
         self.tabs.addTab(self.timeline_view, "")
 
         self.context_view = QPlainTextEdit(self.tabs)
@@ -359,21 +368,28 @@ class AgentWorkspaceViews(QWidget):
 
         self.details_button = WorkspacePageMenu(
             self.tabs,
-            ((self.timeline_view, "timer"), (self.context_view, "hierarchy"),
-             (self.artifacts_view, "folder"), (self.settings_view, "sliders")),
+            ((hints_tab, "bell"), (self.settings_view, "sliders")),
             (self.context_chips_label,), self,
+            journal=(self.actions_scroll, self.timeline_view, self.context_view, self.artifacts_view),
         )
         header.addWidget(self.details_button)
         self._task_kind_caption = self.details_button.add_caption(self.task_kind_label)
         self._codex_caption = self.details_button.add_caption(self.codex_desktop_btn)
         self._reopen_caption = self.details_button.add_caption(self.reopen_codex_btn)
         self._usage_caption = self.details_button.add_caption(self.usage_button)
+        self._compact_caption = self.details_button.add_caption(self.compact_chat_btn)
+        self.offer_compact(False)
+        self.review_button = QPushButton(self)
+        self.review_button.hide()
+        self.review_button.clicked.connect(lambda: self.region_review().start())
+        self._review_caption = self.details_button.add_caption(self.review_button)
+        self._review_caption.setVisible(False)
         self._sync_header()
         self.history_panel.folded.connect(self._sync_column)
-        for entries in (self.history_panel.entries, self.history_panel.image_entries):
-            entries.itemClicked.connect(self._leave_column)
-            entries.itemActivated.connect(self._leave_column)
-        self.history_panel.new_requested.connect(self._leave_column)
+        self.support_button = QPushButton(self)
+        self.support_button.hide()
+        self.support_button.clicked.connect(self.history_panel.support.show)
+        self.details_button.add_caption(self.support_button)
 
         self.status_label = StatusLine(self)
         self.status_label.setTextFormat(Qt.TextFormat.PlainText)
@@ -407,13 +423,21 @@ class AgentWorkspaceViews(QWidget):
             "agent_workspace_usage_button"
         )
 
-    def add_agents(self, agent_list) -> None:
-        """The agents over the history; their button stops everyone while the column is open."""
-        self.agent_list = agent_list
-        self.history_panel.add_companion(agent_list)
-        self.history_panel.folded.connect(self.stop_all_button.set_needed)
-        self.stop_all_button.set_needed(False)
-        agent_list.dialogue_opened.connect(self._leave_column)
+    def add_dialogues(self, dialogues) -> None:
+        """``AgentList`` in the left column; its button stops everyone while the column is open."""
+        self.history_panel.add_list(dialogues)
+        self.history_panel.folded.connect(self._sync_stop)
+        dialogues.someone_works.connect(self._sync_stop)
+        dialogues.dialogue_opened.connect(self.leave_column)
+        self._sync_stop()
+
+    def add_agent_tabs(self, tabs) -> None:
+        """``AgentTabs`` over the header: they go away together with the dialogue when the column takes its place."""
+        self._content.layout().insertWidget(0, tabs)
+
+    def _sync_stop(self, *_args) -> None:
+        column = self.history_panel
+        self.stop_all_button.set_needed(column.list.agents_work and (column.is_folded() or column.isHidden()))
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -461,17 +485,37 @@ class AgentWorkspaceViews(QWidget):
         if self._narrow and folded:
             self.history_splitter.setSizes([0, 1])
 
-    def _leave_column(self, *_args) -> None:
+    def leave_column(self, *_args) -> None:
+        """In a panel the column stands instead of the dialogue which the person has just chosen."""
         if self._narrow:
             self.history_panel.fold(True)
 
     def show_dialogue(self) -> None:
         self.tabs.setCurrentIndex(0)
-        self._leave_column()
+        self.leave_column()
 
-    def show_actions(self) -> None:
-        self.tabs.setCurrentWidget(self.actions_scroll)
-        self._leave_column()
+    def offer_compact(self, available: bool) -> None:
+        self._compact_caption.setVisible(available)
+
+    def show_region_review(self) -> None:
+        """The way to what agents have made and changed, while nobody has looked at it."""
+        review = self.region_review()
+        waiting = len(review.waiting) if review is not None else 0
+        self.review_button.setText(QCoreApplication.translate(
+            "AgentWorkspaceWindow", "Проверить сделанное агентом: {count}").format(count=waiting))
+        self._review_caption.setVisible(bool(waiting))
+        if self.connected_chat is not None:
+            self.connected_chat.show_again()
+
+    def _place_over_field(self, panel: QWidget) -> None:
+        """Into the page on the screen, right above its field."""
+        page, frame = ((self.connected_chat, self.connected_chat.frame) if self._connected_dialogue
+                       else (self.composer_frame.parentWidget(), self.composer_frame))
+        layout = page.layout()
+        if layout.indexOf(panel) < 0:
+            shown = not panel.isHidden()
+            layout.insertWidget(layout.indexOf(frame), panel)
+            panel.setVisible(shown)
 
     @property
     def shows_connected(self) -> bool:
@@ -506,6 +550,7 @@ class AgentWorkspaceViews(QWidget):
         self.attachments = attachments
         self.attach_action.setVisible(True)
         attachments.said.connect(self.say)
+        attachments.unsaid.connect(self.unsay)
         attachments.changed.connect(self._sync_attached)
         self._place_attachments()
 
@@ -528,6 +573,10 @@ class AgentWorkspaceViews(QWidget):
         if self.connected_chat is not None:
             self.connected_chat.send_button.set_has_attachment(objects)
 
+    def offer_responders(self, open_menu) -> None:
+        """``open_menu(anchor)`` shows everybody who can answer, see ``responder_choice``."""
+        self._open_responders = self.conversation_controls.backend.open_menu = open_menu
+
     def say(self, text: str) -> None:
         """Beside the field on the screen."""
         if self._connected_dialogue:
@@ -535,11 +584,19 @@ class AgentWorkspaceViews(QWidget):
         else:
             self.status_label.setText(text)
 
+    def unsay(self, text: str) -> None:
+        """Takes these words back wherever they still stand; anything said after them stays."""
+        if self.connected_chat is not None and self.connected_chat.notice_label.text() == text:
+            self.connected_chat.say("")
+        if self.status_label.text() == text:
+            self._rest_text = self._text_at_rest()
+            self.status_label.setText(self._rest_text)
+
     def add_dictation(self, recorder: Any) -> None:
         """``recorder``: the ``UIManager`` of the Selector window this chat belongs to."""
         self._recorder = recorder
         self.dictation = MessageDictation(self.task_edit, recorder, self.composer_frame, send_button=self.send_btn)
-        self.composer_footer.add(self.dictation.button, leading=True)
+        self.composer_footer.add(self.dictation.button, before=self.stop_btn)
         self.dictation.recording_changed.connect(self._sync_sending)
         self.dictation.refused.connect(self.status_label.setText)
 
@@ -551,10 +608,18 @@ class AgentWorkspaceViews(QWidget):
 
                 self.connected_chat = ConnectedAgentChat(self.chat_pages, recorder=self._recorder,
                                                          attachments=self.attachments)
+                self.connected_chat.region_review = lambda: self.region_review()
+                self.connected_chat.offered = self.decisions.offered
                 self.chat_pages.addWidget(self.connected_chat)
+                self.connected_chat.responder.open_menu = self._open_responders
+                self.connected_chat.read.connect(self.connected_read)
+                self.connected_chat.read.connect(self._sync_header)
+                self.connected_chat.reconnect_requested.connect(self.reconnect_requested)
                 self.connected_chat.attach_button.clicked.connect(self.attach_action.trigger)
+                self.connected_chat.settings_button.clicked.connect(self.settings_button.click)
                 self.connected_chat.field_changed.connect(self.field_changed)
                 self.connected_chat.changed.connect(self.connected_changed)
+                self.connected_chat.sent.connect(self.explanation_sent)
                 self._sync_attached()
             self.connected_chat.show_conversation(conversation_id)
         if self._connected_dialogue == bool(conversation_id):
@@ -564,6 +629,7 @@ class AgentWorkspaceViews(QWidget):
         self.chat_pages.setCurrentIndex(int(self._connected_dialogue))
         if self.attachments is not None:
             self._place_attachments()
+        self._place_over_field(self.decisions)
         if writes:
             self.field.setFocus()
         self._sync_header()
@@ -572,8 +638,11 @@ class AgentWorkspaceViews(QWidget):
     def _sync_header(self) -> None:
         """What belongs to the Screph agent leaves the header of another agent's dialogue."""
         own = not self._connected_dialogue
-        self.title_label.setText(QCoreApplication.translate("AgentWorkspaceWindow", "Агент MCP")
-                                 if not own else QCoreApplication.translate("AgentWorkspaceWindow", "Агент Screph"))
+        recipient = None if own else self.connected_chat.recipient
+        self.title_label.setText(
+            QCoreApplication.translate("AgentWorkspaceWindow", "Агент Screph") if own else
+            " · ".join(dict.fromkeys((recipient.name, recipient.agent))) if recipient is not None else
+            QCoreApplication.translate("AgentWorkspaceWindow", "Подключённый агент"))
         self.task_kind_label.setVisible(own and not self._narrow)
         self._task_kind_caption.setVisible(own and self._narrow)
         self.codex_desktop_btn.setVisible(own and not self._narrow)
@@ -633,6 +702,7 @@ class AgentWorkspaceViews(QWidget):
         self.search_button.set_label(QCoreApplication.translate("AgentWorkspaceWindow", "Найти в диалоге"))
         tools_text = QCoreApplication.translate("AgentWorkspaceWindow", "Вложения и инструменты")
         self.composer_menu_button.set_label(tools_text)
+        self.settings_button.set_problem(self.model_access.problem)
         self.attach_action.setText(QCoreApplication.translate("AgentWorkspaceWindow", "Приложить выделенное"))
         self.skills_action.setText(QCoreApplication.translate("AgentWorkspaceWindow", "Навыки"))
         self.clear_input_action.setText(QCoreApplication.translate("AgentWorkspaceWindow", "Очистить поле ввода"))
@@ -681,6 +751,7 @@ class AgentWorkspaceViews(QWidget):
             (self.settings_view, QCoreApplication.translate("AgentWorkspaceWindow", "Настройки")),
         ):
             self.tabs.setTabText(self.tabs.indexOf(page), title)
+        self.support_button.setText(QCoreApplication.translate("AgentWorkspaceWindow", "Сведения для поддержки…"))
         self.details_button.retranslate_ui()
         self.hints_filter_edit.setPlaceholderText(
             QCoreApplication.translate(
@@ -740,6 +811,8 @@ class AgentWorkspaceViews(QWidget):
     def _name_hints_tab(self) -> None:
         name = QCoreApplication.translate("AgentWorkspaceWindow", "Подсказки")
         self.tabs.setTabText(1, f"{name} ({self._hints_total})" if self._hints_total else name)
+        self.hints_button.setText(f"{name}: {self._hints_total}")
+        self.hints_button.setVisible(bool(self._hints_total))
 
     def set_hints_digest(self, digest: Mapping[str, Any]) -> None:
         total = int(digest.get("total") or 0) if digest else 0
@@ -824,10 +897,15 @@ class AgentWorkspaceViews(QWidget):
         self.timeline_view.setHtml(html)
         scroll.setValue(scroll.maximum() if following else position)
 
-    def _open_timeline_frame(self, url):
-        frame = self._timeline_links.get(url.toString(QUrl.ComponentFormattingOption.FullyEncoded))
-        if frame is not None:
-            self.frame_requested.emit(frame)
+    def _open_timeline_link(self, url):
+        link = self._timeline_links.get(url.toString(QUrl.ComponentFormattingOption.FullyEncoded))
+        if link is None:
+            return
+        if url.scheme() == "object":
+            open_link(f"object:{link['number']}", parent=self.timeline_view, report=self.status_label.setText,
+                      objects=(link,))
+        else:
+            self.frame_requested.emit(link)
 
     def _text_at_rest(self) -> str:
         if self.model_access.access.state == UNCHECKED:
@@ -837,6 +915,7 @@ class AgentWorkspaceViews(QWidget):
     def show_model_access(self, binding: Mapping[str, Any], *, role: str, applies: bool) -> None:
         self.model_access.follow(binding, role=role, applies=applies)
         self.conversation_controls.render(binding, self.model_access.access)
+        self.settings_button.set_problem(self.model_access.problem)
         if self.status_label.text() == self._rest_text:
             self._rest_text = self._text_at_rest()
             self.status_label.setText(self._rest_text)
@@ -852,7 +931,7 @@ class AgentWorkspaceViews(QWidget):
         self._chat_enabled = bool(enabled)
         writes = enabled or self.takes_messages()
         self.codex_desktop_btn.setEnabled(enabled)
-        self.history_panel.set_busy(not enabled, allow_navigation=True)
+        self.history_panel.set_busy(not enabled)
         self.conversation_controls.set_editable(enabled and not self._external_surface)
         self.llm_model_selector.setEnabled(enabled and not self._external_surface)
         self.task_edit.setEnabled(writes)

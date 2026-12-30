@@ -328,7 +328,7 @@ def test_opencv_contour_preview_uses_overlay_and_dark_fallback() -> None:
     assert fallback.height() > 0
 
 
-def test_source_only_selected_result_is_not_visible_cv_success() -> None:
+def test_explicit_source_result_reports_its_origin() -> None:
     graph = _bound_graph(
         nodes=[
             build_graph_node("source_image", node_id="source"),
@@ -343,15 +343,10 @@ def test_source_only_selected_result_is_not_visible_cv_success() -> None:
 
     frame, trace = run_method_flow_on_frame_traced(_frame(), graph)
 
-    assert frame.image is None
-    assert frame.normalized_status() == CVResultStatus.USER_CONFIG_ERROR
-    assert frame.metrics["method_flow_no_visible_result"] is True
-    assert frame.issue_data()[0]["code"] == "method_flow_no_visible_result"
-    assert frame.metrics["compiled_result_outcome"]["state"] == "error"
-    assert {
-        item["state"]
-        for item in frame.metrics["compiled_result_outcome"]["payloads"]
-    } == {"error"}
+    np.testing.assert_array_equal(frame.image, _frame().image)
+    assert frame.normalized_status() == CVResultStatus.OK
+    assert frame.metrics["method_flow_returned_source"] is True
+    assert frame.metrics["compiled_result_outcome"]["state"] == "present"
     assert [entry["type"] for entry in trace] == [
         "source_image",
         "result_output",
@@ -755,7 +750,7 @@ def test_graph_runtime_uses_typed_compiled_result_binding() -> None:
     )
     plan = compile_graph_spec(graph)
 
-    assert plan.plan_schema_version == "0.3.0"
+    assert plan.plan_schema_version == "0.4.0"
     assert plan.result_binding.result_sink_id == "result"
     assert len(plan.result_binding.payloads) == 1
     payload_binding = plan.result_binding.payloads[0]
@@ -995,7 +990,7 @@ def test_merge_rejects_branches_with_different_spatial_generation() -> None:
             new_graph_edge("source", "image", "resize", "image"),
             new_graph_edge("source", "image", "gamma", "image"),
             new_graph_edge("resize", "image", "merge", "images", edge_id="input-a"),
-            new_graph_edge("gamma", "image", "merge", "images", edge_id="input-b"),
+            new_graph_edge("gamma", "image", "merge", "images", edge_id="input-b", input_order=1),
             new_graph_edge("merge", "image", "result", "image"),
         ],
     )
@@ -1043,7 +1038,7 @@ def test_merge_rejects_upstream_error_instead_of_using_other_branch(
         edges=[
             new_graph_edge("source", "image", "failed", "image"),
             new_graph_edge("failed", "image", "merge", "images", edge_id="input-a"),
-            new_graph_edge("source", "image", "merge", "images", edge_id="input-b"),
+            new_graph_edge("source", "image", "merge", "images", edge_id="input-b", input_order=1),
             new_graph_edge("merge", "image", "result", "image"),
         ],
     )
@@ -1089,7 +1084,7 @@ def test_merge_payload_failure_is_coded_without_partial_result(
         edges=[
             new_graph_edge("source", "image", "gamma", "image"),
             new_graph_edge("gamma", "image", "merge", "images", edge_id="input-a"),
-            new_graph_edge("source", "image", "merge", "images", edge_id="input-b"),
+            new_graph_edge("source", "image", "merge", "images", edge_id="input-b", input_order=1),
             new_graph_edge("merge", "image", "result", "image"),
         ],
     )
@@ -1178,7 +1173,7 @@ def test_merge_rejects_branches_with_different_source_identity(monkeypatch) -> N
             new_graph_edge("source", "image", "original-source", "image"),
             new_graph_edge("source", "image", "changed-source", "image"),
             new_graph_edge("original-source", "image", "merge", "images", edge_id="original"),
-            new_graph_edge("changed-source", "image", "merge", "images", edge_id="changed"),
+            new_graph_edge("changed-source", "image", "merge", "images", edge_id="changed", input_order=1),
             new_graph_edge("merge", "image", "result", "image"),
         ],
     )

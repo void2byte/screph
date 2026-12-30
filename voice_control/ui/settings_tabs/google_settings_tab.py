@@ -43,7 +43,7 @@ from utils.secret_types import SecretBackendError
 
 # Import of the secrets system
 try:
-    from secrets_config import secrets, save_secrets
+    from utils.secrets_config import secrets, save_secrets
 
     _SECRETS_AVAILABLE = True
 except ImportError:

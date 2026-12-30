@@ -372,14 +372,21 @@ class FrameTrialsController(QObject):
         self.panel.metrics_label.setText(text[:500])
         self.panel.preview_selection.set_trial_preview(image, text)
 
+    def _change_selection(self, index):
+        self.selected_result = None
+        self.frame_index = index
+        self._preview_generation += 1
+        self._pending_preview = None
+        self._preview_jobs.cancel("Trial selection changed")
+
     def show_frame(self, index):
         if not self.run_id or self.manifest is None:
             return False
         indices = self.manifest["metadata"]["indices"]
         if index not in indices:
             return False
-        self.viewing, self.frame_index = True, index
-        self.selected_result = None
+        self.viewing = True
+        self._change_selection(index)
         self.panel.automatic_compute.invalidate()
         if self.editable and self._run_generation != self._draft_generation:
             self._present(None, self.tr("Настройки проверки изменены. Нажмите «Пересчитать проверку» для текущего изображения."))
@@ -396,8 +403,6 @@ class FrameTrialsController(QObject):
                 text += "\n" + detail
             elif entry["image"] is None:
                 text += "\n" + self.tr("У результата нет изображения.")
-            self._preview_generation += 1
-            self._preview_jobs.cancel("Another trial preview selected")
             self._present(None, text + "\n" + self.tr("Загрузка…"))
             run_id = self.run_id
             self._pending_preview = (run_id, index, text, self._preview_revision())
@@ -415,18 +420,17 @@ class FrameTrialsController(QObject):
         metadata = self.manifest["metadata"] if self.manifest is not None else {}
         if identity is None or identity[1] is None or tuple(metadata.get(key) for key in
                                      ("timeline_id", "timeline_revision", "source_generation")) != identity[1:]:
-            self._preview_generation += 1
-            self._pending_preview = None
-            self._preview_jobs.cancel("Saved trial belongs to another timeline")
+            self._change_selection(index)
             self._present(None, self.tr("Проверка относится к другому таймлайну. Выберите её кадр в списке над превью."))
+            self._refresh_runtime()
+            self.changed.emit()
             return True
         if self.show_frame(index):
             return True
-        self.frame_index = index
-        self._preview_generation += 1
-        self._pending_preview = None
-        self._preview_jobs.cancel("Frame outside trial")
+        self._change_selection(index)
         self._present(None, self.tr("Этот кадр не входит в проверку."))
+        self._refresh_runtime()
+        self.changed.emit()
         return True
 
     def leave_preview(self, *, preserve_adopted=False, sync_ordinary=True):

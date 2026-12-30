@@ -15,6 +15,7 @@ class AgentChatExecution(QObject):
     idle = Signal(str)
     external_changed = Signal()
     tool_observed = Signal(str, object)
+    frame_read = Signal(str, object)
     drain_changed = Signal()
 
     def __init__(self, runtime, parent=None):
@@ -79,6 +80,7 @@ class AgentChatExecution(QObject):
         session.idle.connect(self._external_idle, Qt.ConnectionType.QueuedConnection)
         session.opened.connect(self._external_opened)
         session.tool_observed.connect(self.tool_observed)
+        session.frame_read.connect(self.frame_read)
         try:
             session.begin_turn(request, context)
             session.open(root)
@@ -141,6 +143,8 @@ class AgentChatExecution(QObject):
         handle.worker.setProperty("agent_request_id", request_id)
         handle.thread.setProperty("agent_request_id", request_id)
         handle.worker.progress.connect(self._progress)
+        if handle.worker.tool_dispatcher is not None:
+            handle.worker.tool_dispatcher.frame_read.connect(self.frame_read)
         handle.worker.stream_delta.connect(self._stream)
         handle.worker.usage_updated.connect(self.usage_updated)
         handle.worker.completed.connect(self._deliver_result)

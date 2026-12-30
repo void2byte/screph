@@ -822,7 +822,6 @@ def test_advanced_timeline_can_disable_filmstrip_via_settings_snapshot():
     widget.apply_settings_snapshot(
         {
             "implementation": "advanced",
-            "advanced_enabled": True,
             "show_filmstrip": False,
         }
     )

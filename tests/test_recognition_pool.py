@@ -126,3 +126,95 @@ def test_slow_initial_thread_creation_never_blames_another_bot(monkeypatch):
         assert not events
     finally:
         pool.close()
+
+
+@pytest.mark.parametrize("limit", [8, 12, 16])
+def test_elastic_pool_keeps_one_session_at_base_and_lends_other_sessions_capacity(limit):
+    pool = RecognitionPool(6, max_lanes=limit, on_wait=lambda row: None)
+    release = Event()
+    full = Event()
+    events = []
+    deadline = time.perf_counter() + 15
+
+    def hold(index):
+        events.append(index)
+        if len(events) == 6:
+            full.set()
+        assert release.wait(10)
+        return index
+
+    try:
+        with ThreadPoolExecutor(3) as clients:
+            a = clients.submit(pool.evaluate, caller("a"), list(range(20)), hold, deadline)
+            try:
+                assert full.wait(5)
+                again = clients.submit(pool.evaluate, caller("a"), [100], hold, deadline)
+
+                def inspect(index):
+                    snapshot = pool.snapshot()
+                    assert len(snapshot["busy"]) == 7
+                    assert snapshot["per_session"] == 6
+                    assert snapshot["workers"] == limit
+                    assert len(events) == 6
+                    return index
+
+                assert pool.evaluate(caller("b"), [1], inspect, deadline)[0] == [0]
+                assert not again.done()
+                assert pool.status()["active"] == 6
+            finally:
+                release.set()
+            assert a.result(5)[0] == list(range(20))
+            assert again.result(5)[0] == [0]
+        assert pool.status()["active"] == 0
+    finally:
+        pool.close()
+
+
+def test_elastic_pool_reports_contention_at_global_cap():
+    records, report, release = [], Event(), Event()
+    def observe(row):
+        records.append(row)
+        report.set()
+    pool = RecognitionPool(1, max_lanes=2, on_wait=observe)
+    deadline = time.perf_counter() + 10
+    ready = Barrier(3)
+    def hold(i):
+        ready.wait(5)
+        assert release.wait(5)
+        return i
+    try:
+        with ThreadPoolExecutor(3) as clients:
+            active = [clients.submit(pool.evaluate, caller(name), [0], hold, deadline) for name in "ab"]
+            try:
+                ready.wait(5)
+                request = clients.submit(pool.evaluate, caller("c"), [0], str, deadline)
+                assert report.wait(3)
+                row, = records
+                assert row["waiting_ms"] >= 250
+                assert len(row["busy"]) == row["workers"] == 2
+                assert not row["occupied_by_one_other_client"]
+            finally:
+                release.set()
+            assert request.result(3)[0] == ["0"]
+            assert [f.result(3)[0] for f in active] == [[0], [0]]
+    finally:
+        pool.close()
+
+
+@pytest.mark.parametrize("limit", [0, 1, True, 3.5])
+def test_invalid_elastic_limit(limit):
+    with pytest.raises(ValueError):
+        RecognitionPool(2, max_lanes=limit)
+
+
+def test_quiet_pool_keeps_scheduling_without_monitoring(monkeypatch):
+    pool = RecognitionPool(2, max_lanes=4)
+    monkeypatch.setattr(pool, "_observe", lambda req: pytest.fail("observer invoked"))
+    def work(index):
+        assert pool.status()["active"] >= 1
+        assert pool.snapshot()["busy"] == []
+        return index
+    try:
+        assert pool.evaluate(caller("a"), [0, 1, 2], work, time.perf_counter() + 3)[0] == [0, 1, 2]
+    finally:
+        pool.close()

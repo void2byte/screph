@@ -37,7 +37,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
-    QMenu,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -222,6 +221,12 @@ def _missing_ml_runtime_snapshot() -> RuntimeDependencySnapshot:
 
 
 class _CanvasController(QObject):
+    selection_subject_changed = Signal(object)
+    selection_set_changed = Signal(object)
+    elements_changed_signal = Signal()
+    features_changed_signal = Signal()
+    edges_changed_signal = Signal()
+    project_data_loaded = Signal()
     document_tool_handler_changed = Signal(object)
     document_gesture_started = Signal(object)
 

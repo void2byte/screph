@@ -37,7 +37,7 @@ def prepare_agent(ex, *, require_image=False):
                   "Previous Agent turn reached idle before starting a new conversation", 45)
     previous_session_id = window.store.session_id
     controls = window.views.conversation_controls
-    window.views.history_panel.new_button.click()
+    window.conversations.new()
     yield ex.wait(lambda: window.store.session_id != previous_session_id and not window.is_chat_busy(),
                   "Agent created a fresh conversation", 10)
     index = controls.backend.findData(backend)

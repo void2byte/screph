@@ -164,8 +164,8 @@ def _state_digest(parts) -> str:
 class _Revision:
     digest: str
     owners: tuple[weakref.ReferenceType, ...]
-    markup_digest: str
     source_revision: int
+    shown_frame: str  # whose pixels are on Canvas; the project is the same whatever the person looks at
     state_parts: tuple[tuple[str, str], ...]
 
     def matches(self, other: "_Revision") -> bool:
@@ -464,9 +464,18 @@ class ElementCommandService:
         if not revision.matches(current):
             previous_parts = dict(revision.state_parts)
             changed = [key for key, value in current.state_parts if previous_parts.get(key) != value]
-            logger.info("selector.command.turn_stale changed_fields=%s source_revision=%s/%s",
-                        changed, revision.source_revision, current.source_revision)
+            logger.info("selector.command.turn_stale changed_fields=%s", changed)
             raise ElementCommandError("turn_stale", "The project changed while the agent was working. Start a new task.")
+
+    def require_turn_frame(self, revision: _Revision) -> None:
+        """For what works on the pixels of the shown frame. The person may leave it and come back."""
+        if revision.shown_frame != self._shown_frame():
+            raise ElementCommandError("frame_changed", "Another frame is shown on Canvas now.")
+
+    def _shown_frame(self) -> str:
+        canvas = self.canvas
+        pixels = str(getattr(getattr(canvas, "image_context", None), "source_image_sha256", "") or "")
+        return pixels or f"{canvas.geometry_source_revision_token()}@{canvas.source_revision}"
 
     def require_turn_project(self, revision: _Revision) -> None:
         """The turn check of a read which needs neither the markup nor the shown frame: the same project is open."""
@@ -497,7 +506,7 @@ class ElementCommandService:
         delivered image, selection, CV receipt or persisted source provenance.
         """
         current = self._revision(())
-        if not self._same_markup(revision, current):
+        if not revision.matches(current):
             raise ElementCommandError("turn_stale", "The project markup changed during frame navigation.")
         manager = self._capture_manager()
         if (type(frame_index) is not int or frame_index < 0
@@ -544,7 +553,7 @@ class ElementCommandService:
         try:
             current = self._revision(())
             manager = self._capture_manager()
-            if (not self._same_markup(target.revision, current) or manager is not target.manager()
+            if (not target.revision.matches(current) or manager is not target.manager()
                     or manager.external_source_generation != target.generation
                     or manager.timeline_id != target.preview["timeline_id"]
                     or manager.timeline_revision != target.preview["timeline_revision"]
@@ -559,7 +568,7 @@ class ElementCommandService:
                      and source.source_ref == target.preview["source_ref"]
                      and source.frame_ref == target.preview["frame_ref"])
             if not ready:
-                if current.matches(target.revision):
+                if current.source_revision == target.revision.source_revision:
                     return None
                 raise ElementCommandError("turn_stale", "A different source preview was published.")
         except Exception:
@@ -567,10 +576,6 @@ class ElementCommandService:
             raise
         self._source_transitions.pop(transition.token, None)
         return current
-
-    @staticmethod
-    def _same_markup(previous: _Revision, current: _Revision) -> bool:
-        return previous.markup_digest == current.markup_digest and previous.same_owners(current)
 
     def _capture_manager(self):
         manager = capture_manager(self.canvas)
@@ -656,11 +661,9 @@ class ElementCommandService:
             raise ElementCommandError("stale_query", "Queried elements no longer exist.")
         parts = tuple(sorted(_part_digests(payload) + ((_OBJECTS_PART, _objects_digest(canvas, maps)),)))
         digest = _state_digest(parts)
-        markup_digest = _state_digest(
-            part for part in parts if part[0] not in {"source_revision", "source_token"})
         revision = _Revision(digest, (weakref.ref(canvas), weakref.ref(history)) +
-                             tuple(weakref.ref(canvas.elements_cache[i]) for i in ids), markup_digest,
-                             canvas.source_revision, parts)
+                             tuple(weakref.ref(canvas.elements_cache[i]) for i in ids),
+                             canvas.source_revision, self._shown_frame(), parts)
         if shared is not None and not ids:
             shared[id(canvas)] = revision
         return revision
@@ -677,7 +680,6 @@ class ElementCommandService:
         return {
             "generation": history.project_generation, "entry": history.current_entry_id(),
             "project_path": str(canvas.current_project_file_path or ""),
-            "source_revision": canvas.source_revision, "source_token": source_token,
             "hidden": sorted(canvas.hidden_element_ids),
             "hidden_features": sorted(canvas.hidden_feature_ids),
             "hidden_edges": sorted(canvas.hidden_edge_ids),

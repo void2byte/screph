@@ -37,12 +37,21 @@ def _spring(value, speed, goal, seconds, frequency):
     return goal+(distance+c*seconds)*decay, (speed-frequency*c*seconds)*decay
 
 
+MAX_HEAD_PITCH = 22.0
+
+
+def gaze_pose(dx, dy, head_weight=1.):
+    """Pupils, head yaw, tilt and pitch for a point relative to the eyes, in rig units."""
+    # Keep pupils inside both the animated square and diamond outlines.
+    return (2.6*math.tanh(dx/100.), 2.*math.tanh(dy/100.), .38*head_weight*math.tanh(dx/140.),
+            3.*head_weight*math.tanh(dx/140.), MAX_HEAD_PITCH*head_weight*math.tanh(dy/180.))
+
+
 class AttentionController:
     HEAD_LEAD = .10
     HAND_LEAD = .20
     HAND_BLEND = .25
     JUMP_DISTANCE = 100.0
-    MAX_HEAD_PITCH = 22.0
 
     def __init__(self):
         self.identity = None
@@ -53,6 +62,13 @@ class AttentionController:
         self._point = None
         self._velocity = dict(x=0., y=0., head=0., tilt=0., pitch=0.)
         self._settling = False
+
+    @property
+    def settled(self):
+        """The eyes and head have arrived: a still target needs no further frames."""
+        if self.identity is None:
+            return not self._settling
+        return self.age > self.HAND_LEAD+self.HAND_BLEND and max(map(abs, self._velocity.values())) < .05
 
     def sync(self, look, head_yaw, face_tilt, head_pitch):
         """Rebase on the rendered pose after a presentation/recovery handoff."""
@@ -96,12 +112,7 @@ class AttentionController:
         if active:
             self.age += dt
         if active and not viewer:
-            # Keep pupils inside both the animated square and diamond outlines.
-            dx, dy = local_point.x(), local_point.y()+85.
-            x, y = 2.6*math.tanh(dx/100.), 2.*math.tanh(dy/100.)
-            head = .38*head_weight*math.tanh(dx/140.)
-            tilt = 3.*head_weight*math.tanh(dx/140.)
-            pitch = self.MAX_HEAD_PITCH*head_weight*math.tanh(dy/180.)
+            x, y, head, tilt, pitch = gaze_pose(local_point.x(), local_point.y()+85., head_weight)
         else:
             x = y = 0.
             head, tilt = (0., 0.) if active else (base_head, base_tilt)
@@ -116,6 +127,6 @@ class AttentionController:
         self.head_pitch, self._velocity['pitch'] = _spring(self.head_pitch, self._velocity['pitch'], pitch, head_dt, head_frequency)
         self.head_yaw = max(-1., min(1., self.head_yaw))
         self.face_tilt = max(-8., min(8., self.face_tilt))
-        self.head_pitch = max(-self.MAX_HEAD_PITCH, min(self.MAX_HEAD_PITCH, self.head_pitch))
+        self.head_pitch = max(-MAX_HEAD_PITCH, min(MAX_HEAD_PITCH, self.head_pitch))
         if not active and abs(px)+abs(py)+abs(self.head_yaw-base_head)+abs(self.face_tilt-base_tilt)+abs(self.head_pitch) < 1e-5:
             self._settling = False

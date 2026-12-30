@@ -182,12 +182,12 @@ class CursorTakeover(RuntimeError):
 def _refuse_cursor(*args):
     if _cursor_for_viewers:
         return _system_set_cursor(*args)
-    raise CursorTakeover("Тест не должен двигать курсор пользователя: используйте window_input.test_input()")
+    raise CursorTakeover("Use window_input.test_input() to avoid moving the user’s cursor during a test")
 
 
 def _move_by_message(widget, pos=None, delay=-1):
     if not isinstance(widget, QWidget):
-        raise CursorTakeover("QTest.mouseMove для QWindow двигает курсор пользователя")
+        raise CursorTakeover("QTest.mouseMove on a QWindow moves the user’s cursor")
     point = QPoint(pos) if pos is not None and not QPoint(pos).isNull() else widget.rect().center()
     test_input().move(widget, point)
 

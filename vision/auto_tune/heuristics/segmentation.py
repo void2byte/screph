@@ -12,7 +12,7 @@ class GrabCutHeuristic(BaseHeuristic):
     """Heuristic for GrabCut."""
 
     algorithm = "Seg-GrabCut"
-    description = "Автоподбор итераций и стартового отступа GrabCut"
+    description = "Tune GrabCut iterations and the initial margin"
 
     def analyze(self, image: np.ndarray, analysis: ImageAnalysis) -> HeuristicResult:
         h, w = image.shape[:2]
@@ -80,7 +80,7 @@ class WatershedHeuristic(BaseHeuristic):
     """Heuristic for Watershed."""
 
     algorithm = "Seg-Watershed"
-    description = "Автоподбор параметров Watershed"
+    description = "Tune watershed segmentation"
 
     def analyze(self, image: np.ndarray, analysis: ImageAnalysis) -> HeuristicResult:
         if analysis.is_noisy:

@@ -12,8 +12,11 @@ from zipfile import ZIP_DEFLATED, ZipFile
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def _stub(path: Path, *, classes=None) -> str:
+def _stub(path: Path, *, classes=None, class_sources=()) -> str:
     tree = ast.parse(path.read_text(encoding="utf-8"))
+    for source in class_sources:
+        owner = ast.parse(source.read_text(encoding="utf-8"))
+        tree.body.extend(node for node in owner.body if isinstance(node, ast.ClassDef))
     if classes is not None:
         tree.body = [node for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom))
                      or isinstance(node, ast.ClassDef) and node.name in classes]
@@ -39,13 +42,14 @@ def export_sdk(output: Path) -> dict:
     members["typing/mode_plugins/platforms.pyi"] = _stub(
         ROOT / "mode_plugins/platforms.py", classes={"PlatformSpec"}).encode()
     members["typing/mode_plugins/jobs.pyi"] = _stub(
-        ROOT / "runtime/qt_jobs.py", classes={
+        ROOT / "runtime/qt_jobs.py", class_sources=(ROOT / "runtime/job_interruption.py",), classes={
             "JobErrorCode", "JobStatus", "JobRequest", "JobError", "JobResult", "JobCancelled",
             "JobDeadlineExceeded", "CancellationToken", "JobResource", "QtJobController",
         }).encode()
     jobs = members["typing/mode_plugins/jobs.pyi"].decode()
     jobs = "\n".join(line for line in jobs.splitlines()
-                     if not line.startswith(("from ui_common.", "from shiboken6", "from PySide6.QtGui")))
+                     if not line.startswith(("from ui_common.", "from shiboken6", "from PySide6.QtGui",
+                                             "from runtime.job_interruption import ")))
     jobs = jobs.replace("execute: JobExecute", "execute: Callable[[JobRequest, CancellationToken], Any]")
     members["typing/mode_plugins/jobs.pyi"] = (jobs + "\n").encode()
     # Finite passive runtime helper used by external recognition adapters.

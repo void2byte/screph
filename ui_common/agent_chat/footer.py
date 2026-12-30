@@ -10,14 +10,14 @@ from .controls import ChatIconButton, ChatOptionsMenu
 class ChatFooter(QWidget):
     """Keep primary actions in sight. A higher priority stays in the row longer."""
 
-    def __init__(self, parent):
+    def __init__(self, parent, *, spacing=4):
         super().__init__(parent)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._row = QHBoxLayout(self)
         self._row.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
         self._row.setProperty("screph_keep_spread_row", True)
         self._row.setContentsMargins(0, 0, 0, 0)
-        self._row.setSpacing(4)
+        self._row.setSpacing(spacing)
         self._row.addStretch()
         self.more = ChatIconButton("more", self)
         self.more.setObjectName("chatFooterMore")
@@ -36,11 +36,18 @@ class ChatFooter(QWidget):
         self.popup.aboutToShow.connect(self._captions)
         self._captions()
 
-    def add(self, widget, *, leading=False, priority=None, field=None):
-        """Unranked controls are pinned. The owner still decides availability and visibility."""
+    def add(self, widget, *, leading=False, priority=None, field=None, before=None):
+        """Unranked controls are pinned. The owner still decides availability and visibility.
+
+        ``before``: a pinned control on the right which the new one precedes.
+        """
         group = self._start if leading else self._end
         position = sum(w not in self._folded for w in group) if leading else -1
-        group.append(widget)
+        if before is None:
+            group.append(widget)
+        else:
+            position = self._row.indexOf(before)
+            group.insert(group.index(before), widget)
         if priority is None:
             self._row.insertWidget(position, widget)
         else:

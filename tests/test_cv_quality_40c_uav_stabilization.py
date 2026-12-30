@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from benchmarks.cv_quality import (
+from tools.benchmarks.cv_quality import (
     SYNTHETIC_UAV_STABILIZATION_CASE_REFS,
     SYNTHETIC_UAV_STABILIZATION_DATASET_SLICE_REF,
     SYNTHETIC_UAV_STABILIZATION_EVALUATOR_REF,

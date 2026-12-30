@@ -14,6 +14,8 @@ from typing import Sequence
 
 from PySide6.QtCore import QCoreApplication, QObject, QT_TRANSLATE_NOOP, Signal
 
+from screen_selector.selector.application.change_author import ChangeAuthor
+
 
 def _translate_history_source(context: str, source: str) -> str:
     if context == "HistoryContext":
@@ -156,6 +158,7 @@ class HistoryEntryView:
     stale_reason_code: str = ""
     impact_summary_text: HistoryText | None = None
     is_clean: bool = False
+    authors: tuple[ChangeAuthor, ...] = ()  # of a project command; several for a group
 
     def __post_init__(self) -> None:
         if not isinstance(self.label_text, HistoryText):

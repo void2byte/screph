@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from benchmarks.cv_quality import (
+from tools.benchmarks.cv_quality import (
     SYNTHETIC_FARNEBACK_PREVIEW_ENVIRONMENT_PROFILE_REF,
     SYNTHETIC_FARNEBACK_PREVIEW_PASS_REGRESSION_FACTOR,
     SYNTHETIC_FARNEBACK_PREVIEW_THRESHOLD_REF_PREFIX,

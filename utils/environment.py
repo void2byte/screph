@@ -185,21 +185,17 @@ def print_environment_info():
     """
     info = get_environment_info()
 
-    print("🔧 Screph environment settings:")
+    print("Screph environment settings:")
     print(f"   Mode: {info['mode'].upper()}")
     print(f"   API URL: {info['api_base_url']}")
     print(f"   Callback port: {info['auth_callback_port']}")
-    print(f"   HTTPS: {'✅' if info['use_https'] else '❌'}")
-    print(f"   Debugging: {'✅' if info['debug_enabled'] else '❌'}")
+    print(f"   HTTPS: {info['use_https']}")
+    print(f"   Debugging: {info['debug_enabled']}")
     print(f"   Log level: {info['log_level']}")
-    print(f"   Auto-updates: {'✅' if info['auto_update_enabled'] else '❌'}")
-    print(f"   Telemetry: {'✅' if info['telemetry_enabled'] else '❌'}")
-    print(f"   Caching: {'✅' if info['cache_enabled'] else '❌'}")
-
-    if info["sentry_dsn"]:
-        print(f"   Sentry: ✅ Configured")
-    else:
-        print(f"   Sentry: ❌ Not configured")
+    print(f"   Auto-updates: {info['auto_update_enabled']}")
+    print(f"   Telemetry: {info['telemetry_enabled']}")
+    print(f"   Caching: {info['cache_enabled']}")
+    print(f"   Sentry: {'Configured' if info['sentry_dsn'] else 'Not configured'}")
 
     if info["config_dir"]:
         print(f"   Configuration directory: {info['config_dir']}")

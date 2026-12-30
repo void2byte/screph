@@ -586,7 +586,7 @@ if __name__ == "__main__":
             "C:/path/to/your/vosk-model-small-ru-0.22"  # <--- REPLACE WITH YOUR PATH
         )
 
-        if not os.path.exists(MODEL_DIR) or "ЗАМЕНИТЕ НА ВАШ ПУТЬ" in MODEL_DIR:
+        if not os.path.isdir(MODEL_DIR):
             print(
                 f"Please specify the correct path to the Vosk model in the MODEL_DIR variable."
             )

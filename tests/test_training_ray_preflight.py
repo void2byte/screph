@@ -18,7 +18,7 @@ from learning_workspace.training_controller import (
 )
 from learning_workspace.training_panel import TrainingLaunchRequest
 from project_core import canonical_json_bytes
-from screph_version import __version__ as SCREPH_VERSION
+from utils.screph_version import __version__ as SCREPH_VERSION
 from training_experiments.execution import TrainingExecutionRequest, ray_cluster_path
 from training_experiments.ray_executor import RayJobInfo
 import training_experiments.ray_preflight as ray_preflight

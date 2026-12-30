@@ -7,6 +7,7 @@ from types import ModuleType, SimpleNamespace
 import pytest
 
 import main
+from runtime.startup import session
 from gui.oauth_callback import OAuthCallbackResult, OAuthCallbackStatus
 
 
@@ -69,17 +70,17 @@ def test_bootstrap_callback_diagnostics_do_not_disclose_payload(
     app_module.Application = Application
     monkeypatch.setitem(sys.modules, "gui.app", app_module)
     monkeypatch.setattr(main, "parse_arguments", lambda: (args, []))
-    monkeypatch.setattr(main, "setup_environment_mode", lambda mode: None)
-    monkeypatch.setattr(main, "_configure_startup_logging", lambda args: (None, None))
-    monkeypatch.setattr(main, "register_exception_logger", lambda *args: None)
-    monkeypatch.setattr(main, "initialize_crash_reporting", lambda **kwargs: None)
-    monkeypatch.setattr(main, "get_app_version", lambda: "test")
+    monkeypatch.setattr(session, "setup_environment_mode", lambda mode: None)
+    monkeypatch.setattr(session, "configure_startup_logging", lambda args: (None, None))
+    monkeypatch.setattr(session, "register_exception_logger", lambda *args: None)
+    monkeypatch.setattr(session, "initialize_crash_reporting", lambda **kwargs: None)
+    monkeypatch.setattr(session, "get_app_version", lambda: "test")
     monkeypatch.setattr(
-        main, "shutdown_crash_reporting",
+        session, "shutdown_crash_reporting",
         lambda *, exit_code: shutdown_codes.append(exit_code),
     )
     monkeypatch.setattr(
-        main, "_record_critical_startup_exception",
+        session, "record_critical_startup_exception",
         lambda *args: crash_reports.append(args),
     )
     monkeypatch.setattr(
@@ -87,7 +88,7 @@ def test_bootstrap_callback_diagnostics_do_not_disclose_payload(
         lambda: None,
     )
 
-    with caplog.at_level(logging.INFO, logger=main.__name__):
+    with caplog.at_level(logging.INFO, logger=session.__name__):
         assert main.main() == expected_exit
 
     assert handled == [callback_uri]

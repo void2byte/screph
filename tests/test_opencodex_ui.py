@@ -93,8 +93,8 @@ def test_model_refresh_preserves_explicit_model_and_provider_filter(qtbot, monke
     assert controls.backend.objectName() == "agentBackend"
     assert controls.model.objectName() == "agentCodexModel"
     assert controls.provider.objectName() == "agentCodexProvider"
-    assert controls.backend.accessibleName() == "Исполнитель агента"
-    assert "Смена исполнителя агента" in controls.backend.toolTip()
+    assert controls.backend.accessibleName() == "Кто отвечает"
+    assert "подключить по MCP" in controls.backend.toolTip()
     controls.render({"backend_id": "codex", "model_id": "kimi/k2", "profile_id": "opencodex"},
                     ModelAccess("ready", ""))
     controls.provider.setCurrentIndex(controls.provider.findData("qwen"))

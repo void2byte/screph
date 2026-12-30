@@ -49,11 +49,11 @@ def outlined_text_path(font, text: str, max_width: float) -> tuple[QPainterPath,
     return path, QSizeF(min(width, max(1.0, max_width)), y)
 
 
-def draw_outlined_path(painter: QPainter, path: QPainterPath) -> None:
+def draw_outlined_path(painter: QPainter, path: QPainterPath, outline: QColor = TEXT_OUTLINE) -> None:
     painter.save()
     try:
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        pen = QPen(TEXT_OUTLINE, OUTLINE_WIDTH)
+        pen = QPen(outline, OUTLINE_WIDTH)
         pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         painter.strokePath(path, pen)
         painter.fillPath(path, TEXT_FILL)

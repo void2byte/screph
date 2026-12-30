@@ -26,14 +26,54 @@ class AgentTaskInteraction:
         self._clearing = False
         self._notified: set[tuple[str, ...]] = set()
         self._shown_review = None
+        self._explained: dict | None = None  # the proposal which the person is writing about
 
     def show_task_page(self, task):
+        self.workspace.views.show_dialogue()
+        self.show_decisions()
+
+    def show_decisions(self):
+        """Put the proposals that wait for the person over the field of their dialogue."""
         window = self.workspace
-        if task.live_dialogue().state == "decision":
-            window.views.show_actions()
-            window._refresh_action_cards()
+        task = self._selector_task() if window.history_read_only else window
+        records = []
+        if task is not None and task._pending_preview_tokens and task.live_dialogue().state not in (
+                "working", "question"):
+            records = [record for record in task.store.load_resolved_actions(limit=100)
+                       if record.get("id") in task._pending_preview_tokens and not self.is_question(record)]
+        panel = window.views.decisions
+        if records or not panel.empty:
+            panel.show_records(records, task or window)
+            if window.history_read_only:
+                self.follow_review(records)
+        if self._explained is not None and self._explained.get("id") not in {row.get("id") for row in records}:
+            self.stop_explaining()
+
+    def explain(self, record):
+        """«Не так…»: the proposal stays until the person has sent what is wrong with it."""
+        window = self.workspace
+        if not window.views.shows_connected and not window.queued_messages.available():
+            self._decline(record)  # this dialogue takes a message only when nothing waits in it
         else:
-            window.views.show_dialogue()
+            self._explained = dict(record)
+            window.views.decisions.explain(True)
+        window.focus_field()
+
+    def stop_explaining(self):
+        self._explained = None
+        self.workspace.views.decisions.explain(False)
+
+    def explanation_sent(self):
+        """The message is in the dialogue first: the agent reads it together with the refusal."""
+        record = self._explained
+        if record is not None:
+            self.stop_explaining()
+            self._decline(record)
+
+    def _decline(self, record):
+        window = self.workspace
+        if self._selector_task() is not None or record.get("id") in window._pending_preview_tokens:
+            self.review_card(record, type(window)._reject_action_record)
 
     def _selector_task(self):
         window = self.workspace

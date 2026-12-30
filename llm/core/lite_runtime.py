@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .access import direct_profile_requires_key
 from .contracts import LLMInvokeRequest, LLMInvokeResponse, LLMProfile, LLMUsage
 from .errors import (
     LLMAuthError,
@@ -46,16 +47,16 @@ class LiteLLMRuntime:
 
     async def ainvoke(self, request: LLMInvokeRequest) -> LLMInvokeResponse:
         profile, effective_model = resolve_request_profile(self.profile_service, request)
-        _validate_profile(profile, self.profile_service.get_api_key(profile.id))
+        api_key = self.profile_service.get_api_key(profile.id)
+        _validate_profile(profile, api_key, effective_model)
 
         with governed_request(request, profile, effective_model) as (bounded, ticket):
-            result = await self._ainvoke_prepared(bounded, profile, effective_model)
+            result = await self._ainvoke_prepared(bounded, profile, effective_model, api_key=api_key)
             if ticket is not None:
                 ticket.complete(result)
             return result
 
-    async def _ainvoke_prepared(self, request, profile, effective_model):
-
+    async def _ainvoke_prepared(self, request, profile, effective_model, *, api_key: str):
         started = time.perf_counter()
         image_b64s = tuple(_image_to_b64_jpeg(str(path), max_size=None if request.preserve_image_resolution else 1024)
                            for path in image_input_paths(request))
@@ -69,6 +70,7 @@ class LiteLLMRuntime:
             request=request,
             profile=profile,
             effective_model=effective_model,
+            api_key=api_key,
             messages=messages,
         )
 
@@ -157,15 +159,15 @@ class LiteLLMRuntime:
 
         return await await_with_cancellation(collect_stream(), cancel_requested)
 
+    @staticmethod
     def _completion_kwargs(
-        self,
         *,
         request: LLMInvokeRequest,
         profile: LLMProfile,
         effective_model: str,
+        api_key: str,
         messages: list[dict[str, Any]],
     ) -> dict[str, Any]:
-        api_key = self.profile_service.get_api_key(profile.id)
         timeout = _request_timeout_seconds(request, profile)
         retry_count = (
             int(request.retry_count)
@@ -173,7 +175,7 @@ class LiteLLMRuntime:
             else int(profile.retry_count)
         )
         kwargs: dict[str, Any] = {
-            "model": _runtime_model_name(profile, effective_model),
+            "model": effective_model,
             "messages": messages,
             "timeout": timeout,
             "num_retries": retry_count,
@@ -197,33 +199,15 @@ class LiteLLMRuntime:
         return kwargs
 
 
-def _validate_profile(profile: LLMProfile, api_key: str) -> None:
+def _validate_profile(profile: LLMProfile, api_key: str, model: str = "") -> None:
     if profile.kind not in {"direct", "proxy"}:
         raise LLMNotConfiguredError("Use LLMRuntimeRouter for account-based connections")
     if profile.kind == "proxy" and not profile.api_base:
         raise LLMNotConfiguredError(f"LiteLLM Proxy URL is missing for {profile.id}")
     if profile.kind == "proxy" and not api_key:
         raise LLMNotConfiguredError(f"LiteLLM Proxy virtual key is missing for {profile.id}")
-    if profile.kind == "direct" and _direct_profile_requires_key(profile) and not api_key:
+    if profile.kind == "direct" and direct_profile_requires_key(profile, model) and not api_key:
         raise LLMNotConfiguredError(f"API key is missing for LLM profile {profile.id}")
-
-
-def _direct_profile_requires_key(profile: LLMProfile) -> bool:
-    if profile.id in {"custom_openai_compat", "ollama_local", "lmstudio_local"}:
-        return False
-    model = profile.model.lower()
-    if model.startswith(("ollama/", "lm_studio/", "local/")):
-        return False
-    if profile.api_base and not model.startswith(("openai/", "anthropic/", "gemini/")):
-        return False
-    return True
-
-
-def _runtime_model_name(profile: LLMProfile, effective_model: str) -> str:
-    model = str(effective_model or profile.model or "").strip()
-    if profile.kind == "proxy":
-        return model
-    return model
 
 
 def _request_timeout_seconds(request: LLMInvokeRequest, profile: LLMProfile) -> float:

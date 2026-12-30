@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from ui_common.assets import load_icon
 
 from .tracks.models import TimelineTrackItem, TimelineTrackSlice
-from .time_projection import frame_ratio_for_time_map
+from .time_projection import frame_for_time_ratio, frame_ratio_for_time_map
 
 
 _ACTION_ICON_ASSETS = {
@@ -137,7 +137,10 @@ class TimelineTrackLayer(QWidget):
                 if anchor is not None and not projection.contains(anchor):
                     if item.start_frame == item.end_frame or track.descriptor.render_mode == "filmstrip":
                         continue
-                    anchor = None
+                    # A media clip names its first visible frame, even when the
+                    # filter has removed the original start of that span.
+                    anchor = (projection.frame_at_position(first)
+                              if track.descriptor.track_id == "builtin.media_clips" else None)
                 items.append(replace(item, start_frame=projection.frame_at_position(first),
                                      end_frame=projection.frame_at_position(last), anchor_frame=anchor))
             projected.append(replace(track, items=tuple(items)))
@@ -419,6 +422,20 @@ class TimelineTrackLayer(QWidget):
                 )
             else:
                 if track_slice.descriptor.track_id == "builtin.media_clips":
+                    # A minimum-width card or its hit padding must not steal
+                    # the cell of another clip. Use the same clock as the strip.
+                    if content_rect.adjusted(0, -2, 0, 2).contains(position):
+                        frame = frame_for_time_ratio(
+                            self._time_map, self._visible_start_frame, self._visible_end_frame,
+                            (position.x() - content_rect.left()) / content_rect.width(),
+                            projection=self._frame_projection,
+                        )
+                        for item in reversed(track_slice.items):
+                            if (item.start_frame <= frame <= item.end_frame
+                                    and item.metadata.get("kind") == "media_clip"):
+                                if item.anchor_frame is None:
+                                    return None
+                                return _TrackItemHit(track_slice.descriptor.track_id, item)
                     pairs = self._media_clip_pairs(track_slice, content_rect)
                 elif track_slice.descriptor.track_id == "builtin.action_sequence":
                     pairs = self._action_sequence_pairs(track_slice, content_rect)

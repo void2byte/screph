@@ -24,29 +24,21 @@ def build_cv_runtime_trace_snapshot(
 ) -> CvRuntimeTraceSnapshot:
     """Copy the current exact trace; never runs or mutates the CV pipeline."""
 
-    from ..variant_lab.editor_scope import active_scope
-    scope = active_scope(panel)
-    from ..frame_trials.runtime import active_trials
-    trials = active_trials(panel)
-    if trials is not None:
-        from types import SimpleNamespace
-        result = trials.selected_result
-        if result is None:
+    from .runtime_selection import selected_runtime
+
+    selection = selected_runtime(panel)
+    if selection.trace is None:
+        if selection.source == "frame_trial":
             raise CvRuntimeTraceError("The selected trial frame has no current result.")
-        panel = SimpleNamespace(_pipeline_step_previews=result.pipeline_trace, _pipeline_frame=result.frame)
-    elif scope is not None:
-        from types import SimpleNamespace
-        run = scope.lab.selected_run()
-        if run is None or run.frame is None:
+        if selection.source == "variant":
             raise CvRuntimeTraceError("The selected case/input has no current run.")
-        panel = SimpleNamespace(_pipeline_step_previews=run.trace, _pipeline_frame=run.frame)
 
     expected = str(expected_source or "").strip().lower()
     if expected not in {"linear", "graph"}:
         raise CvRuntimeTraceError(
             f"expected_source must be linear or graph, got {expected_source!r}"
         )
-    raw_trace = getattr(panel, "_pipeline_step_previews", None)
+    raw_trace = selection.trace
     if not isinstance(raw_trace, Sequence) or isinstance(
         raw_trace,
         (str, bytes, bytearray),
@@ -57,7 +49,7 @@ def build_cv_runtime_trace_snapshot(
         raise CvRuntimeTraceError("CV execution trace is empty; run the pipeline first")
     if any(not isinstance(entry, Mapping) for entry in entries):
         raise CvRuntimeTraceError("CV execution trace contains a non-object entry")
-    actual = _runtime_kind(panel, entries)
+    actual = _runtime_kind(selection.frame, entries)
     if actual != expected:
         raise CvRuntimeTraceError(
             f"current trace belongs to {actual}, not requested {expected} runtime"
@@ -71,7 +63,7 @@ def build_cv_runtime_trace_snapshot(
         "runtime_kind": actual,
         "stage_count": len(stages),
     }
-    pipeline_frame = getattr(panel, "_pipeline_frame", None)
+    pipeline_frame = selection.frame
     metrics = getattr(pipeline_frame, "metrics", None)
     if isinstance(metrics, Mapping):
         source_identity = metrics.get("pipeline_source_identity")
@@ -108,8 +100,7 @@ def build_cv_runtime_trace_snapshot(
     )
 
 
-def _runtime_kind(panel: object, entries: Sequence[Mapping[str, Any]]) -> str:
-    frame = getattr(panel, "_pipeline_frame", None)
+def _runtime_kind(frame: object, entries: Sequence[Mapping[str, Any]]) -> str:
     metrics = getattr(frame, "metrics", None)
     runtime = str(metrics.get("runtime") or "").strip() if isinstance(
         metrics,

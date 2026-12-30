@@ -1,8 +1,11 @@
 from html import escape
 
 from PySide6.QtCore import QObject, QEvent, QRect, QTimer
-from PySide6.QtWidgets import QToolTip, QApplication
-from PySide6.QtGui import QFont
+from PySide6.QtWidgets import QApplication, QToolTip, QWidget
+from PySide6.QtGui import QFont, QHelpEvent
+from shiboken6 import isValid
+
+from ui_common.widget_events import watch_widget_events
 
 from .settings_access import (
     TooltipSettings,
@@ -89,15 +92,17 @@ def prepare_tooltip_html(
 
 
 class TooltipManager(QObject):
-    def __init__(self, settings_manager):
-        super().__init__()
+    def __init__(self, settings_manager, parent=None):
+        super().__init__(parent)
         self._sm = settings_manager
         settings = TooltipSettings.load(settings_manager, context="TooltipManager")
         self.enabled = settings.enabled
         self.delay_ms = settings.delay_ms
         self.max_width_px = settings.max_width_px
         self.spoiler_enabled = settings.spoiler_enabled
-        self._timer = None
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self._show_pending)
         self._target = None
         self._pos = None
         self._text = ""
@@ -118,7 +123,21 @@ class TooltipManager(QObject):
     def install(self):
         app = QApplication.instance()
         if app:
-            app.installEventFilter(self)
+            watch_widget_events(
+                app, self, QEvent.Type.ToolTip, QEvent.Type.Leave, QEvent.Type.MouseButtonPress,
+            )
+
+    def _cancel_pending(self):
+        self._timer.stop()
+        self._target = None
+        self._pos = None
+        self._text = ""
+
+    def _show_pending(self):
+        target, pos, text = self._target, self._pos, self._text
+        self._cancel_pending()
+        if self.enabled and target is not None and isValid(target) and target.isVisible():
+            self._show_tooltip(pos, text, target)
 
     def _show_tooltip(self, pos, text: str, target) -> None:
         QToolTip.showText(
@@ -137,11 +156,9 @@ class TooltipManager(QObject):
             context="TooltipManager.set_enabled",
         )
         if not self.enabled:
-            try:
-                if QToolTip.isVisible():
-                    QToolTip.hideText()
-            except Exception:
-                pass
+            self._cancel_pending()
+            if QToolTip.isVisible():
+                QToolTip.hideText()
 
     def set_delay_ms(self, ms: int):
         self.delay_ms = normalize_tooltip_delay_ms(
@@ -180,52 +197,21 @@ class TooltipManager(QObject):
     def eventFilter(self, obj, event):
         if not isinstance(obj, QObject) or not isinstance(event, QEvent):
             return False
-        try:
-            if event and event.type() == QEvent.Type.ToolTip:
-                if not self.enabled:
-                    return True
-                try:
-                    raw = obj.toolTip()
-                except Exception:
-                    raw = ""
-                if not raw:
-                    return True
-                wrapped = prepare_tooltip_html(
+        if isinstance(obj, QWidget) and isinstance(event, QHelpEvent) and event.type() == QEvent.Type.ToolTip:
+            self._cancel_pending()
+            raw = obj.toolTip()
+            if self.enabled and raw:
+                self._target = obj
+                self._pos = event.globalPos()
+                self._text = prepare_tooltip_html(
                     raw,
                     width=int(self.max_width_px),
                     details_enabled=bool(self.spoiler_enabled),
                 )
-                try:
-                    if self._timer and self._timer.isActive():
-                        self._timer.stop()
-                    self._target = obj
-                    self._pos = event.globalPos()
-                    self._text = wrapped
-                    self._timer = QTimer(self)
-                    self._timer.setSingleShot(True)
-                    self._timer.setInterval(int(self.delay_ms))
-                    self._timer.timeout.connect(
-                        lambda: self._show_tooltip(
-                            self._pos,
-                            self._text,
-                            self._target,
-                        )
-                    )
-                    self._timer.start()
-                except Exception:
-                    self._show_tooltip(event.globalPos(), wrapped, obj)
-                return True
-            elif event and event.type() in (
-                QEvent.Type.Leave,
-                QEvent.Type.MouseButtonPress,
-            ):
-                try:
-                    if self._timer and self._timer.isActive():
-                        self._timer.stop()
-                    if QToolTip.isVisible():
-                        QToolTip.hideText()
-                except Exception:
-                    pass
-        except Exception:
-            pass
+                self._timer.start(int(self.delay_ms))
+            return True
+        if event.type() in (QEvent.Type.Leave, QEvent.Type.MouseButtonPress):
+            self._cancel_pending()
+            if QToolTip.isVisible():
+                QToolTip.hideText()
         return False

@@ -82,7 +82,6 @@ class ActionCvInputBuilder:
     overwrite: bool = False
     image_format: str = "PNG"
     allow_legacy_input: bool = False
-    compat_diagnostics: tuple[ActionCvDiagnostic, ...] = ()
 
     def build(self, *, write_artifacts: bool = False) -> ActionCvInputBuildResult:
         session_dir = Path(self.session_dir)
@@ -106,10 +105,7 @@ class ActionCvInputBuilder:
 
         bundles: list[ActionBundle] = []
         records: list[FrameMaterializationRecord] = []
-        diagnostics: list[ActionCvDiagnostic] = [
-            *tuple(self.compat_diagnostics or ()),
-            *tuple(read_result.diagnostics),
-        ]
+        diagnostics = list(read_result.diagnostics)
         for bundle in read_result.bundles:
             materialized = materializer.materialize_bundle(bundle)
             bundles.append(materialized.bundle)

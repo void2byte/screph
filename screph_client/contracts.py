@@ -15,11 +15,15 @@ import re
 OCR_SCHEMA = "screph.ocr-lan.v1"
 # Markup, explicit CV and text recipes: ``/project``, ``/evaluate``, ``/explicit``,
 # ``/match`` and ``/text``.
-RECOGNITION_SCHEMA = "screph.recognition-lan.v1"
+RECOGNITION_SCHEMA = "screph.recognition-lan.v3"
+FRAME_MODES = ("fast", "verified")
+DEFAULT_FRAME_MODE = "fast"
 DEFAULT_PORT = 47631
 MIN_PORT, MAX_PORT = 1024, 65535
 # One request body: pixels of every array it carries plus its JSON head.
 MAX_PIXELS = 64_000_000
+# Spatial pixels in one saved-binding frame, independent of channel count.
+MAX_FRAME_PIXELS = 16_777_216
 MAX_REPLY = 16_000_000
 # The two PCs keep their own clocks; the stamp only bounds replay of a capture.
 MAX_CLOCK_SKEW_S = 300.0
@@ -32,6 +36,28 @@ MIN_TIMEOUT_S, MAX_TIMEOUT_S = 1.0, 300.0
 # Preparing a project validates its whole document once; it has its own bound.
 MAX_PREPARE_TIMEOUT_S = 900.0
 MAX_PREPARED_SUBJECTS = 256
+
+
+def valid_sha256(value) -> bool:
+    return type(value) is str and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+
+def valid_frame_id(value) -> bool:
+    """An opaque service generation and a positive, service-assigned ordinal."""
+    return type(value) is str and re.fullmatch(r"[0-9a-f]{32}\.[1-9][0-9]{0,19}", value) is not None
+
+
+def observation_frame_id(frame_id: str, crop) -> str:
+    """A cropped observation names both the server allocation and the exact view."""
+    return frame_id if crop is None else frame_id + "/" + ",".join(map(str, crop))
+
+
+def valid_frame_shape(shape) -> bool:
+    """Gray or BGR geometry shared by local CV, pixel uploads and frame references."""
+    return (type(shape) in (list, tuple) and len(shape) in (2, 3)
+            and all(type(n) is int and n > 0 for n in shape)
+            and (len(shape) == 2 or shape[2] == 3)
+            and shape[0] * shape[1] <= MAX_FRAME_PIXELS)
 
 
 class RecognitionError(RuntimeError):
@@ -76,7 +102,12 @@ def sign(key: bytes, path: str, stamp: str, shape: str,
         digest.update(payload)
     else:
         digest = hashlib.sha256(body)
-    message = "\n".join((path, stamp, shape, digest.hexdigest())).encode()
+    return sign_digest(key, path, stamp, shape, digest.hexdigest())
+
+
+def sign_digest(key: bytes, path: str, stamp: str, shape: str, local_digest: str) -> str:
+    """Sign the locally computed body digest, never an assertion from the peer."""
+    message = "\n".join((path, stamp, shape, local_digest)).encode()
     return hmac.new(key, message, hashlib.sha256).hexdigest()
 
 

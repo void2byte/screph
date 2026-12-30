@@ -76,3 +76,37 @@ def test_batch_conflicting_edit_preserves_all_other_roles(selection_service, mon
     reloaded = LLMProfileService(SettingsManager(manager.settings_path))
     assert reloaded.get_role_selection("agent") == before_agent
     assert reloaded.get_role_model_id("cv") == "provider/concurrent"
+
+
+def test_single_assignment_and_profile_deletion_survive_failed_write(selection_service, monkeypatch):
+    service = selection_service
+    manager = service.settings_manager
+    service.set_role_selection("agent", "shared", "previous")
+    before = manager.get_all_settings()
+    deleted = []
+    monkeypatch.setattr(service, "_delete_secret", deleted.append)
+
+    def fail_save(_payload):
+        raise OSError("simulated unavailable settings storage")
+
+    monkeypatch.setattr(manager._settings_service.store.store, "save", fail_save)
+    with pytest.raises(RuntimeError):
+        service.set_role_selection("agent", "", "")
+    with pytest.raises(RuntimeError):
+        service.delete_profile("shared")
+    assert manager.get_all_settings() == before == _disk(manager)
+    assert deleted == []
+
+
+def test_profile_deletion_resets_only_its_roles_after_reload(selection_service, monkeypatch):
+    service = selection_service
+    manager = service.settings_manager
+    service.set_roles_selection(("agent", "model_training"), "shared", "pinned")
+    deleted = []
+    monkeypatch.setattr(service, "_delete_secret", deleted.append)
+    service.delete_profile("shared")
+    reloaded = LLMProfileService(SettingsManager(manager.settings_path))
+    assert not reloaded.list_profiles()
+    for role in ("agent", "model_training"):
+        assert reloaded.get_role_model_choice(role) == ("", "")
+    assert deleted == ["LLM_PROFILE_SHARED_API_KEY"]

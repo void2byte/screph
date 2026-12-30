@@ -19,7 +19,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from screph_version import __version__ as SCREPH_VERSION
+from utils.screph_version import __version__ as SCREPH_VERSION
 from utils.runtime_detection import is_packaged_runtime
 from ide_interaction.codegen.agent_runtime import (
     CODEGEN_LAUNCH_ID_ENV_NAME,

@@ -24,7 +24,8 @@ def test_prepare_agent_waits_for_prior_turn_and_uses_an_empty_new_session(monkey
                 backend=SimpleNamespace(findData=lambda value: 0,
                                         setCurrentIndex=lambda value: None,
                                         activated=SimpleNamespace(emit=lambda value: None)),
-            ), history_panel=SimpleNamespace(new_button=SimpleNamespace(click=self.new_conversation)))
+            ))
+            self.conversations = SimpleNamespace(new=self.new_conversation)
 
         def is_chat_busy(self):
             return self.busy

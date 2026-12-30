@@ -91,7 +91,6 @@ class FileContentProjectCommand(ProjectCommand):
             CommandMetadata(
                 label=label,
                 project_generation=generation,
-                origin="user",
                 estimated_bytes=len(before_payload) + len(after_payload),
             )
         )
@@ -173,7 +172,6 @@ class FileSetProjectCommand(ProjectCommand):
             CommandMetadata(
                 label=label,
                 project_generation=generation,
-                origin="user",
                 estimated_bytes=estimated,
             )
         )

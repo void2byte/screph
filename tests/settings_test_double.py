@@ -5,6 +5,18 @@ from __future__ import annotations
 from typing import Any
 
 
+class SettingsPatchTestDouble:
+    """Apply a checked batch to in-memory settings with infallible writes."""
+
+    def apply_settings_patch(self, patch, expected_values):
+        if any(
+            self.get_setting(key, "") != value
+            for key, value in expected_values.items()
+        ):
+            return False
+        return all(self.set_setting(key, value) is not False for key, value in patch.items())
+
+
 class MutableSettingsTestDouble:
     """Supply the mandatory write half of the injected settings contract."""
 

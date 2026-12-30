@@ -10,8 +10,8 @@ from PySide6.QtWidgets import QScrollArea, QVBoxLayout, QWidget
 from PySide6.QtTest import QTest
 
 from mode_plugins.api import ImageSnapshot
-from welding.plugin import install, plugin
-from welding.widgets import WeldingWorkspace
+from mode_plugins.welding.plugin import install, plugin
+from mode_plugins.welding.widgets import WeldingWorkspace
 
 
 @pytest.fixture
@@ -136,7 +136,7 @@ def test_invalid_endpoint_never_remains_accepted_after_refresh(qt_application, q
 
 
 def test_worker_source_change_and_shutdown_do_not_publish(qt_application, qtbot, monkeypatch):
-    import welding.widgets as module
+    import mode_plugins.welding.widgets as module
     from runtime.qt_jobs import JobStatus
     entered = threading.Event()
     release = threading.Event()

@@ -1,5 +1,6 @@
 """Physical calls shared by the host and the window owner. No application steps or OS imports."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from math import isfinite
 import re
@@ -7,7 +8,7 @@ import re
 from runtime.host_capture.protocol import number
 
 from .drag import DRAG, check_area, project_area
-from .protocol import require
+from .protocol import Refused, require
 
 CLICK, ESCAPE, FOCUS = "gui.click", "gui.escape", "window.focus"
 RIGHT_CLICK, CTRL_CLICK, DOUBLE_CLICK = "gui.right_click", "gui.ctrl_click", "gui.double_click"
@@ -84,6 +85,36 @@ def _option(value):
     return type(value) in (int, float) and isfinite(value) and value >= 0
 
 
+def check_avoid(avoid, binding):
+    """Keep the original shapes. Bound scanline work before expanding a wire specification."""
+    if avoid is None:
+        return ()
+    from screph_input.input_devices.mouse_operations import parse_avoid_areas
+
+    try:
+        for spec in avoid if isinstance(avoid, Sequence) else (avoid,):
+            if not isinstance(spec, dict):
+                continue
+            if spec.get("shape") == "circle":
+                require(2 * spec["radius"] + 1 <= min(binding.width, binding.height),
+                        "execution.outside_source")
+            elif spec.get("shape") == "polygon":
+                for ring in (spec["points"], *spec.get("holes", ())):
+                    for x, y in ring:
+                        require(0 <= x <= binding.width and 0 <= y <= binding.height, "execution.outside_source")
+        areas = parse_avoid_areas(avoid)
+    except (KeyError, TypeError, ValueError, OverflowError):
+        raise Refused("execution.invalid_area") from None
+    for area in areas:
+        check_area(list(area.bounds), binding)
+    return areas
+
+
+def avoid_fields(areas):
+    """Transport only canonical frame coordinates, never a raster or device positions."""
+    return {"avoid": [area.to_spec() for area in areas]} if areas else {}
+
+
 def _library(fields, binding):
     """Translate one library call into a physical action. Areas are in frame pixels."""
     require(type(fields) is dict and set(fields) == {"method", "args", "kwargs"}
@@ -106,8 +137,8 @@ def _library(fields, binding):
         require(action is not None, "window.invalid_click")
         fields = {"area": args[0], **({"move": kwargs["move"]} if "move" in kwargs else {})}
     elif method == "move_to_area":
-        require(len(args) == 1 and not kwargs, "window.invalid_click")
-        action, fields = MOVE, {"area": args[0]}
+        require(len(args) == 1 and set(kwargs) <= {"avoid"}, "window.invalid_click")
+        action, fields = MOVE, {"area": args[0], **kwargs}
     elif method == "drag_from_to":
         require(len(args) == 2 and set(kwargs) == {"duration"} and _option(kwargs["duration"]),
                 "execution.invalid_drag")
@@ -151,6 +182,7 @@ class WindowAction:
     # straightened_motion() arguments and library pacing options, as sorted (name, value) pairs.
     motion: tuple = ()
     options: tuple = ()
+    avoid: tuple = ()
 
     @classmethod
     def parse(cls, action, fields, binding):
@@ -171,6 +203,10 @@ class WindowAction:
             rects = tuple(check_area(fields[name], binding) for name in ("start", "end"))
             return cls(action, rects, duration_ms=fields["duration_ms"])
         if action in POINTER:
+            if action == MOVE:
+                require(set(fields) in ({"area"}, {"area", "avoid"}), "window.invalid_click")
+                rect = check_area(fields["area"], binding)
+                return cls(action, (rect,), avoid=check_avoid(fields.get("avoid"), binding))
             if action == SCROLL:
                 require(set(fields) == {"area", "ticks"}, "window.invalid_scroll")
                 check_ticks(fields["ticks"])

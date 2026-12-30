@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 from shiboken6 import isValid
 
 from settings_modules.settings_manager import SettingsManager
-from translation_manager import TranslationManager
+from i18n.translation_manager import TranslationManager
 
 
 _APP = QApplication.instance() or QApplication([])

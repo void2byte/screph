@@ -82,7 +82,8 @@ class TrackerMilProcessor:
     def process(self, packet: DecodedFramePacket) -> TemporalObservation:
         if self._tracker is None or self._seed_bbox is None or packet.image is None:
             raise RuntimeError("MIL tracker requires an open image packet.")
-        if not self._initialized:
+        keyframe = not self._initialized
+        if keyframe:
             _validate_seed_image_bounds(self._seed_bbox, packet.image)
             initialized = self._tracker.init(packet.image, self._seed_bbox)
             if initialized is False:
@@ -103,8 +104,9 @@ class TrackerMilProcessor:
                 "track_id": self._track_id,
                 "bbox": normalized,
                 "state": "tracked" if ok else "lost",
-                "confidence": 1.0 if ok else 0.0,
-                "keyframe": packet.sequence_number == 0,
+                # OpenCV returns a status, not a model score. A seed is not an update.
+                **({} if keyframe else {"update_ok": bool(ok)}),
+                "keyframe": keyframe,
             },
             empty=not ok,
         )

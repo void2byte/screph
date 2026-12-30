@@ -37,6 +37,7 @@ CV_PREVIEW_TRANSACTION_ACTIONS = {
     "cv.apply_result_regions",
     "cv.assign_current_workflow",
     "cv.restore_bound_workflow",
+    "cv.set_bound_template_threshold",
     "cv.set_input_scope",
     "cv.save_snippet",
     "cv.export_repro_bundle",

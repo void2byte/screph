@@ -119,6 +119,24 @@ def _windows_ui_automation_mode_blocked_result() -> CodeToolDispatchResult:
     )
 
 
+def _unavailable_code_tool_result(mode: str | None) -> CodeToolDispatchResult:
+    if mode in ("", "none"):
+        return CodeToolDispatchResult(
+            status="skipped",
+            code="mode_disabled",
+            message=QCoreApplication.translate(
+                "CodeToolService", "Инструмент кода не выбран.",
+            ),
+        )
+    return CodeToolDispatchResult(
+        status="failed",
+        code="backend_unavailable",
+        message=QCoreApplication.translate(
+            "CodeToolService", "Инструмент кода недоступен.",
+        ),
+    )
+
+
 def create_backend(mode: str, *, settings_manager=None):
     from ide_interaction.code_interaction import create_backend as _create_backend
 
@@ -156,43 +174,53 @@ def _clear_cached_profile_backend(handler) -> None:
     setattr(handler, "_save_profile_code_tool_backend_mode", "")
 
 
-def _get_handler_save_profile(handler):
-    getter = getattr(handler, "get_save_profile", None)
-    if callable(getter):
-        try:
-            return getter()
-        except Exception:
-            logger.exception("Failed to get the save profile from the handler")
-    return None
+@dataclass(frozen=True)
+class _CodeToolSelection:
+    """One dispatch must use the same editor and launch policy throughout."""
+
+    mode: str | None
+    use_profile: bool
+    open_after_save: bool
+    auto_generate: bool
 
 
-def _is_code_tool_open_after_save_enabled(handler) -> bool:
-    profile = _get_handler_save_profile(handler)
-    if profile is not None:
-        return bool(normalize_save_profile(profile).open_code_tool_after_save)
-    return bool(getattr(handler, "code_tool_autostart_enabled", False))
-
-
-def _get_configured_code_tool_mode(handler) -> str:
-    profile = _get_handler_save_profile(handler)
-    if profile is not None:
-        return str(normalize_save_profile(profile).code_tool_mode or "").strip().lower()
-    settings_manager = getattr(
-        getattr(handler, "main_window_ref", None),
-        "settings_manager",
-        None,
-    )
-    return load_code_mode(settings_manager, context="CodeToolService")
-
-
-def _resolve_backend(handler):
-    profile = _get_handler_save_profile(handler)
-    mode = _get_configured_code_tool_mode(handler)
-    if not mode or mode == "none":
+def _select_code_tool(handler) -> _CodeToolSelection:
+    try:
+        read_profile = getattr(handler, "get_save_profile", None)
+        profile = read_profile() if callable(read_profile) else None
         if profile is not None:
+            current = normalize_save_profile(profile)
+            return _CodeToolSelection(
+                mode=current.code_tool_mode.strip().lower(),
+                use_profile=True,
+                open_after_save=current.open_code_tool_after_save,
+                auto_generate=current.auto_start_code_agent,
+            )
+        settings = getattr(getattr(handler, "main_window_ref", None), "settings_manager", None)
+        return _CodeToolSelection(
+            mode=load_code_mode(settings, context="CodeToolService", raise_on_error=True),
+            use_profile=False,
+            open_after_save=bool(getattr(handler, "code_tool_autostart_enabled", False)),
+            auto_generate=normalize_save_profile(None).auto_start_code_agent,
+        )
+    except Exception:
+        logger.exception("Cannot determine the configured code tool")
+        return _CodeToolSelection(mode=None, use_profile=False, open_after_save=False, auto_generate=False)
+
+
+def _get_configured_code_tool_mode(handler) -> str | None:
+    return _select_code_tool(handler).mode
+
+
+def _resolve_backend(handler, *, selection: _CodeToolSelection | None = None):
+    if selection is None:
+        selection = _select_code_tool(handler)
+    mode = selection.mode
+    if not mode or mode == "none":
+        if selection.use_profile:
             _clear_cached_profile_backend(handler)
         return None
-    if profile is not None:
+    if selection.use_profile:
         cached_backend = _get_cached_profile_backend(handler, mode)
         if cached_backend is not None:
             return cached_backend
@@ -202,24 +230,12 @@ def _resolve_backend(handler):
     except Exception:
         logger.exception("Failed to create the code tool backend: %s", mode)
         backend = None
-    if profile is not None:
+    if selection.use_profile:
         if backend is not None:
             _set_cached_profile_backend(handler, mode, backend)
         else:
             _clear_cached_profile_backend(handler)
-    if backend is not None:
-        return backend
-    # Preserve the manager fallback for callers that do not have a save
-    # profile (older action handlers still rely on the manager-owned backend).
-    if profile is None:
-        manager = getattr(handler, "_code_interaction_manager", None)
-        getter = getattr(manager, "get_backend", None)
-        if callable(getter):
-            try:
-                return getter()
-            except Exception:
-                logger.exception("Failed to get the backend from CodeInteractionManager")
-    return None
+    return backend
 
 
 def _bind_selector_navigation_session(
@@ -1387,13 +1403,6 @@ def _schedule_codex_generation(
     return getattr(handler, "_last_code_tool_dispatch_result")
 
 
-def get_code_tool_name(handler) -> str:
-    backend = _resolve_backend(handler)
-    if backend and backend.display_name:
-        return backend.display_name
-    return get_code_tool_display_name(_get_configured_code_tool_mode(handler))
-
-
 def resolve_project_guide_path(
     project_dir: str, preferred_path: Optional[str] = None
 ) -> Optional[str]:
@@ -1421,8 +1430,9 @@ def send_code_context(
     coding_scope=None,
     project_file_policy: dict | None = None,
 ) -> CodeToolDispatchResult:
+    selection = _select_code_tool(handler)
     if auto_generate is None:
-        auto_generate = normalize_save_profile(_get_handler_save_profile(handler)).auto_start_code_agent
+        auto_generate = selection.auto_generate
     if type(auto_generate) is not bool:
         raise ValueError("auto_generate must be a host-selected boolean")
     delivery_resources = tuple(delivery_resources)
@@ -1434,13 +1444,13 @@ def send_code_context(
         result = _windows_ui_automation_mode_blocked_result()
         _publish_dispatch_result(handler, result)
         return result
-    configured_mode = _get_configured_code_tool_mode(handler)
+    configured_mode = selection.mode
     setattr(
         handler,
         "_active_code_tool_display_name",
         get_code_tool_display_name(configured_mode),
     )
-    if not explicit_request and not _is_code_tool_open_after_save_enabled(handler):
+    if configured_mode is not None and not explicit_request and not selection.open_after_save:
         logger.info("Code tool context not sent: autostart is off")
         result = CodeToolDispatchResult(
             status="skipped",
@@ -1453,29 +1463,9 @@ def send_code_context(
         _publish_dispatch_result(handler, result)
         return result
 
-    backend = _resolve_backend(handler)
+    backend = _resolve_backend(handler, selection=selection) if configured_mode is not None else None
     if backend is None:
-        if configured_mode and configured_mode != "none":
-            logger.warning(
-                "Code tool context not sent: backend unavailable (%s)",
-                configured_mode,
-            )
-            result = CodeToolDispatchResult(
-                status="failed",
-                code="backend_unavailable",
-                message=QCoreApplication.translate(
-                    "CodeToolService", "Инструмент кода недоступен.",
-                ),
-            )
-        else:
-            logger.info("Code tool context not sent: there is no active mode")
-            result = CodeToolDispatchResult(
-                status="skipped",
-                code="mode_disabled",
-                message=QCoreApplication.translate(
-                    "CodeToolService", "Инструмент кода не выбран.",
-                ),
-            )
+        result = _unavailable_code_tool_result(configured_mode)
         _publish_dispatch_result(handler, result)
         return result
     backend_display_name = str(

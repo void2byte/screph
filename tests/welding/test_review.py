@@ -5,9 +5,9 @@ import numpy as np
 import pytest
 
 from mode_plugins.api import ImageSnapshot
-from welding.extraction import extract
-from welding.model import Parameters, Source, from_dict
-from welding.persistence import load, save
+from mode_plugins.welding.extraction import extract
+from mode_plugins.welding.model import Parameters, Source, from_dict
+from mode_plugins.welding.persistence import load, save
 
 
 def snapshot(*, horizontal=False, multiple=False):
@@ -114,7 +114,7 @@ def test_roundtrip_and_invalid_json_preserve_no_execution_contract(tmp_path):
 
 
 def test_failed_atomic_publish_preserves_old_document(tmp_path, monkeypatch):
-    from welding import persistence
+    from mode_plugins.welding import persistence
     path = tmp_path / "review.json"
     result = review_for(snapshot())
     save(path, result)

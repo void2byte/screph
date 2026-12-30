@@ -9,6 +9,7 @@ from ai_agent.contracts import ActionRequest, ActionRiskLevel, ActionStatus
 from ai_agent.chat.task_state import AgentTaskState
 from ai_agent.external.client import ScrephClient
 from ai_agent.external.session import ExternalAgentSession
+from screen_selector.selector.application.change_author import AuthorKind, ChangeAuthor, changing_as
 from screen_selector.selector.application.element_commands import ElementCommandError
 from screen_selector.selector.application.undo.project_command import TransitionDirection
 from screen_selector.selector.application.undo.project_undo_service import (
@@ -71,6 +72,15 @@ def test_finite_history_catalog_keeps_mutations_reviewed():
                 Draft202012Validator(spec.input_schema).validate({"entry_id": "invented"})
 
 
+def test_an_agent_reads_who_has_made_each_step(commands, geometry, navigation):
+    _move(commands, geometry)
+    with changing_as(ChangeAuthor(AuthorKind.AGENT, "Claude Code")):
+        _move(commands, geometry)
+    entries = _inspect(commands, navigation)["entries"]
+    said = {entry["index"]: entry.get("authors") for entry in entries}
+    assert [said[index] for index in sorted(said)] == [None, ["person"], ["agent: Claude Code"]]
+
+
 def test_exact_reviewed_undo_redo_preserves_one_stack(commands, geometry, navigation):
     before = commands.canvas.elements_cache["2"].geometry_v1.bounds
     _move(commands, geometry)
@@ -90,7 +100,7 @@ def test_exact_reviewed_undo_redo_preserves_one_stack(commands, geometry, naviga
     assert commands.history.stack.count() == 1 and commands.history.stack.index() == 1
 
 
-@pytest.mark.parametrize("change", ["command", "undo_redo", "markup", "source", "project",
+@pytest.mark.parametrize("change", ["command", "undo_redo", "markup", "project",
                                     "generation", "service", "missing", "quarantine"])
 def test_changed_project_history_cannot_undo_foreign_step(commands, geometry, navigation, change):
     _move(commands, geometry)
@@ -102,8 +112,6 @@ def test_changed_project_history_cannot_undo_foreign_step(commands, geometry, na
         assert commands.history.undo().ok and commands.history.redo().ok
     elif change == "markup":
         commands.canvas.elements_cache["2"].name = "Manual mutation"
-    elif change == "source":
-        commands.canvas._source_revision += 1
     elif change == "project":
         commands.canvas.data_manager.current_project_id = "project-B"
     elif change == "generation":
@@ -183,7 +191,7 @@ def test_owner_rechecks_context_after_command_preparation(commands, geometry, na
 
     def changed_context(*args, **kwargs):
         prepare(*args, **kwargs)
-        commands.canvas._source_revision += 1
+        commands.canvas.elements_cache["3"].name = "Manual mutation"
 
     monkeypatch.setattr(command, "prepare_transition", changed_context)
     before = commands.canvas.elements_cache["2"].geometry_v1.bounds

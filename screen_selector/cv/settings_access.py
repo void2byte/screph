@@ -111,7 +111,6 @@ def _read_bool(
             )
         ),
         report_missing_backend=False,
-        retry_without_expected_type_on_type_error=True,
     )
     return _coerce_bool(value, default=default, key=key, context=context)
 
@@ -258,14 +257,7 @@ def cv_app_mode_for_settings_manager(
             )
         return None
     try:
-        try:
-            value = settings_manager.get_setting(
-                CV_APP_MODE_KEY,
-                default,
-                expected_type=str,
-            )
-        except TypeError:
-            value = settings_manager.get_setting(CV_APP_MODE_KEY, default)
+        value = settings_manager.get_setting(CV_APP_MODE_KEY, default, expected_type=str)
     except Exception as exc:
         BOUNDARY.report_once(
             key=CV_APP_MODE_KEY,

@@ -12,10 +12,6 @@ from .core.schema import Choice, ParamDef
 from .core.types import CVDataKind, CVInputPort, CVOutputPort, CVResult, CVResultStatus
 
 
-def _tr(text):
-    return QCoreApplication.translate("DetectionFilterStep", text)
-
-
 class DetectionFilterStep(TypedCVMethod):
     name = "Filter-Detections"
     @property
@@ -31,24 +27,24 @@ class DetectionFilterStep(TypedCVMethod):
 
     def get_params_schema(self, panel):
         return (
-            ParamDef("labels", _tr("Классы"), "str", "",
-                     help=_tr("Точные имена через запятую; регистр учитывается. Пустое поле — все классы.")),
-            ParamDef("min_score", _tr("Минимальная уверенность"), "float", 0.0, 0.0, 1.0, 0.01,
-                     decimals=3, special_value_text=_tr("Не проверять"),
-                     help=_tr("Оценка от 0 до 1. Для ненулевого порога каждый входной объект должен иметь score.")),
-            ParamDef("min_area", _tr("Минимальная площадь рамки"), "float", 0.0, 0.0, 1e12, 1.0,
-                     decimals=2, suffix=_tr(" пикс.²")),
-            ParamDef("max_area", _tr("Максимальная площадь рамки"), "float", 0.0, 0.0, 1e12, 1.0,
-                     decimals=2, suffix=_tr(" пикс.²"), special_value_text=_tr("Без ограничения"),
-                     help=_tr("Площадь прямоугольной рамки во входных координатах; это не площадь маски объекта.")),
-            ParamDef("sort_by", _tr("Порядок объектов"), "choice", "input", choices=(
-                Choice("input", _tr("Как на входе")), Choice("score", _tr("Сначала уверенные")),
-                Choice("area", _tr("Сначала крупные")), Choice("left_to_right", _tr("Слева направо")),
-                Choice("top_to_bottom", _tr("Сверху вниз"))),
-                help=_tr("При равных значениях сохраняется исходный порядок.")),
-            ParamDef("max_objects", _tr("Максимум объектов"), "int", 0, 0, MAX_DETECTIONS, 1,
-                     special_value_text=_tr("Все подходящие"),
-                     help=_tr("Ограничение применяется после фильтрации и сортировки.")),
+            ParamDef("labels", QCoreApplication.translate("DetectionFilterStep", "Классы"), "str", "",
+                     help=QCoreApplication.translate("DetectionFilterStep", "Точные имена через запятую; регистр учитывается. Пустое поле — все классы.")),
+            ParamDef("min_score", QCoreApplication.translate("DetectionFilterStep", "Минимальная уверенность"), "float", 0.0, 0.0, 1.0, 0.01,
+                     decimals=3, special_value_text=QCoreApplication.translate("DetectionFilterStep", "Не проверять"),
+                     help=QCoreApplication.translate("DetectionFilterStep", "Оценка от 0 до 1. Для ненулевого порога каждый входной объект должен иметь score.")),
+            ParamDef("min_area", QCoreApplication.translate("DetectionFilterStep", "Минимальная площадь рамки"), "float", 0.0, 0.0, 1e12, 1.0,
+                     decimals=2, suffix=QCoreApplication.translate("DetectionFilterStep", " пикс.²")),
+            ParamDef("max_area", QCoreApplication.translate("DetectionFilterStep", "Максимальная площадь рамки"), "float", 0.0, 0.0, 1e12, 1.0,
+                     decimals=2, suffix=QCoreApplication.translate("DetectionFilterStep", " пикс.²"), special_value_text=QCoreApplication.translate("DetectionFilterStep", "Без ограничения"),
+                     help=QCoreApplication.translate("DetectionFilterStep", "Площадь прямоугольной рамки во входных координатах; это не площадь маски объекта.")),
+            ParamDef("sort_by", QCoreApplication.translate("DetectionFilterStep", "Порядок объектов"), "choice", "input", choices=(
+                Choice("input", QCoreApplication.translate("DetectionFilterStep", "Как на входе")), Choice("score", QCoreApplication.translate("DetectionFilterStep", "Сначала уверенные")),
+                Choice("area", QCoreApplication.translate("DetectionFilterStep", "Сначала крупные")), Choice("left_to_right", QCoreApplication.translate("DetectionFilterStep", "Слева направо")),
+                Choice("top_to_bottom", QCoreApplication.translate("DetectionFilterStep", "Сверху вниз"))),
+                help=QCoreApplication.translate("DetectionFilterStep", "При равных значениях сохраняется исходный порядок.")),
+            ParamDef("max_objects", QCoreApplication.translate("DetectionFilterStep", "Максимум объектов"), "int", 0, 0, MAX_DETECTIONS, 1,
+                     special_value_text=QCoreApplication.translate("DetectionFilterStep", "Все подходящие"),
+                     help=QCoreApplication.translate("DetectionFilterStep", "Ограничение применяется после фильтрации и сортировки.")),
         )
 
     def get_default_params(self, panel):
@@ -62,7 +58,7 @@ class DetectionFilterStep(TypedCVMethod):
             result = filter_detections(detections, params)
         except ValueError as exc:
             return CVResult.failure(
-                _tr("Не удалось отфильтровать объекты: {}").format(str(exc)),
+                QCoreApplication.translate("DetectionFilterStep", "Не удалось отфильтровать объекты: {}").format(str(exc)),
                 status=CVResultStatus.USER_CONFIG_ERROR, code="invalid_detection_filter",
                 source=self.step_type,
             )

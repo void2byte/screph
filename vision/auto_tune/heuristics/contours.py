@@ -13,7 +13,7 @@ class ContoursHeuristic(BaseHeuristic):
     """Heuristic for contour extraction."""
 
     algorithm = "Contours"
-    description = "Автоподбор фильтров контуров"
+    description = "Tune contour filters"
 
     def analyze(self, image: np.ndarray, analysis: ImageAnalysis) -> HeuristicResult:
         h, w = image.shape[:2]

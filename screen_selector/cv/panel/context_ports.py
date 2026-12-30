@@ -11,6 +11,8 @@ from typing import Any, Callable, Mapping, Protocol
 
 import numpy as np
 
+from screen_selector.cv.authoring_json import encode_authoring_json
+
 from screen_selector.cv.result_store.execution_recipe import (
     CVExecutionLineage,
     CVExecutionRecipeGraph,
@@ -22,7 +24,6 @@ from screen_selector.cv.result_store.execution_recipe import (
 CV_PANEL_COMPILED_ARTIFACT_SCHEMA_VERSION = (
     "screph.cv_panel_compiled_artifact.v1"
 )
-CV_PANEL_COMPILED_ARTIFACT_MAX_SPEC_BYTES = 512 * 1024
 
 
 def _plain_copy(value: Any) -> Any:
@@ -246,18 +247,9 @@ class CVPanelCompiledArtifact:
             raise ValueError("spec_json must contain valid JSON.") from exc
         if not isinstance(payload, Mapping):
             raise ValueError("Compiled artifact spec must be an object.")
-        canonical = json.dumps(
-            payload,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
-        if canonical != self.spec_json:
+        encoded = encode_authoring_json(payload, "Compiled artifact spec")
+        if encoded != self.spec_json.encode("utf-8"):
             raise ValueError("spec_json must use canonical JSON encoding.")
-        encoded = canonical.encode("utf-8")
-        if len(encoded) > CV_PANEL_COMPILED_ARTIFACT_MAX_SPEC_BYTES:
-            raise ValueError("Compiled artifact spec exceeds its byte budget.")
         if hashlib.sha256(encoded).hexdigest() != self.artifact_digest:
             raise ValueError("Compiled artifact payload digest mismatch.")
         revision = payload.get("revision")

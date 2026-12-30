@@ -1,7 +1,6 @@
-"""Owners around the project map: the agent's mark, the robot beside the pointer, the history position."""
+"""Owners around the project map: the agent's mark, the docked character, the history position."""
 
 from dataclasses import replace
-from types import SimpleNamespace
 
 from PySide6.QtCore import QPoint, QPointF
 
@@ -47,38 +46,34 @@ def test_an_action_that_only_reads_leaves_no_agent_mark(monkeypatch):
     assert adapter.marked == [False, True] and activity.is_agent_acting()
 
 
-def test_companion_follows_the_pointer_to_the_bottom_edge_and_keeps_few_receipts(qtbot, monkeypatch, tmp_path):
-    """The feet stand below the robot's anchor.
-
-    A destination with the feet outside the pane is refused after the flight in progress
-    was cancelled, so the robot halted in mid-air while the pointer was near the bottom
-    edge. Every command also left a receipt in a list nobody trimmed.
-    """
+def test_companion_keeps_its_perch_and_only_recent_commands(qtbot, monkeypatch, tmp_path):
+    """Moving the mouse along the lower edge must leave the character available for a click."""
+    from PySide6.QtGui import QCursor
     from screen_selector.selector.ui.canvas import companion as module
 
+    monkeypatch.setattr(module, "monotonic", lambda: 100.)
     window = _window(qtbot, monkeypatch, tmp_path)
     try:
         window.resize(1200, 800)
         window.show()
         qtbot.waitExposed(window)
         companion = window.canvas_companion
-        pointer = {"at": QPoint()}
-        monkeypatch.setattr(module, "QCursor", SimpleNamespace(pos=lambda: pointer["at"]))
-        companion.button.click()
-        companion._timer.stop()  # the test takes the follow steps itself
+        companion.button.setChecked(True)
+        qtbot.waitUntil(lambda: companion.actor is not None)
+        companion._timer.stop()
         actor = companion.actor
         host = actor.parentWidget()
-        relocate, accepted = actor.relocate_to, []
-        monkeypatch.setattr(actor, "relocate_to",
-                            lambda *args, **kwargs: accepted.append(relocate(*args, **kwargs)))
-
+        start = actor.robot.pos()
+        pointer = QPoint()
+        monkeypatch.setattr(QCursor, "pos", lambda: pointer)
         for step in range(90):
-            x = 220 + (step % 2) * 420  # far enough apart for a new flight every time
-            pointer["at"] = host.mapToGlobal(QPoint(x, host.height() - 3))
+            pointer = host.mapToGlobal(QPoint(220 + (step % 2) * 420, host.height() - 3))
+            actor.command("idle", seconds=step + 1)
             companion._follow()
 
-        assert len(accepted) == 90 and all(accepted)
-        assert len(actor.records) <= module._RECEIPTS
+        assert actor.robot.pos() == start and not companion.flight.moving
+        assert companion.perch.rect().contains(companion.perch.mapFrom(host, start.toPoint()))
+        assert [row["seconds"] for row in actor.records] == list(range(91 - module._RECEIPTS, 91))
         companion.button.click()
     finally:
         window._closing_for_update = True

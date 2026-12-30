@@ -64,6 +64,7 @@ class Request:
     placed: frozenset = frozenset()   # keys the user has put where ``memory`` has them
     parts: bool = False          # clouds of a whole project: its separate parts stand in rows
     page: bool = False           # every frame is a node or lies in a deck: rows by time, whatever the strategy
+    uses: tuple[tuple[int, int], ...] = ()  # (user, method) pairs guide placement without joining parts
 
 
 def compress(steps: int) -> float:
@@ -88,6 +89,8 @@ def layout(request: Request, check_cancelled: Callable[[], None] = lambda: None)
         placed = _page(request, free, check_cancelled)
     elif request.strategy == "clouds" and request.parts:
         placed = _parts_in_rows(request, free, check_cancelled)
+        if request.uses:
+            _place_methods(request, free, placed, check_cancelled)
     elif request.strategy == "clouds":
         placed = _clouds(request, free, check_cancelled)
     elif request.strategy == "radial":
@@ -493,6 +496,70 @@ def _parts_in_rows(request: Request, free: list[int], check_cancelled, *, adjace
     if bottom is not None:   # what has joined a part may have met its neighbour
         _separate_discs(request, free, pos, partial(_radius, items), column)
     return pos
+
+
+def _place_methods(request, free, pos, check_cancelled):
+    """Shorten links to new methods without repacking the project or moving remembered nodes."""
+    items = request.items
+    users = defaultdict(set)
+    for source, method in request.uses:
+        key = items[method].key
+        if key not in request.memory and key not in request.placed:
+            users[method].add(items[source].host if _hosted(items, source) else source)
+    if not users:
+        return
+
+    # Keep even unprocessed methods reserved: a crowded search may leave one at its old spot.
+    index = {i: n for n, i in enumerate(free)}
+    points = np.array([pos[i] for i in free], dtype=float)
+    sizes = np.array([items[i].size for i in free])
+    for method in sorted(users, key=lambda i: (-len(users[i]), i)):
+        check_cancelled()
+        n = index[method]
+        links = np.array([pos[i] for i in sorted(users[method])])
+        separation = (sizes + sizes[n]) * 0.5 + 0.45
+        separation[n] = 0  # its own old position is free
+        spot = _method_spot(points[n], links, points, separation, check_cancelled)
+        points[n] = spot
+        pos[method] = float(spot[0]), float(spot[1])
+
+
+def _method_spot(current, links, points, separation, check_cancelled):
+    """Search around the geometric median, with a bounded grid in frame widths."""
+    centre = links.mean(axis=0)
+    if len(links) > 2:
+        for _ in range(32):
+            dx, dy = (links - centre).T
+            weights = 1 / np.maximum(np.hypot(dx, dy), 1e-6)
+            updated = weights @ links / weights.sum()
+            if np.hypot(*(updated - centre)) < 1e-6:
+                break
+            centre = updated
+
+    distance = np.max(np.abs(points - centre) - separation, axis=1)
+    for radius in (1, 2, 4, 8, 16):
+        check_cancelled()
+        steps = np.arange(-radius, radius + 0.5, 0.5)
+        xs, ys = centre[0] + steps, centre[1] + steps
+        # A cell is blocked if the same rectangle covers both coordinates.
+        # The boolean product avoids a grid x nodes x axes array.
+        near = distance < radius
+        across = np.abs(xs - points[near, 0, None]) < separation[near, 0, None]
+        down = np.abs(ys - points[near, 1, None]) < separation[near, 1, None]
+        rows, cols = np.nonzero(~(down.T @ across))
+        if len(rows):
+            choices = np.column_stack((xs[cols], ys[rows]))
+            # Bound temporary storage even for many users and a large last grid.
+            best, length = current, np.linalg.norm(links - current, axis=1).sum()
+            for start in range(0, len(choices), 64):
+                check_cancelled()
+                batch = choices[start:start + 64]
+                lengths = np.linalg.norm(batch[:, None] - links, axis=2).sum(axis=1)
+                k = lengths.argmin()
+                if lengths[k] < length:
+                    best, length = batch[k], lengths[k]
+            return best
+    return current
 
 
 def _radius(items, i, below=0.0, tallest=inf):

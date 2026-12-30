@@ -1,11 +1,16 @@
 """One owner, durable inspection and a second process which cannot dispatch input."""
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from dataclasses import replace
+from functools import partial
 import json
+from pathlib import Path
 import sqlite3
 import subprocess
 import sys
+from threading import Event
 
 import pytest
 from xxhash import xxh3_128_hexdigest
@@ -16,9 +21,15 @@ from runtime.program.session import Observation, ProgramSession
 from tests.test_runtime_program import Camera, Counter, record
 
 
-def fixture(path, *, run="run", fields=(), clock=lambda: 105, value=2):
+@pytest.fixture
+def make_program(request):
+    return partial(_make_program, request)
+
+
+def _make_program(request, path, *, run="run", fields=(), clock=lambda: 105, value=2):
     camera, counter = Camera(), Counter()
     history = RunHistory(path, run_id=run, versions={"recipe": "v1"}, fields=fields)
+    request.addfinalizer(history.close)
     program = ProgramSession(
         run_id=run, session_id="session", source=camera, executor=counter, clock_ns=clock,
         history=history, context={"entry": "counter.inspect"},
@@ -32,10 +43,10 @@ def advance(camera, seq):
     camera.packet = replace(camera.packet, frame_ref=ref)
 
 
-def test_lost_receipt_then_two_checks_preserve_one_step_and_resolve_incident(tmp_path):
+def test_lost_receipt_then_two_checks_preserve_one_step_and_resolve_incident(tmp_path, make_program):
     clock = [105]
     path = tmp_path / "run.db"
-    camera, counter, program, reader = fixture(path, fields=("area", "count"), clock=lambda: clock[0])
+    camera, counter, program, reader = make_program(path, fields=("area", "count"), clock=lambda: clock[0])
     counter.answer = "lost"
     sent = program.step(record, timeout=0, confirm=lambda o: o.frame.sequence == 3)
     assert reader.steps(incidents=True)["steps"][0]["issue"] == "command_unknown"
@@ -62,14 +73,15 @@ def test_lost_receipt_then_two_checks_preserve_one_step_and_resolve_incident(tmp
     assert events[1]["data"]["request"] == {"area": [0, 0, 2, 1]}
     assert events[2]["data"]["arguments"] == {"count": 2}
     assert events[4]["data"]["completed_at_ns"] == 105
+    program._history.close()
     assert b"private" not in path.read_bytes() and camera.packet.pixels not in path.read_bytes()
     with pytest.raises(FileExistsError):
         RunHistory(path, run_id="new", versions={"v": 2})
 
 
-def test_default_payload_redaction_scope_and_standalone_read_after_exit(tmp_path):
+def test_default_payload_redaction_scope_and_standalone_read_after_exit(tmp_path, make_program):
     path = tmp_path / "run.db"
-    _, counter, program, reader = fixture(path)
+    _, counter, program, reader = make_program(path)
     sent = program.step(record, timeout=0)
     args = [sys.executable, "-B", "-S", "-m", "runtime.program", "history", "--file", str(path)]
     result = json.loads(subprocess.check_output([*args, "--step-id", sent.step_id]))
@@ -89,8 +101,8 @@ def test_default_payload_redaction_scope_and_standalone_read_after_exit(tmp_path
     assert not other.exists()
 
 
-def test_intent_visible_before_submit_and_incomplete_run_never_claims_completion(tmp_path):
-    _, counter, program, reader = fixture(tmp_path / "run.db")
+def test_intent_visible_before_submit_and_incomplete_run_never_claims_completion(tmp_path, make_program):
+    _, counter, program, reader = make_program(tmp_path / "run.db")
 
     def power_lost(command):
         step, = reader.steps(incidents=True)["steps"]
@@ -105,10 +117,10 @@ def test_intent_visible_before_submit_and_incomplete_run_never_claims_completion
     assert reader.steps()["steps"][0]["issue"] == "receipt_missing"
 
 
-def test_failed_storage_stops_before_submit_and_cannot_restart_a_partial_history(tmp_path):
+def test_failed_storage_stops_before_submit_and_cannot_restart_a_partial_history(tmp_path, make_program):
     path = tmp_path / "run.db"
-    camera, counter, program, reader = fixture(path)
-    with sqlite3.connect(path) as db:
+    camera, counter, program, reader = make_program(path)
+    with closing(sqlite3.connect(path)) as db, db:
         db.execute("CREATE TRIGGER stop BEFORE INSERT ON events WHEN NEW.phase='intent' "
                    "BEGIN SELECT RAISE(FAIL,'disk'); END")
     with pytest.raises(HistoryError, match="write_failed"):
@@ -119,30 +131,31 @@ def test_failed_storage_stops_before_submit_and_cannot_restart_a_partial_history
     assert reader.steps(incidents=True)["steps"][0]["issue"] == "observation_incomplete"
 
 
-def test_slow_recognition_and_history_do_not_expire_the_frame(tmp_path):
+def test_slow_recognition_and_history_do_not_expire_the_frame(tmp_path, make_program):
     ticks = iter([10**12, 10**13, 10**14])
-    _, counter, program, reader = fixture(tmp_path / "run.db", clock=lambda: next(ticks))
+    _, counter, program, reader = make_program(tmp_path / "run.db", clock=lambda: next(ticks))
     sent = program.step(record, timeout=0)
     assert sent.status == "completed" and len(counter.calls) == 1
     assert "expires_at_ns" not in str(reader.step(sent.step_id))
 
 
-def test_compare_pinpoints_changed_values_in_same_pixels_and_detects_a_gap(tmp_path):
+def test_compare_pinpoints_changed_values_in_same_pixels_and_detects_a_gap(tmp_path, make_program):
     path = tmp_path / "original.db"
-    _, _, program, original = fixture(path, fields=("count",))
-    _, _, other, candidate = fixture(tmp_path / "test.db", run="candidate", fields=("count",), value=3)
+    _, _, program, original = make_program(path, fields=("count",))
+    _, _, other, candidate = make_program(tmp_path / "test.db", run="candidate", fields=("count",), value=3)
     first, second = program.step(record, timeout=0), other.step(record, timeout=0)
     diff = compare_steps(original, first.step_id, candidate, second.step_id)
     assert diff["first_difference"] == {"index": 1, "field": "values", "original_seq": 2, "candidate_seq": 2}
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         db.execute("DELETE FROM events WHERE seq=2")
     with pytest.raises(HistoryError, match="sequence_gap"):
         original.steps()
 
 
-def test_observation_only_does_not_need_an_executor_and_failures_have_no_private_text(tmp_path):
+def test_observation_only_does_not_need_an_executor_and_failures_have_no_private_text(tmp_path, request):
     camera = Camera()
     history = RunHistory(tmp_path / "camera.db", run_id="inspection", versions={"cv": "1"})
+    request.addfinalizer(history.close)
     def recognize(packet):
         if packet.frame_ref.sequence == 2:
             raise ValueError("private camera address")
@@ -160,7 +173,7 @@ def test_observation_only_does_not_need_an_executor_and_failures_have_no_private
     assert "private" not in json.dumps(reader.step(problem.step_id))
 
 
-def test_mcp_and_cli_agree_without_device_or_file_selection(tmp_path):
+def test_mcp_and_cli_agree_without_device_or_file_selection(tmp_path, make_program):
     import httpx
     from mcp import ClientSession
     from mcp.client.streamable_http import streamable_http_client
@@ -168,7 +181,7 @@ def test_mcp_and_cli_agree_without_device_or_file_selection(tmp_path):
     from runtime.agent_hosts.program_history import ProgramHistoryTools
 
     path = tmp_path / "run.db"
-    _, counter, program, reader = fixture(path)
+    _, counter, program, reader = make_program(path)
     counter.answer = "lost"
     sent = program.step(record, timeout=0)
     cli = json.loads(subprocess.check_output([sys.executable, "-B", "-S", "-m", "runtime.program",
@@ -178,7 +191,7 @@ def test_mcp_and_cli_agree_without_device_or_file_selection(tmp_path):
     events = json.loads(subprocess.check_output([sys.executable, "-B", "-S", "-m", "runtime.program",
                                                 "history", "--file", str(path), "--events", "--after", "1"]))
     assert tools.call("program.compare", {}).is_error
-    _, _, second, replay = fixture(tmp_path / "replay.db", run="recording")
+    _, _, second, replay = make_program(tmp_path / "replay.db", run="recording")
     sample = second.step(record, timeout=0)
     tools = ProgramHistoryTools(reader, candidate=reader, replay=lambda view, step_id: (replay, sample.step_id))
     with AuthenticatedLoopbackMcpServer(server_name="program-test", catalog=tools.catalog,
@@ -209,10 +222,115 @@ def test_mcp_and_cli_agree_without_device_or_file_selection(tmp_path):
 
 def test_frames_and_commands_are_recorded_from_two_threads(tmp_path):
     """A frame read during input is recorded beside its command. Neither may end the audited run."""
-    from concurrent.futures import ThreadPoolExecutor
-
-    history = RunHistory(tmp_path / "run.db", run_id="run", versions={"io": 1})
-    with ThreadPoolExecutor(4) as pool:
+    path = tmp_path / "run.db"
+    with RunHistory(path, run_id="run", versions={"io": 1}) as history, ThreadPoolExecutor(4) as pool:
         rows = list(pool.map(lambda n: history.append(f"step-{n}", "session", "observation", status="observed"),
                              range(40)))
-    assert sorted(rows) == list(range(min(rows), min(rows) + 40))
+    assert sorted(rows) == list(range(1, 41))
+    assert HistoryView.open(path).activity()["seq"] == 40
+
+
+def test_one_writer_separate_commits_and_release_on_close(tmp_path, monkeypatch):
+    path = tmp_path / "run.db"
+    connect, writers = sqlite3.connect, []
+
+    def track(filename, **kwargs):
+        db = connect(filename, **kwargs)
+        if "?mode=rw" in filename:
+            writers.append(db)
+        return db
+
+    monkeypatch.setattr(sqlite3, "connect", track)
+    with RunHistory(path, run_id="run", versions={"io": 1}) as history:
+        assert writers[0].execute("PRAGMA synchronous").fetchone() == (2,)
+        view = HistoryView.open(path)
+        for i in range(1, 4):
+            assert history.append("step", "session", "intent") == i
+            assert view.activity()["seq"] == i
+    db, = writers
+    with pytest.raises(sqlite3.ProgrammingError):
+        db.execute("SELECT 1")
+    history.close()
+    with pytest.raises(HistoryError, match="writer_stopped"):
+        history.append("step", "session", "receipt")
+    with pytest.raises(HistoryError, match="writer_stopped"):
+        history.claim_session("another")
+    moved = path.rename(tmp_path / "archive.db")
+    assert HistoryView.open(moved).events()["head"] == 3
+    with RunHistory(path, run_id="other", versions={"io": 2}):
+        with pytest.raises(HistoryError, match="run_changed"):
+            view.activity()
+
+
+def test_writer_checks_path_identity_even_with_same_run_id(tmp_path, monkeypatch):
+    path = tmp_path / "run.db"
+    other = tmp_path / "other.db"
+    with RunHistory(other, run_id="run", versions={"io": 1}):
+        pass
+    with RunHistory(path, run_id="run", versions={"io": 1}) as history:
+        history.append("step", "session", "observation")
+        try:
+            other.replace(path)
+        except PermissionError:
+            # Windows locks the open file. Present the replacement's real identity to the writer.
+            stat = Path.stat
+            monkeypatch.setattr(Path, "stat", lambda p, **kw: stat(other if p == path else p, **kw))
+        with pytest.raises(HistoryError, match="run_changed"):
+            history.append("step", "session", "intent")
+        assert history.closed
+
+
+def test_writer_rechecks_run_id_in_the_transaction(tmp_path):
+    path = tmp_path / "run.db"
+    with RunHistory(path, run_id="run", versions={"v": 1}) as history:
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("UPDATE run SET run_id='other'")
+        with pytest.raises(HistoryError, match="run_changed"):
+            history.append("step", "session", "intent")
+        assert history.closed and HistoryView.open(path).events()["head"] == 0
+
+
+def test_full_database_stops_queued_writer_and_live_reader_sees_only_commits(tmp_path):
+    path = tmp_path / "run.db"
+    entered, release = Event(), Event()
+
+    def pause(statement):
+        if statement.startswith("INSERT INTO events"):
+            entered.set()
+            release.wait(5)
+
+    with RunHistory(path, run_id="run", versions={"v": 1}) as history, ThreadPoolExecutor(2) as pool:
+        history.append("step", "session", "observation")
+        view = HistoryView.open(path)
+        db = history._db
+        pages, = db.execute("PRAGMA page_count").fetchone()
+        db.execute(f"PRAGMA max_page_count={pages}")
+        db.set_trace_callback(pause)
+        failed = pool.submit(history.append, "step", "session", "intent", data="a" * 60000)
+        try:
+            assert entered.wait(5)
+            queued = pool.submit(history.append, "step", "session", "receipt")
+            assert view.activity()["seq"] == 1
+        finally:
+            release.set()
+        with pytest.raises(HistoryError, match="write_failed") as exc:
+            failed.result(timeout=5)
+        assert exc.value.__cause__.sqlite_errorcode == sqlite3.SQLITE_FULL
+        with pytest.raises(HistoryError, match="writer_stopped"):
+            queued.result(timeout=5)
+        assert history.closed and view.events()["head"] == 1
+
+
+def test_committed_intent_survives_abrupt_process_exit(tmp_path):
+    path = tmp_path / "run.db"
+    source = """
+import os, sys
+from runtime.program.history import RunHistory
+history = RunHistory(sys.argv[1], run_id="run", versions={"v": 1})
+history.append("step", "session", "intent", command_id="pending")
+os._exit(73)
+"""
+    result = subprocess.run([sys.executable, "-B", "-S", "-c", source, str(path)], timeout=15)
+    assert result.returncode == 73
+    step, = HistoryView.open(path).steps(incidents=True)["steps"]
+    assert step["issue"] == "receipt_missing" and step["command_id"] == "pending"

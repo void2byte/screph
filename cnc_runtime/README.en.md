@@ -25,7 +25,7 @@ In Screph, select the **Industrial computer vision** mode and its **Planar CNC m
 submode, then **File → Open CNC Runtime**. In the **Run and inspect** window, click
 **Open target**, then **Run**. CNC Runtime receives the current language and target
 platform from Screph. Screph runs it in the Python environment of the
-**Automation script runtime** component on the **Dependencies** settings page. That
+**Automation script runtime** component on the **Components and environments** settings page. That
 environment also needs Python 3.12 or later and the packages from `requirements.txt`.
 
 ## Setup

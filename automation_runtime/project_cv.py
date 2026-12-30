@@ -8,15 +8,16 @@ import json
 import math
 from copy import deepcopy
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
 import numpy as np
 
 from screph_client import framing
+from screph_client.contracts import MAX_FRAME_PIXELS, valid_frame_shape
 
 
-MAX_FRAME_PIXELS = 16_777_216
 MAX_IMAGE_FILE_BYTES = 32 * 1024 * 1024
 MAX_REGION_CANDIDATES = 256
 MAX_SOURCE_REGIONS = 512
@@ -43,7 +44,7 @@ class ProjectCVObservation:
     binding_sha256: str
     authored_source_ref: str
     authored_source_sha256: str
-    frame_sha256: str
+    frame_sha256: str | None
     frame_size_px: tuple[int, int]
     input_roi_xyxy: tuple[int, int, int, int]
     input_scope: str
@@ -90,6 +91,18 @@ class ProjectCVObservation:
         }
 
 
+@dataclass(frozen=True, slots=True)
+class _FrameIdObservation(ProjectCVObservation):
+    """The recognition service identifies these pixels by an opaque ID, not a digest."""
+    frame_id: str
+
+    def to_dict(self) -> dict[str, Any]:
+        payload = ProjectCVObservation.to_dict(self)
+        del payload["frame_sha256"]
+        payload["frame_id"] = self.frame_id
+        return payload
+
+
 def freeze_frame(pixels: np.ndarray) -> np.ndarray:
     """Declare a captured frame immutable so it can be passed on by reference.
 
@@ -130,10 +143,9 @@ def _frame_pixels(value: np.ndarray | str | Path) -> np.ndarray:
         pixels = value
     else:
         raise ProjectCVError("frame_type_unsupported")
-    if (pixels.dtype != np.uint8 or pixels.ndim not in (2, 3)
-            or (pixels.ndim == 3 and pixels.shape[2] != 3)
-            or pixels.shape[0] <= 0 or pixels.shape[1] <= 0
-            or pixels.shape[0] * pixels.shape[1] > MAX_FRAME_PIXELS):
+    if not framing.frame_valid(pixels):
+        raise ProjectCVError("frame_expired")
+    if pixels.dtype != np.uint8 or not valid_frame_shape(pixels.shape):
         raise ProjectCVError("frame_requires_bgr_or_gray_uint8")
     # Freeze caller-owned pixels once; decoded images already belong to this call.
     # A frame the caller froze itself (freeze_frame) cannot change: no copy.
@@ -142,7 +154,7 @@ def _frame_pixels(value: np.ndarray | str | Path) -> np.ndarray:
     return pixels
 
 
-def _canonical_project(path_value: str | Path) -> tuple[Path, dict, str]:
+def _canonical_project(path_value: str | Path, *, persist_validation=True) -> tuple[Path, dict, str]:
     from schemas.project_validation import validate_canonical_project_schema
     from screen_selector.selector.persistence.project_geometry_validation import (
         validate_current_project_geometry_payloads,
@@ -163,14 +175,15 @@ def _canonical_project(path_value: str | Path) -> tuple[Path, dict, str]:
     # Validation is a pure function of the document bytes and takes tens of seconds for a
     # large project on a slow computer. A digest that already passed in this process is not
     # validated twice; a changed document is validated in full.
-    if digest not in _VALIDATED_DIGESTS and not _validated_on_disk(digest):
+    if digest not in _VALIDATED_DIGESTS and not (persist_validation and _validated_on_disk(digest)):
         errors = validate_canonical_project_schema(payload, max_errors=1)
         if errors:
             raise ProjectCVError("project_schema_invalid: " + errors[0][:240])
         errors = validate_current_project_geometry_payloads(payload, max_errors=1)
         if errors:
             raise ProjectCVError("project_geometry_invalid: " + errors[0][:240])
-        _remember_validated(digest)
+        if persist_validation:
+            _remember_validated(digest)
     with _VALIDATED_LOCK:
         _VALIDATED_DIGESTS.add(digest)
     return path, payload, digest
@@ -331,8 +344,9 @@ def _detections(value: object) -> tuple[dict[str, Any], ...]:
     return tuple(result)
 
 
-def _source_regions(frame: Any, roi: tuple[int, int, int, int], frame_digest: str,
-                    project_id: str, subject_id: str) -> tuple[tuple[dict[str, Any], ...], str]:
+def _source_regions(frame: Any, roi: tuple[int, int, int, int], frame_identity: str,
+                    project_id: str, subject_id: str, *,
+                    frame_key: str = "runtime_frame_sha256") -> tuple[tuple[dict[str, Any], ...], str]:
     """Project only owner payloads whose spatial lineage is exactly identity."""
     from screen_selector.cv.methods.core.spatial import CVSpatialState
 
@@ -358,13 +372,13 @@ def _source_regions(frame: Any, roi: tuple[int, int, int, int], frame_digest: st
             or tuple(state.base_shape[:2]) != (height, width)
             or tuple(state.current_shape[:2]) != (height, width)
             or not isinstance(lineage, Mapping)
-            or lineage.get("runtime_frame_sha256") != frame_digest
+            or lineage.get(frame_key) != frame_identity
             or lineage.get("project_id") != project_id
             or lineage.get("subject_id") != subject_id):
         return (), "unavailable_transformed_or_stale"
 
     regions: list[dict[str, Any]] = []
-    provenance = {"runtime_frame_sha256": frame_digest, "project_id": project_id,
+    provenance = {frame_key: frame_identity, "project_id": project_id,
                   "subject_id": subject_id, "input_roi_xyxy": list(roi)}
 
     def add_box(raw: object, origin: str, **extra: Any) -> None:
@@ -509,7 +523,7 @@ def _project_version(path):
 class PreparedProjectCV:
     """A content-pinned project and static assets, with per-call execution admission."""
 
-    def __init__(self, project_path, subject_ids, *, project_files=None):
+    def __init__(self, project_path, subject_ids, *, project_files=None, persist_validation=True):
         from screen_selector.cv.deferred_binding import PROPERTY_KEY, validate_binding
         from screen_selector.cv.reference_assets import (
             freeze_references, project_store, reference_uris, with_reference_pixels,
@@ -519,7 +533,7 @@ class PreparedProjectCV:
         require_view_project(project_path, project_files)
         preliminary = safe_project_path(project_path)
         before = _project_version(preliminary)
-        path, project, digest = _canonical_project(project_path)
+        path, project, digest = _canonical_project(project_path, persist_validation=persist_validation)
         requested = tuple(subject_ids) if subject_ids is not None else tuple(
             str(row["id"]) for row in project.get("gui_elements", ())
             if (row.get("properties") or {}).get(PROPERTY_KEY) is not None)
@@ -568,8 +582,12 @@ class PreparedProjectCV:
             raise ProjectCVError("prepared_project_revision_changed")
 
     def evaluate(self, subject_id, frame, *, checkpoint=None,
-                 allow_custom_execution=False, python_executable=None, search_hint=None):
+                 allow_custom_execution=False, python_executable=None, search_hint=None,
+                 frame_id: str | None = None, template_track=None):
         """Evaluate one prepared binding on ``frame``.
+
+        The recognition service may supply a unique ``frame_id`` for the exact
+        frame or crop to carry its identity without hashing runtime pixels.
 
         ``search_hint`` (Template-Match bindings only) tells the method where the target
         is expected, in frame pixels: ``{"point": (x, y)}`` is the expected centre - the
@@ -582,8 +600,10 @@ class PreparedProjectCV:
         self.validate_current()
         result = _evaluate_prepared_project_cv(self, subject_id, frame, checkpoint=checkpoint,
             allow_custom_execution=allow_custom_execution, python_executable=python_executable,
-            search_hint=search_hint)
+            search_hint=search_hint, frame_id=frame_id, template_track=template_track)
         self.validate_current()
+        if isinstance(frame, np.ndarray) and not framing.frame_valid(frame):
+            raise ProjectCVError("frame_expired")
         return result
 
     def _execution_subject(self, identity):
@@ -593,7 +613,7 @@ class PreparedProjectCV:
             raise ProjectCVError("subject_not_prepared") from None
 
 
-def prepare_project_cv(project_path, subject_ids=None, *, project_files=None):
+def prepare_project_cv(project_path, subject_ids=None, *, project_files=None, persist_validation=True):
     """Prepare exact subjects through the canonical project and reference owners.
 
     This snapshot freezes reviewed content. Each evaluate call must provide its
@@ -602,8 +622,10 @@ def prepare_project_cv(project_path, subject_ids=None, *, project_files=None):
     ``project_files`` is the delivery owner's file view. It keeps partially
     copied image references bound to their chosen files without rewriting the
     canonical document. An unresolved reference is an error, never a fallback.
+    With persist_validation=False, only the in-process validation cache is used.
     """
-    return PreparedProjectCV(project_path, subject_ids, project_files=project_files)
+    return PreparedProjectCV(project_path, subject_ids, project_files=project_files,
+                             persist_validation=persist_validation)
 
 
 def evaluate_project_cv(project_path, subject_id, frame, *, checkpoint=None,
@@ -626,6 +648,8 @@ def _evaluate_prepared_project_cv(
     allow_custom_execution: bool = False,
     python_executable: str | None = None,
     search_hint: Mapping[str, Any] | None = None,
+    frame_id: str | None = None,
+    template_track=None,
 ) -> ProjectCVObservation:
     """Evaluate one saved element's CV binding without editing the project or sending input.
 
@@ -646,11 +670,24 @@ def _evaluate_prepared_project_cv(
     subject, binding, binding_digest, replay_params, pipeline_spec, graph_spec = prepared._execution_subject(subject_id)
     pixels = _frame_pixels(frame)
     height, width = pixels.shape[:2]
-    frame_digest = frame_sha256(pixels)
+    if frame_id is None:
+        frame_key = "runtime_frame_sha256"
+        frame_identity = frame_sha256(pixels)
+        observation = partial(ProjectCVObservation, frame_sha256=frame_identity)
+    else:
+        if type(frame_id) is not str or not frame_id.strip():
+            raise ProjectCVError("frame_id_invalid")
+        frame_key = "runtime_frame_id"
+        frame_identity = frame_id
+        observation = partial(_FrameIdObservation, frame_sha256=None, frame_id=frame_id)
     roi = _roi(subject, binding, width, height)
     x1, y1, x2, y2 = roi
     if search_hint is not None:
         replay_params = {**replay_params, **_search_params(search_hint, binding, x1, y1)}
+    if (template_track is not None and binding["mode"] == "Template-Match"
+            and binding["ui_mode"] == "single_method" and binding["full_image"]
+            and not replay_params.get("use_edges")):
+        replay_params = {**replay_params, "_template_track": template_track}
     execution_allowed = False
     resolved_python = None
     if pipeline_spec is not None:
@@ -684,7 +721,7 @@ def _evaluate_prepared_project_cv(
             roi_img=pixels[y1:y2, x1:x2], params=replay_params,
             pipeline_spec=pipeline_spec, method_flow_spec=graph_spec,
             pipeline_runtime=binding["ui_mode"], cv_app_mode=binding["cv_mode"],
-            input_identity={"runtime_frame_sha256": frame_digest,
+            input_identity={frame_key: frame_identity,
                             "project_id": prepared._project_id,
                             "subject_id": str(subject["id"])},
             checkpoint=checkpoint,
@@ -695,8 +732,8 @@ def _evaluate_prepared_project_cv(
         checkpoint()
     detections = _detections(result.detections)
     regions, coordinate_mapping = _source_regions(
-        result, roi, frame_digest, prepared._project_id,
-        str(subject["id"]),
+        result, roi, frame_identity, prepared._project_id,
+        str(subject["id"]), frame_key=frame_key,
     )
     anchors = [row for row in regions if row.get("origin") == "detection"
                and row.get("label") == "text_anchor_region"]
@@ -711,7 +748,7 @@ def _evaluate_prepared_project_cv(
     from screen_selector.cv.programmable.values_projection import project_cv_values
     values = project_cv_values(result.values)
 
-    return ProjectCVObservation(
+    return observation(
         status=result.normalized_status().value, issues=issues,
         code_failures=tuple(project_frame_code_failures(result)),
         detections=detections, source_regions=regions,
@@ -722,7 +759,6 @@ def _evaluate_prepared_project_cv(
         binding_sha256=binding_digest,
         authored_source_ref=binding["source_ref"],
         authored_source_sha256=binding["source_sha256"],
-        frame_sha256=frame_digest,
         frame_size_px=(width, height), input_roi_xyxy=roi,
         input_scope="full_frame" if binding["full_image"] else "projected_authoring_roi",
         detection_space="cv_output_payload", coordinate_mapping=coordinate_mapping,

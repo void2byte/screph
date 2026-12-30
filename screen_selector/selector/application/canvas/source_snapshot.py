@@ -60,6 +60,12 @@ class CanvasFrameSource:
         }
         return sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
+    def _frame(self, token) -> str:
+        """Names the frame itself: it stays the same after the person has left it and come back. Empty when unknown."""
+        pixels = str(getattr(getattr(self.canvas, "image_context", None), "source_image_sha256", "") or "")
+        identity = (self._identity, token["source_ref"], token["frame_ref"], pixels)
+        return sha256(json.dumps(identity).encode()).hexdigest() if pixels else ""
+
     def freeze(self) -> CanvasFrameSnapshot:
         image, token, revision = self._resolve()
         # RGBA8888 rows have no padding beyond width * 4. Copy into immutable
@@ -68,14 +74,20 @@ class CanvasFrameSource:
         rgba = bytes(rgba_image.constBits())
         return CanvasFrameSnapshot(
             rgba_image.width(), rgba_image.height(), rgba,
-            {"kind": "canvas", "revision": revision, "pixel_input": token,
+            {"kind": "canvas", "revision": revision, "frame": self._frame(token), "pixel_input": token,
              "captured_at": datetime.now(timezone.utc).isoformat(timespec="seconds")},
         )
 
     def require_current(self, provenance: dict) -> None:
-        _image, _token, revision = self._resolve()
-        if provenance.get("kind") != "canvas" or provenance.get("revision") != revision:
-            raise ValueError("canvas.frame_changed")
+        _image, token, revision = self._resolve()
+        if provenance.get("kind") == "canvas":
+            if provenance.get("revision") == revision:
+                return
+            # Shown again after another frame. Pixels edited in place keep the publication and are another matter.
+            shown_again = dict(provenance.get("pixel_input") or {}).get("source_revision") != token["source_revision"]
+            if shown_again and provenance.get("frame") and provenance["frame"] == self._frame(token):
+                return
+        raise ValueError("canvas.frame_changed")
 
     def after_project_save(self, provenance: dict) -> dict:
         """Accept only a reference remap after the caller's successful save.
@@ -91,4 +103,4 @@ class CanvasFrameSource:
         if (provenance.get("kind") != "canvas"
                 or provenance.get("revision") != self._revision(image, previous_token)):
             raise ValueError("canvas.frame_changed")
-        return {**provenance, "revision": revision, "pixel_input": token}
+        return {**provenance, "revision": revision, "frame": self._frame(token), "pixel_input": token}

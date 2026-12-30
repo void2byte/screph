@@ -6,6 +6,7 @@ from runtime.program.commands import Decision
 
 from .drag import check_area
 from .protocol import require
+from .window_actions import avoid_fields, check_avoid
 from .window_plan import (
     CLICK, CTRL_CLICK, DOUBLE_CLICK, DRAG, ESCAPE, FOCUS, HOTKEY, KEY, MOVE, RIGHT_CLICK, SCROLL, TEXT,
     ExitWindow, WindowOperation, WindowPlan, check_ticks,
@@ -36,7 +37,8 @@ class WindowCommands:
     def _decision(self, name, action, reason, **fields):
         op = self._operations.get(name)
         require(op is not None and op.action == action, "window.operation_denied")
-        arguments = dict(element=op.element, **fields)
+        avoid = check_avoid(fields.pop("avoid", None), self._binding)
+        arguments = dict(element=op.element, **fields, **avoid_fields(avoid))
         if self._exit:
             self._exit.check_arguments(arguments)
         # Reuse the node's geometry rules. The node independently rechecks at dispatch.
@@ -59,8 +61,8 @@ class WindowCommands:
     def double_click(self, name: str, area, *, reason: str) -> Decision:
         return self._decision(name, DOUBLE_CLICK, reason, area=list(area))
 
-    def move(self, name: str, area, *, reason: str) -> Decision:
-        return self._decision(name, MOVE, reason, area=list(area))
+    def move(self, name: str, area, *, reason: str, avoid=None) -> Decision:
+        return self._decision(name, MOVE, reason, area=list(area), avoid=avoid)
 
     def scroll(self, name: str, area, ticks: int, *, reason: str) -> Decision:
         return self._decision(name, SCROLL, reason, area=list(area), ticks=ticks)

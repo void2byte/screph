@@ -323,11 +323,10 @@ class RecordingSession:
         with self._changed:
             self._status = status
             state = status["state"] if status["state"] in _LIVE_STATES else self._state
-            changed = state != self._state
-            self._state = state
+            if state != self._state:
+                self._state = state
+                self._write_manifest()
             self._changed.notify_all()
-        if changed:
-            self._write_manifest()
 
     def _check_limits(self) -> None:
         seconds, size = self._limits
@@ -351,8 +350,9 @@ class RecordingSession:
 
     def describe(self, text: str) -> None:
         """What the recording shows and what has to be done with it, for the agent that will use it."""
-        self.description = text
-        self._write_manifest()
+        with self._changed:
+            self.description = text
+            self._write_manifest()
 
     def _write_manifest(self) -> None:
         live = self._status

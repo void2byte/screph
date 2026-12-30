@@ -11,6 +11,15 @@ from collections.abc import Iterable
 
 # Search-only vocabulary for existing operation IDs; it never adds candidates.
 _TASK_ALIASES: dict[str, tuple[str, ...]] = {
+    "python_code": ("питон", "скрипт python"),
+    "graph_repeat": ("повторить", "повтор", "цикл", "repeat"),
+    "roi_map": ("по каждому объекту", "для каждого объекта", "for each object"),
+    "extract_contours": ("выделить контуры", "контуры по маске", "extract contours"),
+    "find_contours": ("выделить контуры", "найти контуры"),
+    "contours_detect": ("выделить контуры", "найти контуры"),
+    "before_after_diff": ("сравнить снимки", "сравнить изображения", "разница кадров"),
+    "collect_detections": ("объединить детекции", "собрать объекты", "merge detections"),
+    "place_roi_masks": ("разместить маски", "вернуть маски объектов"),
     "canny": ("найти границы", "выделить контуры", "edge detection"),
     "adaptive_threshold": ("отделить фон", "бинаризация", "неравномерное освещение", "binarize"),
     "text_ocr": ("прочитать текст", "распознать текст", "извлечь текст", "read text", "recognize text"),
@@ -55,6 +64,8 @@ def operation_aliases(node_type: str, descriptor: object) -> tuple[str, ...]:
     """Keep catalog aliases and supplement them with task-oriented vocabulary."""
     declared = tuple(getattr(descriptor, "search_aliases", ()) or ())
     task_words = _TASK_ALIASES.get(str(node_type or "").strip(), ())
+    if node_type.startswith("if_"):
+        task_words = (*task_words, "ветвление", "выбор по условию", "branch")
     return tuple(dict.fromkeys(str(value).strip() for value in (*declared, *task_words) if value))
 
 
@@ -134,14 +145,25 @@ def operation_match_score(query: str, node_type: str, descriptor: object) -> tup
     title = normalize_search_text(getattr(descriptor, "title", ""))
     category = normalize_search_text(getattr(descriptor, "category", ""))
     category_label = normalize_search_text(descriptor_category_label(descriptor))
-    for key, value in filters:
+    # Allocate the most constrained filters first. Each occurrence needs a distinct port.
+    remaining = {
+        key: list(getattr(descriptor, direction, ()) or ())
+        for key, direction in (("in", "inputs"), ("out", "outputs"))
+    }
+    for key, value in sorted(filters, key=lambda pair: not pair[1].endswith("+")):
         if key == "type":
             matched = value in normalized_type
         elif key == "category":
             matched = value in category or value in category_label
         else:
-            direction = "inputs" if key == "in" else "outputs"
-            matched = value in {_port_kind(port) for port in tuple(getattr(descriptor, direction, ()) or ())}
+            multiple = key == "in" and value.endswith("+")
+            kind = value[:-1] if multiple else value
+            ports = remaining[key]
+            index = next((i for i, port in enumerate(ports) if _port_kind(port) == kind
+                          and (not multiple or getattr(port, "multi_input", False))), None)
+            matched = index is not None
+            if matched:
+                ports.pop(index)
         if not matched:
             return NO_MATCH, ""
     if not words:

@@ -23,7 +23,7 @@ class _TimelineEditCommand(ProjectCommand):
         frames = (before["model"]["frames"], after["model"]["frames"])
         estimated = 512 + sum(len(state.captured_keys) * 24 + len(state.specs) * 128 for state in frames)
         super().__init__(CommandMetadata(label=label, project_generation=generation,
-                                         origin="user", estimated_bytes=estimated))
+                                         estimated_bytes=estimated))
 
     def _prepare_transition(self, direction):
         state = self._before if direction is TransitionDirection.UNDO else self._after

@@ -4,10 +4,12 @@ import sys
 import threading
 import time
 
+from PIL import Image
 from PySide6.QtCore import QCoreApplication
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QMainWindow
 
+from automation_runtime.manager_gui.automation_manager import runner as runner_module
 from automation_runtime.manager_gui.automation_manager.runner import ScriptRunner
 from automation_runtime.manager_gui.automation_manager.window import (
     AutomationManagerWindow,
@@ -15,6 +17,8 @@ from automation_runtime.manager_gui.automation_manager.window import (
 from automation_runtime.manager_gui.automation_manager.widgets.ocr_status import (
     OcrStatusWidget,
 )
+from automation_runtime.manager_gui.gui_automation import core
+from automation_runtime.manager_gui.gui_automation.events import MAX_GUI_EVENT_BYTES
 from runtime.dependencies.service import RuntimeDependencyServiceError
 from runtime.dependencies.state_store import (
     RuntimeDependencyComponentState,
@@ -260,8 +264,9 @@ def test_automation_runner_runtime_error_guidance_offers_user_choices(
     assert "Global Python найден, но он не проходит проверку" in details
 
 
-def test_runner_records_terminal_source_status_in_existing_run_manifest(tmp_path):
-    script = tmp_path / "automation.py"
+def _running_gui_script(tmp_path):
+    script = tmp_path / "scripts" / "automation.py"
+    script.parent.mkdir()
     script.write_text("print('ok')\n", encoding="utf-8")
     runner = ScriptRunner(script, run_output_root=tmp_path / "runs")
     runner._active_run_id = "gui-run-source-status"
@@ -274,6 +279,11 @@ def test_runner_records_terminal_source_status_in_existing_run_manifest(tmp_path
         }
     )
     output.mark_running()
+    return runner, output
+
+
+def test_runner_records_terminal_source_status_in_existing_run_manifest(tmp_path):
+    runner, output = _running_gui_script(tmp_path)
     event = {
         "version": 1,
         "session_id": runner._active_gui_session_id,
@@ -298,6 +308,100 @@ def test_runner_records_terminal_source_status_in_existing_run_manifest(tmp_path
     assert manifest["event_count"] == 1
     assert manifest["events"][0]["type"] == "gui.source_status"
     assert manifest["events"][0]["payload"]["state"] == "eof"
+
+
+def test_runner_accepts_first_valid_event_once_and_counts_only_accepted_envelopes(
+    tmp_path, monkeypatch, caplog
+):
+    runner, output = _running_gui_script(tmp_path)
+    monkeypatch.setattr(runner_module, "MAX_ACCEPTED_GUI_EVENTS", 2)
+    actions = []
+    runner.action_event.connect(actions.append)
+    first = {
+        "version": 1,
+        "session_id": runner._active_gui_session_id,
+        "run_id": runner._active_run_id,
+        "seq": 1,
+        "type": "gui.step",
+        "payload": {"message": "started"},
+    }
+
+    def send(event):
+        runner._handle_line("EVT " + json.dumps(event))
+
+    send({"type": "step", "run_id": "previous"})
+    for field in first:
+        send({k: v for k, v in first.items() if k != field})
+    for change in (
+        {"session_id": "other"},
+        {"run_id": "previous"},
+        {"version": 1.5},
+        {"type": "step"},
+        {"seq": False},
+        {"payload": {"message": "x" * MAX_GUI_EVENT_BYTES}},
+    ):
+        send(first | change)
+    assert (runner._gui_event_sequence, runner._accepted_gui_events) == (0, 0)
+    send(first)
+    send(first)
+    third = first | {"seq": 3, "payload": {"message": "done"}}
+    send(third)
+    assert "GUI event gap: expected=2 actual=3" in caplog.text
+    send(first | {"seq": 4})
+    assert (runner._gui_event_sequence, runner._accepted_gui_events) == (3, 2)
+    assert actions == ["started", "done"]
+    runner._finalize_run_output(status="succeeded", exit_code=0)
+    manifest = json.loads(output.manifest_path.read_text(encoding="utf-8"))
+    assert manifest["event_count"] == 2
+    assert manifest["events"] == [first, third]
+
+
+def test_runner_restricts_screen_and_template_paths(tmp_path, monkeypatch, capsys):
+    runner, output = _running_gui_script(tmp_path)
+    monkeypatch.setenv("AM_GUI_SESSION_ID", runner._active_gui_session_id)
+    monkeypatch.setenv("AM_GUI_RUN_ID", runner._active_run_id)
+    frame = output.artifacts_dir / "frame.png"
+    template = tmp_path / "scripts" / "template.png"
+    outside = tmp_path / "outside.png"
+    for path in (frame, template, outside):
+        Image.new("RGB", (4, 4)).save(path)
+    runner._handle_line("EVT " + json.dumps({"type": "screen", "path": str(outside)}))
+    core.emit_screen("bad\x00path")
+    core.emit_screen(str(template))
+    core.emit_screen(str(frame))
+    core.emit_template("../outside.png")
+    core.emit_template("template.png")
+    for line in capsys.readouterr().out.splitlines():
+        runner._handle_line(line)
+    runner._finalize_run_output(status="succeeded", exit_code=0)
+    manifest = json.loads(output.manifest_path.read_text(encoding="utf-8"))
+    screen, preview = manifest["events"]
+    assert screen["payload"]["artifact_ref"] == "artifacts/frame.png"
+    assert preview["payload"]["script_file_ref"] == "template.png"
+
+
+def test_emitter_requires_both_ids_and_numbers_only_valid_events(monkeypatch, capsys):
+    monkeypatch.setenv("AM_THRESHOLD", "0.9")
+    monkeypatch.delenv("AM_GUI_SESSION_ID", raising=False)
+    monkeypatch.delenv("AM_GUI_RUN_ID", raising=False)
+    core.emit_step("standalone")
+    monkeypatch.setenv("AM_GUI_RUN_ID", "run-one")
+    core.emit_step("no session")
+    monkeypatch.setenv("AM_GUI_SESSION_ID", "session")
+    core.emit_step("x" * MAX_GUI_EVENT_BYTES)
+    core.emit_step("start")
+    core.emit_progress(1, 2)
+    monkeypatch.setenv("AM_GUI_RUN_ID", "run-two")
+    core.emit_text_search("next")
+    events = [
+        json.loads(line.removeprefix("EVT "))
+        for line in capsys.readouterr().out.splitlines()
+    ]
+    assert [(e["run_id"], e["seq"], e["type"]) for e in events] == [
+        ("run-one", 1, "gui.step"),
+        ("run-one", 2, "gui.progress"),
+        ("run-two", 1, "gui.text_search"),
+    ]
 
 
 def test_automation_runner_stop_emits_one_terminal_result(

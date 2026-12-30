@@ -1,6 +1,6 @@
 """Resolve the explicitly selected connection without account/provider fallback."""
 
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from hashlib import sha256
 import json
 
@@ -33,21 +33,9 @@ def resolve_model(request, settings_manager, llm_type, *, context=None):
     model = route["model_id"]
     key = service.get_api_key(profile.id)
     if ((profile.kind == "proxy" and (not key or not profile.api_base))
-            or (profile.kind == "direct" and direct_profile_requires_key(replace(profile, model=model)) and not key)):
+            or (profile.kind == "direct" and direct_profile_requires_key(profile, model) and not key)):
         raise OpenHandsAgentError("credentials_required")
-    canonical = ""
-    try:
-        models = LLMModelCatalogService(service).list_models(profile)
-    except Exception:
-        # Catalog discovery is optional for a saved/manual model. Failure must
-        # not select another connection, nor block a server without /models.
-        models = ()
-    for item in models:
-        if item.id == model:
-            metadata = item.metadata or {}
-            canonical = str(metadata.get("model_canonical_name") or metadata.get("canonical_model")
-                            or metadata.get("canonical_model_name") or "")
-            break
+    _, canonical = LLMModelCatalogService(service).describe_model(profile, model)
     llm = build_openhands_llm(llm_type, {**asdict(profile), "model": model},
                               api_key=key, usage_id="screph-agent", canonical_name=canonical)
     project = skill_project_path(request, context)

@@ -29,7 +29,7 @@ def capture(qtbot, tmp_path, monkeypatch):
     from screen_selector.capture.application import export_controller
     from screen_selector.capture.widget import ScreenCaptureWidget
     from settings_modules.settings_manager import SettingsManager
-    from translation_manager import TranslationManager
+    from i18n.translation_manager import TranslationManager
 
     monkeypatch.setattr(capture_controller, "get_runtime_file", lambda *_: tmp_path / "autosave")
     monkeypatch.setattr(export_controller, "get_runtime_file", lambda *_: tmp_path / "autosave")

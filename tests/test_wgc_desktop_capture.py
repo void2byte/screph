@@ -102,6 +102,41 @@ def test_desktop_is_opaque_even_where_wgc_excludes_a_window():
         backend.close()
 
 
+def test_new_composite_preserves_cropped_bgr_and_fills_gaps_with_opaque_black():
+    desktop = _Desktop()
+    backend = desktop.backend()
+    try:
+        original = backend.capture_rect(PhysicalRect(-2, -1, 6, 3), source_id="span")
+        right, left = desktop.sessions
+        # Two visible pixels per monitor. Bright off-crop pixels and row padding
+        # must never leak into the output, even on the second row.
+        outside = bytes([255]) * 8
+        left.packet = replace(
+            left.packet, sequence=3, captured_at_ns=30, stride=20,
+            pixels=outside + bytes([1, 2, 3, 0, 4, 5, 6, 127]) + b"pad!"
+                 + outside + bytes([7, 8, 9, 255, 10, 11, 12, 1]) + b"pad!",
+        )
+        right.packet = replace(
+            right.packet, sequence=4, captured_at_ns=40,
+            pixels=bytes([13, 14, 15, 128, 16, 17, 18, 0]) + outside
+                 + bytes([19, 20, 21, 254, 22, 23, 24, 255]) + outside,
+        )
+        frame = backend.latest_frame()
+        black = bytes([0, 0, 0, 255])
+        assert frame.pixels == (
+            black * 6
+            + bytes([1, 2, 3, 255, 4, 5, 6, 255]) + black * 2 + bytes([13, 14, 15, 255, 16, 17, 18, 255])
+            + bytes([7, 8, 9, 255, 10, 11, 12, 255]) + black * 2 + bytes([19, 20, 21, 255, 22, 23, 24, 255])
+        )
+        assert (frame.width, frame.height, frame.stride, frame.pixel_format) == (6, 3, 24, "bgra8")
+        assert (frame.source_kind, frame.source_id) == ("region", "span")
+        assert frame.sequence == original.sequence + 1 and frame.captured_at_ns == 40
+        assert backend.get_diagnostics()["oldest_captured_at_ns"] == 30
+        assert backend.latest_frame() is frame
+    finally:
+        backend.close()
+
+
 @pytest.mark.parametrize("source_id,rect", [("missing", PhysicalRect(-4, 0, 4, 2)),
     (r"\\.\DISPLAY3", PhysicalRect(-4, 0, 3, 2))])
 def test_missing_or_changed_exact_monitor_never_substitutes_another(source_id, rect):

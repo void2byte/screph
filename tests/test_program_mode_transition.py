@@ -582,10 +582,10 @@ def test_cv_workspace_refreshers_are_statically_discoverable_by_nuitka():
     assert not imported_modules.intersection({
         "screen_selector.cv.panel.industrial_workspace",
         "screen_selector.cv.panel.uav_workspace",
-        "cnc_runtime.plugin", "welding.plugin",
+        "cnc_runtime.plugin", "mode_plugins.welding.plugin",
     })
     from mode_plugins.catalog import BUILTIN_MODULES
-    assert {"cnc_runtime.plugin", "welding.plugin"} <= set(BUILTIN_MODULES)
+    assert {"cnc_runtime.plugin", "mode_plugins.welding.plugin"} <= set(BUILTIN_MODULES)
     assert not any(
         isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)

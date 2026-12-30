@@ -848,6 +848,12 @@ class AdvancedCVMethodFlowHost(
         self.refresh_view()
         self._refresh_result_previews_from_snapshot(force=True)
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        # A result can arrive via MCP while another tab owns the visible area.
+        # Consume the pending trace before the first paint of the graph.
+        self._flush_runtime_ui_refresh()
+
     def set_graph_spec(
         self,
         spec: GraphSpec,

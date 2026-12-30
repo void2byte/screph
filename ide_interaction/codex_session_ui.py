@@ -49,7 +49,7 @@ class CodexSessionDialog(QDialog):
         self.timer.setInterval(150)
         self.timer.timeout.connect(self._poll)
         self.timer.start()
-        from translation_manager import get_translation_manager
+        from i18n.translation_manager import get_translation_manager
         get_translation_manager(session.settings).register_widget(self)
         self.refresh()
 

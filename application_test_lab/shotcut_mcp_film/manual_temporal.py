@@ -230,7 +230,7 @@ def empty_owned_project(ex):
 
 
 def manual_journey(ex):
-    from translation_manager import get_translation_manager
+    from i18n.translation_manager import get_translation_manager
     actual_platform = QGuiApplication.platformName()
     ex.final_evidence["qt_platform"] = actual_platform
     if actual_platform != ex.parameters["manual_platform"]:

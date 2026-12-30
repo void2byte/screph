@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from gui.ide_interaction_view_model import IdeInteractionSettingsViewModel
-from ide_interaction.settings_access import IdeInteractionSettingsPayload
+from ide_interaction.settings_access import IdeInteractionSettingsPayload, save_ide_changes
 from settings_core.issues import get_settings_issue_reporter
 
 
@@ -93,9 +93,12 @@ def test_ide_interaction_view_model_normalizes_invalid_choices_and_guide_json():
 
 def test_ide_interaction_view_model_persists_via_typed_payload():
     manager = _FakeSettingsManager({})
-    view_model = IdeInteractionSettingsViewModel().from_widget_values(
+    previous = IdeInteractionSettingsViewModel()
+    view_model = previous.from_widget_values(
         selected_ide="codex_vscode",
         send_to_ide_enabled=True,
+        project_file_policy={"copy_categories": ["images"]},
+        ask_project_file_policy=False,
         code_mode="codex_vscode",
         pearai_executable_path="C:/PearAI/PearAI.exe",
         pearai_workspace="D:/Work/Pear",
@@ -115,13 +118,15 @@ def test_ide_interaction_view_model_persists_via_typed_payload():
         codegen_output_dir="D:/Codegen/Out",
     )
 
-    view_model.persist(manager)
+    assert view_model.persist(manager, previous=previous)
 
     assert manager.values["ide.selected_ide"] == "codex_vscode"
     assert manager.values["code.mode"] == "codex_vscode"
     assert "agent_handoff.default_variant" not in manager.values
     assert manager.values["pearai.workspace"] == "D:/Work/Pear"
-    assert manager.values["codex_vscode.readiness_strategy"] == "fixed_delay"
+    assert "codex_vscode.readiness_strategy" not in manager.values
+    assert "agent_handoff.project_file_policy" not in manager.values
+    assert "agent_handoff.ask_project_file_policy" not in manager.values
     assert manager.values["codex_vscode.readiness_fixed_delay_ms"] == 7000
     assert manager.values["agent_handoff.retention_settled_age_days"] == 14
     assert (
@@ -137,6 +142,25 @@ def test_ide_interaction_view_model_persists_via_typed_payload():
         == 8
     )
     assert manager.values["agent_handoff.retention_background_enabled"] is False
+    manager.calls.clear()
+    assert view_model.persist(manager, previous=view_model)
+    assert not manager.calls
+
+
+def test_refresh_project_preferences_reads_only_the_two_dialog_settings():
+    manager = _FakeSettingsManager({
+        "agent_handoff.project_file_policy": {"copy_categories": ["images"]},
+        "agent_handoff.ask_project_file_policy": False,
+    })
+    previous = IdeInteractionSettingsViewModel(pearai_workspace="local")
+    updated = previous.with_current_project_preferences(manager)
+    assert updated.pearai_workspace == "local"
+    assert updated.project_file_policy == {"copy_categories": ["images"]}
+    assert updated.ask_project_file_policy is False
+    assert [(key, kind) for key, _, kind in manager.calls] == [
+        ("agent_handoff.project_file_policy", dict),
+        ("agent_handoff.ask_project_file_policy", bool),
+    ]
 
 
 def test_ide_interaction_settings_payload_reports_read_and_save_errors():
@@ -150,8 +174,8 @@ def test_ide_interaction_settings_payload_reports_read_and_save_errors():
     assert payload.selected_ide == "trae"
 
     assert (
-        IdeInteractionSettingsPayload().persist(
-            _BrokenSettingsManager(),
+        save_ide_changes(
+            _BrokenSettingsManager(), {"selected_ide": "trae"},
             context="unit ide payload broken save",
         )
         is False

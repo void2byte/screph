@@ -54,8 +54,12 @@ def _activate(observation):
 
 
 def _exercise(link, output, save, result):
-    history = RunHistory(output / "history.sqlite3", run_id=link.run_id, versions={"recipe": recipe.RELEASE},
-                         fields=("ready", "done", "active", "inactive", "start", "end"))
+    with RunHistory(output / "history.sqlite3", run_id=link.run_id, versions={"recipe": recipe.RELEASE},
+                    fields=("ready", "done", "active", "inactive", "start", "end")) as history:
+        return _exercise_steps(link, history, save, result)
+
+
+def _exercise_steps(link, history, save, result):
     program = ProgramSession(run_id=link.run_id, session_id=link.session_id, source=link, recognize=recognize,
                              executor=link.executor, history=history,
                              context=dict(recipe=recipe.RELEASE, grant=link.executor.grant.identity))

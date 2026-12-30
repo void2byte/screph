@@ -99,6 +99,7 @@ def register_uav_temporal_providers(registry: TemporalProviderRegistry) -> None:
             sequence_default_execution_supported=True,
             capability=TemporalProviderCapabilityContract(
                 method_id="stabilize_camera_motion",
+                graph_outputs=(("temporal_stabilizer", ("uav_stabilization_transform",)),),
                 execution_capability=(
                     TemporalExecutionCapability.STATEFUL_SEQUENCE
                 ),

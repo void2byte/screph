@@ -255,7 +255,7 @@ class WindowSelector:
             )
         except Exception as e:
             tk.messagebox.showerror(
-                "Ошибка", translate(
+                translate("CodeIntegrationMessages", "Ошибка"), translate(
                     "CodeIntegrationMessages",
                     "Не удалось сохранить конфигурацию: {e}",
                 ).format(e=str(e))

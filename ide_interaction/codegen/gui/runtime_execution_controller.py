@@ -132,7 +132,7 @@ class CodegenRuntimeExecutionController:
         self._ports.show_builder()
         self._ports.append_chat(
             "runtime",
-            self._translate("Отправляю замечания перед запуском в Screph Code"),
+            self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "Отправляю замечания перед запуском в Screph Code")),
         )
         self._ports.send_chat()
 
@@ -149,8 +149,11 @@ class CodegenRuntimeExecutionController:
                 self._parent,
                 self._translate("Ошибка"),
                 self._translate(
-                    "Файл не выбран.\n\n"
-                    "Сначала сохраните код или откройте существующий файл."
+                    QT_TRANSLATE_NOOP(
+                        "CodegenWidget",
+                        "Файл не выбран.\n\n"
+                        "Сначала сохраните код или откройте существующий файл.",
+                    )
                 ),
             )
             return
@@ -214,7 +217,10 @@ class CodegenRuntimeExecutionController:
                 notifications.warning(
                     self._parent,
                     self._translate("Ошибка"),
-                    self._translate("Не удалось запустить файл:\n{error}").format(
+                    self._translate(QT_TRANSLATE_NOOP(
+                        "CodegenWidget",
+                        "Не удалось запустить файл:\n{error}",
+                    )).format(
                         error=exc
                     ),
                 )
@@ -239,29 +245,35 @@ class CodegenRuntimeExecutionController:
         try:
             if not bool(self._manager.active_status().get("can_stop")):
                 self._ports.set_status(
-                    self._translate("Нет активного запуска для остановки"),
+                    self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "Нет активного запуска для остановки")),
                     color="gray",
                 )
                 return
             if self._manager.stop_active():
                 self.append_log("[Execution stopped by user]")
                 self._ports.set_status(
-                    self._translate("⏹ Остановка выполнения…"), color="orange"
+                    self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "⏹ Остановка выполнения…")), color="orange"
                 )
             else:
                 self._ports.set_status(
-                    self._translate("Нет активного запуска для остановки"),
+                    self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "Нет активного запуска для остановки")),
                     color="gray",
                 )
         except Exception as exc:
             self._ports.set_status(
-                self._translate("❌ Ошибка остановки: {error}").format(error=exc),
+                self._translate(QT_TRANSLATE_NOOP(
+                    "CodegenWidget",
+                    "❌ Ошибка остановки: {error}",
+                )).format(error=exc),
                 color="red",
             )
             notifications.warning(
                 self._parent,
                 self._translate("Ошибка"),
-                self._translate("Не удалось остановить выполнение:\n{error}").format(
+                self._translate(QT_TRANSLATE_NOOP(
+                    "CodegenWidget",
+                    "Не удалось остановить выполнение:\n{error}",
+                )).format(
                     error=exc
                 ),
             )
@@ -273,7 +285,10 @@ class CodegenRuntimeExecutionController:
             return
         status = self._manager.active_status()
         if not status.get("can_restart") or not status.get("path"):
-            self._ports.set_status(self._translate("Нет активного запуска для перезапуска"), color="gray")
+            self._ports.set_status(self._translate(QT_TRANSLATE_NOOP(
+                "CodegenWidget",
+                "Нет активного запуска для перезапуска",
+            )), color="gray")
             return
         path = Path(status["path"])
         def prepared():
@@ -290,7 +305,7 @@ class CodegenRuntimeExecutionController:
         try:
             if not bool(self._manager.active_status().get("can_restart")):
                 self._ports.set_status(
-                    self._translate("Нет активного запуска для перезапуска"),
+                    self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "Нет активного запуска для перезапуска")),
                     color="gray",
                 )
                 return
@@ -301,19 +316,22 @@ class CodegenRuntimeExecutionController:
                     "Runner не поддерживает перезапуск",
                 ))
             self._ports.set_status(
-                self._translate("↻ Перезапуск запрошен"), color="#f0ad4e"
+                self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "↻ Перезапуск запрошен")), color="#f0ad4e"
             )
             self._ports.show_execution()
         except Exception as exc:
             self._ports.set_status(
-                self._translate("❌ Ошибка перезапуска: {error}").format(error=exc),
+                self._translate(QT_TRANSLATE_NOOP(
+                    "CodegenWidget",
+                    "❌ Ошибка перезапуска: {error}",
+                )).format(error=exc),
                 color="red",
             )
             notifications.warning(
                 self._parent,
                 self._translate("Ошибка"),
                 self._translate(
-                    "Не удалось перезапустить выполнение:\n{error}"
+                    QT_TRANSLATE_NOOP("CodegenWidget", "Не удалось перезапустить выполнение:\n{error}")
                 ).format(error=exc),
             )
         finally:
@@ -340,7 +358,7 @@ class CodegenRuntimeExecutionController:
             log_path = self._manager.active_status().get("log_path")
             if not log_path:
                 self._ports.set_status(
-                    self._translate("⚠️ Лог запуска недоступен"), color="orange"
+                    self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "⚠️ Лог запуска недоступен")), color="orange"
                 )
                 return
             target = Path(log_path)
@@ -356,7 +374,10 @@ class CodegenRuntimeExecutionController:
             )
         except Exception as exc:
             self._ports.set_status(
-                self._translate("❌ Не удалось открыть лог запуска: {error}").format(
+                self._translate(QT_TRANSLATE_NOOP(
+                    "CodegenWidget",
+                    "❌ Не удалось открыть лог запуска: {error}",
+                )).format(
                     error=exc
                 ),
                 color="red",
@@ -369,23 +390,32 @@ class CodegenRuntimeExecutionController:
             path = self._manager.active_status().get("path")
             if not path:
                 self._ports.set_status(
-                    self._translate("⚠️ Папка запуска недоступна"), color="orange"
+                    self._translate(QT_TRANSLATE_NOOP(
+                        "CodegenWidget",
+                        "⚠️ Папка запуска недоступна",
+                    )), color="orange"
                 )
                 return
             target = Path(path)
             folder = target if target.is_dir() else target.parent
             if not folder.exists():
                 self._ports.set_status(
-                    self._translate("⚠️ Папка запуска не найдена"), color="orange"
+                    self._translate(QT_TRANSLATE_NOOP(
+                        "CodegenWidget",
+                        "⚠️ Папка запуска не найдена",
+                    )), color="orange"
                 )
                 return
             subprocess.run(["explorer", str(folder)], check=False)
             self._ports.set_status(
-                self._translate("✅ Открыта папка запуска"), color="green"
+                self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "✅ Открыта папка запуска")), color="green"
             )
         except Exception as exc:
             self._ports.set_status(
-                self._translate("❌ Не удалось открыть папку запуска: {error}").format(
+                self._translate(QT_TRANSLATE_NOOP(
+                    "CodegenWidget",
+                    "❌ Не удалось открыть папку запуска: {error}",
+                )).format(
                     error=exc
                 ),
                 color="red",

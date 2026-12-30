@@ -13,6 +13,7 @@ from llm.core.contracts import LLMInvokeResponse
 from tests.test_ai_agent_element_commands import _choice
 from tests.test_ai_agent_request_execution import provider as provider_fixture
 from tests.test_ai_agent_task_lifecycle import window_for
+from screen_selector.selector.application.canvas.source_identity import source_properties
 from screen_selector.selector.application.creation_tools import learning_handoff_route_from_properties
 from screen_selector.selector.domain.selection_area import is_selection_area
 from tests.test_ai_agent_canvas_frames import commands as commands_fixture, frame_owner as frame_owner_fixture, _request, _source
@@ -68,13 +69,44 @@ def test_regions_have_exact_shapes_purposes_and_one_undo(commands, frame_owner):
     session.cancel()
 
 
-@pytest.mark.parametrize("change", ["frame", "revision", "arguments", "policy", "cancel"])
+def test_regions_go_to_the_frame_the_agent_was_given_whatever_is_shown_now(commands, frame_owner):
+    canvas = commands.canvas
+    origin, token = source_properties(canvas), canvas.geometry_source_revision_token()
+    assert origin["geometry_source_frame_ref"] == "timeline-frame-1"
+
+    def look_at_another_frame():
+        frame_owner.source = _source(red=20, frame_ref="timeline-frame-2")
+        frame_owner.source_revision += 1
+        canvas.set_image_source(frame_owner.source)
+        assert canvas.geometry_source_revision_token() != token
+
+    def apply(output):
+        proposal, = output.proposed_actions
+        result = commands.runtime.apply_action(ActionRequest(
+            kind=proposal["kind"], input_payload=proposal["input_payload"], context=commands.context,
+            request_id=proposal["action_id"], preview_token=proposal["preview_token"], confirmed=True))
+        assert result.status == ActionStatus.APPLIED, result
+        for element in (canvas.elements_cache[i] for i in result.output_payload["created_ids"]):
+            assert element.geometry_v1.source_revision == token
+            assert {key: element.properties[key] for key in origin} == origin
+
+    frame = commands.runtime.capture_canvas_frame()
+    session = commands.runtime.create_tool_session(_request(commands, frame), commands.context)
+    session.invoke("canvas.describe_region_tools", {})
+    waits = session.invoke("canvas.create_regions", {"image_id": frame.image_id, "regions": _regions()})
+    look_at_another_frame()
+    apply(waits)  # offered before the person has left the frame
+    session = commands.runtime.create_tool_session(_request(commands, frame), commands.context)
+    session.invoke("canvas.describe_region_tools", {})
+    apply(session.invoke("canvas.create_regions", {"image_id": frame.image_id, "regions": _regions()}))  # and after
+    session.cancel()
+
+
+@pytest.mark.parametrize("change", ["revision", "arguments", "policy", "cancel"])
 def test_region_preview_fails_closed_without_mutation(commands, frame_owner, change):
     _, session, action = _prepare(commands)
     before = set(commands.canvas.elements_cache)
-    if change == "frame":
-        frame_owner.source = _source(frame_ref="different-frame")
-    elif change == "revision":
+    if change == "revision":
         commands.canvas.elements_cache["2"].name = "changed"
     elif change == "arguments":
         payload = deepcopy(action.input_payload)

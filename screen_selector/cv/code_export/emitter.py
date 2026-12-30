@@ -125,7 +125,7 @@ def emit_pipeline(plan: CVPortablePlan) -> tuple[bytes, list[dict]]:
                 continue
             add(f"# {op['id']!r}: {op['step_type']}")
             add("_inputs = {" + ", ".join(f"{e['target_port_key']!r}: {variables[e['source_node_id']]}.get({e['source_port_key']!r})" for e in incoming) + "}")
-            ordered = sorted(incoming, key=lambda e: (0 if e['target_port_key'] == 'image' else 1 if e['target_port_key'] == 'mask' else 2, e['edge_id']))
+            ordered = sorted(incoming, key=lambda e: (0 if e['target_port_key'] == 'image' else 1 if e['target_port_key'] == 'mask' else 2, e['target_port_key'], e['input_order']))
             source_frame = variables[ordered[0]['source_node_id']] + "_frame" if ordered else "_base"
             if op["step_type"].startswith("reroute_"):
                 kind = op["step_type"].removeprefix("reroute_")
@@ -139,7 +139,8 @@ def emit_pipeline(plan: CVPortablePlan) -> tuple[bytes, list[dict]]:
             start = len(lines) + 1
             for statement in _emit_call(op, "_image", "_inputs.get('mask')", "_result"):
                 add(statement)
-            trace_call(op, inputs=[{'node':e['source_node_id'],'port':e['source_port_key'],'input':e['target_port_key']} for e in incoming])
+            trace_call(op, inputs=[{'node': e['source_node_id'], 'port': e['source_port_key'],
+                                   'input': e['target_port_key'], 'input_order': e['input_order']} for e in incoming])
             add(f"{variable}_frame = next_frame({{**_inputs, 'image': _image}}, _result)")
             add(f"{variable} = {variable}_frame")
             mapping.append({"node_id": op["id"], "method_id": op["step_type"], "file": "pipeline.py",
@@ -220,6 +221,9 @@ def generate_bundle(subject: CVCodeSubject | CVPortablePlan, *, native_payload: 
                     "verification": {"status": "not_verified"}, "draft": captured.draft}
         if native:
             manifest["native_runtime"] = {"implementation": "cpython", "python": "3.12", "platform": "linux", "machine": "x86_64"}
+        if payload["kind"] == "graph":
+            manifest["edges"] = payload["edges"]
+            manifest["omitted_node_ids"] = payload["omitted_node_ids"]
         manifest["bundle_digest"] = digest(canonical_bytes(manifest))
         files["manifest.json"] = canonical_bytes(manifest) + b"\n"
         return CVCodeBundle(captured.subject_id, MappingProxyType(files), manifest, requirements)

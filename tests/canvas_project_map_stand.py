@@ -6,7 +6,7 @@ none takes the keyboard focus: every window is marked ``WA_DontShowOnScreen``
 as it is shown (``_OffScreen``), the program's own ones included.
 
     $env:QT_QPA_PLATFORM = "windows"; $env:MAP_STAND_SCENARIO = "zoom"
-    .\\.venv\\Scripts\\python.exe -m pytest -q -s -p no:faulthandler tests/canvas_project_map_stand.py --basetemp=.tmp/pts
+    .\\.venv\\Scripts\\python.exe -m pytest -q -s -p no:faulthandler tests/canvas_project_map_stand.py
 
 ``-p no:faulthandler`` is required on the Windows platform, and ``-X
 faulthandler`` must stay off: that dump walks every thread on a COM error
@@ -14,13 +14,18 @@ Windows itself handles (0x8001010d) and ends the process with an access
 violation while a worker thread runs (exit code 0xC000041D).
 
 Environment: ``MAP_STAND_SCENARIO`` = zoom | detail | clips | interact | perf | scroll | real | looks |
-entry | again | popups | popups2 | texts (default zoom; real, looks, entry, again and popups2 read the
+entry | again | popups | popups2 | texts | whole | motion | repeat | verify (default zoom;
+real, looks, entry, again, whole, motion, repeat, verify and popups2 read the
 project copy named by ``MAP_STAND_PROJECT``), ``MAP_STAND_N`` frames (8),
 ``MAP_STAND_W``/``MAP_STAND_H`` window size, ``MAP_STAND_OUT`` screenshot folder
 (.tmp/map_stand/out), ``MAP_STAND_LANG`` a locale whose compiled catalogue is
 installed over the window (en_US, zh_CN), ``MAP_STAND_ROBOT`` turns the companion
-on. ``QT_SCALE_FACTOR`` checks DPI. Screenshots are for human review;
-measurements go to stdout.
+on. For ``whole``, ``MAP_STAND_CLIPS`` selects decks (default) or nodes. For
+``motion``, ``MAP_STAND_MODES`` selects part,nodes,decks. In either scenario
+``MAP_STAND_PROFILE=1`` saves cProfile data. ``QT_SCALE_FACTOR`` checks DPI. Screenshots are for human review;
+measurements go to stdout. Set MAP_STAND_REPEATS for repeat (default 25 per case).
+With motion, setting MAP_STAND_REPEATS appends that series and MAP_STAND_VERIFY=1
+also exercises image entry on the same copy.
 """
 
 import os
@@ -204,7 +209,7 @@ def _detail_scenario(window, owner, qtbot, **_):
     _save(window, "near", qtbot)
     anchor = QPointF(layer.rect().center())
     _wheel(layer, anchor, -360)
-    qtbot.waitUntil(lambda: any(0.1 < value < 0.9 for value in layer._picture_alpha.values()), timeout=3000)
+    qtbot.waitUntil(lambda: any(0.1 < value < 0.9 for value in layer.drawing.picture_alpha.values()), timeout=3000)
     _save(window, "fading", qtbot, 0)
     qtbot.waitUntil(lambda: not layer._moving(), timeout=3000)
     _save(window, "far", qtbot, 50)
@@ -263,7 +268,7 @@ def _perf_scenario(window, owner, qtbot, **_):
         full.sort()
         blit.sort()
         print(f"MAP {tag}: moving {layer._physics.isActive()} nodes {len(layer._rows)} links {len(layer._links)} "
-              f"cards {len(layer._cards)} full median {full[4]:.1f} ms max {full[-1]:.1f} ms, "
+              f"cards {len(layer.drawing.cards)} full median {full[4]:.1f} ms max {full[-1]:.1f} ms, "
               f"cached {blit[4]:.2f} ms, layout {layer.layout_ms:.1f} ms")
 
     if os.environ.get("MAP_STAND_DEBUG"):
@@ -312,7 +317,7 @@ def _perf_scenario(window, owner, qtbot, **_):
         cached = layer._cache[0] if layer._cache else None
         now = layer._content_key()
         print("MAP debug key", None if cached is None else [(n, a, b) for n, (a, b) in enumerate(zip(cached, now)) if a != b],
-              "paths", None if layer._overlay_paths is None else len(layer._overlay_paths))
+              "paths", None if layer.drawing.overlay_paths is None else len(layer.drawing.overlay_paths))
     if os.environ.get("MAP_STAND_PROFILE"):
         import cProfile
         import io
@@ -391,7 +396,7 @@ def _scroll_scenario(window, owner, qtbot, **_):
         cached = layer._cache[0] if layer._cache else None
         now = layer._content_key()
         print("MAP debug key", None if cached is None else [(n, a, b) for n, (a, b) in enumerate(zip(cached, now)) if a != b],
-              "paths", None if layer._overlay_paths is None else len(layer._overlay_paths))
+              "paths", None if layer.drawing.overlay_paths is None else len(layer.drawing.overlay_paths))
     if os.environ.get("MAP_STAND_PROFILE"):
         import cProfile
         import io
@@ -456,14 +461,14 @@ def _real_scenario(window, owner, qtbot, **_):
     for share in (0.55, 0.35, 0.2):
         window.view_transform.apply_zoom_at_viewport_center(fit * share)
         _save(window, f"r3_zoom_{int(share * 100)}", qtbot, 2500)
-        print(f"MAP real zoom {share}: visible {layer.isVisible()} cards {len(layer._cards)} "
+        print(f"MAP real zoom {share}: visible {layer.isVisible()} cards {len(layer.drawing.cards)} "
               f"render {layer.render_ms:.1f} ms layout {layer.layout_ms:.1f} ms")
     layer.expand_all()
     _save(window, "r4_expanded", qtbot, 2500)
     layer._enter_free()
     layer.fit_all()
     _save(window, "r5_overview_all", qtbot, 3000)
-    print(f"MAP real overview: cards {len(layer._cards)} render {layer.render_ms:.1f} ms")
+    print(f"MAP real overview: cards {len(layer.drawing.cards)} render {layer.render_ms:.1f} ms")
     centre = QPointF(layer.width() / 2, layer.height() / 2)
 
     def apply(scale, anchor):
@@ -502,6 +507,578 @@ def _real_scenario(window, owner, qtbot, **_):
     _save(window, "r7_companion_fit", qtbot, 2000)
 
 
+def _whole_scenario(window, owner, qtbot, **_):
+    """Measure the full project, including folded decks, through the real Selector viewport."""
+    import cProfile
+    from collections import Counter
+    from statistics import median
+    from time import perf_counter
+
+    from PySide6.QtGui import QMouseEvent
+
+    layer = window.canvas_map_layer
+    clips = os.environ.get("MAP_STAND_CLIPS", "decks")
+    layer.set_appearance(replace(layer.appearance, extent="whole", clips=clips))
+    qtbot.waitUntil(lambda: layer._whole and layer._decks.active == (clips == "decks") and bool(layer._target)
+                    and layer._jobs._running is None, timeout=60000)
+    layer._enter_free()
+    layer.fit_all()
+    qtbot.waitUntil(lambda: layer._free and not layer._moving(), timeout=60000)
+    _save(window, "whole", qtbot, 2000)
+    print("MAP whole", layer.size(), "scale", round(layer._scale, 2), "bounds", layer._scene_bounds(), "nodes",
+          Counter(ref.kind for ref in layer._refs), "links", Counter(row[1].kind for row in layer._link_rows),
+          "drawn", Counter(link.kind for _, _, link in layer.drawing.groups), flush=True)
+
+    def report(label, step, count):
+        times = []
+        renders = layer.renders
+        for k in range(count):
+            start = perf_counter()
+            step(k)
+            times.append((perf_counter() - start) * 1000)
+        print(f"MAP {label}: {count} steps, {layer.renders - renders} redraws, "
+              f"median {median(times):.2f} ms, p95 {sorted(times)[int(0.95 * count - 0.01)]:.2f} ms, "
+              f"max {max(times):.2f} ms", flush=True)
+        if os.environ.get("MAP_STAND_PROFILE"):
+            profile = cProfile.Profile()
+            profile.enable()
+            for k in range(min(count, 10)):
+                step(k)
+            profile.disable()
+            profile.dump_stats(str(OUT / f"{label}.prof"))
+
+    def draw(_):
+        layer._cache = None
+        layer.repaint()
+
+    def move(k):
+        point = QPointF(layer.width() * (0.3 + k / 100), layer.height() * 0.5)
+        QApplication.sendEvent(layer, QMouseEvent(
+            QEvent.Type.MouseMove, point, layer.mapToGlobal(point), Qt.MouseButton.NoButton,
+            Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier))
+        QApplication.processEvents()
+
+    def pan(k):
+        layer._centre += QPointF((4 if k % 2 else -4) / layer._scale, 0)
+        layer._repaint()
+        QApplication.processEvents()
+
+    report("cold_pan", pan, 30)
+    qtbot.waitUntil(lambda: not layer._thumbs._wanted and not layer._arrivals.isActive()
+                    and layer._jobs._running is None, timeout=180000)
+    layer.fit_all()
+    qtbot.waitUntil(lambda: not layer._moving(), timeout=30000)
+    _save(window, "loaded", qtbot)
+    print("MAP ready", layer._scale, layer._scene_bounds(), len(layer.drawing.groups), flush=True)
+    report("redraw", draw, 10)
+    report("pan", pan, 30)
+    report("hover", move, 40)
+    report("cached", lambda _: layer.repaint(), 30)
+
+    def zoom(k):
+        layer._scale_free(first * (1 + k / 10), QPointF(layer.rect().center()))
+        layer.repaint()
+
+    first = layer._scale
+    report("zoom", zoom, 10)
+
+    def sharp():
+        return (not layer._moving() and layer._cache is not None
+                and abs(layer._cache[1] - layer._scale) < 1e-6)
+
+    qtbot.waitUntil(sharp, timeout=10000)
+    layer.fit_all()
+    qtbot.waitUntil(sharp, timeout=30000)
+    for n in range(3):
+        centre = QPointF(layer.rect().center())
+        start, paints, renders = perf_counter(), layer.paints, layer.renders
+        _wheel(layer, centre, 120)
+        qtbot.waitUntil(sharp, timeout=15000)
+        print(f"MAP wheel {n}: {(perf_counter() - start) * 1000:.1f} ms, "
+              f"{layer.paints - paints} paints, {layer.renders - renders} redraws", flush=True)
+        _save(window, f"near{n}", qtbot)
+    report("near", draw, 10)
+    report("near_pan", pan, 30)
+    if os.environ.get("MAP_STAND_PROFILE"):
+        # A new zoom level also has to decide where every title will go.
+        profile = cProfile.Profile()
+        layer._scale *= 1.1
+        profile.runcall(layer.repaint)
+        profile.dump_stats(str(OUT / "new_scale.prof"))
+    assert not layer._paint_errors
+
+
+def _verify_scenario(window, owner, qtbot, **_):
+    """Use a project copy with single-frame clips and a dense graph."""
+    import cProfile
+    from time import perf_counter
+
+    from PySide6.QtGui import QMouseEvent
+
+    layer = window.canvas_map_layer
+    strip = window.screen_capture_widget.get_timeline_presentation_host().timeline_canvas
+    count = owner.frames.get_frame_count()
+    assert count > 1
+
+    def show_map():
+        layer.set_appearance(replace(layer.appearance, extent="whole", clips="nodes"))
+        layer._enter_free()
+        layer.expand_all()
+        qtbot.waitUntil(lambda: layer._whole and not layer._decks.active
+                        and layer._free and bool(layer._target) and layer._jobs._running is None
+                        and not layer._moving(), timeout=90000)
+        layer.fit_all(remember=False)
+        qtbot.waitUntil(lambda: not layer._moving() and not layer._thumbs._wanted
+                        and not layer._arrivals.isActive(), timeout=180000)
+
+    def check(tag, frame, index=None):
+        qtbot.waitUntil(lambda: owner.current == frame and not layer.covers_image and not layer._opening()
+                        and (index is None or owner.at_placement(index)), timeout=60000)
+        assert layer.view.isVisible() and not layer.view.base_image.isNull()
+        assert not layer.testAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
+        assert not layer._paint_errors
+        print(f"MAP verified {tag} at {owner.frames.current_frame}, editor scale {layer.view.scale_factor:.3f}",
+              flush=True)
+
+    def timeline(tag, index):
+        show_map()
+        strip.set_visible_range(max(0, index - 5), min(count - 1, index + 5))
+        point = strip.frame_marker_rect(index).center().toPoint()
+        frame = owner.timeline_frame(index)
+        assert strip.frame_at_position(QPointF(point)) == index
+        qtbot.mouseClick(strip, Qt.MouseButton.LeftButton, pos=point)
+        check(tag, frame, index)
+
+    def approach(cover):
+        show_map()
+        targets = layer._clip_covers if cover else {
+            ref: ref for ref in layer._target if ref.kind == "frame"}
+        print(f"MAP approach cover={cover} candidates={len(targets)}", flush=True)
+        for ref, frame in targets.items():
+            if frame == owner.current or ref not in layer._target or not layer._shown_node[layer._ix[ref]]:
+                continue
+            layer._scale = layer.width() * (0.88 if cover else 0.34)
+            layer._centre = QPointF(*layer._target[ref])
+            layer._redraw()
+            layer.repaint()
+            drawing = layer.drawing
+            if cover:
+                _, cells = drawing.chip_cells.get(layer._ix[ref], (None, ()))
+                cards = [box for box, key, _, alpha in cells if alpha > 0.5 and key == ref]
+            else:
+                cards = [drawing.cards[ref]] if ref in drawing.cards else []
+            if not cards:
+                continue
+            pos = layer._on_screen(cards[0]).center()
+            if not QRectF(layer.rect()).contains(pos):
+                continue
+            target, card, chip = layer._frame_under(pos)
+            if target == frame and (chip == (ref, ref) if cover else chip is None):
+                break
+        else:
+            raise AssertionError("The copy needs an exposed clip cover and a separate frame")
+        index = layer._picture_index(chip)
+        print(f"MAP approaching {card.size()}, represented as frame {frame in layer._ix}", flush=True)
+        _wheel(layer, pos, 120)
+        qtbot.waitUntil(lambda: not layer._free_wheel.running, timeout=10000)
+        QApplication.sendEvent(layer, QWheelEvent(
+            pos, layer.mapToGlobal(pos), QPoint(), QPoint(), Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.ScrollEnd, False))
+        check("clip cover" if cover else "frame", frame, index)
+
+    def dense():
+        show_map()
+        layer.repaint()
+        for i in sorted(layer._incident, key=lambda n: -len(layer._incident[n])):
+            ref = layer._refs[i]
+            card = layer.drawing.cards.get(ref)
+            if card is None:
+                continue
+            pos = layer._on_screen(layer.drawing.title_hits.get(ref, card)).center()
+            if layer._node_at(pos) == ref:
+                break
+        else:
+            raise AssertionError("No accessible node")
+        start = perf_counter()
+        QApplication.sendEvent(layer, QMouseEvent(
+            QEvent.Type.MouseMove, pos, layer.mapToGlobal(pos),
+            Qt.MouseButton.NoButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier))
+        layer.repaint()
+        initial = perf_counter()
+        qtbot.waitUntil(lambda: layer._accent_links is not None and layer._accent_links.steps is None, timeout=15000)
+        entry = layer._accent_links
+        key = entry.image.cacheKey()
+        ready = perf_counter()
+        profile = cProfile.Profile()
+        profile.enable()
+        for _ in range(20):
+            layer.repaint()
+        profile.disable()
+        end = perf_counter()
+        profile.dump_stats(str(OUT / "hover-repaint.prof"))
+        assert entry.hits and layer._accent_links is entry and entry.image.cacheKey() == key
+        print(f"MAP verified hover {len(entry.hits)} paths, first {(initial - start) * 1000:.1f} ms, "
+              f"complete {(ready - start) * 1000:.1f} ms, "
+              f"20 cached paints {(end - ready) * 1000:.1f} ms", flush=True)
+        QApplication.sendEvent(layer, QEvent(QEvent.Type.Leave))
+
+    timeline("current", owner.frames.current_frame)
+    timeline("other", (owner.frames.current_frame + 1) % count)
+    timeline("same again", owner.frames.current_frame)
+    approach(False)
+    approach(True)
+    dense()
+
+
+def _repeat_scenario(window, owner, qtbot, **_):
+    """Time to the first completely sharp paint, including the final blend."""
+    from math import ceil
+    from statistics import median
+    from time import perf_counter, thread_time
+
+    from pytest import MonkeyPatch
+
+    layer = window.canvas_map_layer
+    layer.set_appearance(replace(layer.appearance, extent="whole", clips="nodes"))
+    qtbot.waitUntil(lambda: layer._whole and not layer._decks.active and bool(layer._target)
+                    and layer._jobs._running is None, timeout=60000)
+    layer._enter_free()
+    layer.expand_all()
+    layer.fit_all(remember=False)
+    qtbot.waitUntil(lambda: not layer._moving() and not layer._thumbs._wanted
+                    and not layer._arrivals.isActive(), timeout=180000)
+    anchor = QPointF(layer.rect().center())
+    scale, centre = layer._scale, QPointF(layer._centre)
+    saved = list(layer._p)
+    roots = [i for i, pos in enumerate(saved) if pos is not None and layer._node_host[i] < 0]
+    roots.sort(key=lambda i: (QPointF(*saved[i]) - centre).manhattanLength())
+    count = int(os.environ.get("MAP_STAND_REPEATS", "25"))
+    print(f"MAP repeat from {scale:.4f}, {len(roots)} movable nodes", flush=True)
+    timings = {"warm": [], "move": [], "layout": []}
+    stopped, painted = [], []
+    paint = layer._paint_map
+
+    def stop(*_):
+        stopped.append((perf_counter(), thread_time()))
+
+    def observe(*args):
+        paint(*args)
+        if (stopped and not painted and layer._cache is not None and layer._previous_sheet is None
+                and layer._cache[:2] == (layer._content_key(), layer._scale) and not layer._moving()):
+            painted.append((perf_counter(), thread_time()))
+
+    def sample(tag, indices, offset):
+        layer._scale, layer._centre = scale, QPointF(centre)
+        if indices:
+            for i in indices:
+                x, y = saved[i]
+                pos = x + (i % 7 - 3) * 0.35 * offset, y + (i % 5 - 2) * 0.6 * offset
+                layer._target[layer._refs[i]] = layer._target_list[i] = layer._p[i] = pos
+            layer._geometry_epoch += 1
+        layer._redraw()
+        layer.repaint()
+        if not indices:
+            levels = layer._neighbours.levels
+            qtbot.waitUntil(lambda: 2 * scale in levels and levels[2 * scale].ready, timeout=15000)
+        stopped.clear()
+        painted.clear()
+        _wheel(layer, anchor, 120)
+        qtbot.waitUntil(lambda: bool(painted), timeout=20000)
+        assert layer._free and not layer._paint_errors and layer._scale == 2 * scale
+        wall, cpu = [round(1000 * (end - start), 2) for start, end in zip(stopped[-1], painted[0])]
+        print(f"MAP repeat {tag} wall {wall} cpu {cpu}", flush=True)
+        timings[tag].append(wall)
+
+    with MonkeyPatch.context() as patch:
+        patch.setattr(layer, "_paint_map", observe)
+        connection = layer._free_wheel.turn_finished.connect(stop)
+        try:
+            for k in range(count):
+                # Alternate between the original project and a displaced
+                # layout. The first eight roots always move before the rest.
+                sample("warm", (), 0)
+                offset = 1 - k % 2
+                sample("move", roots[:8], offset)
+                sample("layout", roots[8:], offset)
+        finally:
+            QObject.disconnect(connection)
+            for i in roots:
+                layer._target[layer._refs[i]] = layer._target_list[i] = layer._p[i] = saved[i]
+            layer._geometry_epoch += 1
+            layer._redraw()
+    for tag, values in timings.items():
+        print(f"MAP summary {tag} n {len(values)} median {median(values):.1f} "
+              f"p95 {sorted(values)[ceil(len(values) * .95) - 1]} max {max(values)} ms")
+
+
+def _motion_scenario(window, owner, qtbot, **_):
+    """Measure GUI stalls, including the last wheel frame and crossing the cached margin."""
+    import cProfile
+    import gc
+    from statistics import median
+    from time import perf_counter, thread_time
+
+    from PySide6.QtCore import QTimer
+    from PySide6.QtGui import QMouseEvent
+
+    layer = window.canvas_map_layer
+    middle = Qt.MouseButton.MiddleButton
+    timer = QTimer(layer)
+    timer.setTimerType(Qt.TimerType.PreciseTimer)
+    beats = []
+    timer.timeout.connect(lambda: beats.append(perf_counter()))
+    costs = {}
+    slices = []
+    stopped = []
+    published = []
+    stopped_cpu = []
+    published_cpu = []
+    gc_started = 0.0
+
+    def wheel_finished(*_):
+        stopped.append(perf_counter())
+        stopped_cpu.append(thread_time())
+
+    def observe_gc(phase, info):
+        nonlocal gc_started
+        if phase == "start":
+            gc_started = perf_counter()
+        elif gc_started:
+            key = f"gc{info['generation']}"
+            costs[key] = max(costs.get(key, 0), round((perf_counter() - gc_started) * 1000, 1))
+            gc_started = 0.0
+
+    def track(name, original):
+        def measured(*args, **kwargs):
+            start = perf_counter()
+            try:
+                return original(*args, **kwargs)
+            finally:
+                end = perf_counter()
+                label = f"window {args[0].type().name}" if name == "window event" else name
+                costs[label] = max(costs.get(label, 0), round((end - start) * 1000, 1))
+                if name == "slice":
+                    slices.append((start, end))
+                elif name == "_publish_viewport":
+                    published.append(end)
+                    published_cpu.append(thread_time())
+        return measured
+
+    def mouse(kind, point):
+        move = kind == QEvent.Type.MouseMove
+        QApplication.sendEvent(layer, QMouseEvent(
+            kind, point, layer.mapToGlobal(point), Qt.MouseButton.NoButton if move else middle,
+            Qt.MouseButton.NoButton if kind == QEvent.Type.MouseButtonRelease else middle,
+            Qt.KeyboardModifier.NoModifier))
+
+    def drag():
+        for sign in (1, 1, -1, -1):
+            start = anchor - QPointF(sign * layer.width() * 0.42, 0)
+            mouse(QEvent.Type.MouseButtonPress, start)
+            for k in range(1, 19):
+                point = start + QPointF(sign * layer.width() * 0.84 * k / 18, 0)
+                mouse(QEvent.Type.MouseMove, point)
+                qtbot.wait(16)
+            mouse(QEvent.Type.MouseButtonRelease, point)
+
+    def burst():
+        for delta in (120, 120, -120, -120):
+            _wheel(layer, anchor, delta)
+            qtbot.wait(65)
+
+    def reversals():
+        for _ in range(3):
+            for delta in (120, 120, -120, 120, -120, -120):
+                _wheel(layer, anchor, delta)
+                qtbot.wait(48)
+
+    def cross_cards():
+        for k in range(37):
+            point = anchor + QPointF((k - 18) * layer.width() / 40, 0)
+            QApplication.sendEvent(layer, QMouseEvent(
+                QEvent.Type.MouseMove, point, layer.mapToGlobal(point),
+                Qt.MouseButton.NoButton, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier))
+            qtbot.wait(16)
+
+    def ready():
+        return (not layer._moving() and not layer._zoom_rest.isActive() and not layer._rerender.isActive()
+                and layer._cache is not None and abs(layer._cache[1] - layer._scale) < 1e-6)
+
+    def measure(tag, action):
+        paints, renders = layer.paints, layer.renders
+        costs.clear()
+        slices.clear()
+        stopped.clear()
+        published.clear()
+        stopped_cpu.clear()
+        published_cpu.clear()
+        beats[:] = [perf_counter()]
+        gc.callbacks.append(observe_gc)
+        timer.start(5)
+        try:
+            action()
+            qtbot.wait(30)
+            qtbot.waitUntil(ready, timeout=15000)
+        finally:
+            timer.stop()
+            gc.callbacks.remove(observe_gc)
+        beats.append(perf_counter())
+        gaps = sorted((b - a) * 1000 for a, b in zip(beats, beats[1:]))
+        if stopped and published:
+            stop = stopped[-1]
+            work = sum(b - a for a, b in slices)
+            slow = [(round((a - beats[0]) * 1000), round((b - a) * 1000))
+                    for a, b in zip(beats, beats[1:]) if b - a > 0.045]
+            print(f"MAP {mode} {tag} timing: wheel {(stop - beats[0]) * 1000:.1f} ms, "
+                  f"after wheel to raster {(published[-1] - stop) * 1000:.1f} ms, "
+                  f"settled {(beats[-1] - stop) * 1000:.1f} ms, "
+                  f"{len(slices)} slices occupied {work * 1000:.1f} ms, "
+                  f"scale {layer._scale:.3f}, long gaps at {slow}")
+            print(f"MAP {mode} {tag} GUI thread CPU after wheel to raster "
+                  f"{(published_cpu[-1] - stopped_cpu[-1]) * 1000:.1f} ms")
+        print(f"MAP {mode} {tag}: {(beats[-1] - beats[0]) * 1000:.1f} ms, "
+              f"{layer.paints - paints} paints, {layer.renders - renders} redraws, "
+              f"timer median {median(gaps):.1f} p95 {gaps[int(.95 * (len(gaps) - 1))]:.1f} "
+              f"max {max(gaps):.1f} ms, gaps >50 ms {sum(t > 50 for t in gaps)}, "
+              f"long calls { {key: ms for key, ms in costs.items() if ms >= 15} }", flush=True)
+        assert layer._free and not layer._paint_errors
+
+    def edge_preview():
+        # Jump farther than the cache. Capture both pictures without disturbing
+        # the measured gesture or forcing the renderer to finish synchronously.
+        _, scale, origin, _, sheet = layer._cache
+        points = [card.center() for i, card in enumerate(layer.drawing.geometry_cache[1][0])
+                  if card is not None and layer._node_kind[i] == "frame" and i not in layer._decks.deck_of]
+        targets = [point for point in points if not sheet.contains(point)]
+        if not targets:
+            return
+
+        def population(point):
+            pane = QRectF(layer.rect())
+            pane.moveCenter(point)
+            return sum(pane.contains(p) for p in points)
+
+        # Prefer a populated area over a solitary frame in the outermost corner.
+        layer._minimap_jump((max(targets, key=population) - origin) / scale)
+        layer.repaint()
+        layer.grab().save(str(OUT / f"{mode}-preview.png"))
+        qtbot.waitUntil(ready, timeout=15000)
+        layer.grab().save(str(OUT / f"{mode}-sharp.png"))
+        assert not layer._paint_errors
+
+    anchor = QPointF()
+
+    def run():
+        nonlocal anchor
+        layer.set_appearance(replace(layer.appearance, extent="part" if mode == "part" else "whole",
+                                     clips="decks" if mode == "decks" else "nodes"))
+        qtbot.waitUntil(lambda: layer._whole == (mode != "part") and layer._decks.active == (mode == "decks")
+                        and bool(layer._target) and layer._jobs._running is None, timeout=60000)
+        layer._enter_free()
+        layer.expand_all()
+        layer.fit_all(remember=False)
+        qtbot.waitUntil(lambda: ready() and not layer._thumbs._wanted and not layer._arrivals.isActive(),
+                        timeout=180000)
+        _save(window, f"{mode}-start", qtbot)
+        # Grabbing the whole window queues a repaint of the application
+        # chrome. Measure the gesture after Qt has serviced that repaint.
+        qtbot.wait(250)
+        anchor = QPointF(layer.rect().center())
+        print(f"MAP {mode}: {len(layer._refs)} nodes, {len(layer._link_rows)} links, "
+              f"scale {layer._scale:.2f}, pane {layer.size()}", flush=True)
+        start_scale, start_centre = layer._scale, QPointF(layer._centre)
+        notch = track("send wheel", lambda: _wheel(layer, anchor, 120))
+        measure("notch", notch)
+        measure("burst", burst)
+        layer._scale = max(160.0, layer._scale)
+        layer._centre = layer._scene_bounds().center()
+        layer._repaint()
+        qtbot.wait(200)
+        qtbot.waitUntil(ready, timeout=15000)
+        measure("drag", drag)
+        if mode == "part":
+            measure("hover", cross_cards)
+            QApplication.sendEvent(layer, QEvent(QEvent.Type.Leave))
+            qtbot.wait(250)
+        _save(window, f"{mode}-end", qtbot)
+        if os.environ.get("MAP_STAND_PROFILE"):
+            qtbot.wait(250)
+            profiler = cProfile.Profile()
+            profiler.runcall(measure, "profile", drag)
+            profiler.dump_stats(str(OUT / f"{mode}-drag.prof"))
+        edge_preview()
+        # Repeat the same notch from the same place, independently of the
+        # preceding pan. Keep cProfile overhead out of all three timings.
+        def reset_camera():
+            layer._scale, layer._centre = start_scale, start_centre
+            layer._redraw()
+            qtbot.wait(200)
+            qtbot.waitUntil(ready, timeout=15000)
+
+        for number in (2, 3):
+            reset_camera()
+            measure(f"notch-{number}", notch)
+        if mode == "nodes":
+            # Return directly over the same set of nodes and try the same
+            # level at another pivot. Neither turn waits for an idle cache.
+            measure("reverse", lambda: _wheel(layer, anchor, -120))
+            pivot = QPointF(layer.width() * 0.34, layer.height() * 0.31)
+            measure("off-centre", lambda: _wheel(layer, pivot, 120))
+            # Invalidate while returning to the same camera. Measure the
+            # first paint too, so preparing a zoom cannot hide time there.
+            def changed(tag):
+                layer._scale, layer._centre = start_scale, start_centre
+                layer._geometry_epoch += 1
+                begin = perf_counter()
+                layer._redraw()
+                layer.repaint()
+                print(f"MAP {mode} {tag} first paint {(perf_counter() - begin) * 1000:.1f} ms")
+                measure(tag, notch)
+                assert layer._cache[0] == layer._content_key() and published
+
+            changed("cold")
+            # Move actual nodes as well as changing the generation. Exercise
+            # both a local edit and a completely different projected layout.
+            saved = list(layer._p)
+            roots = [i for i, pos in enumerate(saved) if pos is not None and layer._node_host[i] < 0]
+            roots.sort(key=lambda i: (QPointF(*saved[i]) - start_centre).manhattanLength())
+            try:
+                for tag, indices in (("move", roots[:8]), ("layout", roots)):
+                    for i in indices:
+                        x, y = saved[i]
+                        pos = (x + (i % 7 - 3) * 0.35, y + (i % 5 - 2) * 0.6)
+                        layer._target[layer._refs[i]] = layer._target_list[i] = layer._p[i] = pos
+                    changed(tag)
+                measure("reversals", reversals)
+            finally:
+                for i in roots:
+                    layer._target[layer._refs[i]] = layer._target_list[i] = layer._p[i] = saved[i]
+                layer._geometry_epoch += 1
+                layer._redraw()
+        if os.environ.get("MAP_STAND_PROFILE"):
+            layer._geometry_epoch += 1
+            reset_camera()
+            profiler = cProfile.Profile()
+            profiler.runcall(measure, "zoom-profile", notch)
+            profiler.dump_stats(str(OUT / f"{mode}-zoom.prof"))
+
+    from pytest import MonkeyPatch
+    with MonkeyPatch.context() as patch:
+        patch.setattr(window, "event", track("window event", window.event))
+        for name in ("_draw_sheet", "_paint_sheet", "_paint_signals", "_wheel_free", "_geometry", "_publish_viewport",
+                     "_finish_approach", "_repaint", "_paint_accents", "_show_pictures", "_widen_at_limit",
+                     "_start_sheet", "_cancel_sheet"):
+            patch.setattr(layer, name, track(name, getattr(layer, name)))
+        from screen_selector.selector.ui.canvas.project_map.sheets import SheetJob
+        patch.setattr(SheetJob, "advance", track("slice", SheetJob.advance))
+        connection = layer._free_wheel.turn_finished.connect(wheel_finished)
+        try:
+            for mode in os.environ.get("MAP_STAND_MODES", "part,nodes,decks").split(","):
+                run()
+        finally:
+            QObject.disconnect(connection)
+
+
 def _looks_scenario(window, owner, qtbot, **_):
     """The gear: its panel and the map in each look, on the same overview."""
     from dataclasses import replace
@@ -532,7 +1109,7 @@ def _looks_scenario(window, owner, qtbot, **_):
         layer.set_appearance(replace(base, **changes))
         layer.fit_all()
         _save(window, name, qtbot, 3000)
-        print(f"MAP looks {name}: cards {len(layer._cards)} render {layer.render_ms:.1f} ms")
+        print(f"MAP looks {name}: cards {len(layer.drawing.cards)} render {layer.render_ms:.1f} ms")
     layer.set_appearance(base)
 
 
@@ -718,7 +1295,7 @@ def _again_scenario(window, owner, qtbot, **_):
     # A picture in the cloud of a non-frame node looks like a frame: what does the wheel do there?
     layer._geometry()
     pane = QRectF(layer.rect()).adjusted(60, 60, -60, -60)
-    cells = [(hub, k, cell) for hub, (spread, cloud) in layer._chip_cells.items()
+    cells = [(hub, k, cell) for hub, (spread, cloud) in layer.drawing.chip_cells.items()
              for k, cell in enumerate(cloud) if cell[1].kind == "frame" and cell[1] != owner.current
              and pane.contains(cell[0].center()) and layer._frame_under(cell[0].center())[0] == cell[1]]
     print(f"MAP again {stamp()} cloud pictures of frames on screen: {len(cells)}")
@@ -733,7 +1310,7 @@ def _again_scenario(window, owner, qtbot, **_):
         layer._hand_back = lambda rect: (handed.append(QRectF(rect)), original_hand(rect))
         last = None
         for notch in range(12):
-            cloud = layer._chip_cells.get(hub)
+            cloud = layer.drawing.chip_cells.get(hub)
             if cloud is None or owner.current != before or not layer._free or k >= len(cloud[1]):
                 break
             last = QRectF(cloud[1][k][0])
@@ -745,7 +1322,7 @@ def _again_scenario(window, owner, qtbot, **_):
                   f"{layer._clamp_free(1e9):.1f} width {layer.width()} picture {last.width():.0f} free {layer._free} "
                   f"wheel running {layer._free_wheel.running}")
             layer._geometry()
-            cloud = layer._chip_cells.get(hub)
+            cloud = layer.drawing.chip_cells.get(hub)
             if cloud is not None and k < len(cloud[1]):
                 last = QRectF(cloud[1][k][0])
         qtbot.waitUntil(lambda: owner.current != before, timeout=15000)
@@ -882,7 +1459,7 @@ def test_stand(qtbot, monkeypatch, tmp_path):
     QApplication.instance().installEventFilter(off_screen)
     if name == "clips":
         window, owner, frames, elements = _clip_project(qtbot, monkeypatch, tmp_path)
-    elif name in {"real", "looks", "entry", "again", "popups2"}:
+    elif name in {"real", "looks", "entry", "again", "popups2", "whole", "motion", "repeat", "verify"}:
         window, owner, frames, elements = _real_project(qtbot, monkeypatch, tmp_path)
     else:
         window, owner, frames, elements = _project(qtbot, monkeypatch, tmp_path, int(os.environ.get("MAP_STAND_N", "8")))
@@ -904,8 +1481,14 @@ def test_stand(qtbot, monkeypatch, tmp_path):
                     "interact": _interact_scenario, "perf": _perf_scenario, "scroll": _scroll_scenario,
                     "real": _real_scenario, "looks": _looks_scenario, "entry": _entry_scenario,
                     "again": _again_scenario, "popups": _popups_scenario,
-                    "popups2": _popups2_scenario, "texts": _texts_scenario}[name]
+                    "popups2": _popups2_scenario, "texts": _texts_scenario, "whole": _whole_scenario,
+                    "motion": _motion_scenario, "repeat": _repeat_scenario, "verify": _verify_scenario}[name]
         scenario(window, owner, qtbot, frames=frames, elements=elements)
+        if name == "motion":
+            if os.environ.get("MAP_STAND_REPEATS"):
+                _repeat_scenario(window, owner, qtbot)
+            if os.environ.get("MAP_STAND_VERIFY"):
+                _verify_scenario(window, owner, qtbot)
     finally:
         qtbot.waitUntil(lambda: not window.screen_capture_widget.is_media_import_pending(), timeout=10000)
         window._closing_for_update = True

@@ -63,6 +63,9 @@ def test_owner_kit_uses_command_values_without_program_loop(tmp_path, role, modu
                          "runtime.host_execution.reservation",
                          forbidden=tuple("runtime.host_execution." + name for name in _WINDOW_PLAN_MODULES))
         kit.extractall(root)
+    if role != "process":
+        _import_from(root, tmp_path, "screph_input.input_devices.track_preparation",
+                     "screph_input.input_devices.relative_input")
     _import_from(root, tmp_path, "runtime.program.commands",
                  *("runtime.host_execution." + name for name in modules),
                  forbidden=("runtime.program.session", "runtime.host_execution.application"))

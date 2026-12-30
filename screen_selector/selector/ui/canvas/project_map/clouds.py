@@ -11,6 +11,8 @@ from typing import Iterable, Sequence
 
 from PySide6.QtCore import QRectF
 
+from .detail import OccupiedRows
+
 TURNS = (-5.0, 4.0, -2.5, 6.0, -3.5)  # degrees of the pictures in a folded pile
 PANE_SHARE = 0.5                      # of the pane that several pictures of one node may take
 
@@ -45,22 +47,18 @@ def united(cards: Iterable[QRectF]) -> QRectF:
     return area
 
 
-def fitting(cards: Sequence[QRectF], pane_area: float, large: Iterable[QRectF],
-            taken: Iterable[tuple[QRectF, Sequence[QRectF]]], aimed: int = -1) -> set[int]:
+def fitting(cards: Sequence[QRectF], pane_area: float, obstacles: OccupiedRows, aimed: int = -1) -> set[int]:
     """Which pictures of a node are shown.
 
-    A picture gives way to frames at a working size (``large``) and to the pictures of nodes nearer
-    to the centre (``taken``: their common area and the cards). Several pictures together leave
+    A picture gives way to nearby work-size frames and the pictures of nodes nearer
+    to the centre. Several pictures together leave
     half of the pane free. The one the wheel is turned over (``aimed``) stays in any case.
     """
-    whole = united(cards)
-    near = [card for card in large if card.intersects(whole)]
-    near += (card for area, group in taken if area.intersects(whole) for card in group)
     limit = PANE_SHARE * pane_area
     kept, area = set(), QRectF()
     for k in sorted(range(len(cards)), key=lambda k: k != aimed):
         card = cards[k]
-        if k != aimed and any(card.intersects(other) for other in near):
+        if k != aimed and obstacles.overlaps(*card.getCoords()):
             continue
         grown = area.united(card)
         if kept and grown.width() * grown.height() > limit:

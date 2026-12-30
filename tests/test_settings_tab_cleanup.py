@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QApplication
 
 from gui.settings_tab import SettingsTab
 from settings_modules.settings_manager import SettingsManager
-from translation_manager import cleanup_translation_manager, get_translation_manager
+from i18n.translation_manager import cleanup_translation_manager, get_translation_manager
 
 
 @pytest.fixture(autouse=True)
@@ -322,23 +322,24 @@ def test_secondary_helpers_do_not_read_settings_singleton_for_theme_or_cv_help()
         assert "SettingsManager.instance" not in source
 
 
-def test_cv_model_status_labels_are_plain_text():
-    cv_omniparser_tab_source = Path(
-        "gui/cv_settings_tabs/omniparser_models_tab.py"
-    ).read_text(encoding="utf-8")
+def test_cv_model_status_labels_are_plain_text(qtbot, tmp_path, monkeypatch):
+    from unittest.mock import Mock
+    from gui.cv_settings_tabs import omniparser_models_tab as omni
+
     cv_models_tab_source = Path("gui/cv_settings_tabs/models_tab.py").read_text(
         encoding="utf-8"
     )
 
     assert "status_label.setTextFormat(Qt.TextFormat.PlainText)" in cv_models_tab_source
-    assert (
-        "self.status_label.setTextFormat(Qt.TextFormat.PlainText)"
-        in cv_omniparser_tab_source
-    )
-    assert (
-        "self.ml_runtime_status_label.setTextFormat(Qt.TextFormat.PlainText)"
-        in cv_omniparser_tab_source
-    )
-    assert "name_item.setToolTip(_plain_tooltip_html(info.description))" in (
-        cv_omniparser_tab_source
-    )
+    page = omni.OmniParserModelsTab(SettingsManager(str(tmp_path / "settings.json")))
+    qtbot.addWidget(page)
+    assert page.status_label.textFormat() == Qt.TextFormat.PlainText
+    assert page.ml_runtime_status_label.textFormat() == Qt.TextFormat.PlainText
+
+    translation = Mock()
+    translation.translate.return_value = "<model> & example\nline"
+    monkeypatch.setattr(omni, "QCoreApplication", translation)
+    page.populate_models_table()
+    first = next(iter(omni.OMNIPARSER_MODELS.values()))
+    translation.translate.assert_any_call("VisionMessages", first.description)
+    assert page.models_table.item(0, 0).toolTip() == "<qt>&lt;model&gt; &amp; example<br>line</qt>"

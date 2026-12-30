@@ -18,7 +18,7 @@ _VERIFIER = (
 )
 # Not part of a running program: tools, checks and separately delivered products.
 _NOT_THE_PROGRAM = (
-    "tests/", "scripts/", "tools/", "WebSite/", "installer/", "ops_center/", "experiments/", "benchmarks/",
+    "tests/", "scripts/", "tools/", "WebSite/", "installer/", "ops_center/", "experiments/",
     "docs/", "requirements/", "setup.py", "conftest.py",
     # Also run by a separate training environment, which applies no changes: the two would differ.
     "training_experiments/", "vision/sequence_models/",

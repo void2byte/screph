@@ -1,7 +1,10 @@
 import os
-import hashlib
 
 from defusedxml import ElementTree as ET
+
+
+def _escape_line(text):
+    return text.replace("\\", "\\\\").replace("\n", "\\n")
 
 
 def extract_strings_for_translation(ts_file_path, output_file_path, id_file_path):
@@ -38,32 +41,19 @@ def extract_strings_for_translation(ts_file_path, output_file_path, id_file_path
                         or translation.get("type") == "unfinished"
                         or not translation.text
                     ):
-                        source_text = source.text.strip()
-                        # Create a unique ID from the context and the source text
-                        unique_key = f"{context_name_text}::{source_text}"
-                        strings_to_translate.append(
-                            {
-                                "context": context_name_text,
-                                "source": source_text,
-                                "key": unique_key,
-                            }
-                        )
+                        strings_to_translate.append((context_name_text, source.text))
 
         # Save the strings for translation (numbered text only)
         with open(output_file_path, "w", encoding="utf-8") as f:
-            for i, item in enumerate(strings_to_translate):
-                # Replace line breaks with \n for convenience
-                text = item["source"].replace("\n", "\\n")
-                f.write(f"{i + 1}: {text}\n")
+            for i, (_, source) in enumerate(strings_to_translate, 1):
+                f.write(f"{i}: {_escape_line(source)}\n")
 
         # Save the ID -> source mapping for reliable insertion
         with open(id_file_path, "w", encoding="utf-8") as f:
-            for i, item in enumerate(strings_to_translate):
-                # Format: number|context|source_text
-                # | is the separator because :: may occur in the text
-                source_escaped = item["source"].replace("\n", "\\n").replace("|", "\\|")
-                context_escaped = item["context"].replace("|", "\\|")
-                f.write(f"{i + 1}|{context_escaped}|{source_escaped}\n")
+            for i, (context, source) in enumerate(strings_to_translate, 1):
+                source_escaped = _escape_line(source).replace("|", "\\|")
+                context_escaped = _escape_line(context).replace("|", "\\|")
+                f.write(f"{i}|{context_escaped}|{source_escaped}\n")
 
         print(
             f"Found and wrote {len(strings_to_translate)} strings for translation to {output_file_path}"

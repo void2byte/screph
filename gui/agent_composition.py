@@ -12,6 +12,7 @@ from ai_agent.ui.cv_integration import (
 )
 from ai_agent.ui.screph_dialogues import open_agents_window
 from ai_agent.ui.selector_integration import (
+    install_selector_agent_places,
     install_selector_agent_shortcut,
     install_selector_proactive_hint_popup,
     open_agent_conversation,
@@ -37,6 +38,7 @@ def configure_builtin_agent_ui() -> None:
             install_agents_button=install_agents_button,
             install_selector_shortcut=install_selector_agent_shortcut,
             install_selector_chat_tab=install_selector_chat_tab,
+            install_selector_agent_places=install_selector_agent_places,
             install_selector_proactive_popup=install_selector_proactive_hint_popup,
             open_agents_window=open_agents_window,
             open_agent_conversation=open_agent_conversation,

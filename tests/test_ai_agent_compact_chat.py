@@ -135,7 +135,7 @@ def test_manual_restore_stays_full_across_following_receipt(surface, qtbot):
     qtbot.waitUntil(lambda: bool(seen))
     assert mutations == [True] and window.isVisible() and not window._compact_chat.compact
     window._action_presentation.cancel()
-    qtbot.mouseClick(window.views.compact_chat_btn, Qt.MouseButton.LeftButton)
+    window.views._compact_caption.trigger()
     assert window._compact_chat.compact and window._compact_chat.overlay.isVisible()
 
 
@@ -145,7 +145,7 @@ def test_quiet_restores_automatic_compact_and_preserves_manual_choice(surface, q
     runtime.settings_manager.set_setting("ai_agent.action_display_mode", "quiet")
     window._action_presentation.apply_settings()
     assert window.isVisible() and not window._compact_chat.compact
-    qtbot.mouseClick(window.views.compact_chat_btn, Qt.MouseButton.LeftButton)
+    window.views._compact_caption.trigger()
     assert window._compact_chat.compact
     window._action_presentation.apply_settings()
     assert window._compact_chat.compact
@@ -186,10 +186,10 @@ def test_scope_change_hides_projection_while_metadata_refresh_preserves_manual_r
     window.set_invocation_context(replace(window.context, source="cv", competence="cv", project_path="saved-project"))
     window._compact_chat.present_target(_target)
     assert window.isVisible() and not window._compact_chat.compact
-    qtbot.mouseClick(window.views.compact_chat_btn, Qt.MouseButton.LeftButton)
+    window.views._compact_caption.trigger()
     window.set_invocation_context(replace(window.context, source="workspace", competence="agent"))
     assert not window._compact_chat.compact and window._compact_chat.overlay is None
-    assert not window.views.compact_chat_btn.isVisible()
+    assert not window.views._compact_caption.isVisible()
     runtime.release.set()
     qtbot.waitUntil(lambda: not window.is_chat_busy())
 
@@ -218,7 +218,7 @@ def test_question_and_review_restore_existing_full_surfaces_and_sound(surface, q
     window._compact_chat.compact_manually()
     assert window._compact_chat.compact
     window._task_interaction.notify_review()
-    assert window.isVisible() and window.views.tabs.currentIndex() == 2
+    assert window.isVisible() and window.views.tabs.currentIndex() == 0
     assert not window._compact_chat.compact and sounds == [True, True]
     window._task_state.pending_action_ids.clear()
 

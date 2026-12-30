@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from contextlib import closing, contextmanager
 import json
+import logging
+import os
 from pathlib import Path
 import sqlite3
 from threading import Lock
@@ -13,6 +15,7 @@ from runtime.portable_values import portable_to_document
 
 _SCHEMA = 2
 _MAX_EVENT = 64 * 1024
+_RECENT_EVENTS = 1024
 
 
 class HistoryError(RuntimeError):
@@ -38,15 +41,36 @@ def _page(after, limit):
 
 
 @contextmanager
-def _database(path, *, write=False):
-    mode = "rw" if write else "ro"
+def _read_errors():
     try:
-        with closing(sqlite3.connect(path.as_uri() + "?mode=" + mode, uri=True, timeout=.1)) as db:
-            db.execute("PRAGMA trusted_schema=OFF")
-            with db:
-                yield db
+        yield
     except (sqlite3.Error, OSError, json.JSONDecodeError) as error:
-        raise HistoryError("history.write_failed" if write else "history.read_failed") from error
+        raise HistoryError("history.read_failed") from error
+
+
+def _connect_reader(path):
+    db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=.1)
+    try:
+        db.execute("PRAGMA trusted_schema=OFF")
+        return db
+    except BaseException:
+        db.close()
+        raise
+
+
+def _check_path(path, expected):
+    # An open SQLite handle can still refer to a renamed or unlinked file.
+    if not os.path.samestat(expected, path.stat()):
+        raise HistoryError("history.run_changed")
+
+
+@contextmanager
+def _reader(path, expected=None):
+    with _read_errors():
+        selected = expected if expected is not None else path.stat()
+        with closing(_connect_reader(path)) as db, db:
+            yield db, selected
+        _check_path(path, selected)
 
 
 def _header(db):
@@ -60,7 +84,7 @@ def _header(db):
 
 
 class RunHistory:
-    """One new file per run. The owner explicitly approves fields, versions and context."""
+    """One writer per run. The owner closes it after the last session and final receipt."""
 
     def __init__(self, path: Path, *, run_id: str, versions: Mapping, fields: tuple[str, ...] = (),
                  review_skips: tuple[str, ...] = ()):
@@ -71,17 +95,24 @@ class RunHistory:
             raise ValueError("history.invalid_policy")
         self._fields = frozenset(_identity(field) for field in fields)
         self._review_skips = frozenset(_identity(reason) for reason in review_skips)
-        self._failed = False
         self._sessions = set()
-        self._bindings = Lock()
         self._writer = Lock()  # A frame can be recorded by one thread while another records its command.
         metadata = _encode(versions)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.touch(mode=0o600, exist_ok=False)
-        with _database(self.path, write=True) as db:
+        try:
+            self._file = self.path.stat()
+            self._db = sqlite3.connect(self.path.as_uri() + "?mode=rw", uri=True, timeout=.1,
+                                       check_same_thread=False)
+        except (OSError, sqlite3.Error) as error:
+            raise HistoryError("history.write_failed") from error
+        with self._writing() as db:
+            db.execute("PRAGMA trusted_schema=OFF")
             # A slow reader of a previous snapshot must not block a new intent.
             if db.execute("PRAGMA journal_mode=WAL").fetchone()[0] != "wal":
                 raise HistoryError("history.concurrent_reads_unavailable")
+            db.execute("PRAGMA synchronous=FULL")
+            db.execute("BEGIN IMMEDIATE")
             db.execute("CREATE TABLE run (version INTEGER, run_id TEXT, versions TEXT)")
             db.execute("INSERT INTO run VALUES (?, ?, ?)", (_SCHEMA, self.run_id, metadata))
             db.execute("CREATE TABLE events (seq INTEGER PRIMARY KEY, step TEXT, session TEXT, "
@@ -89,9 +120,66 @@ class RunHistory:
             db.execute("CREATE INDEX by_step ON events(step, seq)")
             db.execute("CREATE INDEX by_session ON events(session, seq)")
 
+    def __enter__(self):
+        with self._writer:
+            self._require_open()
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+    def _require_open(self):
+        if self._db is None:
+            raise HistoryError("history.writer_stopped")
+
+    def _close(self):
+        db, self._db = self._db, None
+        if db is not None:
+            db.close()
+
+    def close(self):
+        """Wait for any in-flight transaction and permanently release the writer."""
+        with self._writer:
+            if self._db is None:
+                return
+            try:
+                # A read-only map can outlive the last writer. Its close cannot
+                # checkpoint the final WAL frames into the main database.
+                busy, frames, copied = self._db.execute("PRAGMA wal_checkpoint(FULL)").fetchone()
+                if busy or copied != frames:
+                    logging.getLogger(__name__).warning(
+                        "Run history still requires its WAL. Use SQLite backup before moving the journal."
+                    )
+            except sqlite3.Error as error:
+                raise HistoryError("history.write_failed") from error
+            finally:
+                self._close()
+
+    @property
+    def closed(self):
+        with self._writer:
+            return self._db is None
+
+    @contextmanager
+    def _writing(self):
+        with self._writer:
+            self._require_open()
+            try:
+                _check_path(self.path, self._file)
+                with self._db as db:
+                    yield db
+                _check_path(self.path, self._file)
+            except BaseException as error:
+                # Stop before releasing the lock: no queued writer may pass a missing event.
+                self._close()
+                if isinstance(error, HistoryError) or not isinstance(error, Exception):
+                    raise
+                raise HistoryError("history.write_failed") from error
+
     def claim_session(self, session_id):
         """A new writer is always a new session, even if a previous one has finished."""
-        with self._bindings:
+        with self._writer:
+            self._require_open()
             if session_id in self._sessions:
                 raise HistoryError("history.session_already_bound")
             self._sessions.add(_identity(session_id))
@@ -100,25 +188,15 @@ class RunHistory:
         return {key: value for key, value in values.items() if key in self._fields}
 
     def append(self, step_id, session_id, phase, **data):
-        if self._failed:
-            raise HistoryError("history.writer_stopped")
-        try:
+        with self._writing() as db:
             if data.get("status") == "skipped" and data.get("reason") in self._review_skips:
                 data["review"] = True
             raw = _encode(data)
-            with self._writer, _database(self.path, write=True) as db:
-                db.execute("BEGIN IMMEDIATE")
-                if _header(db)["run_id"] != self.run_id:
-                    raise HistoryError("history.run_changed")
-                seq = db.execute("INSERT INTO events(step, session, phase, data) VALUES (?, ?, ?, ?)",
-                                 (step_id, session_id, phase, raw)).lastrowid
-            return seq
-        except Exception as error:
-            # Never silently continue an audited run across a missing command or receipt.
-            self._failed = True
-            if isinstance(error, HistoryError):
-                raise
-            raise HistoryError("history.write_failed") from error
+            db.execute("BEGIN IMMEDIATE")
+            if _header(db)["run_id"] != self.run_id:
+                raise HistoryError("history.run_changed")
+            return db.execute("INSERT INTO events(step, session, phase, data) VALUES (?, ?, ?, ?)",
+                              (step_id, session_id, phase, raw)).lastrowid
 
     def observe(self, step_id, packet, observation, *, command_id, elapsed_ns, after=None, completed_at_ns=None):
         ref = packet.frame_ref
@@ -169,29 +247,137 @@ def _summary(event):
                 status=status, issue=issue, command_id=data.get("command_id", ""))
 
 
+def _checked_snapshot(db, run_id):
+    header = _header(db)
+    if run_id is not None and header["run_id"] != run_id:
+        raise HistoryError("history.run_changed")
+    # Separate aggregates let SQLite count the index and seek both endpoints.
+    count, first, last = db.execute(
+        "SELECT (SELECT count(*) FROM events), (SELECT min(seq) FROM events), "
+        "(SELECT coalesce(max(seq), 0) FROM events)"
+    ).fetchone()
+    if count != last or (count and first != 1):
+        raise HistoryError("history.sequence_gap")
+    return header, last
+
+
+def _latest_steps(db, head, before, limit):
+    # Bound the reverse scan even if one long wait has thousands of observations.
+    end = head if before is None else min(head, before - 1)
+    if end < 1:
+        return []
+    start = max(1, end - _RECENT_EVENTS + 1)
+    rows = db.execute(
+        "SELECT e.* FROM events e WHERE e.seq BETWEEN ? AND ? "
+        "AND NOT EXISTS (SELECT 1 FROM events n WHERE n.step IS e.step AND n.seq > e.seq) "
+        "ORDER BY e.seq DESC LIMIT ?", (start, end, limit)
+    ).fetchall()
+    if len(rows) < limit and start > 1:
+        # Keep the page boundary outside the grouping. A later verification
+        # moves the entire step, including events on the older side of the cut.
+        rows.extend(db.execute(
+            "SELECT * FROM events WHERE seq IN (SELECT max(seq) FROM events GROUP BY step) "
+            "AND seq < ? ORDER BY seq DESC LIMIT ?", (start, limit - len(rows))
+        ))
+    return rows
+
+
+def _activity_page(db, header, seq, step_id, before, limit):
+    rows = _latest_steps(db, seq, before, limit + 1)
+    steps = [_summary(_event(row)) for row in rows[:limit]]
+    if step_id is None and steps:
+        step_id = steps[0]["step_id"]
+    events, omitted = [], 0
+    if step_id is not None:
+        count = db.execute("SELECT count(*) FROM events WHERE step=?", (_identity(step_id),)).fetchone()[0]
+        if not count:
+            raise HistoryError("history.step_missing")
+        # Preserve the binding, first decision and latest verification even for long waits.
+        for offset, size in ([(0, 100)] if count <= 100 else [(0, 50), (count - 50, 50)]):
+            events.extend(_event(row) for row in db.execute(
+                "SELECT * FROM events WHERE step=? ORDER BY seq LIMIT ? OFFSET ?", (step_id, size, offset)))
+        omitted = max(count - 100, 0)
+    return dict(**header, seq=seq, steps=steps, events=events, omitted=omitted,
+                older=steps[-1]["seq"] if len(rows) > limit else None)
+
+
+class ActivityReader:
+    """One map's read-only SQLite connection. Read and close on the same worker."""
+
+    def __init__(self, source: HistoryView | Path):
+        self._path = source._path if isinstance(source, HistoryView) else Path(source).absolute()
+        self._run_id = source.run_id if isinstance(source, HistoryView) else None
+        self._file = source._file if isinstance(source, HistoryView) else None
+        self._db = None
+        self._last = None
+        self._closed = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+    def close(self):
+        self._closed = True
+        if self._db is not None:
+            self._db.close()
+            self._db = None
+
+    def read(self, *, step_id=None, before=None, limit=50, refresh=False):
+        """Return None only for an unchanged, previously validated selection."""
+        if self._closed:
+            raise HistoryError("history.reader_stopped")
+        _page(0, limit)
+        if before is not None:
+            _page(before, limit)
+        if step_id is not None:
+            _identity(step_id)
+        with _read_errors():
+            if self._file is None:
+                self._file = self._path.stat()
+            if self._db is None:
+                self._db = _connect_reader(self._path)
+            _check_path(self._path, self._file)
+            # data_version is local to this connection. Pin the snapshot before
+            # reading it, and release the WAL read lock between timer ticks.
+            with self._db as db:
+                db.execute("BEGIN")
+                version = db.execute("PRAGMA data_version").fetchone()[0]
+                key = version, step_id, before, limit
+                if not refresh and key == self._last:
+                    page = None
+                else:
+                    header, seq = _checked_snapshot(db, self._run_id)
+                    page = _activity_page(db, header, seq, step_id, before, limit)
+            _check_path(self._path, self._file)
+            if page is not None:
+                self._run_id = page["run_id"]
+                self._last = key
+            return page
+
+
 class HistoryView:
     """Bound read-only view. A replaced file cannot silently redirect an active reader."""
 
     def __init__(self, path: Path, *, run_id: str):
         self._path = Path(path).absolute()
         self.run_id = _identity(run_id)
+        self._file = None
 
     @classmethod
     def open(cls, path: Path):
         """Local owner selects a file. Remote tools only receive a pre-bound view."""
-        with _database(Path(path).absolute()) as db:
-            return cls(path, run_id=_header(db)["run_id"])
+        with _reader(Path(path).absolute()) as (db, selected):
+            view = cls(path, run_id=_header(db)["run_id"])
+            view._file = selected
+            return view
 
     @contextmanager
     def _read(self):
-        with _database(self._path) as db:
+        with _reader(self._path, self._file) as (db, _):
             db.execute("BEGIN")
-            header = _header(db)
-            if header["run_id"] != self.run_id:
-                raise HistoryError("history.run_changed")
-            count, first, last = db.execute("SELECT count(*), min(seq), coalesce(max(seq), 0) FROM events").fetchone()
-            if count != last or (count and first != 1):
-                raise HistoryError("history.sequence_gap")
+            header, _ = _checked_snapshot(db, self.run_id)
             yield db, header
 
     def events(self, *, after=0, limit=20, session_id=None, step_id=None):
@@ -221,34 +407,10 @@ class HistoryView:
                 page["summary"] = _summary(_event(last))
             return page
 
-    def activity(self, *, step_id=None, before=None, limit=50, unchanged_since=None):
+    def activity(self, *, step_id=None, before=None, limit=50):
         """One consistent newest-first page and its selection, even during concurrent writes."""
-        _page(0, limit)
-        if before is not None:
-            _page(before, limit)
-        with self._read() as (db, header):
-            seq = db.execute("SELECT coalesce(max(seq), 0) FROM events").fetchone()[0]
-            if seq == unchanged_since:
-                return None
-            rows = db.execute(
-                "SELECT * FROM events WHERE seq IN (SELECT max(seq) FROM events GROUP BY step) "
-                "AND seq < ? ORDER BY seq DESC LIMIT ?", (before if before is not None else 2**63 - 1, limit + 1)
-            ).fetchall()
-            steps = [_summary(_event(row)) for row in rows[:limit]]
-            if step_id is None and steps:
-                step_id = steps[0]["step_id"]
-            events, omitted = [], 0
-            if step_id is not None:
-                count = db.execute("SELECT count(*) FROM events WHERE step=?", (_identity(step_id),)).fetchone()[0]
-                if not count:
-                    raise HistoryError("history.step_missing")
-                # Preserve the binding, first decision and latest verification even for long waits.
-                for offset, size in ([(0, 100)] if count <= 100 else [(0, 50), (count - 50, 50)]):
-                    events.extend(_event(row) for row in db.execute(
-                        "SELECT * FROM events WHERE step=? ORDER BY seq LIMIT ? OFFSET ?", (step_id, size, offset)))
-                omitted = max(count - 100, 0)
-            return dict(**header, seq=seq, steps=steps, events=events, omitted=omitted,
-                        older=steps[-1]["seq"] if len(rows) > limit else None)
+        with ActivityReader(self) as reader:
+            return reader.read(step_id=step_id, before=before, limit=limit)
 
     def steps(self, *, after=0, limit=20, incidents=False):
         """One current state per decision. Later verification can resolve an earlier incident."""

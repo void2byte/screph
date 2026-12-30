@@ -175,10 +175,16 @@ class CVAgentAdapter:
             trace = dict(output.get("runtime_trace_summary") or {})
             rows = trace.get("last_steps")
             failures = project_trace_code_failures(rows[-8:] if isinstance(rows, (list, tuple)) else ())
-            return {"runtime_trace_summary": {key: trace.get(key) for key in (
-                "runtime_kind", "trace_len", "warning_steps", "issue_steps",
-                "total_ms", "status_counts", "family_counts")}, "code_failures": failures[:16],
-                    "projection": "trace_counts_without_runtime_text"}
+            summary = {key: trace.get(key) for key in (
+                "selection", "frame_index", "publication", "runtime_kind", "trace_len",
+                "warning_steps", "issue_steps", "total_ms", "status_counts", "family_counts")}
+            summary["last_steps"] = [
+                {"id": _diagnostic_token(row.get("id"), fallback=""),
+                 "status": _diagnostic_token(row.get("status") or row.get("runtime_state"), fallback="unknown")}
+                for row in rows[-8:] if isinstance(row, Mapping)
+            ] if isinstance(rows, (list, tuple)) else []
+            return {"runtime_trace_summary": summary, "code_failures": failures[:16],
+                    "projection": "trace_counts_and_step_ids"}
         return dict(output)
 
     def action_is_available(self, spec: ActionSpec) -> bool:
@@ -1129,12 +1135,16 @@ class CVAgentAdapter:
         spec: ActionSpec,
         status: ActionStatus,
     ) -> ActionResult:
+        try:
+            seed_metadata = self.sequence.graph_seed_metadata(request.input_payload, patch=True)
+        except (ValueError, RuntimeError, LookupError, TypeError) as exc:
+            return self.sequence._blocked(spec, str(exc))
         resolved, error, preview_token = self._previews.resolve(
             request,
             spec,
             status,
             lambda: _resolve_graph_patch_payload(
-                self.cv, request, spec, adapter_key=self.key
+                self.cv, request, spec, adapter_key=self.key, node_metadata=seed_metadata
             ),
         )
         if error is not None:
@@ -2087,10 +2097,21 @@ def _build_runtime_trace_summary(
     *,
     adapter_key: str,
 ) -> tuple[dict[str, Any], list[str], ActionResult | None]:
-    trace = getattr(cv, "_pipeline_step_previews", None)
-    trace_entries = [
-        dict(item) for item in list(trace or []) if isinstance(item, Mapping)
-    ]
+    from dataclasses import asdict
+    from screen_selector.cv.pipeline.runtime_selection import selected_runtime
+    from screen_selector.cv.pipeline.method_graph_ui.runtime_debug import (
+        method_flow_snapshot, runtime_snapshot_summary_text,
+    )
+
+    selection = selected_runtime(cv)
+    address = {
+        "selection": selection.source,
+        "frame_index": selection.frame_index,
+        "publication": asdict(selection.publication) if selection.publication else None,
+    }
+    snapshot = method_flow_snapshot(selection)
+    trace = snapshot.trace if snapshot is not None else selection.trace
+    trace_entries = [dict(item) for item in (trace or ()) if isinstance(item, Mapping)]
     if not trace_entries:
         logger.error("agent.cv.runtime_trace_missing")
         return (
@@ -2105,31 +2126,17 @@ def _build_runtime_trace_summary(
                     "Трасса выполнения CV пока недоступна. Сначала выполни цепочку или "
                     "граф обработки.",
                 ),
-                details={"adapter_key": adapter_key},
+                details={"adapter_key": adapter_key, **address},
             ),
         )
-    runtime_text = ""
-    runtime_kind = "linear_pipeline"
-    metrics: dict[str, Any] = {}
-    try:
-        from screen_selector.cv.pipeline.method_graph_ui.runtime_debug import (
-            build_runtime_summary_text,
-            get_last_method_flow_runtime_snapshot,
-        )
-
-        snapshot = get_last_method_flow_runtime_snapshot(cv)
-        if snapshot is not None:
-            runtime_kind = "advanced_method_flow"
-            runtime_text = build_runtime_summary_text(cv)
-            metrics = dict(getattr(snapshot, "metrics", {}) or {})
-    except Exception:
-        logger.exception("agent.cv.advanced_runtime_trace_summary_failed")
-    if not metrics:
-        frame = getattr(cv, "_pipeline_frame", None)
-        metrics = dict(getattr(frame, "metrics", {}) or {}) if frame is not None else {}
-        runtime_kind = str(metrics.get("runtime") or runtime_kind)
     warnings: list[str] = []
-    if runtime_kind != "advanced_method_flow":
+    if snapshot is not None:
+        metrics = snapshot.metrics
+        runtime_kind = "advanced_method_flow"
+        runtime_text = runtime_snapshot_summary_text(snapshot)
+    else:
+        metrics = dict(getattr(selection.frame, "metrics", {}) or {})
+        runtime_kind = str(metrics.get("runtime") or "linear_pipeline")
         warnings.extend(
             str(item)
             for item in list(metrics.get("warnings") or [])
@@ -2164,6 +2171,7 @@ def _build_runtime_trace_summary(
         if entry.get("issues"):
             issue_steps += 1
     summary = {
+        **address,
         "runtime_kind": runtime_kind,
         "trace_len": len(trace_entries),
         "warning_steps": warning_steps,
@@ -2175,10 +2183,11 @@ def _build_runtime_trace_summary(
         "last_steps": [
             {
                 "idx": entry.get("idx"),
+                "available_outputs": _available_outputs(entry),
                 "id": entry.get("id"),
                 "title": entry.get("title") or entry.get("type"),
                 "type": entry.get("type"),
-                "status": entry.get("status") or entry.get("runtime_state"),
+                "status": entry.get("status") or entry.get("runtime_state") or "unknown",
                 "ms": entry.get("ms"),
                 "runtime_summary": entry.get("runtime_summary") or "",
                 "issues": list(entry.get("issues") or []),
@@ -2190,6 +2199,11 @@ def _build_runtime_trace_summary(
         "runtime_text": runtime_text,
     }
     return summary, warnings, None
+
+
+def _available_outputs(entry):
+    return [port["port_key"] for port in entry.get("output_payloads") or ()
+            if isinstance(port, Mapping) and port.get("available") is True and port.get("port_key")]
 
 
 def _build_node_payload_explanation(
@@ -2391,6 +2405,7 @@ def _build_graph_inspection(
             "last_run": {
                 "status": str(entry.get("status") or entry.get("runtime_state") or ""),
                 "output_payload_count": len(list(entry.get("output_payloads") or [])),
+                "available_outputs": _available_outputs(entry),
             } if entry else None,
         })
     edges = [
@@ -2402,6 +2417,7 @@ def _build_graph_inspection(
                 "source_port_key",
                 "target_node_id",
                 "target_port_key",
+                "input_order",
                 "enabled",
             )
         }
@@ -3552,6 +3568,7 @@ def _resolve_graph_patch_payload(
     spec: ActionSpec,
     *,
     adapter_key: str,
+    node_metadata=None,
 ) -> tuple[dict[str, Any] | None, ActionResult | None]:
     _editor, editor_error = _current_graph_editor(
         cv,
@@ -3583,6 +3600,7 @@ def _resolve_graph_patch_payload(
         _apply_graph_patch_operations(
             operations_payload,
             panel=cv,
+            node_metadata=node_metadata,
             current_graph_spec=current_graph_spec,
             spec=spec,
             adapter_key=adapter_key,
@@ -3694,7 +3712,7 @@ def _resolve_graph_snippet_payload(
             paste_clipboard_package,
         )
         from screen_selector.cv.pipeline.method_graph_ui.models import (
-            serialize_graph_spec,
+            serialize_graph_edge, serialize_graph_spec,
         )
         from screen_selector.cv.pipeline.method_graph_ui.snippets import (
             build_method_flow_snippet_package,
@@ -3806,6 +3824,9 @@ def _resolve_graph_snippet_payload(
                 ),
             },
             "target_anchor": list(target_anchor) if target_anchor is not None else None,
+            "node_id_map": paste_result.node_id_map,
+            "edge_id_map": paste_result.edge_id_map,
+            "unresolved_inputs": [serialize_graph_edge(edge) for edge in paste_result.unresolved_inputs],
             "pasted_nodes": _graph_nodes_summary(
                 type("_SnippetGraph", (), {"nodes": pasted_nodes, "edges": []})()
             ),
@@ -3975,23 +3996,26 @@ def _apply_graph_patch_operations(
     spec: ActionSpec,
     adapter_key: str,
     panel=None,
+    node_metadata=None,
+    definition_depth=0,
 ):
     from copy import deepcopy
     from screen_selector.cv.pipeline.method_graph_ui.edit_ops import (
         add_graph_node,
         connect_graph_nodes,
         disconnect_graph_edge,
+        move_graph_edge,
         remove_graph_node,
         update_graph_node,
     )
     from screen_selector.cv.pipeline.method_graph_ui.catalog import (
-        get_graph_node_catalog,
+        get_graph_node_authoring_catalog,
         graph_spec_cv_mode,
     )
 
     patched_spec = deepcopy(current_graph_spec)
     cv_mode = graph_spec_cv_mode(patched_spec)
-    catalog = get_graph_node_catalog(cv_mode)
+    catalog = get_graph_node_authoring_catalog(cv_mode, execution_family=patched_spec.execution_family)
     normalized_ops: list[dict[str, Any]] = []
     warnings: list[str] = []
     batch_node_aliases: dict[str, str] = {}
@@ -4013,7 +4037,7 @@ def _apply_graph_patch_operations(
                            {"adapter_key": adapter_key})
         return None
 
-    for raw_op in operations_payload:
+    for index, raw_op in enumerate(operations_payload):
         if not isinstance(raw_op, Mapping):
             logger.error("agent.cv.graph_patch_operation_invalid")
             return (
@@ -4040,6 +4064,49 @@ def _apply_graph_patch_operations(
         if alias_error is not None:
             return None, normalized_ops, warnings, alias_error
         op = str(raw_op.get("op") or "").strip().lower()
+        seed = (node_metadata or {}).get(index)
+        if seed and (patched_spec.execution_family != "temporal" or op not in {"add_node", "update_node"}):
+            return None, normalized_ops, warnings, _failed(
+                spec, "agent.sequence.temporal_graph_seed_required", "Seed boxes require a temporal tracker.")
+        if definition_depth and (op == "publish_code" or seed or "seed_bbox" in (raw_op.get("params") or {})):
+            return None, normalized_ops, warnings, _failed(
+                spec, "agent.cv.graph_definition_operation_invalid", "Unsupported nested action.")
+        if op == "patch_definition":
+            from screen_selector.cv.pipeline.method_graph_ui.composition_contracts import (
+                COMPOSITION_NODES, MAX_DEFINITION_DEPTH, validate_definition,
+            )
+            from .cv_graph_settings import publish_body
+
+            node = _graph_node_by_id(patched_spec, raw_op.get("node_id"))
+            if definition_depth >= MAX_DEFINITION_DEPTH or node is None or node.node_type not in COMPOSITION_NODES:
+                return None, normalized_ops, warnings, _failed(
+                    spec, "agent.cv.graph_definition_target_invalid", "Choose a composition node by ID in the current graph.")
+            try:
+                definition, body = validate_definition(node.params["definition"])
+                if definition["revision"] != raw_op.get("expected_revision"):
+                    raise ValueError(f"Expected definition revision {definition['revision']}.")
+                body_ops = raw_op["operations"]
+                if not isinstance(body_ops, list) or len(body_ops) > 32:
+                    raise ValueError("Provide up to 32 body operations.")
+                edited, normalized, notes, error = _apply_graph_patch_operations(
+                    body_ops, current_graph_spec=body, spec=spec, adapter_key=adapter_key,
+                    panel=panel, definition_depth=definition_depth + 1)
+                if error is not None:
+                    return None, normalized_ops, warnings, error
+                params = publish_body(node, raw_op, edited, normalized)
+                result = update_graph_node(patched_spec, node.id, params=params)
+                if not result.ok:
+                    raise ValueError(result.message)
+            except (TypeError, ValueError, KeyError) as exc:
+                return None, normalized_ops, warnings, _failed(
+                    spec, "agent.cv.graph_definition_invalid", str(exc))
+            warnings.extend(notes)
+            normalized_ops.append({"op": op, "node_id": node.id,
+                                   "revision": params["definition"]["revision"],
+                                   "definition_id": params["definition"]["id"],
+                                   "outputs": params["definition"]["outputs"],
+                                   "operations": _graph_operation_digest(normalized)})
+            continue
         if op in {"auto_layout", "autolayout", "layout"}:
             layout_result, layout_error = _auto_layout_graph_spec(
                 patched_spec,
@@ -4148,39 +4215,22 @@ def _apply_graph_patch_operations(
                 getattr(target_node, "inputs", ()),
                 getattr(edge, "target_port_key", ""),
             )
-            inserted_input = _first_graph_port_by_kind(
-                getattr(inserted_node, "inputs", ()),
-                getattr(source_output, "kind", ""),
-            )
-            inserted_output = _first_graph_port_by_kind(
-                getattr(inserted_node, "outputs", ()),
-                getattr(target_input, "kind", ""),
-            )
+            inputs = [p for p in inserted_node.inputs if p.kind == getattr(source_output, "kind", None)]
+            outputs = [p for p in inserted_node.outputs if p.kind == getattr(target_input, "kind", None)]
+            inserted_input = _insertion_port(inputs, raw_op.get("input_port_key"))
+            inserted_output = _insertion_port(outputs, raw_op.get("output_port_key"))
             if inserted_input is None or inserted_output is None:
-                logger.error(
-                    "agent.cv.graph_patch_insert_ports_incompatible node_type=%s edge_id=%s",
-                    resolved_type,
-                    edge_id,
-                )
-                return (
-                    None,
-                    normalized_ops,
-                    warnings,
-                    ActionResult.failed(
-                        kind=spec.kind,
-                        competence=spec.competence,
-                        code="agent.cv.graph_patch_insert_ports_incompatible",
-                        message=QCoreApplication.translate(
-                            "AgentMessages",
-                            "Вставляемый CV graph node не имеет совместимых входного и "
-                            "выходного портов.",
-                        ),
-                        details={
-                            "adapter_key": adapter_key,
-                            "node_type": resolved_type,
-                            "edge_id": edge_id,
-                        },
-                    ),
+                ambiguous = ((len(inputs) > 1 and not raw_op.get("input_port_key"))
+                             or (len(outputs) > 1 and not raw_op.get("output_port_key")))
+                return None, normalized_ops, warnings, ActionResult.failed(
+                    kind=spec.kind, competence=spec.competence,
+                    code=("agent.cv.graph_patch_insert_ports_ambiguous" if ambiguous
+                          else "agent.cv.graph_patch_insert_ports_incompatible"),
+                    message=("Choose compatible input_port_key and output_port_key for the inserted node. "
+                             f"Inputs: {[p.key for p in inputs]}, outputs: {[p.key for p in outputs]}."),
+                    details={"adapter_key": adapter_key, "node_type": resolved_type, "edge_id": edge_id,
+                             "inputs": [{"key": p.key, "kind": p.kind, "label": p.label} for p in inputs],
+                             "outputs": [{"key": p.key, "kind": p.kind, "label": p.label} for p in outputs]},
                 )
             disconnect_result = disconnect_graph_edge(patched_spec, edge_id)
             first_result = connect_graph_nodes(
@@ -4189,6 +4239,7 @@ def _apply_graph_patch_operations(
                 source_port_key=str(getattr(source_output, "key", "") or ""),
                 target_node_id=str(getattr(inserted_node, "id", "") or ""),
                 target_port_key=str(getattr(inserted_input, "key", "") or ""),
+                enabled=edge.enabled,
             )
             second_result = connect_graph_nodes(
                 patched_spec,
@@ -4196,6 +4247,8 @@ def _apply_graph_patch_operations(
                 source_port_key=str(getattr(inserted_output, "key", "") or ""),
                 target_node_id=str(getattr(target_node, "id", "") or ""),
                 target_port_key=str(getattr(target_input, "key", "") or ""),
+                input_order=edge.input_order,
+                enabled=edge.enabled,
             )
             if not all(
                 bool(getattr(result, "ok", False))
@@ -4225,6 +4278,9 @@ def _apply_graph_patch_operations(
                     "node_type": resolved_type,
                     "node_id": str(getattr(inserted_node, "id", "") or ""),
                     "replaced_edge_id": edge_id,
+                    "input_port_key": inserted_input.key,
+                    "output_port_key": inserted_output.key,
+                    "input_order": edge.input_order,
                     "edge_ids": [
                         str(
                             getattr(getattr(first_result, "edge", None), "id", "") or ""
@@ -4292,6 +4348,11 @@ def _apply_graph_patch_operations(
                     ),
                 )
             node = getattr(result, "node", None)
+            if seed:
+                if node.node_type != "temporal_tracker":
+                    return None, normalized_ops, warnings, _failed(
+                        spec, "agent.sequence.temporal_graph_seed_required", "Seed boxes require a temporal tracker.")
+                node.metadata.update(seed)
             params_error = configure_new_node(node, raw_op)
             if params_error is not None:
                 return None, normalized_ops, warnings, params_error
@@ -4391,6 +4452,7 @@ def _apply_graph_patch_operations(
                         ),
                     )
                 reconnect_payload = {
+                    "input_order": outgoing[0].input_order,
                     "source_node_id": str(
                         getattr(incoming[0], "source_node_id", "") or ""
                     ),
@@ -4648,6 +4710,11 @@ def _apply_graph_patch_operations(
             normalized_params = None
             if isinstance(params, Mapping):
                 node = _graph_node_by_id(patched_spec, node_id)
+                if seed:
+                    if node.node_type != "temporal_tracker":
+                        return None, normalized_ops, warnings, _failed(
+                            spec, "agent.sequence.temporal_graph_seed_required", "Seed boxes require a temporal tracker.")
+                    node.metadata.update(seed)
                 normalized_params, params_error = _normalize_graph_node_param_patch(
                     node,
                     params,
@@ -4699,6 +4766,21 @@ def _apply_graph_patch_operations(
                 warnings.append(
                     f"resolved graph node {node_reference!r} -> {node_id!r}"
                 )
+            continue
+        if op == "move_edge":
+            edge_id, error = _resolve_graph_edge_reference(
+                patched_spec, raw_op, spec=spec, adapter_key=adapter_key)
+            if error is not None:
+                return None, normalized_ops, warnings, error
+            order = raw_op.get("input_order")
+            if type(order) is not int:
+                return None, normalized_ops, warnings, _failed(
+                    spec, "agent.cv.graph_patch_input_order_missing", "move_edge requires input_order.")
+            result = move_graph_edge(patched_spec, edge_id, order)
+            if not result.ok:
+                return None, normalized_ops, warnings, _failed(
+                    spec, "agent.cv.graph_patch_move_edge_failed", result.message)
+            normalized_ops.append({"op": op, "edge_id": edge_id, "input_order": order})
             continue
         if op in {"connect", "connect_nodes"}:
             source_node_reference = str(
@@ -4757,6 +4839,8 @@ def _apply_graph_patch_operations(
                 source_port_key=source_port_key,
                 target_node_id=target_node_id,
                 target_port_key=target_port_key,
+                input_order=raw_op.get("input_order"),
+                enabled=raw_op.get("enabled", True),
             )
             if not bool(getattr(result, "ok", False)):
                 logger.error(
@@ -4785,6 +4869,8 @@ def _apply_graph_patch_operations(
             normalized_ops.append(
                 {
                     "op": "connect",
+                    "input_order": edge.input_order,
+                    "enabled": edge.enabled,
                     "edge_id": str(getattr(edge, "id", "") or ""),
                     "source_node_id": source_node_id,
                     "source_port_key": source_port_key,
@@ -5049,6 +5135,15 @@ def _normalize_graph_node_param_patch(
     node_type = str(getattr(node, "node_type", "") or "").strip()
     from screen_selector.cv.pipeline.method_graph_ui.control_contracts import control_defaults, validate_control_params
 
+    from .cv_graph_settings import graph_settings
+
+    try:
+        settings = graph_settings(node_type, node.params, patch, cv_mode)
+    except (ValueError, TypeError) as exc:
+        return None, _failed(spec, "agent.cv.graph_patch_node_params_invalid", str(exc),
+                             {"adapter_key": adapter_key, "node_type": node_type})
+    if settings is not None:
+        return settings, None
     if control_defaults(node_type) is not None:
         # Control nodes are graph operations, not linear steps. Validate the
         # complete instance (e.g. a threshold change keeps its old operator).
@@ -5180,16 +5275,10 @@ def _graph_port_by_key(ports: object, port_key: object):
     )
 
 
-def _first_graph_port_by_kind(ports: object, kind: object):
-    target = str(kind or "")
-    return next(
-        (
-            port
-            for port in tuple(ports or ())
-            if str(getattr(port, "kind", "") or "") == target
-        ),
-        None,
-    )
+def _insertion_port(ports, key):
+    if key is not None:
+        return _graph_port_by_key(ports, key)
+    return ports[0] if len(ports) == 1 else None
 
 
 def _build_graph_draft_spec(
@@ -5246,10 +5335,15 @@ def _build_graph_draft_spec(
         if resolved_type != node_type:
             warnings.append(f"normalized graph node {node_type!r} -> {resolved_type!r}")
         try:
-            _validate_structured_graph_params(resolved_type, params)
-            from screen_selector.cv.pipeline.method_graph_ui.control_contracts import validate_control_params
-            validate_control_params(resolved_type, params)
-            params = seed_new_operation_params(panel, resolved_type, cv_mode=cv_mode, explicit_params=params)
+            from .cv_graph_settings import graph_settings
+            settings = graph_settings(resolved_type, catalog[resolved_type].default_params, params, cv_mode)
+            if settings is not None:
+                params = settings
+            else:
+                _validate_structured_graph_params(resolved_type, params)
+                from screen_selector.cv.pipeline.method_graph_ui.control_contracts import validate_control_params
+                validate_control_params(resolved_type, params)
+                params = seed_new_operation_params(panel, resolved_type, cv_mode=cv_mode, explicit_params=params)
         except (ValueError, TypeError) as exc:
             return None, normalized_nodes, [], warnings, ActionResult.failed(
                 kind=spec.kind, competence=spec.competence,
@@ -5308,7 +5402,16 @@ def _build_graph_draft_spec(
     )
     connect_results: list[dict[str, Any]] = []
     if auto_connect:
-        for source_node, target_node in zip(nodes, nodes[1:]):
+        pairs = zip(nodes, nodes[1:])
+        if draft_spec.execution_family == "temporal":
+            sources = [node for node in nodes if node.node_type == "source_frame_stream"]
+            if len(sources) != 1:
+                return None, normalized_nodes, [], warnings, _failed(
+                    spec, "agent.cv.graph_draft_stream_source_count",
+                    "Auto-connect requires one frame stream source.")
+            pairs = ((sources[0], target) for target in nodes
+                     if any(p.key == "frames" and p.kind == "frame_stream" for p in target.inputs))
+        for source_node, target_node in pairs:
             source_port, target_port = _first_compatible_graph_ports(
                 source_node, target_node
             )
@@ -5482,6 +5585,12 @@ def _resolve_graph_edge_reference(
     spec: ActionSpec,
     adapter_key: str,
 ) -> tuple[str, ActionResult | None]:
+    edge_id = str(operation.get("edge_id") or "").strip()
+    if edge_id:
+        if any(edge.id == edge_id for edge in graph_spec.edges):
+            return edge_id, None
+        return "", _failed(spec, "agent.cv.graph_patch_edge_reference_missing",
+                           f"Unknown graph edge {edge_id!r}.")
     source_reference = str(
         operation.get("source_node_id") or operation.get("source") or ""
     ).strip()
@@ -5650,6 +5759,8 @@ def _graph_edges_summary(graph_spec) -> list[dict[str, Any]]:
             "source_port_key": str(getattr(edge, "source_port_key", "") or ""),
             "target_node_id": str(getattr(edge, "target_node_id", "") or ""),
             "target_port_key": str(getattr(edge, "target_port_key", "") or ""),
+            "input_order": edge.input_order,
+            "enabled": edge.enabled,
         }
         for edge in list(getattr(graph_spec, "edges", []) or [])
     ]
@@ -5679,6 +5790,9 @@ def _graph_operation_digest(
                     "node_id": str(operation.get("node_id") or ""),
                     "node_type": str(operation.get("node_type") or ""),
                     "replaced_edge_id": str(operation.get("replaced_edge_id") or ""),
+                    "input_port_key": operation["input_port_key"],
+                    "output_port_key": operation["output_port_key"],
+                    "input_order": operation["input_order"],
                     "edge_ids": list(operation.get("edge_ids") or []),
                 }
             )
@@ -5719,7 +5833,12 @@ def _graph_operation_digest(
                     "changed_keys": changed_keys,
                 }
             )
+        elif op == "patch_definition":
+            item.update(operation, summary=f"revise {operation['node_id']} to {operation['revision']}")
+        elif op == "move_edge":
+            item.update(operation, summary=f"move edge {operation['edge_id']} to {operation['input_order']}")
         elif op == "connect":
+            item["input_order"] = operation["input_order"]
             item.update(
                 {
                     "summary": (
@@ -6214,7 +6333,7 @@ def _build_linear_runtime_summary_text(
     for entry in trace_entries:
         title = str(entry.get("title") or entry.get("type") or "step")
         step_type = str(entry.get("type") or "").strip()
-        status = str(entry.get("status") or "unknown")
+        status = str(entry.get("status") or entry.get("runtime_state") or "unknown")
         ms = entry.get("ms")
         suffix = f"{ms} ms" if ms is not None else "n/a"
         if step_type and step_type != title:

@@ -39,17 +39,17 @@ def bind_input(page):
         page.port_combo,
         lambda _: None,
     )
-    for key, attr in (
-        ("typing_speed", "typing_slider"),
-        ("mouse_move_duration", "mouse_slider"),
-    ):
-        widget = getattr(page, attr)
-        controls["INPUT_EMULATION." + key] = (
-            lambda w=widget: w.value() / 10,
-            lambda v, w=widget: w.setValue(round(v * 10)),
-            widget,
-            lambda v, w=widget: validate_control(w, v * 10),
-        )
+    controls["INPUT_EMULATION.typing_speed"] = (
+        lambda: page.typing_slider.value() / 10,
+        lambda v: page.typing_slider.setValue(round(v * 10)),
+        page.typing_slider,
+        lambda v: validate_control(page.typing_slider, v * 10),
+    )
+    controls["INPUT_EMULATION.mouse_move_duration"] = (
+        page.mouse_speed.duration,
+        page.mouse_speed.set_duration,
+        page.mouse_speed,
+    )
     typing = page.typing_preferences
     for key, attr in {
         "typing_profile": "profile",
@@ -85,8 +85,6 @@ def bind_input(page):
         )
         if "INPUT_EMULATION.typing_speed" in changed:
             page.typing_value_label.setText(f"{page.typing_slider.value()/10:.1f}")
-        if "INPUT_EMULATION.mouse_move_duration" in changed:
-            page.mouse_value_label.setText(f"{page.mouse_slider.value()/10:.1f}")
         page._last_connection_mode = page._get_connection_mode()
         page._update_connection_mode_ui()
         typing._refresh_enabled()

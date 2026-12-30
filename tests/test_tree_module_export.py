@@ -782,9 +782,6 @@ def test_tree_module_service_creates_module_and_updates_registry(tmp_path):
         def __init__(self):
             self.saved = False
 
-        def _get_project_artifact_storage(self, _path):
-            return "project_artifacts", str(tmp_path / "project_artifacts")
-
         def get_current_capture_context(self):
             return {}
 
@@ -795,7 +792,9 @@ def test_tree_module_service_creates_module_and_updates_registry(tmp_path):
                 "origin": "top_left",
             }
 
-        def save_annotations(self, path, project_name):
+        def save_annotations(self, path, project_name, *, canonical_save):
+            canonical_save.published = Path(path).read_bytes()
+            canonical_save.package_committed = True
             self.saved = (path, project_name)
             return True
 
@@ -853,9 +852,6 @@ def test_tree_module_service_rejects_slug_collision(tmp_path):
             return list(self._registry)
 
     class _DataManager:
-        def _get_project_artifact_storage(self, _path):
-            return "project_artifacts", str(tmp_path / "project_artifacts")
-
         def get_current_capture_context(self):
             raise AssertionError("build should not run after slug collision")
 
@@ -916,9 +912,6 @@ def test_tree_module_service_bulk_updates_stale_modules(tmp_path):
         def __init__(self):
             self.save_count = 0
 
-        def _get_project_artifact_storage(self, _path):
-            return "project_artifacts", str(tmp_path / "project_artifacts")
-
         def get_current_capture_context(self):
             return {}
 
@@ -929,7 +922,9 @@ def test_tree_module_service_bulk_updates_stale_modules(tmp_path):
                 "origin": "top_left",
             }
 
-        def save_annotations(self, _path, _project_name):
+        def save_annotations(self, _path, _project_name, *, canonical_save):
+            canonical_save.published = Path(_path).read_bytes()
+            canonical_save.package_committed = True
             self.save_count += 1
             return True
 
@@ -1022,7 +1017,9 @@ def test_tree_module_service_creates_project_level_agent_task(tmp_path):
         def __init__(self):
             self.saved = False
 
-        def save_annotations(self, path, project_name):
+        def save_annotations(self, path, project_name, *, canonical_save):
+            canonical_save.published = Path(path).read_bytes()
+            canonical_save.package_committed = True
             self.saved = (path, project_name)
             return True
 
@@ -1200,7 +1197,9 @@ def test_tree_module_service_sends_module_to_codex_vscode(
             self._registry = list(entries)
 
     class _DataManager:
-        def save_annotations(self, path, project_name):
+        def save_annotations(self, path, project_name, *, canonical_save):
+            canonical_save.published = Path(path).read_bytes()
+            canonical_save.package_committed = True
             self.saved = (path, project_name)
             return True
 
@@ -1232,8 +1231,8 @@ def test_tree_module_service_sends_module_to_codex_vscode(
         lambda self, request_path: None,
     )
     monkeypatch.setattr(
-        "ide_interaction.codex_vscode.codex_vscode_launcher.CodexVSCodeInteraction._codex_bridge_log_endpoint",
-        lambda self: None,
+        "ide_interaction.codex_vscode.bridge_log_server.start_codex_bridge_log_server",
+        lambda: None,
     )
     now_ms = int(time.time() * 1000)
     bridge_state_path = tmp_path / "codex_artifacts" / "bridge_state.json"
@@ -1383,7 +1382,7 @@ def test_tree_module_service_reports_remove_binding_save_failure(tmp_path):
             self._registry = list(entries)
 
     class _DataManager:
-        def save_annotations(self, _path, _project_name):
+        def save_annotations(self, _path, _project_name, *, canonical_save):
             return False
 
     class _MainWindow:
@@ -1404,8 +1403,8 @@ def test_tree_module_service_reports_remove_binding_save_failure(tmp_path):
 
     assert not result.ok
     assert result.error == "registry_save_failed"
-    assert canvas.tree_modules_for_project() == []
-    assert main_window.dirty is True
+    assert canvas.tree_modules_for_project()[0]["root_element_id"] == "root"
+    assert main_window.dirty is False
 
 
 def test_tree_module_handoff_cancel_precedes_task_creation(monkeypatch):

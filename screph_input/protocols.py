@@ -131,8 +131,8 @@ class InputEmulatorProtocol(Protocol):
         """Clicks at coordinates."""
         ...
 
-    def move_to(self, x: int, y: int) -> None:
-        """Moves the cursor."""
+    def move_to(self, x: int, y: int, *, avoid=None) -> None:
+        """Move the cursor with optional desktop obstacles."""
         ...
 
     def type_text(self, text: str) -> None:

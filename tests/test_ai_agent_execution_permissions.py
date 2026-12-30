@@ -87,6 +87,24 @@ def _begin(window, *, mode="delegated", metadata=None):
     return request
 
 
+def test_external_full_access_reports_no_count_limit_and_honours_stop(commands, tmp_path, qtbot, monkeypatch):
+    commands.settings.set_setting("codex_agent.permission_mode", "full_access")
+    window = window_for(commands, tmp_path, qtbot)
+    monkeypatch.setattr(window._chat_execution, "start_external", lambda *args, **kwargs: None)
+    try:
+        state = window.start_controlled_task("Inspect Canvas", execution="external",
+                                             mode="delegated", artifact_consent=False)
+        assert state["status"] == "running"
+        delegation = state["task"]["delegation"]
+        assert delegation["max_actions"] is None
+        assert delegation["duration_seconds"] == 3600
+        window.request_controlled_stop()
+        assert window._delegated_execution.grant.revoked_reason == "stopped"
+    finally:
+        window.cancel_controlled_task()
+        window.close()
+
+
 def test_permission_is_captured_from_settings_not_model_or_later_preference(commands, tmp_path, qtbot):
     commands.settings.set_setting("codex_agent.permission_mode", "confirm")
     _runtime, panel = _code_runtime()
@@ -99,11 +117,13 @@ def test_permission_is_captured_from_settings_not_model_or_later_preference(comm
     commands.settings.set_setting("codex_agent.permission_mode", "full_access")
     resumed = window._delegated_execution.decorate(replace(request, metadata={"permission_mode": "full_access"}))
     assert resumed.metadata["permission_mode"] == "confirm"
+    assert resumed.metadata["delegated_task"]["max_actions"] == 64
     assert grant.summary()["permission_mode"] == "confirm"
     assert "cv.review_pipeline_code" in grant.allowed_actions
     fresh = _begin(window)
     assert grant.revoked_reason == "new_task"
     assert fresh.metadata["permission_mode"] == "full_access"
+    assert fresh.metadata["delegated_task"]["max_actions"] is None
     assert "cv.review_pipeline_code" in window._delegated_execution.grant.allowed_actions
     window.stop_task()
     assert window._delegated_execution.grant.revoked_reason == "stopped"

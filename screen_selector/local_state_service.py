@@ -32,6 +32,7 @@ from screen_selector.selector.domain.canvas_workspace_layout import (
 )
 from screen_selector.selector.application.tool_preferences import ToolPreferences
 from screen_selector.selector.domain.canvas_object_display import CanvasObjectDisplayMode
+from screen_selector.selector.domain.companion_preferences import CompanionPreferences
 from screph_process.messages import translate
 
 
@@ -76,6 +77,10 @@ CANVAS_DATASET_OBJECT_DISPLAY_MODE_KEY = "local_state.selector.canvas.dataset_ob
 CANVAS_MARKUP_CROP_VIEW_KEY = "local_state.selector.canvas.markup_crop_view"
 CANVAS_PROJECT_MAP_ENABLED_KEY = "local_state.selector.canvas.project_map_enabled"
 CANVAS_COMPANION_ENABLED_KEY = "local_state.selector.canvas.companion_enabled"
+CANVAS_COMPANION_BEHAVIOR_KEY = "local_state.selector.canvas.companion_behavior"
+CANVAS_COMPANION_INPUT_KEY = "local_state.selector.canvas.companion_input"
+CANVAS_COMPANION_SPEAK_KEY = "local_state.selector.canvas.companion_speak"
+CANVAS_COMPANION_MEMORIES_KEY = "local_state.selector.canvas.companion_memories"
 CANVAS_PROJECT_MAP_APPEARANCE_KEY = "local_state.selector.canvas.project_map_appearance"
 TOOLS_PREFERENCES_KEY = "local_state.selector.tools.preferences"
 @dataclass(frozen=True)
@@ -480,6 +485,28 @@ class SelectorLocalStateService:
     def save_companion_enabled(self, enabled: bool) -> None:
         self.reload()
         self._set_validated(CANVAS_COMPANION_ENABLED_KEY, bool(enabled))
+        self._save_current()
+
+    def load_companion_behavior(self) -> CompanionPreferences:
+        self.reload()
+        return CompanionPreferences(**self._settings.get(CANVAS_COMPANION_BEHAVIOR_KEY))
+
+    def save_companion_behavior(self, choices: CompanionPreferences) -> None:
+        self.reload()
+        self._set_validated(CANVAS_COMPANION_BEHAVIOR_KEY, choices.payload())
+        self._save_current()
+
+    def load_companion_conversation(self) -> tuple[str, bool, bool]:
+        self.reload()
+        return (self._settings.get(CANVAS_COMPANION_INPUT_KEY),
+                self._settings.get(CANVAS_COMPANION_SPEAK_KEY),
+                self._settings.get(CANVAS_COMPANION_MEMORIES_KEY))
+
+    def save_companion_conversation(self, method: str, speak: bool, memories: bool) -> None:
+        self.reload()
+        self._set_validated(CANVAS_COMPANION_INPUT_KEY, method)
+        self._set_validated(CANVAS_COMPANION_SPEAK_KEY, speak)
+        self._set_validated(CANVAS_COMPANION_MEMORIES_KEY, memories)
         self._save_current()
 
     def load_tool_preferences(self) -> dict:

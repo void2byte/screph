@@ -31,7 +31,7 @@ CV_WORKFLOW_KINDS = frozenset({
     "cv.list_available_methods", "cv.inspect_workflow", "cv.select_method",
     "cv.run_current", "cv.run_status", "cv.read_run_result", "cv.apply_result_regions",
     "cv.assign_current_workflow",
-    "cv.inspect_bound_workflow", "cv.restore_bound_workflow",
+    "cv.inspect_bound_workflow", "cv.restore_bound_workflow", "cv.set_bound_template_threshold",
     "cv.set_input_scope", "cv.inspect_run_image", "cv.inspect_runs",
 })
 
@@ -54,6 +54,14 @@ def cv_workflow_specs() -> tuple[ActionSpec, ...]:
             "properties": {"subject_id": {"type": "string", "minLength": 1, "maxLength": 160},
                            "expected_canvas_revision": revision},
         }, False),
+        ("cv.set_bound_template_threshold", QCoreApplication.translate('AgentCVWorkflow', "Change the threshold of a saved template match"), {
+            "type": "object", "additionalProperties": False,
+            "required": ["subject_id", "expected_binding_digest", "expected_cv_revision", "expected_canvas_revision", "threshold"],
+            "properties": {"subject_id": {"type": "string", "minLength": 1, "maxLength": 160},
+                           "expected_binding_digest": revision, "expected_cv_revision": revision,
+                           "expected_canvas_revision": revision,
+                           "threshold": {"type": "number", "minimum": 0.0, "maximum": 1.0}},
+        }, True),
         ("cv.restore_bound_workflow", QCoreApplication.translate('AgentCVWorkflow', "Restore a Canvas element's saved CV workflow into the panel"), {
             "type": "object", "additionalProperties": False,
             "required": ["subject_id", "expected_binding_digest", "expected_cv_revision", "expected_canvas_revision"],
@@ -126,7 +134,9 @@ def cv_workflow_specs() -> tuple[ActionSpec, ...]:
     )
     return tuple(ActionSpec(
         kind=kind, competence="cv", adapter_key="cv", title=title,
-        summary=QCoreApplication.translate('AgentCVWorkflow', "Read a persisted element binding independently of the current panel draft. "
+        summary=QCoreApplication.translate('AgentCVWorkflow', "After inspecting the active element and its saved binding, change only its single Template-Match threshold. "
+                    "Preserves the project reference, mask, scale and source identity. Does not restore, run or replace the CV panel draft.") if kind == "cv.set_bound_template_threshold" else
+                QCoreApplication.translate('AgentCVWorkflow', "Read a persisted element binding independently of the current panel draft. "
                     "Returns exact recipe identity, parameters and published code digests without code source or pixels. "
                     "Activate the element, inspect the current CV draft, then explicitly restore the inspected saved binding. "
                     "Restoration is undoable, preserves code trust and source identity, and never executes CV.")
@@ -207,7 +217,7 @@ class CVWorkflowActions:
 
     def dispatch(self, request: ActionRequest, spec: ActionSpec, status: ActionStatus) -> ActionResult:
         kind = spec.kind
-        if kind in {"cv.inspect_bound_workflow", "cv.restore_bound_workflow"}:
+        if kind in {"cv.inspect_bound_workflow", "cv.restore_bound_workflow", "cv.set_bound_template_threshold"}:
             return self.assignment.saved_bindings.dispatch(request, spec, status)
         if kind == "cv.describe_operation":
             from .cv_operation_description import describe_operation

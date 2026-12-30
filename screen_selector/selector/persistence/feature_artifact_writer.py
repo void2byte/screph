@@ -11,10 +11,11 @@ from screen_selector.selector.domain.features import FeatureKind, ImagePrimitive
 from screen_selector.selector.persistence.artifact_refs import (
     build_feature_artifact_layout,
 )
+from project_core.serialization import sha256_bytes
 from project_core.storage import ArtifactRecord, ArtifactStore
 from screen_selector.selector.persistence.project_cv_store import (
     build_project_artifact_rel_path,
-    write_qimage_png_to_store,
+    qimage_to_png_bytes,
 )
 from screen_selector.selector.persistence.serializers import (
     feature_assets_from_feature_data,
@@ -344,12 +345,23 @@ class FeatureArtifactWriter:
     ) -> ArtifactRecord:
         if self.artifact_store is None:
             raise RuntimeError("Feature artifact store is unavailable")
-        return write_qimage_png_to_store(
-            self.artifact_store,
-            artifact_ref,
-            image,
-            producer=self.producer,
-            png_quality=png_quality,
+        payload = qimage_to_png_bytes(image, png_quality=png_quality)
+        digest = sha256_bytes(payload)
+        # A repair can revisit the same immutable slot. Keep previous files
+        # addressable from the saved project until the new revision is committed.
+        current = self.artifact_store.current_digest(artifact_ref)
+        if current is not None and current != digest:
+            stem = artifact_ref.removesuffix(".png")
+            artifact_ref = f"{stem}.{digest.removeprefix('sha256:')[:20]}.png"
+            current = self.artifact_store.current_digest(artifact_ref)
+        if current == digest:
+            return ArtifactRecord(
+                artifact_ref=artifact_ref, content_sha256=digest, size_bytes=len(payload),
+                media_type="image/png", file_ext="png", producer=self.producer,
+                created_at=datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
+            )
+        return self.artifact_store.write_bytes(
+            artifact_ref, payload, media_type="image/png", file_ext="png", producer=self.producer,
         )
 
     def _project_artifact_rel_path(self, artifact_ref: str) -> str:

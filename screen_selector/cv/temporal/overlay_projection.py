@@ -2,11 +2,32 @@
 
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
+from operator import itemgetter
+
 
 class TemporalOverlayProjectionService:
     def __init__(self, query_service, mapping_service_factory) -> None:
         self._query = query_service
         self._mapping_factory = mapping_service_factory
+        self._projection = None
+
+    def _project_tracks(self, run_id, placement, mapping):
+        boxes = self._query.query_track_boxes(run_id)
+        revision = (run_id, placement.timeline_id, placement.timeline_revision)
+        cached = self._projection
+        if cached is not None and cached[0] == revision and cached[1] is boxes:
+            return cached[2]
+        by_track = {}
+        for box in boxes:
+            for occurrence in mapping.project_source_ref(box.source_frame_ref):
+                by_track.setdefault(box.track_id, []).append(
+                    (occurrence.timeline_frame_index, box.bbox)
+                )
+        for values in by_track.values():
+            values.sort()
+        self._projection = revision, boxes, by_track
+        return by_track
 
     def motion_overlay(self, run_id: str, timeline_frame_index: int, *, trail_length: int = 20) -> dict:
         mapping = self._mapping_factory()
@@ -25,7 +46,7 @@ class TemporalOverlayProjectionService:
                     candidate_regions = (
                         {
                             "bbox": bbox,
-                            "confidence": observation.payload.get("confidence", 0.0),
+                            "confidence": observation.payload.get("confidence"),
                             "track_id": observation.payload.get("track_id", ""),
                         },
                     )
@@ -126,7 +147,7 @@ class TemporalOverlayProjectionService:
                         "y": y,
                         "width": width,
                         "height": height,
-                        "confidence": float(region.get("confidence", 0.0)),
+                        "confidence": float(region["confidence"]) if region.get("confidence") is not None else None,
                         "track_id": str(region.get("track_id") or ""),
                         "kind": str(
                             region.get("overlay_kind")
@@ -150,36 +171,30 @@ class TemporalOverlayProjectionService:
                 )
         trajectories = []
         ghosts = []
-        all_observations_getter = getattr(self._query, "query_run_observations", None)
-        if callable(all_observations_getter):
-            by_track = {}
-            for observation in all_observations_getter(run_id):
-                if observation.output_kind != "track_observation":
-                    continue
-                bbox = observation.payload.get("bbox")
-                if not isinstance(bbox, (list, tuple)) or len(bbox) != 4:
-                    continue
-                placements = mapping.project_source_ref(observation.source_frame_ref)
-                for current_placement in placements:
-                    by_track.setdefault(str(observation.payload.get("track_id") or "track"), []).append(
-                        (current_placement.timeline_frame_index, [float(value) for value in bbox])
-                    )
-            for track_id, values in by_track.items():
-                ordered = sorted(values)
-                tail = [item for item in ordered if timeline_frame_index - max(1, trail_length) <= item[0] <= timeline_frame_index]
-                if tail:
-                    trajectories.append({
-                        "track_id": track_id,
-                        "points": [[bbox[0] + bbox[2] / 2.0, bbox[1] + bbox[3] / 2.0] for _frame, bbox in tail],
+        tracks = self._project_tracks(run_id, placement, mapping)
+        start_frame = timeline_frame_index - max(1, trail_length)
+        for track_id, ordered in tracks.items():
+            start = bisect_left(ordered, start_frame, key=itemgetter(0))
+            current = bisect_left(ordered, timeline_frame_index, lo=start, key=itemgetter(0))
+            after = bisect_right(ordered, timeline_frame_index, lo=current, key=itemgetter(0))
+            if start < after:
+                trajectories.append({
+                    "track_id": track_id,
+                    "points": [
+                        [x + w / 2.0, y + h / 2.0]
+                        for _, (x, y, w, h) in ordered[start:after]
+                    ],
+                })
+            for relation, index in (("previous", current - 1), ("next", after)):
+                if 0 <= index < len(ordered):
+                    frame, bbox = ordered[index]
+                    ghosts.append({
+                        "track_id": track_id, "relation": relation,
+                        "frame": frame, "bbox": list(bbox),
                     })
-                previous = [item for item in ordered if item[0] < timeline_frame_index]
-                following = [item for item in ordered if item[0] > timeline_frame_index]
-                for relation, candidate in (
-                    ("previous", previous[-1] if previous else None),
-                    ("next", following[0] if following else None),
-                ):
-                    if candidate is not None:
-                        ghosts.append({"track_id": track_id, "relation": relation, "frame": candidate[0], "bbox": candidate[1]})
+        if self._mapping_factory().resolve_placement(int(timeline_frame_index)) != placement:
+            self._projection = None
+            raise LookupError("Timeline changed during temporal overlay projection.")
         return {
             "run_id": run_id,
             "timeline_frame_index": int(timeline_frame_index),

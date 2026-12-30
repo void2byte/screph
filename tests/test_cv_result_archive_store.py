@@ -620,7 +620,9 @@ def test_save_result_spills_large_structured_cv_payloads_and_keeps_small_inline(
     assert catalog_payload["mode_source"] == "algorithm_payload"
     catalog_steps = {item["step_type"] for item in catalog_payload["methods"]}
     assert "canny" in catalog_steps
-    assert "threshold_mask" not in catalog_steps
+    assert "threshold_mask" in catalog_steps
+    assert "emit_result" not in catalog_steps
+    assert "gui_circular_progress" not in catalog_steps
 
     returned_path = tmp_path / "structured_session" / by_kind["returned_data"]["ref"]
     returned_payload = json.loads(returned_path.read_text(encoding="utf-8"))

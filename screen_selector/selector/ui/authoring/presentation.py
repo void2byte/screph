@@ -50,6 +50,7 @@ def annotations_for(controller, elements):
         return cached[2]
     adapter = getattr(controller.main_window_logic, "deferred_cv_binding", None)
     context_pass = getattr(adapter, "selection_context_pass", None)
+    settings = getattr(controller.main_window_logic, "canvas_cv_settings", None)
     with context_pass() if callable(context_pass) else nullcontext():
         result = {}
         for key, item in elements.items():
@@ -60,10 +61,13 @@ def annotations_for(controller, elements):
                 if adapter is not None and item.properties.get("cv_compute_binding")
                 else None
             )
+            caption = settings.caption(item) if state is not None and settings is not None else ""
+            label = cv_state_label(state.state) if state is not None else ""
             result[key] = {
                 "foreign": source_affinity(controller, item) == "other",
                 "cv_state": str(state.state) if state is not None else "",
-                "cv_label": cv_state_label(state.state) if state is not None else "",
+                "cv_label": f"{caption} · {label}" if caption else label,
+                "cv_named": bool(caption),
                 "saved": bool(state.result_saved) if state is not None else False,
                 "applied": bool(state.result_applied) if state is not None else False,
             }

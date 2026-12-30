@@ -13,18 +13,22 @@ from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from ai_agent.chat.transcript import transcript_messages
-from ai_agent.conversations.message_log import DECLINED, DELIVERED, QUESTION, QUEUED, RECEIVED, WORKING
+from ai_agent.conversations.message_log import ANSWERED, DECLINED, DELIVERED, QUESTION, QUEUED, RECEIVED, WORKING
+from runtime.agent_hosts.chats import CLAUDE_CODE, CODEX
 from runtime.agent_hosts.general_stop import general_stop
 from ui_common.agent_chat.composer import ChatComposer, ChatComposerFrame, ChatSubmitButton
-from ui_common.agent_chat.controls import ChatIconButton
+from ui_common.agent_chat.controls import ChatIconButton, ChatSettingsButton
 from ui_common.agent_chat.footer import ChatFooter
 from ui_common.agent_chat.rendering import TranscriptMessage
 from ui_common.agent_chat.transcript_view import ChatTranscriptView
 from ui_common.voice_input import MessageDictation
 
 from .agent_messages import AgentMessages, MessageRecipient, Successor, agent_messages, waking_phrase
-from .message_captions import clock, state_caption
-from .message_links import attached_links, object_name, open_link
+from .changed_objects import KEY as CHANGED_OBJECTS, ChangedObjects
+from .chat_canvas import ChatCanvases, Offered
+from .message_captions import REVIEW, clock, state_caption, with_review
+from .message_links import address_name, attached_links, object_name, open_link
+from .responder_choice import ResponderChoice
 
 READ_INTERVAL_MS = 5000  # ages and the hint grow old without any event
 
@@ -34,6 +38,9 @@ class ConnectedAgentChat(QWidget):
 
     field_changed = Signal()  # to whom the text goes, or whether it is an earlier message now
     changed = Signal()  # something new in the dialogue, also while another page covers this one
+    read = Signal()  # the page shows what the dialogue has now
+    reconnect_requested = Signal(object)  # the recipient, whose chat has to come back
+    sent = Signal()  # a new message is in the dialogue
 
     def __init__(self, parent: QWidget | None = None, *, messages: AgentMessages | None = None,
                  recorder: Any = None, attachments: Any = None) -> None:
@@ -44,6 +51,9 @@ class ConnectedAgentChat(QWidget):
         self._id = ""
         self._state: Mapping[str, Any] = {}
         self._rows: dict[str, Mapping[str, Any]] = {}
+        self.region_review: Callable[[], Any] = lambda: None  # of the Selector where the chat stands
+        self.offered: Callable[[], Offered] = dict  # of the card over the field
+        self._replies: dict[str, list[Mapping[str, Any]]] = {}  # of the agent, by the message
         self._reading = 0
         self._stale = False
         self._sending = 0
@@ -53,11 +63,14 @@ class ConnectedAgentChat(QWidget):
         self._edited = ""
         self._answered = ""
         self._kept = ""  # the draft that waits while an earlier message is edited
+        self._names: dict[str, str] = {}  # of objects by their addresses: a name outlives its object
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
         self.transcript = ChatTranscriptView(self)
+        self.canvases = ChatCanvases(self.transcript)
+        self._changed_objects = ChangedObjects(lambda key: self._rows.get(key, {}).get("metadata") or {})
         layout.addWidget(self.transcript, 1)
         self.stopped_row, self.stopped_label, self.resume_button = self._row("connectedAgentResume")
         layout.addWidget(self.stopped_row)
@@ -68,40 +81,46 @@ class ConnectedAgentChat(QWidget):
         layout.addWidget(self.successor_row)
         self.frame = ChatComposerFrame(self)
         layout.addWidget(self.frame)
-        self.recipient_label, self.hint_label, self.notice_label = QLabel(self), QLabel(self), QLabel(self)
-        for label in (self.recipient_label, self.hint_label, self.notice_label):
+        self.hint_label, self.notice_label = QLabel(self), QLabel(self)
+        for label in (self.hint_label, self.notice_label):
             label.setTextFormat(Qt.TextFormat.PlainText)
             label.setWordWrap(True)
-        self.recipient_label.setStyleSheet("font-weight:600;")
         self.hint_label.setForegroundRole(QPalette.ColorRole.PlaceholderText)
         self.mode_row, self.mode_label, self.mode_cancel_button = self._row("connectedAgentCancelMode")
         self.field = ChatComposer(self.frame)
         self.field.setObjectName("connectedAgentField")
         self.transcript.bind_search_shortcut(self.field)
-        self.footer = ChatFooter(self.frame)
-        self.stop_button, self.phrase_button = QPushButton(self.frame), QPushButton(self.frame)
+        self.footer = ChatFooter(self.frame, spacing=2)  # as in the chat with the Screph agent
+        self.stop_button, self.phrase_button, self.reconnect_button = (QPushButton(self.frame) for _ in range(3))
         self.stop_button.setObjectName("connectedAgentStop")
         self.phrase_button.setObjectName("connectedAgentPhrase")
+        self.reconnect_button.setObjectName("connectedAgentReconnect")
+        self.responder = ResponderChoice(self.frame)
+        self.responder.setObjectName("connectedAgentResponder")
         self.send_button = ChatSubmitButton(self.frame)
         self.send_button.bind_composer(self.field)
         self.attach_button = ChatIconButton("attach", self.frame)
         self.attach_button.setObjectName("connectedAgentAttach")
         self.attach_button.setVisible(attachments is not None)
         self.footer.add(self.attach_button, leading=True)
+        self.settings_button = ChatSettingsButton(self.frame)
+        self.footer.add(self.settings_button, leading=True)
+        self.footer.add(self.reconnect_button, leading=True, priority=2)
+        self.footer.add(self.phrase_button, leading=True, priority=1)
+        self.footer.add(self.responder, priority=3)
         self.dictation = (MessageDictation(self.field, recorder, self.frame, send_button=self.send_button)
                           if recorder is not None else None)
         if self.dictation is not None:
-            self.footer.add(self.dictation.button, leading=True)
+            self.footer.add(self.dictation.button)
             self.dictation.recording_changed.connect(self._lock)
             self.dictation.refused.connect(self.say)
-        self.footer.add(self.phrase_button, leading=True, priority=1)
         self.footer.add(self.stop_button)
         self.footer.add(self.send_button)
-        for widget in (self.recipient_label, self.hint_label, self.mode_row, self.field, self.notice_label):
+        for widget in (self.hint_label, self.mode_row, self.field, self.notice_label):
             self.frame.content_layout.addWidget(widget)
         self.frame.content_layout.addWidget(self.footer)
         for widget in (self.stopped_row, self.successor_row, self.mode_row, self.notice_label, self.stop_button,
-                       self.phrase_button):
+                       self.phrase_button, self.reconnect_button):
             widget.hide()
         self.send_button.set_available(False)
 
@@ -114,6 +133,7 @@ class ConnectedAgentChat(QWidget):
         self.hand_over_button.clicked.connect(lambda: self._decide(self._messages.hand_over))
         self.keep_button.clicked.connect(lambda: self._decide(self._messages.keep))
         self.phrase_button.clicked.connect(self._copy_phrase)
+        self.reconnect_button.clicked.connect(lambda: self.reconnect_requested.emit(self.recipient))
         self._messages.written.connect(self._written)
         self._messages.done.connect(self._done)
         self._messages.refused.connect(self._refused)
@@ -140,11 +160,14 @@ class ConnectedAgentChat(QWidget):
         self.keep_button.setText(self.tr("Оставить"))
         self.mode_cancel_button.setText(self.tr("Отмена"))
         self.attach_button.set_label(QCoreApplication.translate("AgentWorkspaceWindow", "Приложить выделенное"))
+        self.settings_button.set_problem("")  # this agent answers with its own model
         self.stop_button.setText(self.tr("Остановить"))
         self.stop_button.setToolTip(self.tr(
             "Закрыть задачу агента в Screph и отозвать начатые сообщения. В своём окне агент может отвечать дальше."))
         self.phrase_button.setText(self.tr("Скопировать фразу"))
         self.phrase_button.setToolTip(self.tr("Вставьте её в чат агента, и он прочтёт ожидающее сообщение."))
+        self.responder.setAccessibleName(self.tr("Кто отвечает"))
+        self.responder.setToolTip(self.tr("Выбрать другого агента или подключить новый чат"))
         if self._state:
             self._show()
 
@@ -176,10 +199,11 @@ class ConnectedAgentChat(QWidget):
         # A pending send still owns its draft until the service has accepted it.
         self._reading, self._stale = 0, False
         self._commands.clear()
-        self.recipient_label.setText(self.tr("Открываем диалог…"))
-        self.hint_label.clear()
+        self.hint_label.setText(self.tr("Открываем диалог…"))
+        self.field.setPlaceholderText("")
         self.say("")
-        for control in (self.stopped_row, self.successor_row, self.stop_button, self.phrase_button):
+        for control in (self.stopped_row, self.successor_row, self.stop_button, self.phrase_button,
+                        self.reconnect_button):
             control.hide()
         self.field.show_draft(self._drafts.pop(conversation_id, ""))
         self.transcript.clear()
@@ -190,6 +214,10 @@ class ConnectedAgentChat(QWidget):
     def recipient(self) -> MessageRecipient | None:
         """The agent of the dialogue; None until it is read."""
         return self._state.get("recipient")
+
+    @property
+    def has_messages(self) -> bool:
+        return bool(self._state.get("messages"))
 
     @property
     def editing(self) -> bool:
@@ -234,6 +262,10 @@ class ConnectedAgentChat(QWidget):
             else:
                 self._state = result
                 self._rows = {row["id"]: row for row in result["rows"]}
+                self._replies = {}
+                for row in result["rows"]:
+                    if row["kind"] == "agent_reply":
+                        self._replies.setdefault(row["metadata"]["message_id"], []).append(row)
                 self._show()
             if self._stale:
                 self._stale = False
@@ -245,10 +277,13 @@ class ConnectedAgentChat(QWidget):
             if self._sent_from != self._id:
                 self._drafts.pop(self._sent_from, None)
             else:
-                if not self._edited:
+                new = not self._edited
+                if new:
                     self.field.clear()
                 self._leave_mode()
                 self.transcript.scroll_to_latest()
+                if new:
+                    self.sent.emit()
             self._lock()
         else:
             self._commands.discard(ticket)
@@ -279,19 +314,35 @@ class ConnectedAgentChat(QWidget):
             self._leave_mode()
             self.say(self.tr("Вопрос уже закрыт. Текст остался в поле, его можно отправить обычным сообщением."))
         self.transcript.set_messages(self._transcript())
-        self.recipient_label.setText(self.tr("Кому: {agent}").format(
-            agent=" · ".join(filter(None, (recipient.agent, recipient.chat_name)))))
+        self.field.setPlaceholderText(self.tr("Сообщение для {agent}").format(agent=recipient.name))
         self.field_changed.emit()
+        self.read.emit()
         self.hint_label.setText(recipient.hint)
         self.stopped_row.setVisible(self._state["stopped"])
         successor = self._state["successor"]
         self.successor_label.setText(successor.question if successor else "")
         self.successor_row.setVisible(successor is not None)
-        self.stop_button.setVisible(not self._state["stopped"] and (bool(self._state["task_id"]) or any(
-            item["state"] in (DELIVERED, RECEIVED) for item in messages.values())))
+        self.stop_button.setVisible(not self._state["stopped"] and (
+            bool(self._state["task_id"]) or recipient.state != "away" and any(
+                item["state"] in (DELIVERED, RECEIVED) for item in messages.values())))
         self.phrase_button.setVisible(recipient.asleep and not self._state["stopped"]
                                       and not general_stop().active() and bool(self._waiting()))
+        self._show_ways(recipient)
         self._lock()
+
+    def _show_ways(self, recipient: MessageRecipient) -> None:
+        """The chat itself has gone or has not come yet: Screph can open it again."""
+        if self.responder.currentText() != recipient.agent:
+            self.responder.clear()
+            self.responder.addItem(recipient.agent)
+        known = recipient.agent in (CLAUDE_CODE, CODEX) and (recipient.invited or recipient.state == "away")
+        self.reconnect_button.setVisible(known and not general_stop().active())
+        self.reconnect_button.setText(self.tr("Открыть ещё раз") if recipient.invited else
+                                      self.tr("Подключить снова"))
+        self.reconnect_button.setToolTip(
+            self.tr("Открыть этот же чат: он вернётся в диалог и прочтёт ожидающие сообщения.") if recipient.chat_id
+            else self.tr("Открыть новый чат {agent}: он прочтёт этот диалог и продолжит его.").format(
+                agent=recipient.agent))
 
     def _waiting(self) -> list[str]:
         return [identity for identity, item in self._state["messages"].items() if item["state"] == QUEUED]
@@ -378,34 +429,90 @@ class ConnectedAgentChat(QWidget):
             self._begin(answered=message_id)
         elif command == "withdraw":
             self._command(self._messages.withdraw(self._id, message_id))
+        elif command == REVIEW:
+            self.region_review().start()
         elif command == "dismiss":
             self._command(self._messages.dismiss_question(self._id, message_id))
         else:
-            open_link(command, parent=self, report=self.say, objects=self._objects(message_id),
+            open_link(command, parent=self, report=self.say, objects=self._linked(message_id),
                       files=self._state["files"], images=self._rows[message_id]["metadata"].get("images", ()))
 
     # -- reading
 
     def _objects(self, message_id: str) -> list[Mapping[str, Any]]:
-        """Of a message, or of the one a reply belongs to."""
+        """Of a message, or of the one a reply belongs to; a step of the work has none."""
         row = self._rows.get(message_id)
         if row is not None and row["kind"] == "agent_reply":
             row = self._rows.get(row["metadata"]["message_id"])
-        return row["metadata"]["objects"] if row is not None else []
+        return row["metadata"].get("objects", []) if row is not None else []
+
+    def _linked(self, message_id: str) -> list[Mapping[str, Any]]:
+        return [*self._objects(message_id), *self._changed_objects.of(message_id)]
 
     def _transcript(self) -> list[TranscriptMessage]:
-        shown, task_rows = [], []
+        """One request is one block: the steps of the work fold under what the agent says at last."""
+        shown, steps, task_rows = [], [], []
+        said = False  # whether the last message shown is the word of the agent about the work
+        offered = self.offered()
+
+        def end_of_task():
+            nonlocal said
+            for message in self._task_messages(task_rows):
+                begins = self._rows[message.id]["metadata"].get("input_channel") == "control"
+                if said and not begins and message.id not in offered:
+                    shown[-1] = _with_steps(shown[-1], [message])
+                else:
+                    said = False
+                    steps.append(message)
+            task_rows.clear()
+
+        def still_at_work():
+            if steps:  # what waits for the person stands here with its picture, or is said by the card over the field
+                seen = next((step for step in reversed(steps) if step.id in offered or self._rows[step.id][
+                    "metadata"].get("chat_result_status") != "awaiting_confirmation"), steps[-1])
+                shown.append(_with_steps(seen, [step for step in steps if step is not seen]))
+                steps.clear()
+
         for row in self._state["rows"]:
             if row["kind"] not in ("agent_message", "agent_reply"):
                 task_rows.append(row)
                 continue
-            shown += self._task_messages(task_rows)
-            task_rows = []
+            end_of_task()
             if row["kind"] == "agent_message":
+                still_at_work()
                 shown.append(self._sent(row))
+                said = False
             elif row["content"].strip() or row["metadata"]["results"]:
-                shown.append(self._reply(row))
-        return shown + self._task_messages(task_rows)
+                reply = self._reply(row, named=any(self._rows[step.id]["metadata"].get(CHANGED_OBJECTS)
+                                                   for step in steps))
+                if row["metadata"]["outcome"] == WORKING:
+                    steps.append(reply)
+                    said = False
+                else:
+                    shown.append(_with_steps(reply, steps))
+                    steps.clear()
+                    said = True
+        end_of_task()
+        still_at_work()
+        last = next((place for place in reversed(range(len(shown))) if shown[place].role == "assistant"), None)
+        if last is not None and any(map(self._has_changed, self._state["rows"])):
+            shown[last] = with_review(shown[last], self.region_review())
+        return self.canvases.with_places(self._changed_objects.shown(shown), self._linked, offered)
+
+    def _has_changed(self, row: Mapping[str, Any]) -> bool:
+        """Whether this record speaks of a change in the project."""
+        if row["kind"] == "agent_reply":
+            return any(status == "applied" for _action, status in self._changes(row))
+        return "action_kind" in row["metadata"] and row["metadata"].get("status") == "applied"
+
+    def _changes(self, reply: Mapping[str, Any]) -> Sequence[tuple[str, str]]:
+        message = self._state["messages"].get(reply["metadata"]["message_id"])
+        return message["changes"] if message and reply["metadata"]["outcome"] != WORKING else ()
+
+    def show_again(self) -> None:
+        """Something outside of the dialogue has changed what stands under its messages."""
+        if self._state:
+            self.transcript.set_messages(self._transcript())
 
     def _task_messages(self, rows: list[Mapping[str, Any]]) -> list[TranscriptMessage]:
         """What the task of the agent has written: its aim, the answers of actions and the outcome."""
@@ -420,7 +527,7 @@ class ConnectedAgentChat(QWidget):
 
     def _heading(self, row: Mapping[str, Any], *about: str, who: str = "") -> str:
         time = clock(datetime.fromisoformat(row["created_at"]))
-        return " · ".join((f"{who or self._state['recipient'].agent}, {time}", *filter(None, about)))
+        return " · ".join((f"{who or self._state['recipient'].name}, {time}", *filter(None, about)))
 
     def _sent(self, row: Mapping[str, Any]) -> TranscriptMessage:
         item = self._state["messages"][row["id"]]
@@ -428,19 +535,28 @@ class ConnectedAgentChat(QWidget):
         if item["state"] in (QUEUED, DELIVERED, RECEIVED):
             actions.append((self.tr("Отозвать"), "withdraw"))
         return TranscriptMessage(
-            row["id"], "user", self._heading(
-                row, "№ " + _number(row["id"]), self.tr("ответ на вопрос") if item["answers"] else "",
-                self._state_name(row, item), self._receipts(item["changes"]), who=self.tr("Вы")),
-            row["content"], actions=tuple(actions),
+            row["id"], "user", self._heading(row, self._state_name(row, item), who=self.tr("Вы")),
+            row["content"], self._particulars(row, item), actions=tuple(actions),
             objects=attached_links(row["metadata"]))
 
     def _state_name(self, row: Mapping[str, Any], item: Mapping[str, Any]) -> str:
-        text = state_caption(item["state"], sent_at=row["created_at"], taken_at=item["taken_at"])
+        replies = self._replies.get(row["id"], ())
+        if any(self._state["questions"].get(reply["id"]) for reply in replies):
+            return self.tr("ждёт вашего ответа")
+        if item["state"] == ANSWERED and replies and replies[-1]["metadata"]["outcome"] == DECLINED:
+            return self.tr("отказ")
+        return state_caption(item["state"], sent_at=row["created_at"], taken_at=item["taken_at"])
+
+    def _particulars(self, row: Mapping[str, Any], item: Mapping[str, Any]) -> str:
+        """For whoever looks into it: the number, the times and what became of every action."""
+        lines = ["№ " + _number(row["id"]), self.tr("ответ на вопрос") if item["answers"] else ""]
+        if item["taken_at"]:
+            lines.append(self.tr("в работе с {time}").format(time=clock(datetime.fromisoformat(item["taken_at"]))))
         last = self._state["last_call"]
         if item["state"] == RECEIVED and item["taken_at"] and last:
             # the program cannot know whether a silent agent works on
-            text += ", " + self.tr("последнее обращение {time}").format(time=clock(last))
-        return text
+            lines.append(self.tr("последнее обращение {time}").format(time=clock(last)))
+        return "\n".join(filter(None, (*lines, self._receipts(item["changes"]))))
 
     def _receipts(self, changes) -> str:
         """One count per recorded action, never an inference about individual objects."""
@@ -456,10 +572,11 @@ class ConnectedAgentChat(QWidget):
             captions.append(self.tr("исход неизвестен {count}").format(count=sum(counts.values())))
         return " · ".join(captions)
 
-    def _reply(self, row: Mapping[str, Any]) -> TranscriptMessage:
+    def _reply(self, row: Mapping[str, Any], *, named: bool) -> TranscriptMessage:
+        """``named``: the changed objects stand under it as links."""
         said, text = row["metadata"], row["content"]
         waits = said["outcome"] == QUESTION and self._state["questions"].get(row["id"], False)
-        about = {WORKING: self.tr("взялся"), DECLINED: self.tr("отказался")}.get(said["outcome"], "")
+        about = self.tr("отказался") if said["outcome"] == DECLINED else ""
         if said["needs"]:
             text += "\n\n" + self.tr("Нужно: {needs}").format(needs="; ".join(said["needs"]))
             messages = self._state["messages"]
@@ -467,9 +584,14 @@ class ConnectedAgentChat(QWidget):
             if answer and (count := len(self._objects(answer))):
                 delivery = self._state_name(self._rows[answer], messages[answer])
                 text += "\n\n" + self.tr("Приложено объектов — {count}").format(count=count) + " · " + delivery
-        message = self._state["messages"].get(said["message_id"])
-        if message and message["changes"] and said["outcome"] != WORKING:
-            text += "\n\n" + self.tr("Действия в Screph") + " · " + self._receipts(message["changes"])
+        details = ""
+        if changes := self._changes(row):
+            details = self.tr("Действия в Screph") + " · " + self._receipts(changes)
+            counts = Counter(status for _action, status in changes)
+            if (changed := counts["applied"]) and not named:
+                text += "\n\n" + self.tr("Изменено в Screph: {count}").format(count=changed)
+            if unknown := sum(counts.values()) - sum(counts[known] for known in ("applied", "blocked", "failed")):
+                text += "\n\n" + self.tr("Исход неизвестен: {count}. Проверьте проект.").format(count=unknown)
         names, addresses = {}, {}
         for item in self._objects(row["id"]):
             names[item["number"]] = object_name(item)
@@ -489,12 +611,20 @@ class ConnectedAgentChat(QWidget):
             objects.append((title, f"{kind}:{ref}"))
         objects += [(item["label"], f"address:{item['address']}") for item in said["objects"]]
         return TranscriptMessage(
-            row["id"], "assistant", self._heading(row, self.tr("ждёт ответа") if waits else about), text,
+            row["id"], "assistant", self._heading(row, self.tr("ждёт ответа") if waits else about), text, details,
             objects=tuple(objects),
             actions=((self.tr("Ответить"), "answer"), (self.tr("Не отвечать"), "dismiss")) if waits else ())
 
+    def _name(self, address: str) -> str:
+        """Of an object which stands in no message: the agent has found it on its own."""
+        if address not in self._names:
+            if not (name := address_name(address)):
+                return self.tr("Объект проекта")
+            self._names[address] = name
+        return self._names[address]
+
     def _outcome(self, result: Mapping[str, Any], names: Mapping[int | str, str]) -> str:
-        name = names.get(result["object"], str(result["object"]))
+        name = names.get(result["object"]) or self._name(str(result["object"]))
         if result["status"] == "done":
             text = self.tr("{object} — выполнено со слов агента").format(object=name)
         else:
@@ -502,6 +632,11 @@ class ConnectedAgentChat(QWidget):
         if frames := result.get("frames"):
             text += " " + self.tr("(кадры: {frames})").format(frames=", ".join(map(str, frames)))
         return text
+
+
+def _with_steps(message: TranscriptMessage, steps: Sequence[TranscriptMessage]) -> TranscriptMessage:
+    return replace(message, activity=(*message.activity, *(
+        part for step in steps for part in (*step.activity, replace(step, activity=())))))
 
 
 def _number(message_id: str) -> str:

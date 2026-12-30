@@ -29,6 +29,7 @@ from screen_selector.cv.settings_access import cv_app_mode_for_panel
 from screen_selector.cv.region_correction import RegionCorrectionError
 from screen_selector.selector.application.selector_mode import selector_mode_profile
 from ui_common.combobox import clear_standard_combo_items, set_combo_item_enabled
+from ui_common.widget_events import watch_widget_events
 
 
 logger = logging.getLogger(__name__)
@@ -66,7 +67,11 @@ class PointPromptPanelAdapter:
         self.panel = panel
         self._controller: PointPromptCandidateController | None = None
         self._brush_points: list[tuple[float, float]] = []
-        app.installEventFilter(panel)
+        # Popup Hide is observed locally on the two combo views in tooltips.py.
+        watch_widget_events(
+            app, panel, QEvent.Type.KeyPress, QEvent.Type.MouseButtonPress,
+            QEvent.Type.MouseMove, QEvent.Type.MouseButtonRelease,
+        )
 
     def bind_controller(self, controller: PointPromptCandidateController) -> None:
         if self._controller is not None:

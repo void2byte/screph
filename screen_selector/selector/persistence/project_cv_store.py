@@ -822,8 +822,8 @@ def purge_cv_resources_for_element(
         or str(selection.selection_id or "") in retained_selection_ids
     ]
 
-    owned_refs = _collect_manifest_resource_refs([*owned_selections, *owned_runs])
-    retained_refs = _collect_manifest_resource_refs(
+    owned_refs = collect_manifest_resource_refs([*owned_selections, *owned_runs])
+    retained_refs = collect_manifest_resource_refs(
         [*retained_selections, *retained_runs]
     )
     retained_refs.update(retained_artifact_refs)
@@ -923,7 +923,7 @@ def purge_cv_resources_for_element(
     )
 
 
-def _collect_manifest_resource_refs(records: list[Any]) -> set[str]:
+def collect_manifest_resource_refs(records: list[Any]) -> set[str]:
     refs: set[str] = set()
 
     def visit(value: Any, key: str = "") -> None:

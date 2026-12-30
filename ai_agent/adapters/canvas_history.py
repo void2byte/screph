@@ -18,6 +18,8 @@ def canvas_history_specs() -> tuple[ActionSpec, ...]:
         title=QCoreApplication.translate("AgentCanvasHistory", "Прочитать историю проекта"),
         summary="Inspect the canonical project history independently of focus and local panel histories. "
                 "Read exact undo_entry_id/redo_entry_id and history_ref/revision before proposing one step. "
+                "authors tells who made a change: person, agent with its name, or program (a calculation which "
+                "began by itself). Do not undo a change of the person or of another agent without being asked. "
                 "Further pages require expected_revision. This does not undo or redo anything.",
         input_schema=deepcopy(INSPECT_HISTORY_SCHEMA)), *tuple(ActionSpec(
             kind=f"canvas.{direction}", competence="canvas", adapter_key="canvas_history",

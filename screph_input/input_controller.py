@@ -11,7 +11,6 @@ from .actuation import (
     GuiActuationError, LiveGuiActuator, create_gui_actuator, current_gui_actuator,
     common_input_actuation_config,
 )
-from screph_input.input_devices.actions import DEFAULT_MULTI_CLICK_INTERVAL, MULTI_CLICK_INTERVAL_JITTER
 from .input_warning import InputWarning, configure_input_warning
 
 _actuator = None
@@ -30,6 +29,13 @@ def _get_actuator():
         if _actuator is None:
             _actuator = create_gui_actuator(common_input_actuation_config())
         return _actuator
+
+
+def prepare_mouse_tracks() -> None:
+    """Initialize live trajectory data before the first command, without opening a device."""
+    actuator = _get_actuator()
+    if isinstance(actuator, LiveGuiActuator):
+        actuator.prepare_mouse_tracks()
 
 
 def close_input():
@@ -98,10 +104,10 @@ def _warning_options(actuator, timer, ms):
     return warning.options() if isinstance(actuator, LiveGuiActuator) else {}
 
 
-def click_in_area(area, button="left", clicks=1, interval=0.0, pause_before=0.1, pause_after=0.1,
+def click_in_area(area, button="left", clicks=1, interval=0.0, pause_before=None, pause_after=None,
                   *, before_dispatch=None, move=True, modifiers=(),
                   input_warning_timer=None, input_warning_ms=None):
-    """Send a click with an optional synchronous, late authority guard."""
+    """Click with independent 45–55 ms pauses before pressing and after release unless specified."""
     actuator = _get_actuator()
     options = _warning_options(actuator, input_warning_timer, input_warning_ms)
     return actuator.click_area(area, button=button, clicks=clicks, interval=interval,
@@ -109,24 +115,29 @@ def click_in_area(area, button="left", clicks=1, interval=0.0, pause_before=0.1,
                                before_dispatch=before_dispatch, move=move, modifiers=modifiers, **options)
 
 
-def move_to_area(area, pause_after=0.0, *, before_dispatch=None, input_warning_timer=None, input_warning_ms=None):
+def move_to_area(area, pause_after=0.0, *, avoid=None, before_dispatch=None,
+                 input_warning_timer=None, input_warning_ms=None):
+    """Move into an area, preferring a point outside the supplied desktop obstacles."""
     actuator = _get_actuator()
     options = _warning_options(actuator, input_warning_timer, input_warning_ms)
+    if avoid is not None:
+        options["avoid"] = avoid
     return actuator.move_to_area(area, pause_after=pause_after,
                                 before_dispatch=before_dispatch, **options)
 
 
-def move_to(x, y, *, before_dispatch=None, input_warning_timer=None, input_warning_ms=None):
-    """Move to physical desktop pixels after the optional late target check."""
-    actuator = _get_actuator()
-    options = _warning_options(actuator, input_warning_timer, input_warning_ms)
-    actuator.move_to_area((x, y, 1, 1), pause_after=0.0,
-                         before_dispatch=before_dispatch, **options)
+def move_to(x, y, *, avoid=None, before_dispatch=None, input_warning_timer=None, input_warning_ms=None):
+    """Move to physical desktop pixels, optionally routing around one or more areas."""
+    move_to_area((x, y, 1, 1), avoid=avoid, before_dispatch=before_dispatch,
+                 input_warning_timer=input_warning_timer, input_warning_ms=input_warning_ms)
 
 
-def move_relative(dx, dy, *, input_warning_timer=None, input_warning_ms=None):
+def move_relative(dx, dy, *, avoid=None, input_warning_timer=None, input_warning_ms=None):
+    """Move by a displacement. Obstacles use absolute physical desktop pixels."""
     actuator = _get_actuator()
     options = _warning_options(actuator, input_warning_timer, input_warning_ms)
+    if avoid is not None:
+        options["avoid"] = avoid
     return actuator.move_relative(dx, dy, **options)
 
 
@@ -165,9 +176,12 @@ def press_key(key, delay=100, *, before_dispatch=None, input_warning_timer=None,
     return actuator.press_key(key, delay, before_dispatch=before_dispatch, **options)
 
 
-def drag_from_to(from_area, to_area, duration=0.5, button="left", pause_before=0.1, pause_after=0.1,
+def drag_from_to(from_area, to_area, duration=0.5, button="left", pause_before=None, pause_after=None,
                  *, before_dispatch=None, input_warning_timer=None, input_warning_ms=None):
-    """Wait 70–100 ms after each motion and after pressing, then an extra 350–500 ms before release."""
+    """Default to independent 45–55 ms pauses before approach and after release.
+
+    Wait 70–100 ms after each motion and after pressing, then an extra 350–500 ms before release.
+    """
     actuator = _get_actuator()
     options = _warning_options(actuator, input_warning_timer, input_warning_ms)
     return actuator.drag_from_to(from_area, to_area, duration=duration, button=button,

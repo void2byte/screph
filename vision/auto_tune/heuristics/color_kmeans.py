@@ -13,7 +13,7 @@ class ColorKMeansHeuristic(BaseHeuristic):
     """Heuristic for K-Means color clustering."""
 
     algorithm = "Color-KMeans"
-    description = "Автоподбор числа кластеров K"
+    description = "Choose the number of clusters K"
 
     def analyze(self, image: np.ndarray, analysis: ImageAnalysis) -> HeuristicResult:
         hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)

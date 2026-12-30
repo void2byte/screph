@@ -17,7 +17,7 @@ class ColorHeuristic(BaseHeuristic):
     """Heuristic for the HSV color mask."""
 
     algorithm = "Color"
-    description = "Автоподбор HSV диапазонов на основе доминантных цветов"
+    description = "Choose HSV ranges from the dominant colors"
 
     def analyze(self, image: np.ndarray, analysis: ImageAnalysis) -> HeuristicResult:
         """Analyzes the image and selects HSV ranges."""

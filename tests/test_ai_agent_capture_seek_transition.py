@@ -99,8 +99,9 @@ def test_owned_seek_continues_after_exact_pixels_with_fresh_tool_revision(
         assert resumed == [True]
         assert not window._delegated_execution.grant.revoked_reason
         assert window._delegated_execution._source_transition is None
-        with pytest.raises(ElementCommandError):
-            commands.service.require_turn_revision(previous)
+        commands.service.require_turn_revision(previous)  # the same project
+        with pytest.raises(ElementCommandError, match="Another frame"):
+            commands.service.require_turn_frame(previous)  # but not the same pixels
         commands.service.require_turn_revision(window._delegated_execution._revision)
     finally:
         window.close()

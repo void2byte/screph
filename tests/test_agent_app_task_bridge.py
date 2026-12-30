@@ -25,6 +25,11 @@ def test_bootstrap_routes_task_catalog_read_review_and_stop(commands, qapp, qtbo
     monkeypatch.setattr(integration, "build_selector_context", lambda _: commands.context)
     commands.settings.set_setting("ai_agent.agent.default_backend", "custom")
     commands.settings.set_setting("codex_agent.permission_mode", "confirm")
+    from ai_agent.external import codex_wake
+    notices = []
+    monkeypatch.setattr(codex_wake, "_queue", lambda settings, thread, notice, pictures: notices.append((thread, notice)))
+    first, last = "2bf92634-647f-4d4b-b06c-b5c0373598fa", "67a2e8a7-b117-4237-81ec-2d60e265816c"
+    monkeypatch.setenv("CODEX_THREAD_ID", first)
     client = ScrephClient(broker.descriptor)
     session = None
     try:
@@ -32,6 +37,9 @@ def test_bootstrap_routes_task_catalog_read_review_and_stop(commands, qapp, qtbo
             "idempotency_key": "entry-bridge", "objective": "Inspect and rename an element",
             "execution": "external", "mode": "manual", "artifact_consent": False})))
         task_id = opened["control_task_id"]
+        code = opened["conversation_id"]
+        assert broker._codex_wake._routes[code] == ("", first)
+        monkeypatch.setenv("CODEX_THREAD_ID", last)
         window = broker._tasks[task_id].window
         session = window._chat_execution.external
         qtbot.waitUntil(lambda: session.bundle is not None and session.server._server.started, timeout=30000)
@@ -53,7 +61,11 @@ def test_bootstrap_routes_task_catalog_read_review_and_stop(commands, qapp, qtbo
         assert not window._task_state.snapshot().get("decisions")
         assert task("screph_context", identity="another-task")["error_code"] == "agent.control.task_unknown"
         payload(remote(qtbot, lambda: client.tool("screph_app_cancel_task", {"task_id": task_id})))
+        monkeypatch.setenv("CODEX_THREAD_ID", first)
         stopped = task("screph_context")
+        message = broker._conversations.send(code, "new private instruction after the task")
+        qtbot.waitUntil(lambda: len(notices) == 1, timeout=5000)
+        assert notices[0][0] == last and message in notices[0][1] and "private instruction" in notices[0][1]
         assert stopped["error_code"] in {"agent.control.task_inactive", "agent.control.task_connection_unavailable"}
     finally:
         broker.close()

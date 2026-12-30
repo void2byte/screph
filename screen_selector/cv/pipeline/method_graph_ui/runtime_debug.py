@@ -17,19 +17,13 @@ class MethodFlowRuntimeSnapshot:
 
 
 def get_last_method_flow_runtime_snapshot(panel) -> MethodFlowRuntimeSnapshot | None:
-    if panel is None:
-        return None
-    frame = getattr(panel, "_pipeline_frame", None)
-    from ...variant_lab.editor_scope import active_scope
-    scope = active_scope(panel)
-    from ...frame_trials.runtime import active_trials, trial_publication
-    trials = active_trials(panel)
-    trial_result = trials.selected_result if trials is not None else None
-    run = scope.lab.selected_run() if scope is not None else None
-    if trials is not None:
-        frame = trial_result.frame if trial_result is not None else None
-    elif scope is not None:
-        frame = run.frame if run is not None else None
+    from ..runtime_selection import selected_runtime
+
+    return method_flow_snapshot(selected_runtime(panel))
+
+
+def method_flow_snapshot(selection) -> MethodFlowRuntimeSnapshot | None:
+    frame = selection.frame
     if not isinstance(frame, CVFrame):
         return None
     metrics = dict(frame.metrics or {})
@@ -37,9 +31,7 @@ def get_last_method_flow_runtime_snapshot(panel) -> MethodFlowRuntimeSnapshot | 
         return None
     trace = [
         entry
-        for entry in ((trial_result.pipeline_trace if trial_result is not None else []) if trials is not None else
-                     (run.trace if run is not None else []) if scope is not None
-                      else (getattr(panel, "_pipeline_step_previews", None) or []))
+        for entry in (selection.trace or ())
         if isinstance(entry, dict)
     ]
     edge_payloads = [
@@ -47,13 +39,8 @@ def get_last_method_flow_runtime_snapshot(panel) -> MethodFlowRuntimeSnapshot | 
         for entry in (getattr(frame, "artifacts", {}) or {}).get("method_flow_edge_payloads", [])
         if isinstance(entry, dict)
     ]
-    from ..result_identity import trace_publication, variant_publication
-    publication = (variant_publication(run, scope.lab.study, getattr(panel, "mw", None)) if scope is not None
-                   else trace_publication(panel, getattr(panel, "_pipeline_step_previews", None)))
-    if trials is not None:
-        publication = trial_publication(trials)
     return MethodFlowRuntimeSnapshot(
-        result_publication=publication,
+        result_publication=selection.publication,
         frame=frame,
         metrics=metrics,
         trace=trace,
@@ -96,6 +83,10 @@ def build_runtime_summary_text(panel) -> str:
             "latest branch, merge, and prompt decisions here."
         )
 
+    return runtime_snapshot_summary_text(snapshot)
+
+
+def runtime_snapshot_summary_text(snapshot: MethodFlowRuntimeSnapshot) -> str:
     metrics = snapshot.metrics
     frame = snapshot.frame
     warnings = list(metrics.get("warnings") or [])

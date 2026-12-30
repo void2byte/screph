@@ -162,6 +162,7 @@ class WindowRun(RunRecord):
         self._recovery_focus = None
         self._progress = None
         self._program = None
+        self._sequence = None
 
     def checkpoint(self):
         """Stop a waiting caller on loss of control, even without an outstanding I/O request."""
@@ -318,6 +319,9 @@ class WindowRun(RunRecord):
                     yield self
                 finally:
                     self._source = self._plan = self._link = self._program = None
+                    if self._sequence is not None:
+                        self._sequence.close()
+                        self._sequence = None
         except (Refused, CaptureError) as error:
             if (continuing and link is None and not self.stopped()
                     and error.code in ("execution.resource_busy", "capture.execution.resource_busy")):
@@ -409,9 +413,10 @@ class WindowRun(RunRecord):
 
     def bind_observations(self, *, revision, stages, versions, context):
         context = self._claim(revision, context, commands=False)
-        return ObservationSequence(self.placement, self._link, stages=stages,
-                                   history_path=self.directory / "history.sqlite3", versions=versions,
-                                   context=context, checkpoint=self.checkpoint, completed=self.read_offset)
+        self._sequence = ObservationSequence(self.placement, self._link, stages=stages,
+                                             history_path=self.directory / "history.sqlite3", versions=versions,
+                                             context=context, checkpoint=self.checkpoint, completed=self.read_offset)
+        return self._sequence
 
     def record(self, phase, step, *, stage=None):
         require(self._source is not None and step.run_id == self.run_id and step.session_id == self.state["session_id"],

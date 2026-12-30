@@ -45,7 +45,7 @@ from optional_features.registry import get_optional_feature_registry
 from screen_selector.shared.widgets import install_global_spinbox_scrubbing
 
 # Import the configuration
-from translation_manager import get_translation_manager
+from i18n.translation_manager import get_translation_manager
 
 # Remove the auth_callback_server import - it is now in ModernAuthManager, open_login_in_browser
 from settings_modules.settings_manager import SettingsManager

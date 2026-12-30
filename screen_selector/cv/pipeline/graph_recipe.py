@@ -106,25 +106,10 @@ def build_graph_execution_recipe(
                 "preview_output"
             )
         preview_sinks.append(preview_sink)
-    incoming_edges: dict[str, list[Any]] = {}
-    for edge in enabled_edges:
-        incoming_edges.setdefault(
-            str(edge.target_node_id),
-            [],
-        ).append(edge)
-
-    reachable_ids = {
-        str(result_sink.node_id),
-        *(str(node.node_id) for node in preview_sinks),
-    }
-    pending = list(reachable_ids)
-    while pending:
-        target_id = pending.pop()
-        for edge in incoming_edges.get(target_id, ()):
-            source_id = str(edge.source_node_id)
-            if source_id not in reachable_ids:
-                reachable_ids.add(source_id)
-                pending.append(source_id)
+    from .method_graph_ui.execution_scope import collect_dependency_ids
+    reachable_ids = collect_dependency_ids(
+        (output_binding.result_node_id, output_binding.preview_node_id), enabled_edges,
+    )
 
     reachable_edges = [
         edge
@@ -144,9 +129,10 @@ def build_graph_execution_recipe(
     recipe_edges = tuple(
         CVExecutionRecipeEdge(
             str(edge.source_node_id),
-            str(edge.source_port_key or "output"),
+            edge.source_port_key,
             str(edge.target_node_id),
-            str(edge.target_port_key or "input"),
+            edge.target_port_key,
+            input_order=edge.input_order,
         )
         for edge in reachable_edges
     )

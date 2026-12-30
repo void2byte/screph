@@ -2,7 +2,7 @@ from pathlib import Path
 
 import numpy as np
 
-from benchmarks.cv_quality.synthetic_scene_boundary import (
+from tools.benchmarks.cv_quality.synthetic_scene_boundary import (
     materialize_synthetic_scene_boundary_fixture,
 )
 from screen_selector.cv.quality import (

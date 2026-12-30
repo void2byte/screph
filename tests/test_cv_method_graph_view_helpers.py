@@ -202,7 +202,7 @@ def process(inputs): return inputs""")
                build_graph_node("result_output", node_id="out", position=(1200, 0))],
         edges=[new_graph_edge("src", "image", "py", "a", edge_id="main"),
                new_graph_edge("src", "image", "avg", "images", edge_id="extra"),
-               new_graph_edge("py", "pixel", "avg", "images"),
+               new_graph_edge("py", "pixel", "avg", "images", input_order=1),
                new_graph_edge("avg", "image", "out", "image")],
         output_binding=GraphOutputBinding(result_node_id="out"),
     )

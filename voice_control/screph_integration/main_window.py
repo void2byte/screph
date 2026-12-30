@@ -20,7 +20,7 @@ from voice_control.ui.info_tab import InfoTab
 from voice_control.runtime_settings import VoiceRecognizerRuntimeState
 
 
-from translation_manager import get_translation_manager
+from i18n.translation_manager import get_translation_manager
 from voice_control.settings_access import get_voice_settings_backend
 
 logger = logging.getLogger(__name__)

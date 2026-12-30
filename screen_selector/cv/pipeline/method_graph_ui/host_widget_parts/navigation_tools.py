@@ -350,8 +350,8 @@ class MethodFlowNavigationMethods:
             chunks.append(QCoreApplication.translate('MethodFlowNavigationTools', "заблокировано={count}").format(count=locked_nodes + locked_frames))
         if not is_temporal and runtime.executable:
             chunks.append(QCoreApplication.translate('MethodFlowNavigationTools', "готов к runtime"))
-        elif not is_temporal and runtime.requires_point_prompt:
-            chunks.append(QCoreApplication.translate('MethodFlowNavigationTools', "ожидает point-prompt"))
+            if runtime.requires_point_prompt or runtime.conditional_point_prompt:
+                chunks.append(self.tr("Для ручного выделения нужна точка"))
         if not is_temporal and plan.linear_pipeline_exportable:
             chunks.append(QCoreApplication.translate('MethodFlowNavigationTools', "экспортируем в линейный"))
         elif is_temporal:
@@ -372,15 +372,10 @@ class MethodFlowNavigationMethods:
             readiness = self.tr("Выбранные выходы готовы") if runtime.executable else self.tr("Исправьте ошибки выбранных выходов")
             if is_temporal:
                 readiness = self.tr("Видеопоток")
-            elif not any(
-                str(getattr(node.role, "value", node.role)) == "method"
-                and node.enabled and node.id in validation.node_reports
-                and validation.node_reports[node.id].in_execution
-                for node in self._graph_spec.nodes
-            ):
-                readiness = QCoreApplication.translate("MethodFlowNavigationMethods", "Подключите шаг к результату")
-            elif runtime.requires_point_prompt and not runtime.executable:
+            elif runtime.executable and runtime.requires_point_prompt and not runtime.has_point_prompt:
                 readiness = self.tr("Укажите точку на изображении")
+            elif runtime.executable and runtime.conditional_point_prompt and not runtime.has_point_prompt:
+                readiness = self.tr("Точка понадобится при выборе ручной ветви или её просмотре")
             canvas_status.setText(self.tr("{state} · В цепочке: {active} · Вне выходов: {unused}").format(
                 state=readiness, active=selected_count, unused=unused_count,
             ))

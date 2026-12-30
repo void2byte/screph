@@ -11,6 +11,7 @@ from html import escape
 from typing import Any, Mapping
 
 from PySide6.QtCore import QCoreApplication, Qt, Signal
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -119,9 +120,13 @@ class AgentActionRecordCard(QFrame):
     edit_requested = Signal(object)
     inspect_requested = Signal(object)
     frame_requested = Signal(object)
+    explain_requested = Signal(object)
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, *, in_chat: bool = False) -> None:
+        """``in_chat``: only what the decision needs, the rest opens on demand."""
         super().__init__(parent)
+        self._in_chat = in_chat
+        self.explains = True  # there is a field for «Не так…»
         self.setObjectName("agent_workspace_action_record_card")
         self.setFrameShape(QFrame.Shape.StyledPanel)
         self._record: dict[str, Any] = {}
@@ -149,6 +154,10 @@ class AgentActionRecordCard(QFrame):
         self.inspect_btn = QPushButton(self)
         self.inspect_btn.setObjectName("agentInspectRegions")
         self.edit_btn = QPushButton(self)
+        self.picture_label = QLabel(self)
+        self.picture_label.hide()
+        self.explain_btn = QPushButton(self)
+        self.explain_btn.setObjectName("agentExplainDecision")
         self.reject_btn = QPushButton(self)
         self.revert_btn = QPushButton(self)
         self._requires_approval = False
@@ -175,6 +184,7 @@ class AgentActionRecordCard(QFrame):
         button_row.addStretch(1)
         button_row.addWidget(self.edit_btn)
         button_row.addWidget(self.reject_btn)
+        button_row.addWidget(self.explain_btn)
         button_row.addWidget(self.revert_btn)
         button_row.addWidget(self.apply_btn)
 
@@ -188,6 +198,7 @@ class AgentActionRecordCard(QFrame):
         layout.addLayout(title_row)
         layout.addWidget(self.meta_label)
         layout.addWidget(self.summary_label)
+        layout.addWidget(self.picture_label)
         layout.addWidget(self.frame_link)
         layout.addWidget(self.error_label)
         layout.addWidget(self.policy_label)
@@ -199,6 +210,7 @@ class AgentActionRecordCard(QFrame):
         self.inspect_btn.clicked.connect(lambda: self.inspect_requested.emit(dict(self._record)))
         self.edit_btn.clicked.connect(self._emit_edit)
         self.reject_btn.clicked.connect(self._emit_reject)
+        self.explain_btn.clicked.connect(lambda: self.explain_requested.emit(dict(self._record)))
         self.revert_btn.clicked.connect(self._emit_revert)
         self.retranslate_ui()
 
@@ -207,6 +219,8 @@ class AgentActionRecordCard(QFrame):
         self.inspect_btn.setText(self.tr("Просмотреть рамки"))
         set_compact_icon(self.edit_btn, self.tr("Редактировать действие агента"), glyph="edit")
         self.reject_btn.setText(self.tr("Отклонить"))
+        self.explain_btn.setText(self.tr("Не так…"))
+        self.explain_btn.setToolTip(self.tr("Отклонить и написать агенту, что исправить"))
         self.revert_btn.setText(self.tr("Откатить"))
         self._update_details_toggle()
         if self._record:
@@ -231,6 +245,7 @@ class AgentActionRecordCard(QFrame):
             title = _title_for_kind(action_kind)
         self.title_label.setText(title)
         self.meta_label.setText(_action_record_meta(record))
+        self.meta_label.setVisible(not self._in_chat)  # a card of the chat always waits for the person
         self.summary_label.setText(_clip_record_summary(record))
         metadata = _record_metadata_mapping(record)
         self._history_frame = metadata.get("history_frame") or image_frame(
@@ -268,13 +283,11 @@ class AgentActionRecordCard(QFrame):
         self._requires_repreview = _action_record_requires_repreview(record)
         self._requires_approval = _action_record_requires_approval(record)
         if self._requires_repreview:
-            self.apply_btn.setText(self.tr("Повторить preview"))
+            self.apply_btn.setText(self.tr("Подготовить заново"))
         elif action_kind == "cv.review_pipeline_code" and self._requires_approval:
             self.apply_btn.setText(self.tr("Разрешить этот код"))
         elif action_kind == "cv.open_practice":
             self.apply_btn.setText(self.tr("Открыть упражнение"))
-        elif self._requires_approval:
-            self.apply_btn.setText(self.tr("Подтвердить"))
         else:
             self.apply_btn.setText(self.tr("Применить"))
         self.apply_btn.setEnabled(
@@ -285,6 +298,8 @@ class AgentActionRecordCard(QFrame):
         self.edit_btn.setVisible(self.edit_btn.isEnabled())
         self.reject_btn.setEnabled(self._requires_approval)
         self.reject_btn.setVisible(self._requires_approval)
+        self.explain_btn.setVisible(self._requires_approval and self.explains
+                                    and action_kind != "agent.request_user_input")
         self.revert_btn.setEnabled(_action_record_can_revert(record))
         self.revert_btn.setVisible(self.revert_btn.isEnabled())
 
@@ -364,6 +379,14 @@ class AgentActionRecordCard(QFrame):
     def record(self) -> dict[str, Any]:
         return dict(self._record)
 
+    def show_picture(self, picture: QPixmap | None) -> None:
+        """It says what changes: the exact numbers under it open on demand."""
+        if picture is None or picture.cacheKey() == self.picture_label.pixmap().cacheKey():
+            return
+        self.picture_label.setPixmap(picture)
+        self.picture_label.show()
+        self.details_toggle.setChecked(False)
+
     def _open_frame(self, url):
         if url and url == frame_url(self._history_frame):
             self.frame_requested.emit(self._history_frame)
@@ -398,9 +421,12 @@ class AgentActionRecordList(QWidget):
     edit_requested = Signal(object)
     inspect_requested = Signal(object)
     frame_requested = Signal(object)
+    explain_requested = Signal(object)
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, *, in_chat: bool = False) -> None:
         super().__init__(parent)
+        self._in_chat = in_chat
+        self._explains = True
         self.setObjectName("agent_workspace_action_record_list")
         self._empty_label = QLabel(self)
         self._empty_label.setWordWrap(True)
@@ -456,7 +482,8 @@ class AgentActionRecordList(QWidget):
         self._empty_label.setVisible(not rows)
 
     def _new_card(self) -> AgentActionRecordCard:
-        card = AgentActionRecordCard(self)
+        card = AgentActionRecordCard(self, in_chat=self._in_chat)
+        card.explains = self._explains
         card.apply_requested.connect(self.apply_requested.emit)
         card.approve_requested.connect(self.approve_requested.emit)
         card.reject_requested.connect(self.reject_requested.emit)
@@ -464,7 +491,14 @@ class AgentActionRecordList(QWidget):
         card.edit_requested.connect(self.edit_requested.emit)
         card.inspect_requested.connect(self.inspect_requested.emit)
         card.frame_requested.connect(self.frame_requested.emit)
+        card.explain_requested.connect(self.explain_requested.emit)
         return card
+
+    def set_explains(self, explains: bool) -> None:
+        self._explains = explains
+        for card in self._cards:
+            card.explains = explains
+            card.retranslate_ui()
 
     def card_count(self) -> int:
         return len(self._cards)
@@ -1481,7 +1515,8 @@ def _action_record_meta(record: Mapping[str, Any]) -> str:
             "applied": QCoreApplication.translate("AgentActionRecordCard", "Выполнено"),
             "blocked": QCoreApplication.translate("AgentActionRecordCard", "Заблокировано"),
             "failed": QCoreApplication.translate("AgentActionRecordCard", "Не выполнено"),
-        }.get(str(record.get("status") or "").strip(), "")
+            "rejected": QCoreApplication.translate("AgentActionRecordCard", "Отклонено"),
+        }.get(_question_outcome(record) or str(record.get("status") or "").strip(), "")
     created = str(record.get("created_at") or "").strip()
     return " | ".join(filter(None, (clock(datetime.fromisoformat(created)) if created else "", status)))
 
@@ -1509,9 +1544,18 @@ def _clip_record_summary(record: Mapping[str, Any]) -> str:
     return summary
 
 
+def _question_outcome(record: Mapping[str, Any]) -> str:
+    """How the person has closed a question of the agent; "" while it waits, and for any other action."""
+    if record.get("action_kind") != "agent.request_user_input":
+        return ""
+    return str(_record_metadata_mapping(record).get("resolution_status") or "")
+
+
 def _action_record_can_apply(record: Mapping[str, Any]) -> bool:
     if _action_record_requires_repreview(record):
         return True
+    if _question_outcome(record):
+        return False
     status = str(record.get("status") or "").strip().lower()
     if status != "preview":
         return False

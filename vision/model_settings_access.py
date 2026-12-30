@@ -339,7 +339,6 @@ def _read_dict(
                 "пустое состояние.",
             )
         ),
-        retry_without_expected_type_on_type_error=True,
     )
     return dict(value) if isinstance(value, dict) else {}
 
@@ -396,10 +395,19 @@ def save_model_asset_verification_status(
     context: str = "ModelAssetVerificationState.save",
     checked_at: datetime | None = None,
 ) -> bool:
-    state = load_model_asset_verification_state(
-        settings_manager,
-        context=f"{context}.load_existing",
-    )
+    try:
+        current = BOUNDARY.load_value(
+            settings_manager,
+            key=MODEL_ASSET_VERIFICATION_KEY,
+            default={},
+            context=f"{context}.load_existing",
+            expected_type=dict,
+            raise_on_error=True,
+        )
+    except Exception:
+        # The boundary reported the failed read. Preserve other assets' records.
+        return False
+    state = dict(current)
     record = model_asset_verification_record(status, checked_at=checked_at)
     state[
         _model_asset_record_key(record["family"], record["asset_id"])

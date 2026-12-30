@@ -16,6 +16,7 @@ from screph_input.windows_native.faker_input_transport import FakerInputError, F
 from .relative_input import RelativeInputEmulator
 from .errors import InputEmulationError
 from .protocol import (
+    DIRECT_MOVE_MAX_STEP,
     FLAG_CLICK_LEFT,
     FLAG_CLICK_RIGHT,
     FLAG_KEYPRESS,
@@ -36,6 +37,7 @@ class FakerInputInputEmulator(RelativeInputEmulator):
     """Expose FakerInput through the existing input-emulator public API."""
 
     capabilities = InputCapabilities(horizontal_scroll=True, mouse_buttons=("left", "right", "middle", "x1", "x2"))
+    free_move_max_step = DIRECT_MOVE_MAX_STEP
 
     @staticmethod
     def _hid_mouse_button(button: int | str) -> int:
@@ -170,8 +172,7 @@ class FakerInputInputEmulator(RelativeInputEmulator):
         modifier: int = 0,
     ) -> None:
         del modifier
-        if flag not in (FLAG_KEYRELEASE, FLAG_MOUSERELEASE):
-            self._check_cancelled()
+        self._check_transport_command(flag)
         if not self.transport.is_open:
             raise InputEmulationError("FakerInput Virtual HID is not open")
         try:

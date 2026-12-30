@@ -233,7 +233,7 @@ def test_roi_chat_image_budget_releases_when_window_closes(owner, monkeypatch):
     monkeypatch.setattr(ROIChatTarget, "_image_bytes", staticmethod(lambda frozen: 200 * 1024 * 1024))
     a = chat_target(owner)
     owner.canvas.selection_subject.id = "B"
-    with pytest.raises(ValueError, match="Close another"):
+    with pytest.raises(ValueError, match="Закройте один из них"):
         chat_target(owner)
     a.close()
     b = chat_target(owner)
@@ -382,7 +382,7 @@ def test_capture_preserves_injected_provider_config_and_detaches_pixels(owner, m
     monkeypatch.setattr("screen_selector.cv.auto_tune.ui.prepare_tuning_images", lambda panel: (live_pixels, live_pixels, None))
     monkeypatch.setattr("screen_selector.cv.auto_tune.background_capture.get_current_algo_ui_mode", lambda panel: "single_method")
     monkeypatch.setattr("screen_selector.cv.auto_tune.background_capture.get_current_algo_mode_key", lambda panel: "Edges")
-    monkeypatch.setattr("screen_selector.cv.auto_tune.background_capture.cv_method_catalog_mode_for_panel", lambda panel: AppMode.GENERAL)
+    panel.execution_context = SimpleNamespace(method_catalog_mode=AppMode.GENERAL.value)
     monkeypatch.setattr("screen_selector.cv.variant_lab.editor_scope.active_scope", lambda panel: None)
     monkeypatch.setattr("screen_selector.program_mode_runtime.program_mode_projection_error", lambda panel: "")
     monkeypatch.setattr("screen_selector.selector.application.camera_calibration_source.calibration_binding_for_panel", lambda *args, **kwargs: None)
@@ -402,6 +402,30 @@ def test_capture_preserves_injected_provider_config_and_detaches_pixels(owner, m
     assert frozen.analysis_image.flags.writeable is False
     assert not np.any(frozen.input_snapshot.image)
     assert not np.any(frozen.request_image)
+
+
+@pytest.mark.parametrize("mode, full_image, context, status, reason", [
+    ("pipeline_linear", False, {}, "", "«Без обработки»"),
+    ("no_processing", True, {}, "", "«Всё изображение»"),
+    ("no_processing", False, {"element_id": ""}, "", "Выберите рамку"),
+    ("no_processing", False, {"source_ref": ""}, "", "Сохраните проект"),
+    ("no_processing", False, {}, "editing", "Завершите изменение рамки"),
+    ("no_processing", False, {"element_id": "gone"}, "", "Выберите другую рамку"),
+])
+def test_capture_refusal_says_what_to_do(owner, monkeypatch, mode, full_image, context, status, reason):
+    from screen_selector.cv.auto_tune.background_capture import capture_background_input
+    panel = owner.panel
+    token = replace(SelectionContextToken(
+        project_ref="project.json", element_id="A", source_ref="source.png", source_revision=1), **context)
+    panel.apply_to_full_image_chk = SimpleNamespace(isChecked=lambda: full_image)
+    panel.current_selection_context_token = lambda: token
+    panel.context_ports = SimpleNamespace(prepare_saved_input=None)
+    panel._selection_context_status = status
+    monkeypatch.setattr("screen_selector.cv.auto_tune.background_capture.get_current_algo_ui_mode", lambda panel: mode)
+    monkeypatch.setattr("screen_selector.cv.variant_lab.editor_scope.active_scope", lambda panel: None)
+    monkeypatch.setattr("screen_selector.program_mode_runtime.program_mode_projection_error", lambda panel: "")
+    with pytest.raises(ValueError, match=reason):
+        capture_background_input(panel, allow_no_processing=True, agent_authoring=True)
 
 
 @pytest.mark.parametrize("invalidate_after_write", [False, True])

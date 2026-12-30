@@ -119,8 +119,10 @@ More: [dataset annotation and model training](ml/USER_WORKFLOW.md).
 
 The Agent offers the task types **"Work in the main interface"** and
 **"Code work"**. The first works with the permitted context of Screph modules.
-The Agent is off by default: enable it in the settings, select a connection and
-check access to data and actions.
+The built-in Agent is off by default. Enable it in **Settings → Agents**, select
+a connection and check access to data and actions. Local connections from
+external agents over MCP have a separate setting that is on by default.
+Use **Connect agent…** to configure your MCP client.
 A model answer and an available skill by themselves do not give the right to change
 the project. Supported changes go through domain checks, review and the required
 confirmation. The selected model, the agent executor and the access mode are

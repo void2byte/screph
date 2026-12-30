@@ -133,6 +133,28 @@ def test_cv_app_mode_rejects_disabled_ground_robotics_selection():
     assert "будет реализован позже" in issues[0].message
 
 
+def test_cv_app_mode_read_error_does_not_select_an_untyped_mode():
+    reads = []
+
+    def read(key, default=None, expected_type=None):
+        reads.append((key, expected_type))
+        if expected_type is not None:
+            raise TypeError("cannot decode mode")
+        return "general"
+
+    reporter = get_settings_issue_reporter()
+    reporter.clear()
+    try:
+        manager = SimpleNamespace(get_setting=read)
+        assert cv_app_mode_for_settings_manager(manager, context="failed decode") is None
+        assert reads == [(CV_APP_MODE_KEY, str)]
+        issue, = reporter.issues()
+        assert (issue.key, issue.reason) == (CV_APP_MODE_KEY, "mode_read_failed")
+        assert "cannot decode mode" in issue.details
+    finally:
+        reporter.clear()
+
+
 def test_cv_app_mode_loads_from_injected_settings_manager():
     mode = cv_app_mode_for_settings_manager(
         _RawSettingsManager({CV_APP_MODE_KEY: AppMode.GUI_AUTOMATION.value}),

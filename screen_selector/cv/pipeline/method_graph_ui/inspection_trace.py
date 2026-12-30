@@ -5,10 +5,6 @@ from PySide6.QtCore import QCoreApplication
 from PySide6.QtGui import QImage
 
 
-def _tr(text: str) -> str:
-    return QCoreApplication.translate("CVGraphInspectionTrace", text)
-
-
 def _text(value: object) -> str:
     text = str(value) if value is not None else ""
     return text[:2000] + ("…" if len(text) > 2000 else "")
@@ -19,11 +15,11 @@ def _records(value: object, limit: int) -> list[dict]:
 
 
 def _step_details(entry: dict, path: str) -> str:
-    lines = [_tr("Просмотр записанного запуска — выбор шага не запускает обработку."), path]
+    lines = [QCoreApplication.translate("CVGraphInspectionTrace", "Просмотр записанного запуска — выбор шага не запускает обработку."), path]
     for key in ("id", "type", "runtime_state", "status", "runtime_summary", "state_reason", "error", "ms"):
         if entry.get(key) not in (None, ""):
             lines.append(f"{key}: {_text(entry[key])}")
-    for group, title in (("input_payloads", _tr("Входы")), ("output_payloads", _tr("Выходы"))):
+    for group, title in (("input_payloads", QCoreApplication.translate("CVGraphInspectionTrace", "Входы")), ("output_payloads", QCoreApplication.translate("CVGraphInspectionTrace", "Выходы"))):
         payloads = entry.get(group)
         if not isinstance(payloads, list):
             continue
@@ -74,18 +70,18 @@ def nested_run_payload_tables(entry: dict) -> list[dict]:
                     errors.append(step_index)
             if not rows:
                 rows = [{"index": run.get("index", ordinal), "title": label, "status": _text(run.get("status")),
-                         "summary": _tr("Трасса шагов отсутствует"), "error": _text(run.get("error"))}]
+                         "summary": QCoreApplication.translate("CVGraphInspectionTrace", "Трасса шагов отсутствует"), "error": _text(run.get("error"))}]
                 details = [_step_details(run, path)]
                 if is_error_entry(run):
                     errors = [0]
             omitted = parent.get("nested_runs_omitted", 0)
             if len(runs) > 64:
                 omitted = (omitted if isinstance(omitted, int) else 0) + len(runs) - 64
-            summary = _tr("Записанный вложенный запуск: {status}").format(status=_text(run.get("status")))
+            summary = QCoreApplication.translate("CVGraphInspectionTrace", "Записанный вложенный запуск: {status}").format(status=_text(run.get("status")))
             if omitted:
-                summary += " · " + _tr("Не показано запусков: {count}").format(count=_text(omitted))
+                summary += " · " + QCoreApplication.translate("CVGraphInspectionTrace", "Не показано запусков: {count}").format(count=_text(omitted))
             result.append({"kind": "runtime_trace", "port_key": key, "summary": summary,
-                           "table": {"title": _tr("Вложенный запуск: {path}").format(path=path),
+                           "table": {"title": QCoreApplication.translate("CVGraphInspectionTrace", "Вложенный запуск: {path}").format(path=path),
                                      "columns": ["index", "title", "status", "summary", "error"],
                                      "rows": rows, "total_rows": max(len(raw_trace) if isinstance(raw_trace, list) else 0, len(rows)), "row_details": details,
                                      "row_previews": previews, "error_rows": errors}})
@@ -110,5 +106,5 @@ def nested_run_payload_tables(entry: dict) -> list[dict]:
 
     visit(entry, "", 0)
     if len(result) >= 256:
-        result[0]["summary"] += " · " + _tr("Достигнут предел просмотра вложенных таблиц (256); часть данных не показана")
+        result[0]["summary"] += " · " + QCoreApplication.translate("CVGraphInspectionTrace", "Достигнут предел просмотра вложенных таблиц (256); часть данных не показана")
     return result

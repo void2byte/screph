@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from functools import partial
 from typing import Any
 
 from settings_core import (
@@ -13,6 +14,7 @@ from settings_core import (
 )
 from screen_selector.cv.app_mode import SELECTABLE_APP_MODES
 from screen_selector.cv.panel.layout_state import PANEL_LAYOUT_KEY, valid_panel_layout
+from vision.recognition_options import REUSE_DEFAULTS, is_valid_reuse_value
 from vision.model_settings_defaults import (
     OMNIPARSER_SETTINGS_DEFAULTS,
     SAM_SETTINGS_DEFAULTS,
@@ -104,6 +106,7 @@ CV_USER_DEFAULTS: dict[str, Any] = {
                 # Markup projects served to clients: "name=path; name=path".
                 "projects": "",
                 "autostart": False,
+                **REUSE_DEFAULTS,
             },
         },
         "prompts": {
@@ -285,6 +288,14 @@ _DESCRIPTIONS: dict[str, str] = {
     "cv.ocr.server.autostart": (
         "Start this computer's recognition server when the program starts."
     ),
+    "cv.ocr.server.reuse_position": "Reuse a template match if the pixels at its position are unchanged.",
+    "cv.ocr.server.reuse_misses": "Skip a failed template search until the search area changes.",
+    "cv.ocr.server.reuse_text": "Reuse recognized text while its image region remains unchanged.",
+    "cv.ocr.server.send_tracked_crop": "Send the tracked search area instead of the full frame when possible.",
+    "cv.ocr.server.tracked_crop_percent": "Largest crop to send as a percentage of the frame area (1..100).",
+    "cv.ocr.server.reuse_ttl_s": "Recognition cache lifetime in seconds (1..600).",
+    "cv.ocr.server.reuse_entries": "Maximum number of recognition cache entries (1..16384).",
+    "cv.ocr.server.reuse_mib": "Recognition cache size limit in MiB (1..128).",
     # The settings history uses a description as a label of at most 256 characters.
     "cv.ocr.neural.device": (
         "RapidOCR device: auto (GPU of the OCR environment when it starts, else CPU), "
@@ -364,6 +375,7 @@ _VALIDATORS = {
     "cv.ocr.server.port": _between(1024, 65535),
     "cv.ocr.server.allowed_clients": _ipv4_list,
     "cv.ocr.server.projects": _published_projects,
+    **{f"cv.ocr.server.{name}": partial(is_valid_reuse_value, name) for name in REUSE_DEFAULTS},
     "cv.panel.preview_max_size": _between(64, 4000),
     "cv.overlay.default_alpha": _between(0, 255),
     "cv.overlay.default_color.r": _between(0, 255),

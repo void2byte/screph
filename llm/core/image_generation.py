@@ -119,7 +119,7 @@ class ImageGenerationRuntime:
         if current != profile or model != selection.model_id:
             raise LLMModelNotAllowedError("The selected connection changed")
         key = self.profiles.get_api_key(profile.id)
-        _validate_profile(profile, key)
+        _validate_profile(profile, key, model)
         # A text-only execution budget must never authorize an unmetered image job.
         require_metered_execution("image_generation")
         if cancelled and cancelled():

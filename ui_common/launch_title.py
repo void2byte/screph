@@ -20,15 +20,11 @@ from utils.launch_identity import (
     launch_identity,
 )
 
-_CONTEXT = "LaunchTitle"
-
-
-def _tr(text: str) -> str:
-    return QCoreApplication.translate(_CONTEXT, text)
-
 
 def _agent(name: str) -> str:
-    return _tr("агент MCP «{name}»").format(name=name) if name else _tr("агент MCP")
+    if name:
+        return QCoreApplication.translate("LaunchTitle", "агент MCP «{name}»").format(name=name)
+    return QCoreApplication.translate("LaunchTitle", "агент MCP")
 
 
 def launch_owner_name(identity: LaunchIdentity, *, current_agent: str = "", last_agent: str = "") -> str:
@@ -45,8 +41,8 @@ def launch_owner_text(
     if identity.launcher == LAUNCHER_MCP_AGENT:
         return _agent(launch_owner_name(identity, current_agent=current_agent, last_agent=last_agent))
     if identity.launcher == LAUNCHER_TEST_LAB:
-        return _tr("Application Test Lab")
-    return _tr("пользователь")
+        return QCoreApplication.translate("LaunchTitle", "Application Test Lab")
+    return QCoreApplication.translate("LaunchTitle", "пользователь")
 
 
 def launch_title_details(
@@ -54,14 +50,14 @@ def launch_title_details(
 ) -> str:
     """Initiator, the agent working now when it is someone else, start and PID."""
     identity = identity or launch_identity()
-    parts = [_tr("запустил: {owner}").format(owner=launch_owner_text(
+    parts = [QCoreApplication.translate("LaunchTitle", "запустил: {owner}").format(owner=launch_owner_text(
         identity, current_agent=current_agent, last_agent=last_agent))]
     owner = launch_owner_name(identity, current_agent=current_agent, last_agent=last_agent)
     if current_agent and current_agent != owner:
-        parts.append(_tr("работает: {agent}").format(agent=_agent(current_agent)))
+        parts.append(QCoreApplication.translate("LaunchTitle", "работает: {agent}").format(agent=_agent(current_agent)))
     # Day and month too: an instance may live past midnight.
-    parts.append(_tr("старт {start}").format(start=identity.started_at.strftime("%d.%m %H:%M")))
-    parts.append(_tr("PID {pid}").format(pid=identity.pid))
+    parts.append(QCoreApplication.translate("LaunchTitle", "старт {start}").format(start=identity.started_at.strftime("%d.%m %H:%M")))
+    parts.append(QCoreApplication.translate("LaunchTitle", "PID {pid}").format(pid=identity.pid))
     return " · ".join(parts)
 
 

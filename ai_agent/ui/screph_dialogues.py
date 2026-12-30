@@ -87,6 +87,14 @@ class ScrephDialogues:
         elif (place := self._place()) is not None:
             open_shared(*place).conversations.open(recipient.conversation_id)
 
+    def recipient(self, session_id: str) -> MessageRecipient | None:
+        window = self._window(session_id)
+        return self._row(window) if window is not None else None
+
+    def transcript(self, session_id):
+        window = self._window(session_id)
+        return tuple(window.views.messages.values()) if window is not None else None
+
     def last(self, window) -> MessageRecipient | None:
         """The dialogue of this window, also when it is closed; None when the person has not written there."""
         return self._row(window) if self._takes(window) and window.queued_messages.written_at else None

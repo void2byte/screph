@@ -7,7 +7,7 @@ from copy import deepcopy
 from PySide6.QtCore import QCoreApplication
 
 from screen_selector.selector.application.agent_features import (
-    CanvasFeatureCommandService, FEATURE_INPUT_SCHEMA, UPDATE_INPUT_SCHEMA,
+    CanvasFeatureCommandService, FEATURE_INPUT_SCHEMA, REFRESH_INPUT_SCHEMA, UPDATE_INPUT_SCHEMA,
 )
 from screen_selector.selector.application.element_commands import ElementCommandError
 
@@ -27,6 +27,18 @@ def canvas_feature_specs() -> tuple[ActionSpec, ...]:
                    input_schema={"type": "object", "additionalProperties": False,
                                  "properties": {"offset": {"type": "integer", "minimum": 0},
                                                 "expected_revision": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}}),
+        ActionSpec(kind="canvas.inspect_feature_assets", competence="canvas", adapter_key="canvas_features",
+                   title=QCoreApplication.translate("AgentCanvasFeatures", "Проверить файлы признаков Canvas"),
+                   summary="List saved feature asset roles, stale flags, source affinity and frame placement. Metadata only.",
+                   input_schema={"type": "object", "additionalProperties": False,
+                                 "properties": {"offset": {"type": "integer", "minimum": 0},
+                                                "expected_revision": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}}),
+        ActionSpec(kind="canvas.refresh_feature_assets", competence="canvas", adapter_key="canvas_features",
+                   title=QCoreApplication.translate("AgentCanvasFeatures", "Пересохранить файлы признака Canvas"),
+                   summary="Rewrite crop, mask and preview for one existing feature on the explicitly attached current frame. "
+                           "Requires a saved project and current Canvas revision. Review before apply, then save separately.",
+                   risk_level=ActionRiskLevel.MEDIUM, permission_required=True,
+                   input_schema=deepcopy(REFRESH_INPUT_SCHEMA)),
         ActionSpec(kind="canvas.create_feature", competence="canvas", adapter_key="canvas_features",
                    title=QCoreApplication.translate("AgentCanvasFeatures", "Создать признак Canvas"),
                    summary="Prepare a pixel color, region, sampled region grid, or saved pattern crop from the explicitly attached image in original source pixels. Pattern creation requires a saved project. Use revision from canvas.inspect_objects. Await confirmation.",
@@ -70,15 +82,17 @@ class CanvasFeaturesAgentAdapter:
             if spec.kind == "canvas.describe_feature_tools":
                 return ActionResult(status=ActionStatus.APPLIED, kind=spec.kind,
                                     competence=self.competence, output_payload=self.commands.describe())
-            if spec.kind == "canvas.inspect_features":
-                return ActionResult(status=ActionStatus.APPLIED, kind=spec.kind,
-                                    competence=self.competence, output_payload=self.commands.inspect(arguments))
-            if spec.kind not in {"canvas.create_feature", "canvas.update_feature"}:
+            if spec.kind in {"canvas.inspect_features", "canvas.inspect_feature_assets"}:
+                assets = spec.kind == "canvas.inspect_feature_assets"
+                return ActionResult(status=ActionStatus.APPLIED, kind=spec.kind, competence=self.competence,
+                                    output_payload=self.commands.inspect(arguments, assets=assets))
+            command = {"canvas.create_feature": "create", "canvas.update_feature": "update",
+                       "canvas.refresh_feature_assets": "refresh"}.get(spec.kind)
+            if not command:
                 return ActionResult.unsupported_action(kind=spec.kind, competence=spec.competence,
                                                        adapter_key=self.key)
-            if spec.kind == "canvas.create_feature":
+            if command in {"create", "refresh"}:
                 self.check_policy()
-            command = "create" if spec.kind == "canvas.create_feature" else "update"
             if apply:
                 output = self.commands.apply(request.preview_token, command, arguments)
                 return ActionResult(status=ActionStatus.APPLIED, kind=spec.kind, competence=self.competence,

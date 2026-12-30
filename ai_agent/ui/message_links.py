@@ -20,6 +20,15 @@ def object_name(item: Mapping[str, Any]) -> str:
     return f"{item['number']}: {item['label']}"
 
 
+def address_name(address: str) -> str:
+    """Of the object as it is now; "" when it cannot be read or the agent has made the address up."""
+    try:
+        ((_state, facts),) = object_owners().read([object_target(address)])
+    except ValueError:
+        return ""
+    return facts.label if facts is not None else ""
+
+
 def attached_links(message: Mapping[str, Any]) -> tuple[tuple[str, str], ...]:
     """The objects and the pictures of a message by its ``metadata``, for ``TranscriptMessage.objects``."""
     picture = QCoreApplication.translate("ConnectedAgentChat", "Картинка {number}")
@@ -28,7 +37,8 @@ def attached_links(message: Mapping[str, Any]) -> tuple[tuple[str, str], ...]:
 
 
 def open_link(command: str, *, parent: QWidget, report: Callable[[str], None],
-              objects: Iterable[Mapping[str, Any]], images: Iterable[Mapping[str, Any]], files: Path) -> None:
+              objects: Iterable[Mapping[str, Any]], images: Iterable[Mapping[str, Any]] = (),
+              files: Path | None = None) -> None:
     """Resolve a saved link at click time. A set is a choice, not its first member."""
     name, _, what = command.partition(":")
     if name == "image":

@@ -1,25 +1,43 @@
-"""The agent's History. Text search and optional diagnostics share the same query and archive filter."""
+"""The left column of an agent window: its dialogues in one list, the search over their messages."""
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, Qt, QTimer
-from PySide6.QtWidgets import QCheckBox, QPlainTextEdit, QToolButton
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
+from PySide6.QtWidgets import QLineEdit, QSplitter, QVBoxLayout, QWidget
 
 from runtime.qt_jobs import QtJobController
-from ui_common.agent_chat.history_panel import ChatHistoryPanel
+from ui_common.agent_chat.controls import ChatIconButton
+from ui_common.icons import themed_icon
 
 from ..conversations.history import search_history
 from ..conversations.roi_sessions import in_history
+from .support_details import SupportDetails
 from .workspace_records import _compact_session_row
 
+FULL_WIDTH, LEAST_WIDTH = 240, 180
 
-class AgentHistoryPanel(ChatHistoryPanel):
+
+class _Search(QLineEdit):
+    left = Signal()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            self.left.emit()
+        else:
+            super().keyPressEvent(event)
+
+
+class AgentHistoryPanel(QWidget):
+    """``add_list`` puts the list in; the owner of the history gives its rows with ``present``."""
+
+    folded = Signal(bool)
+
     def __init__(self, parent):
-        self._matches = ()
-        self._only_archived = False
         super().__init__(parent)
-        self._source = None
-        self._indexed = []
-        self._records = []
+        self.setObjectName("agentHistoryPanel")
+        self.list = None
+        self._rows, self._matches, self._records, self._indexed = [], (), [], []
+        self._source, self._current_id = None, ""
+        self._expanded, self._expanded_width = True, FULL_WIDTH
         self._generation = 0
         self._job = QtJobController(self)
         self._job.finished.connect(self._finished)
@@ -27,66 +45,81 @@ class AgentHistoryPanel(ChatHistoryPanel):
         self._delay.setSingleShot(True)
         self._delay.setInterval(250)
         self._delay.timeout.connect(self._start_search)
-
-        self.archive_button = QToolButton(self)
-        self.archive_button.setObjectName("chatHistoryArchive")
-        self.archive_button.setCheckable(True)
-        self.archive_button.setAutoRaise(True)
-        self.header.insertWidget(self.header.indexOf(self.new_button), self.archive_button)
-        self.folded.connect(self.archive_button.setHidden)
-        self.archive_button.toggled.connect(self._filter_archive)
-
-        self.details_button = QToolButton(self.body)
-        self.details_button.setObjectName("chatHistoryDetails")
-        self.details_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.details_button.setAutoRaise(True)
-        self.details_button.setCheckable(True)
-        self.details_button.setArrowType(Qt.ArrowType.RightArrow)
-        self.all_projects = QCheckBox(self.body)
-        self.details = QPlainTextEdit(self.body)
-        self.details.setObjectName("chatHistoryRecords")
-        self.details.setReadOnly(True)
-        self.details.setMaximumHeight(160)
-        for widget in (self.details_button, self.all_projects, self.details):
-            self.body.layout().addWidget(widget)
-        self.details.hide()
-        self.all_projects.hide()
-        self.details_button.toggled.connect(self._toggle_details)
-        self.all_projects.toggled.connect(self._query_changed)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setSpacing(6)
+        self.toggle_button = ChatIconButton("panel_left", self)
+        self.toggle_button.setObjectName("agentHistoryToggle")
+        self.toggle_button.clicked.connect(self._toggle)
+        self.search_button = ChatIconButton("magnifier", self)
+        self.search_button.setObjectName("agentHistorySearchButton")
+        self.search_button.setCheckable(True)
+        self.search_button.toggled.connect(self._show_search)
+        self.search = _Search(self)
+        self.search.setObjectName("agentHistorySearch")
+        self.search.setClearButtonEnabled(True)
+        self.search.addAction(themed_icon("magnifier", "muted"), QLineEdit.ActionPosition.LeadingPosition)
+        self.search.setStyleSheet(
+            "QLineEdit { border: 1px solid transparent; border-radius: 7px; "
+            "padding: 5px 6px; background: palette(base); }"
+            "QLineEdit:focus { border-color: palette(highlight); }")
+        self.search.textChanged.connect(self._query_changed)
         self.search.returnPressed.connect(self._start_search)
-        self._translate_history()
+        self.search.left.connect(lambda: self.search_button.setChecked(False))
+        self.search.hide()
+        self.support = SupportDetails(self)
+        self.support.asked.connect(self._scope_changed)
+        self._sync_width_limits()
+        self.retranslate_ui()
+
+    def add_list(self, dialogues):
+        """``AgentList``. The column folds with it, so the buttons of the column stand in its header."""
+        self.list = dialogues
+        dialogues.header.insertWidget(0, self.toggle_button)
+        dialogues.header.insertWidget(dialogues.header.indexOf(dialogues.menu_button), self.search_button)
+        dialogues.layout().insertWidget(1, self.search)
+        self.layout().addWidget(dialogues, 1)
+        self._render()
 
     def present(self, rows, current_id, indexed, root, scope):
         source = (root, scope)
         changed = source != self._source or indexed != self._indexed
+        self._rows, self._current_id = list(rows), str(current_id or "")
         self._indexed, self._source = indexed, source
-        self.render(rows, current_id)
         if changed and self.search.text().strip():
             self._query_changed()
         else:
-            self._show_details()
+            self._render()
+
+    def set_busy(self, busy):
+        if self.list is not None:
+            self.list.set_busy(busy)
+
+    # -- the rows
 
     def _filtered_rows(self):
+        query = self.search.text().casefold().strip()
         seen = set()
-        for rows in (super()._filtered_rows(), self._matches):
-            for row in rows:
-                if row["id"] in seen or (self._only_archived and not row.get("archived")):
-                    continue
+        for row in (*self._rows, *self._matches):
+            words = " ".join((row["agent"], row["title"], row["subtitle"], row["changed"][:10])).casefold()
+            if row["id"] not in seen and ("excerpt" in row or query in words):
                 seen.add(row["id"])
                 yield row
 
-    def _filter_archive(self, checked):
-        self._only_archived = checked
-        self._query_changed()
+    def _render(self):
+        if self.list is not None:
+            query, rows = self.search.text().strip(), list(self._filtered_rows())
+            self.list.show_history(rows, found=bool(query))
+            self.list.say(self.tr("Ищем в сообщениях…") if self._delay.isActive() or self._job.is_running else
+                          self.tr("Нет совпадений.") if query and not rows else "")
+        self._show_details()
 
-    def _toggle_details(self, checked):
-        self.details_button.setArrowType(Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow)
-        self.all_projects.setVisible(checked)
-        self.details.setVisible(checked)
-        if self.all_projects.isChecked() and self.search.text().strip():
-            self._query_changed()
+    def _show_search(self, shown):
+        self.search.setVisible(shown)
+        if shown:
+            self.search.setFocus()
         else:
-            self._show_details()
+            self.search.clear()
 
     def cancel_search(self):
         self._generation += 1
@@ -96,12 +129,9 @@ class AgentHistoryPanel(ChatHistoryPanel):
     def _query_changed(self):
         self.cancel_search()
         self._matches, self._records = (), []
-        self._render_filtered()
-        self._show_details()
         if self.search.text().strip() and self._source:
-            self.status.setText(self.tr("Ищем в сообщениях…"))
-            self.status.show()
             self._delay.start()
+        self._render()
 
     def _start_search(self):
         self._delay.stop()
@@ -112,28 +142,33 @@ class AgentHistoryPanel(ChatHistoryPanel):
             self._delay.start()
             return
         root, scope = self._source
-        indexed, archived = self._indexed, self._only_archived
-        all_projects = self.details_button.isChecked() and self.all_projects.isChecked()
+        indexed = self._indexed
+        all_projects = self.support.isVisible() and self.support.all_projects.isChecked()
         self._job.start(
             "agent.history.search",
-            lambda _request, token: search_history(root, scope, indexed, query, archive_only=archived,
-                                                    all_projects=all_projects, token=token),
+            lambda _request, token: search_history(root, scope, indexed, query, all_projects=all_projects, token=token),
             context_revision=str(self._generation),
         )
 
     def _finished(self, result):
         if result.request.context_revision != str(self._generation):
             return
-        if not result.ok:
-            self.status.setText(self.tr("Не удалось выполнить поиск по сообщениям."))
-            self.status.show()
-            return
-        self._matches, self._records = result.value
-        self._render_filtered()
-        self._show_details()
+        if result.ok:
+            self._matches, self._records = result.value
+            self._render()
+        elif self.list is not None:
+            self.list.say(self.tr("Не удалось выполнить поиск по сообщениям."))
+
+    # -- the records for support
+
+    def _scope_changed(self):
+        if self.support.all_projects.isChecked() and self.search.text().strip():
+            self._query_changed()
+        else:
+            self._show_details()
 
     def _show_details(self):
-        if not self.details_button.isChecked() or self._source is None:
+        if not self.support.isVisible() or self._source is None:
             return
         scope = self._source[1]
         if self.search.text().strip():
@@ -143,29 +178,56 @@ class AgentHistoryPanel(ChatHistoryPanel):
                        if row["session_id"] in hits or row["session_id"] in shown]
         else:
             records = [row for row in self._indexed
-                       if (not self._only_archived or row.get("archived"))
-                       and (self.all_projects.isChecked() or in_history(scope, row.get("metadata", {})))]
+                       if self.support.all_projects.isChecked() or in_history(scope, row.get("metadata", {}))]
         # Keep the open conversation first. A diagnostic row never opens another project's dialogue.
         ordered = sorted(records, key=lambda row: row["session_id"] != self._current_id)
-        text = "\n\n".join(_compact_session_row(row) for row in ordered[:100])
-        if self.details.toPlainText() != text:
-            self.details.setPlainText(text)
+        self.support.write("\n\n".join(_compact_session_row(row) for row in ordered[:100]))
+
+    # -- the column
+
+    def is_folded(self):
+        return not self._expanded
+
+    def fold(self, folded):
+        if folded != self.is_folded():
+            self._toggle()
+
+    def _toggle(self):
+        splitter = self.parentWidget()
+        sizes = splitter.sizes() if isinstance(splitter, QSplitter) else None
+        if self._expanded:
+            self._expanded_width = max(LEAST_WIDTH, self.width())
+        self._expanded = not self._expanded
+        self.search_button.setVisible(self._expanded)
+        self.search.setVisible(self._expanded and self.search_button.isChecked())
+        if self.list is not None:
+            self.list.set_folded(not self._expanded)
+        self._sync_width_limits()
+        self._translate_toggle()
+        if sizes is not None:
+            sizes[splitter.indexOf(self)] = self._expanded_width if self._expanded else self.maximumWidth()
+            splitter.setSizes(sizes)
+        self.folded.emit(not self._expanded)
+
+    def _sync_width_limits(self):
+        collapsed_width = self.toggle_button.sizeHint().width() + 8
+        self.setMinimumWidth(LEAST_WIDTH if self._expanded else collapsed_width)
+        self.setMaximumWidth(16777215 if self._expanded else collapsed_width)
+
+    def _translate_toggle(self):
+        self.toggle_button.set_label(
+            self.tr("Скрыть список диалогов") if self._expanded else self.tr("Показать список диалогов"))
 
     def retranslate_ui(self):
-        super().retranslate_ui()
-        self.search.setPlaceholderText(self.tr("Поиск по истории"))
+        self._translate_toggle()
+        self.search_button.set_label(self.tr("Поиск по диалогам и сообщениям"))
+        self.search.setPlaceholderText(self.tr("Поиск"))
         self.search.setAccessibleName(self.tr("Поиск по диалогам и сообщениям"))
-
-    def _translate_history(self):
-        self.archive_button.setText(self.tr("Архив"))
-        self.archive_button.setToolTip(self.tr("Показать только диалоги в архиве"))
-        self.details_button.setText(self.tr("Технические сведения"))
-        self.details.setAccessibleName(self.details_button.text())
-        self.details.setPlaceholderText(self.tr("Нет записей."))
-        self.all_projects.setText(self.tr("Все проекты"))
-        self.all_projects.setToolTip(self.tr("Показать технические сведения по всем проектам без переключения чата."))
+        self._render()
 
     def changeEvent(self, event):
         super().changeEvent(event)
         if event.type() == QEvent.Type.LanguageChange:
-            self._translate_history()
+            self.retranslate_ui()
+        elif event.type() == QEvent.Type.FontChange:
+            self._sync_width_limits()

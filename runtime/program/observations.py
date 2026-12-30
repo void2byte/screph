@@ -59,9 +59,19 @@ class ObservationSequence:
         self._blocked = False
         history = RunHistory(history_path, run_id=source.run_id, versions=versions, fields=tuple(fields))
         self._history = history
-        self._program = placement.bind(
-            source, run_id=source.run_id, history=history, recognize=self._recognize,
-            context=dict(context, stages=[stage.name for stage in self._stages]))
+        try:
+            self._program = placement.bind(
+                source, run_id=source.run_id, history=history, recognize=self._recognize,
+                context=dict(context, stages=[stage.name for stage in self._stages]))
+        except BaseException:
+            history.close()
+            raise
+
+    def close(self):
+        """Release the writer unless seal() transferred it to a transition."""
+        self._blocked = True
+        if self._history is not None:
+            self._history.close()
 
     def seal(self, step):
         """End reads and return the single writer for a transition on the last observed frame."""
@@ -70,7 +80,8 @@ class ObservationSequence:
                     or step.status != "skipped" or step.reason != "observed" or step.command_id):
                 raise ValueError("observation.wrong_frame")
             self._blocked = True
-            return self._history
+            history, self._history = self._history, None
+            return history
 
     def _recognize(self, packet):
         ref = packet.frame_ref

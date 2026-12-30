@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import logging
 import json
 from typing import Mapping
 
 from runtime.agent_hosts.general_stop import CODE as ALL_STOPPED, general_stop
+from screen_selector.selector.application.change_author import AuthorKind, ChangeAuthor, changing_as, screph_agent
 
 from .action_registry import AgentActionRegistry, build_default_action_registry
 from .activity import agent_acting
@@ -99,9 +101,10 @@ class AgentActionRouter:
         if general_stop().active():
             return ActionResult.blocked(kind=spec.kind, competence=spec.competence, code=ALL_STOPPED,
                                         message=agent_refusal_text(ALL_STOPPED), details=explanation(ALL_STOPPED))
-        # What the action shows on screen belongs to the agent (image history, map stacks).
-        with agent_acting():
-            return adapter.apply(request, spec)
+        # What the action shows on screen belongs to the agent (image history, map stacks), and so does its change.
+        with agent_acting(), changing_as(_author(request)) as recorded:
+            result = adapter.apply(request, spec)
+        return replace(result, changes=recorded.subjects) if recorded.subjects else result
 
     def _validate(
         self,
@@ -162,6 +165,13 @@ class AgentActionRouter:
                 details=exc.details,
             )
         return spec, None
+
+
+def _author(request: ActionRequest) -> ChangeAuthor:
+    context = request.context
+    if context is not None and context.connected_agent:
+        return ChangeAuthor(AuthorKind.AGENT, context.agent_name)
+    return screph_agent()
 
 
 def _payload_has_key_or_alias(

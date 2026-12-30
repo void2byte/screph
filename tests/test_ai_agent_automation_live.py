@@ -1,9 +1,12 @@
 from __future__ import annotations
 
-from tests.platform_action_helpers import apply_previewed
-
+from contextlib import contextmanager
 from pathlib import Path
+import runpy
+import sys
 from types import SimpleNamespace
+
+import pytest
 
 from ai_agent import AIAgentRuntime, ActionRequest
 from ai_agent.adapters import automation_runtime as automation_adapter_module
@@ -13,6 +16,7 @@ from runtime.dependencies.state_store import (
     RuntimeDependencyComponentState,
     RuntimeDependencySnapshot,
 )
+from tests.platform_action_helpers import apply_previewed
 from tests.test_ai_agent_automation_routes import (
     _FakeAutomationManagerController,
     _FakeSettingsManager,
@@ -246,9 +250,77 @@ def test_automation_create_script_draft_previews_and_writes_file(tmp_path):
     assert applied.status is ActionStatus.APPLIED
     assert draft_path.is_file()
     draft_text = draft_path.read_text(encoding="utf-8")
-    assert "Loaded automation project" in draft_text
-    assert "TODO: add deterministic wait/find/click steps here." in draft_text
+    assert draft_text == preview.preview_payload["draft_text"]
     assert applied.output_payload["context_summary"]["draft_written"] is True
+
+
+@pytest.mark.parametrize("scenario", ["desktop", "window", "load failed", "draft failed"])
+def test_automation_script_draft_owns_controller_and_binding(tmp_path, monkeypatch, scenario):
+    project_path, _ = _write_automation_project(tmp_path, name="user's project")
+    payload = {"project_path": str(project_path)}
+    if scenario == "desktop":
+        recording = tmp_path / "recording.mkv"
+        recording.touch()
+        payload["recording_path"] = str(recording)
+    runtime = AIAgentRuntime(settings_manager=_FakeSettingsManager())
+    applied = apply_previewed(runtime, ActionRequest(
+        kind="automation.create_script_draft", input_payload=payload, confirmed=True,
+    ))
+    assert applied.status is ActionStatus.APPLIED
+    draft = applied.output_payload["draft_path"]
+    events = []
+    token = None if scenario == "desktop" else object()
+
+    @contextmanager
+    def open_project_window_binding(path):
+        assert Path(path) == project_path
+        events.append("binding entered")
+        try:
+            yield token
+        finally:
+            events.append("binding closed")
+
+    @contextmanager
+    def controller():
+        events.append("bot entered")
+        try:
+            yield
+        finally:
+            events.append("bot closed")
+
+    class Elements:
+        def __len__(self):
+            events.append("counted")
+            if scenario == "draft failed":
+                raise RuntimeError("draft failed")
+            return 1
+
+    def load_project(path, *, window_binding):
+        assert Path(path) == project_path
+        assert window_binding is token
+        events.append("load")
+        if scenario == "load failed":
+            raise RuntimeError("load failed")
+        return controller(), Elements()
+
+    fake_runtime = SimpleNamespace(
+        open_project_window_binding=open_project_window_binding,
+        load_project=load_project,
+    )
+    monkeypatch.setitem(sys.modules, "automation_runtime", fake_runtime)
+    if scenario in ("load failed", "draft failed"):
+        with pytest.raises(RuntimeError, match=scenario):
+            runpy.run_path(draft, run_name="__main__")
+    else:
+        namespace = runpy.run_path(draft, run_name="__main__")
+        if scenario == "desktop":
+            assert namespace["RECORDED_REPLAY_PATH"] == recording
+    if scenario == "load failed":
+        assert events == ["binding entered", "load", "binding closed"]
+    else:
+        assert events == [
+            "binding entered", "load", "bot entered", "counted", "bot closed", "binding closed",
+        ]
 
 
 def test_automation_test_input_device_reports_readiness_after_confirmation(tmp_path):

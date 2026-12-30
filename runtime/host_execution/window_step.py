@@ -20,6 +20,7 @@ from runtime.program.session import Observation
 from .application import WindowRun, describe_window
 from .drag import check_area
 from .protocol import Refused, require
+from .window_actions import check_avoid
 from .window_commands import WindowCommands
 from .window_plan import (
     CLICK, CTRL_CLICK, DOUBLE_CLICK, DRAG, ESCAPE, HOTKEY, KEY, KEYBOARD, MANUAL_ACTIONS, MOVE, RIGHT_CLICK,
@@ -108,6 +109,9 @@ def validate_reply(reply, *, operations, bounds, command_id):
         if action == SCROLL:
             fields.add("ticks")
             check_ticks(reply.get("ticks"))
+        if action == MOVE and "avoid" in reply:
+            fields.add("avoid")
+            check_avoid(reply["avoid"], bounds)
         require(set(reply) == fields and valid_code(reply["reason"]), "window.invalid_action")
     for key in points:
         check_area(reply[key], bounds)
@@ -168,8 +172,12 @@ def _reply(request, preview, plan, *, command_id=None):
 
 
 def _interactive(run, plan, frames, request):
-    history = RunHistory(run.directory / "history.sqlite3", run_id=run.run_id, versions=_VERSIONS,
-                         fields=("xxh3_128", "element", "area", "start", "end", "ticks", "transfer"))
+    with RunHistory(run.directory / "history.sqlite3", run_id=run.run_id, versions=_VERSIONS,
+                    fields=("xxh3_128", "element", "area", "start", "end", "ticks", "transfer")) as history:
+        return _review_step(run, plan, frames, request, history)
+
+
+def _review_step(run, plan, frames, request, history):
     program, commands = run.bind_program(
         revision=plan.revision, operations=plan.capabilities, recognize=frames.recognize,
         history=history, context={"cycle": "window.step"})

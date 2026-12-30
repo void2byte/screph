@@ -62,7 +62,9 @@ def test_worker_dispatch_is_before_gui_bootstrap_and_command_is_finite():
     from screen_selector.capture.application.live_process import worker_command
     command = worker_command()
     assert command[-1] == "screen_selector.capture.application.live_worker"
-    tree = ast.parse((Path(__file__).parents[1] / "main.py").read_text("utf-8"))
+    source = Path(__file__).parents[1] / "runtime" / "startup" / "workers.py"
+    tree = next(node for node in ast.parse(source.read_text("utf-8")).body
+                if isinstance(node, ast.FunctionDef) and node.name == "run_isolated_worker")
     branches = [node for node in tree.body if isinstance(node, ast.If)
                 and "--internal-live-capture-worker" in ast.unparse(node.test)]
     assert len(branches) == 1

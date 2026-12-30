@@ -348,9 +348,8 @@ class ScreenCaptureWidget(QWidget):
     def export_frames_png(self, directory: str) -> bool:
         return self.controller.export_frames_png(directory)
 
-    def auto_save_recording_before_close(self) -> tuple[bool, str]:
-        return self.controller.auto_save_recording_before_close()
-
+    def auto_save_recording_before_close(self, *, closing_window: QWidget) -> tuple[bool, str]:
+        return self.controller.auto_save_recording_before_close(closing_window=closing_window)
 
     def get_timeline_selection_snapshot(self):
         return self.controller.get_timeline_selection_snapshot()

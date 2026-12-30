@@ -17,6 +17,7 @@ from screen_selector.selector.domain.selection_subject import (
     SelectionSubjectKind,
 )
 from screen_selector.selector.ui.canvas.interaction.gesture_policy import effective_mode, uses_resize_handles
+from screen_selector.selector.ui.canvas.interaction.quick_commands import VIEW_COMMANDS, add_command_row
 
 from screen_selector.shared.enums import InteractionMode
 from ui_common.agent_ui_hooks import add_message_action
@@ -827,6 +828,7 @@ def _show_canvas_tool_palette(controller, event, pos_canvas) -> bool:
             add_background_actions,
         )
 
+        add_command_row(palette, controller, VIEW_COMMANDS)
         palette.addSeparator()
         add_background_actions(palette, controller)
         add_message_action(palette, controller.view, [{
@@ -977,7 +979,7 @@ def _report_locked_layer(controller, layer_id: str) -> None:
         "CanvasEvents",
         "Слой заблокирован: {layer}",
     ).format(layer=layer_title)
-    logger.warning("CanvasController: %s", message)
+    logger.warning("CanvasController: layer is locked: %s", layer_id)
     main_window = getattr(controller, "main_window_logic", None)
     if main_window is not None and hasattr(main_window, "update_status_bar"):
         main_window.update_status_bar(message)

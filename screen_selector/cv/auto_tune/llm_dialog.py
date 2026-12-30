@@ -120,8 +120,8 @@ class LLMProgressDialog(QDialog):
     def __init__(
         self,
         parent=None,
-        title: str = "Ожидание ответа от LLM",
-        message: str = "Модель обрабатывает запрос...",
+        title: str = "Waiting for the LLM response",
+        message: str = "The model is processing the request...",
     ):
         super().__init__(parent)
         self.setWindowTitle(title)

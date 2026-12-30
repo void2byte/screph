@@ -278,12 +278,16 @@ def prepare_template_match_scale(inputs: TemplateMatchInputs, size, *, checkpoin
     tmpl = _checked_cv(_to_gray, resized, checkpoint=checkpoint) if inputs.use_edges else resized
     if inputs.use_edges:
         tmpl = _checked_cv(cv2.Canny, tmpl, 50, 150, checkpoint=checkpoint)
-    mask = None
-    if (inputs.alpha_mask is not None and not inputs.use_edges
-            and inputs.cv_method in {cv2.TM_CCORR_NORMED, cv2.TM_SQDIFF_NORMED}):
-        mask = _checked_cv(cv2.resize, inputs.alpha_mask, size,
-                           interpolation=cv2.INTER_NEAREST, checkpoint=checkpoint)
+    mask = None if inputs.use_edges else scaled_template_mask(
+        inputs.alpha_mask, inputs.method_key, size, checkpoint=checkpoint)
     return tmpl, mask
+
+
+def scaled_template_mask(alpha, method_key, size, *, checkpoint=None):
+    """The uint8 support mask used by both matching and position verification."""
+    if alpha is None or method_key not in {"ccorr_normed", "sqdiff_normed"}:
+        return None
+    return _checked_cv(cv2.resize, alpha, size, interpolation=cv2.INTER_NEAREST, checkpoint=checkpoint)
 
 
 def template_has_contrast(template: np.ndarray, mask: np.ndarray | None = None) -> bool:

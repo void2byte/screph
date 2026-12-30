@@ -137,7 +137,7 @@ def test_workspace_restart_recovery_shows_confirmation_card_without_auto_apply(
     assert runtime.applied_requests == []
     assert window.views.actions_list.card_count() == 1
     card = window.views.actions_list.card_at(0)
-    assert card.apply_btn.text() == "Подтвердить"
+    assert card.apply_btn.text() == "Применить"
     assert card.reject_btn.isEnabled()
     window.close()
 

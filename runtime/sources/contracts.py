@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from abc import ABC
 from dataclasses import dataclass, field
 from enum import Enum
+from functools import singledispatch
 import math
 from typing import Any, Mapping
 
@@ -233,13 +233,15 @@ def frame_checksum(pixels: bytes | memoryview) -> str:
     return xxh3_128_hexdigest(pixels)
 
 
-class ImmutablePixelOwner(ABC):
-    """Native buffer types whose bytes stay immutable for the life of an exported view."""
+@singledispatch
+def pixel_owner_valid(owner) -> bool:
+    """Native buffer adapters register a live check for their read-only allocations."""
+    return isinstance(owner, bytes)
 
 
 @dataclass(frozen=True, slots=True)
 class SourceFrame:
-    """A frame whose bytes or pinned read-only view own their storage."""
+    """A frame backed by bytes or a read-only view with a checkable lifetime."""
 
     frame_ref: FrameReference
     width: int
@@ -249,6 +251,17 @@ class SourceFrame:
     pixels: bytes | memoryview
     metadata: Mapping[str, Any] = field(default_factory=dict)
     _pixel_checksum: str | None = field(default=None, init=False, repr=False, compare=False)
+
+    @property
+    def pixels_valid(self) -> bool:
+        """A cached digest cannot establish that a borrowed allocation is still valid."""
+        owner = self.pixels
+        if isinstance(owner, memoryview):
+            try:
+                owner = owner.obj
+            except ValueError:  # A released memoryview no longer exposes its owner.
+                return False
+        return pixel_owner_valid(owner)
 
     @property
     def pixel_checksum(self) -> str:
@@ -266,9 +279,11 @@ class SourceFrame:
         height = _positive_int(self.height, "height")
         stride = _positive_int(self.stride, "stride")
         data = self.pixels
+        if not self.pixels_valid:
+            raise SourceContractError("invalid pixel owner")
         if not isinstance(data, bytes) and not (
             isinstance(data, memoryview) and data.readonly and data.c_contiguous
-            and data.ndim == 1 and data.format == "B" and isinstance(data.obj, (bytes, ImmutablePixelOwner))
+            and data.ndim == 1 and data.format == "B"
         ):
             raise SourceContractError("pixels must have immutable storage")
         if len(self.pixels) < stride * height:

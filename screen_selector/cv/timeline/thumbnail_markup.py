@@ -17,10 +17,12 @@ import math
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPen
 
+from ui_common.agent_glow import draw_unreviewed_dot
+
 # kind, left, top, right, bottom in pixels of the frame image
 MarkupBox = tuple[str, float, float, float, float]
 
-KINDS = ("element", "feature", "point")
+KINDS = ("element", "feature", "point", "unreviewed")
 # A preview shows where markup is, not every object of a dense frame.
 MAX_BOXES = 256
 
@@ -87,6 +89,9 @@ def paint_thumbnail_markup(image: QImage, markup, source_size: QSize,
             if (rect.right() < 0 or rect.bottom() < 0
                     or rect.left() > result.width() or rect.top() > result.height()):
                 continue  # Outside the cropped part of the frame.
+            if kind == "unreviewed":
+                draw_unreviewed_dot(painter, rect.topLeft(), width * 1.8)
+                continue
             color = _COLORS[kind]
             if kind == "point" or (rect.width() < 2 and rect.height() < 2):
                 painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)

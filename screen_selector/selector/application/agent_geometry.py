@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 import uuid
 from typing import Any, Mapping
@@ -12,10 +12,12 @@ from typing import Any, Mapping
 from jsonschema import Draft202012Validator, ValidationError
 
 from visual_authoring import GeometryBounds
+from screen_selector.cv.deferred_binding import element_binding
 from screen_selector.selector.application.authoring.availability import canvas_source_affinity
 from screen_selector.selector.application.authoring.geometry_transaction import FrameGeometryTransaction
 from screen_selector.selector.application.canvas_object_inventory import resolve_references
 from screen_selector.selector.application.element_commands import ElementCommandError
+from screen_selector.selector.domain.geometry import GeometryKind, GeometryV1
 from screen_selector.selector.domain.models import ElementType
 from screen_selector.selector.domain.selection_subject import SelectionSubject
 from screph_process.messages import QT_TRANSLATE_NOOP
@@ -27,6 +29,9 @@ REF_SCHEMA = {"type": "object", "additionalProperties": False,
               "required": ["object_kind", "id"]}
 REFS_SCHEMA = {"type": "array", "minItems": 1, "maxItems": 100,
                "uniqueItems": True, "items": REF_SCHEMA}
+ELEMENT_REFS_SCHEMA = {**REFS_SCHEMA, "items": {
+    **REF_SCHEMA, "properties": {**REF_SCHEMA["properties"], "object_kind": {"const": "element"}},
+}}
 REVISION_SCHEMA = {"type": "string", "pattern": "^[a-f0-9]{64}$"}
 NUMBER_SCHEMA = {"type": "integer"}
 BBOX_SCHEMA = {"type": "object", "additionalProperties": False,
@@ -36,6 +41,7 @@ GEOMETRY_SCHEMAS = {
     "move": {"targets": REFS_SCHEMA, "dx": NUMBER_SCHEMA, "dy": NUMBER_SCHEMA,
              "include_contents": {"type": "boolean"}},
     "set_bbox": {"target": REF_SCHEMA, "bbox": BBOX_SCHEMA},
+    "set_shape": {"targets": ELEMENT_REFS_SCHEMA, "shape": {"enum": ["rect", "ellipse"]}},
     "align": {"targets": REFS_SCHEMA, "anchor": REF_SCHEMA,
               "edge": {"enum": ["left", "right", "top", "bottom", "center_x", "center_y"]}},
     "distribute": {"targets": REFS_SCHEMA, "axis": {"enum": ["x", "y"]}},
@@ -50,6 +56,23 @@ for _operation, _fields in GEOMETRY_SCHEMAS.items():
 
 
 @dataclass(frozen=True)
+class GeometryChange:
+    key: str
+    name: str
+    before: GeometryV1
+    after: GeometryV1
+
+
+@dataclass(frozen=True)
+class GeometryReview:
+    """Local source-space outlines for a prepared transaction. Never part of the tool payload."""
+
+    frame_ref: str
+    source_size: tuple[int, int]
+    changes: tuple[GeometryChange, ...]
+
+
+@dataclass(frozen=True)
 class _Plan:
     operation: str
     arguments: dict[str, Any]
@@ -57,6 +80,7 @@ class _Plan:
     identities: tuple[tuple[str, str, object], ...]
     geometries: dict[tuple[str, str], object]
     preview: dict[str, Any]
+    review: GeometryReview
 
 
 class _VerifiedDocument:
@@ -73,8 +97,8 @@ class _VerifiedDocument:
             for (kind, identity), geometry in self.expected.items():
                 item = (self.elements if kind == "element" else self.features)[identity]
                 actual = item.geometry_v1 if kind == "element" else item.geometry.geometry_v1
-                if (actual.kind != geometry.kind or actual.bounds != geometry.bounds
-                        or actual.points != geometry.points or actual.source_revision != geometry.source_revision):
+                if (not _same_shape(actual, geometry) or actual.coordinate_space != geometry.coordinate_space
+                        or actual.source_revision != geometry.source_revision):
                     raise ElementCommandError("postcondition_failed", "Selector returned different geometry.")
             return result
         return self.document.mutate_geometry(verified, element_ids=element_ids,
@@ -100,6 +124,8 @@ class AgentGeometryService:
         before = self._geometries(refs)
         try:
             after = self._plan(operation, arguments, before)
+        except ElementCommandError:
+            raise
         except (TypeError, ValueError, OverflowError) as exc:
             raise ElementCommandError("invalid_geometry", "The requested geometry is invalid.") from exc
         if all(_same_shape(after[key], before[key]) for key in before):
@@ -117,11 +143,26 @@ class AgentGeometryService:
                    "count": sum(not _same_shape(after[key], before[key]) for key in before),
                    "undo_available": True, "requires_confirmation": True,
                    "derived_results_policy": "mark_stale"}
+        if operation == "set_shape":
+            for change in preview["changes"]:
+                key = ("element", change["id"])
+                change.update(before_shape=before[key].kind.value, after_shape=after[key].kind.value)
         token = uuid.uuid4().hex
-        self._prepared[token] = _Plan(operation, arguments, revision, identities, after, preview)
+        source = self.canvas.image_source
+        review = GeometryReview(source.frame_ref, (source.width, source.height), tuple(
+            GeometryChange(f"{kind}:{identity}", str(item.name or identity),
+                           before[kind, identity], after[kind, identity])
+            for kind, identity, item in identities
+            if not _same_shape(after[kind, identity], before[kind, identity])))
+        self._prepared[token] = _Plan(operation, arguments, revision, identities, after, preview, review)
         while len(self._prepared) > self.CACHE_LIMIT:
             self._prepared.popitem(last=False)
         return token, deepcopy(preview)
+
+    def review(self, token: str, operation: str) -> GeometryReview | None:
+        """Return the exact plan still awaiting a decision, without preparing or consuming it."""
+        plan = self._prepared.get(token)
+        return plan.review if plan is not None and plan.operation == operation else None
 
     def apply(self, token: str, operation: str, arguments: Mapping[str, Any]):
         if self._applying:
@@ -268,6 +309,15 @@ class AgentGeometryService:
             bounds = GeometryBounds.from_xywh(bbox["x"], bbox["y"], bbox["w"], bbox["h"])
             result[key] = before[key] if before[key].bounds == bounds else before[key].transformed_to_bounds(bounds)
             return result
+        if operation == "set_shape":
+            shape = GeometryKind(arguments["shape"])
+            for key, geometry in before.items():
+                if geometry.kind not in (GeometryKind.RECT, GeometryKind.ELLIPSE):
+                    raise ElementCommandError("unsupported_shape", "Only rectangles and ellipses can change shape.")
+                if geometry.kind != shape:
+                    _check_shape_binding(self._item(*key))
+                    result[key] = replace(geometry, kind=shape)
+            return result
         if operation == "align":
             anchor_key = (arguments["anchor"]["object_kind"], arguments["anchor"]["id"])
             anchor = before[anchor_key].bounds
@@ -302,10 +352,30 @@ class AgentGeometryService:
         return result
 
 
+def _check_shape_binding(element):
+    """Allow only full-image circular probes with shape-independent preprocessing."""
+    binding = element_binding(element)
+    if binding is None:
+        return
+    if (binding["cv_mode"] == "gui_automation" and binding["full_image"]
+            and not any(binding[key] for key in ("graph", "presentation_id", "presentation_recipe_hash"))):
+        if (binding["mode"] == "GUI-Circular-Progress" and binding["ui_mode"] == "single_method"
+                and not binding["pipeline"]):
+            return
+        if binding["mode"] == "Pipeline" and binding["ui_mode"] == "pipeline_linear":
+            steps = binding["pipeline"].get("steps", [])
+            if steps and all(isinstance(step, dict) and step.get("enabled") is True for step in steps):
+                types = [step.get("type") for step in steps]
+                if types[-1] == "gui_circular_progress" and all(
+                        kind in ("image_lighting", "preprocess_gaussian_blur") for kind in types[:-1]):
+                    return
+    raise ElementCommandError("shape_binding_conflict", "The saved CV operation may depend on the frame shape.")
+
+
 def _translated(geometry, dx, dy):
     return geometry if dx == 0 and dy == 0 else geometry.translated(dx, dy)
 
 
 def _same_shape(left, right):
     return (left.kind == right.kind and left.bounds == right.bounds
-            and left.points == right.points)
+            and left.points == right.points and left.closed == right.closed)

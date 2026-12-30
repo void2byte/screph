@@ -29,7 +29,7 @@ class RuntimeProbeExecution(ScenarioExecution):
             self._controller = controller
             controller.environment_probe_ready.connect(self._ready)
             controller.environment_probe_failed.connect(self._failed)
-            self.progress.emit(15, "Запускаем реальную проверку PyTorch-среды")
+            self.progress.emit(15, "Checking the PyTorch environment")
             coordinator._request_training_environment_probe()
             if coordinator.training_panel._environment_probe_status == "ready":
                 QTimer.singleShot(
@@ -85,7 +85,7 @@ class RuntimeProbeExecution(ScenarioExecution):
             return
         self._finished = True
         self._disconnect()
-        self.progress.emit(100, "ML-среда готова")
+        self.progress.emit(100, "The ML environment is ready")
         self.completed.emit(evidence)
 
     def _finish_failed(self, message: str, details: str) -> None:
@@ -98,7 +98,7 @@ class RuntimeProbeExecution(ScenarioExecution):
     def cancel(self) -> None:
         if self._controller is not None and self._controller.is_probing_environment:
             self._controller.cancel_environment_probe()
-        self._finish_failed("Проверка ML-среды отменена", "")
+        self._finish_failed("ML environment check cancelled", "")
 
 
 
@@ -145,7 +145,7 @@ class TrainingExecution(ScenarioExecution):
             runner.completed.connect(self._completed)
             runner.failed.connect(lambda message: self._finish_failed(message, ""))
             runner.cancelled.connect(
-                lambda: self._finish_failed("Обучение отменено", "")
+                lambda: self._finish_failed("Training cancelled", "")
             )
             if self._full_suite:
                 action = coordinator.demo_training_suite_action
@@ -162,13 +162,13 @@ class TrainingExecution(ScenarioExecution):
     def _scenario_started(self, index: int, total: int, name: str) -> None:
         self.progress.emit(
             20 + int(60 * max(0, index - 1) / max(1, total)),
-            f"Обучение {index}/{total}: {name}",
+            f"Training {index}/{total}: {name}",
         )
 
     def _scenario_completed(self, index: int, total: int, run_id: str) -> None:
         self.progress.emit(
             20 + int(60 * index / max(1, total)),
-            f"Завершён запуск {run_id}",
+            f"Run {run_id} finished",
         )
 
     def _completed(self, raw_results: object) -> None:
@@ -178,14 +178,14 @@ class TrainingExecution(ScenarioExecution):
         expected = 2 if self._full_suite else 1
         if len(results) != expected:
             self._finish_failed(
-                f"Ожидалось результатов обучения: {expected}; получено: {len(results)}",
+                f"Expected {expected} training results, received {len(results)}",
                 "",
             )
             return
         self._finished = True
         self._context.latest_training_results = results
         coordinator = self._context.ensure_learning()
-        self.progress.emit(100, "Обучение завершено")
+        self.progress.emit(100, "Training finished")
         self.completed.emit(
             {
                 "run_ids": [str(result.run_id) for result in results],
@@ -207,7 +207,7 @@ class TrainingExecution(ScenarioExecution):
         controller = coordinator._training_controller
         if controller is not None and controller.is_running:
             controller.cancel()
-        self._finish_failed("Обучение отменено", "")
+        self._finish_failed("Training cancelled", "")
 
 
 
@@ -249,7 +249,7 @@ class TrainingCandidateRuntimeExecution(ScenarioExecution):
                 raise RuntimeError(
                     "Training result is not available through the candidate Runtime action"
                 )
-            self.progress.emit(60, "Открываем candidate через кнопку Проверки модели")
+            self.progress.emit(60, "Opening the candidate with the model validation button")
             runtime_failures: list[str] = []
             original_failure_reporter = coordinator._show_operation_failure
             coordinator._show_operation_failure = runtime_failures.append
@@ -277,7 +277,7 @@ class TrainingCandidateRuntimeExecution(ScenarioExecution):
             window.source_selector.resolution_failed.connect(
                 lambda message: self._finish_failed(str(message), "")
             )
-            self.progress.emit(65, "Фиксируем exact image source")
+            self.progress.emit(65, "Recording the exact image source")
             window.source_selector.resolve_path(str(source_path))
         except Exception as error:
             self._finish_failed(str(error), traceback.format_exc())
@@ -290,11 +290,11 @@ class TrainingCandidateRuntimeExecution(ScenarioExecution):
             window = self._window
             if window is None:
                 raise RuntimeError("Run and inspect was closed before attach")
-            self.progress.emit(72, "Открываем exact image-model target")
+            self.progress.emit(72, "Opening the selected image and model")
             window.attach_button.click()
             if window.controller.state.lifecycle.value != "attached":
                 raise RuntimeError("Image-model Runtime target did not attach")
-            self.progress.emit(78, "Запускаем реальный inference worker")
+            self.progress.emit(78, "Starting the inference worker")
             window.start_button.click()
             self._poll_timer.start()
         except Exception as error:
@@ -359,7 +359,7 @@ class TrainingCandidateRuntimeExecution(ScenarioExecution):
             return
         self._finished = True
         self._poll_timer.stop()
-        self.progress.emit(100, "Кандидат проверен в окне «Запуск и проверка»")
+        self.progress.emit(100, "Candidate verified in the Run and Validate window")
         window = self._window
         self._window = None
         if window is not None and not window.close():
@@ -384,5 +384,5 @@ class TrainingCandidateRuntimeExecution(ScenarioExecution):
     def cancel(self) -> None:
         if self._training is not None:
             self._training.cancel()
-        self._finish_failed("Проверка кандидата в окне «Запуск и проверка» отменена", "")
+        self._finish_failed("Candidate validation cancelled in the Run and Validate window", "")
 

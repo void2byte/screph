@@ -12,9 +12,12 @@ from .window_plan import FOCUS, WindowOperation
 def focus_window(run, *, revision, versions, check_frame):
     """Check the application guard on each frame and verify the OS result through its owner."""
     require(callable(check_frame), "window.guard_required")
-    history = RunHistory(run.directory / "history.sqlite3", run_id=run.run_id, versions=versions,
-                         fields=("foreground", "element", "transfer"))
+    with RunHistory(run.directory / "history.sqlite3", run_id=run.run_id, versions=versions,
+                    fields=("foreground", "element", "transfer")) as history:
+        return _focus(run, revision, check_frame, history)
 
+
+def _focus(run, revision, check_frame, history):
     def recognize(packet):
         view = FrameView(packet)
         if check_frame(view) is False:

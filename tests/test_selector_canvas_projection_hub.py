@@ -12,8 +12,9 @@ from PySide6.QtGui import QColor, QImage, QPixmap
 from PySide6.QtWidgets import QApplication, QWidget
 
 from screen_selector.selector.application.canvas.projection.hub import (CanvasProjectionHub)
-from screen_selector.selector.application.legacy_canvas_display_adapter import (
-    LegacyCanvasDisplayAdapter,
+from screen_selector.selector.domain.canvas_presentation import (
+    CanvasPresentationFrame,
+    CanvasPresentationKind,
 )
 from screen_selector.selector.domain.canvas_render_snapshot import (
     CanvasRenderSnapshot,
@@ -157,24 +158,17 @@ def test_projection_hub_rejects_stale_source_and_render_revisions() -> None:
     assert view._projection_render_revision == 7
 
 
-def test_lazy_visible_pane_receives_current_source_snapshot_and_display() -> None:
+def test_hidden_pane_replays_current_projection_and_keeps_its_presentation() -> None:
     hub = CanvasProjectionHub()
     source = _source()
-    hub.publish_source(
+    assert hub.publish_source(
         source,
         source.context,
         source_revision=1,
         context_revision=1,
     )
     snapshot = _snapshot(render_revision=5)
-    hub.publish(snapshot)
-    display = source.image.copy()
-    display.fill(QColor(200, 10, 10, 255))
-    LegacyCanvasDisplayAdapter(projection_hub=hub).publish(
-        display,
-        active=True,
-        source_revision=1,
-    )
+    assert hub.publish(snapshot)
 
     owner = QWidget()
     owner.hide()
@@ -185,13 +179,42 @@ def test_lazy_visible_pane_receives_current_source_snapshot_and_display() -> Non
         visibility_owner=owner,
         read_only=True,
     )
-    assert view._projection_render_revision == -1
+    assert view.projection_state().render_revision == -1
 
     owner.show()
     assert hub.ensure_current("view_b")
-    assert view._projection_render_revision == 5
-    assert view.display_transform_active is True
-    assert view.display_pixmap.toImage().pixelColor(0, 0).red() == 200
+    assert view.base_image is source.image
+    assert view.elements_to_draw is snapshot.elements
+
+    display = source.image.copy()
+    display.fill(QColor(200, 10, 10, 255))
+    frame = CanvasPresentationFrame(
+        presentation_id="display-b",
+        kind=CanvasPresentationKind.DISPLAY_TRANSFORM,
+        source_revision=1,
+        context_revision=1,
+        content_revision=1,
+        geometry=(source.width, source.height),
+        material_payload=source.image,
+        material_kind="image",
+        pixel_format="rgba8",
+        display_payload=display,
+    )
+    assert view.apply_presentation_frame(frame)
+    assert view.display_transform_active
+
+    owner.hide()
+    latest = _snapshot(render_revision=6)
+    assert hub.publish(latest)
+    assert view.projection_state().render_revision == 5
+    owner.show()
+    assert hub.ensure_current("view_b")
+    assert view.projection_state().render_revision == 6
+    assert view.base_image is source.image
+    assert view.elements_to_draw is latest.elements
+    assert view.current_presentation_frame() is frame
+    assert view.display_transform_active
+    assert view.display_pixmap.toImage().pixelColor(0, 0) == display.pixelColor(0, 0)
 
 
 def test_lifecycle_can_initialize_hidden_pane_before_external_attachment() -> None:
@@ -440,6 +463,7 @@ def test_real_canvas_controller_projects_source_and_document_to_replica() -> Non
     )
     source = _source()
 
+    controller.set_object_display_mode("all")
     controller.set_base_image(QPixmap.fromImage(source.image))
 
     snapshot = controller.projection_hub.current_snapshot

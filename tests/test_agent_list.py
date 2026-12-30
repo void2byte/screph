@@ -35,7 +35,8 @@ def commands():
 
 
 def dialogue(key, **about):
-    return LiveDialogue(key=key, window=about.pop("window", key), title=about.pop("title", key), show=lambda: None, **about)
+    return LiveDialogue(key=key, window=about.pop("window", key), title=about.pop("title", key),
+                        show=lambda: None, **about)
 
 
 def test_check_the_model_before_writing_and_keep_stop_first(commands):
@@ -173,6 +174,7 @@ def test_call_label_names_the_domain_operation_without_arguments():
 
 class Roster(QObject):
     changed = Signal()
+    display_mode_changed = Signal()
 
     def __init__(self):
         super().__init__()
@@ -204,11 +206,12 @@ class Settings:
 @pytest.fixture
 def shown():
     app = QApplication.instance() or QApplication([])
-    window = SimpleNamespace(conversations=SimpleNamespace(shown=("d1", "")))
+    window = SimpleNamespace(is_general=True, conversations=SimpleNamespace(shown=("d1", "")))
     roster, opened, acted = Roster(), [], []
 
     def row(key, group="works", **about):
-        return AgentRow(f"screph:{key}", group, key, key, about.pop("detail", "работает"), command=about.pop("command", ""),
+        return AgentRow(f"screph:{key}", group, key, key, about.pop("detail", "работает"),
+                        command=about.pop("command", ""),
                         open=lambda place: opened.append((key, place)), act=lambda: acted.append(key), **about)
     agents = AgentList(window, Settings(), roster)
     agents.resize(240, 420)
@@ -237,7 +240,7 @@ def test_a_refresh_keeps_the_selection_and_the_focus(shown):
 
     tree.setCurrentItem(shown.agents._items["screph:a"])
     shown.roster.show(row("a", detail="ещё работает"), row("d1", "free"), row("b", command="stop", new_answer=True))
-    assert texts(tree) == [["Работают", "a\nещё работает", "b\nновый ответ · работает"], ["Свободны", "d1\nработает"]]
+    assert texts(tree) == [["Работают", "a\nещё работает", "b\nновый ответ · работает"], ["Раньше", "d1\nработает"]]
     assert tree.currentItem().text(0).startswith("a\n")
 
 
@@ -248,6 +251,7 @@ def test_the_keyboard_opens_a_dialogue_and_reaches_the_stop(shown):
     QTest.keyClick(tree, Qt.Key.Key_Down)
     assert tree.currentItem().text(0).startswith("a\n") and not shown.opened
     QTest.keyClick(tree, Qt.Key.Key_Return)
+    shown.app.processEvents()
     assert shown.opened == [("a", shown.window)]
     stop_one = button(shown, "a")
     assert stop_one.focusPolicy() & Qt.FocusPolicy.TabFocus and stop_one.accessibleName() == "Остановить: a"
@@ -267,22 +271,28 @@ def test_a_row_does_not_leave_from_under_the_pointer(shown):
     QApplication.sendEvent(stop_one, QEvent(QEvent.Type.Leave))
     stop_one.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, False)
     shown.app.processEvents()
-    assert texts(shown.tree)[1][0] == "Свободны" and not shown.agents._commands()
+    assert texts(shown.tree)[1][0] == "Раньше" and not shown.agents._commands()
 
 
 def test_the_menu_changes_the_display_mode_and_the_column_stops_everyone(shown, stop):  # noqa: F811
     agents = shown.agents
     agents.menu_button.menu().aboutToShow.emit()
     assert agents.mode_actions["optimized"].isChecked() and agents.practice_action.text().startswith("Схема")
+    changes = []
+    agents._roster.display_mode_changed.connect(lambda: changes.append(True))
     agents.mode_actions["quiet"].trigger()
+    assert changes == [True]
     assert agents._settings.values == {"ai_agent.action_display_mode": "quiet"}
 
-    assert agents.stop_all.text() == "Остановить всех"
+    assert agents.stop_all.isHidden()  # nobody works
+    shown.roster.show(shown.row("a"))
+    assert agents.stop_all.isVisible() and agents.stop_all.text() == "Остановить всех"
     agents.stop_all.click()
     written()
     assert stop.active()
+    shown.roster.show()
     agents.stop_all.refresh()
-    assert agents.stop_all.text() == "Разрешить продолжить"
+    assert agents.stop_all.isVisible() and agents.stop_all.text() == "Разрешить продолжить"
     agents.stop_all.click()
     written()
     assert not stop.active()
@@ -309,7 +319,65 @@ def test_a_click_beside_the_rows_opens_nothing(shown):
     shown.roster.show(shown.row("d1", "waits"))
     group = shown.tree.visualItemRect(shown.tree.topLevelItem(0)).center()
     QTest.mouseClick(shown.tree.viewport(), Qt.MouseButton.LeftButton, pos=group)
+    shown.app.processEvents()
     assert shown.opened == []
     item = shown.tree.visualItemRect(shown.agents._items["screph:d1"])
     QTest.mouseClick(shown.tree.viewport(), Qt.MouseButton.LeftButton, pos=item.topLeft() + QPoint(20, 10))
+    shown.app.processEvents()
     assert [key for key, _window in shown.opened] == ["d1"]
+
+
+def past(session, title, **about):
+    return {"id": session, "title": title, "agent": about.pop("agent", "Агент Screph"), "subtitle": "Screph",
+            "changed": "2025-03-04T10:00:00+00:00", **about}
+
+
+def test_a_dialogue_has_one_row_whoever_leads_it(shown):
+    row, tree = shown.row, shown.tree
+    shown.agents.show_history((
+        past("s1", "поля формы", agent="Claude Code", conversation_id="c1"), past("s2", "цвета"), past("d1", "меню"),
+        past("s4", "кнопки", agent="Codex", conversation_id="c4"),
+        past("s5", "Зрачок", category="image_processing"), past("s6", "старое", archived=True)))
+    shown.roster.show(
+        AgentRow("agent:c1", "waits", "Claude Code", "Claude Code · поля формы", "ждёт решения", subject="поля формы"),
+        row("s2", command="stop", subject="цвета"),
+        AgentRow("agent:c4", "away", "Codex", "Codex · кнопки", "сообщений ждёт: 1", subject="кнопки"),
+        AgentRow("agent:new", "free", "Claude Code", "Claude Code · своё приложение", "прочтёт сразу"),
+        AgentRow("access", "away", "Подключённые агенты", "Подключённые агенты", "доступ закрыт", command="settings"),
+        AgentRow("screph", "free", "Агент Screph", "Агент Screph · ключ API", "свободен"))
+    assert texts(tree) == [
+        ["Ждут вас", "поля формы\nClaude Code · ждёт решения"],
+        ["Работают", "цвета\ns2 · работает"],
+        ["Раньше", "Claude Code · своё приложение\nпрочтёт сразу", "Подключённые агенты\nдоступ закрыт",
+         "меню\nАгент Screph · 04.03.2025", "кнопки\nCodex · сообщений ждёт: 1"],
+        ["▸ Обработка изображений: 1"], ["▸ Архив: 1"]]
+    assert tree.currentItem().text(0).startswith("меню")  # the dialogue on screen
+
+    shown.agents.show_history((past("d1", "меню"),))
+    shown.roster.show(shown.roster.rows[4])
+    assert texts(tree) == [["Раньше", "меню\nАгент Screph · 04.03.2025"]]  # no connected agent has worked here
+
+
+def test_a_closed_group_opens_by_a_click_and_for_the_dialogue_on_screen(shown):
+    tree = shown.tree
+    old = (past("d1", "меню"), past("s6", "старое", archived=True), past("s7", "ещё", archived=True))
+    shown.agents.show_history(old)
+    heading = tree.topLevelItem(1)
+    assert heading.data(0, Qt.ItemDataRole.AccessibleTextRole) == "Архив: 2, свёрнуто"
+    QTest.mouseClick(tree.viewport(), Qt.MouseButton.LeftButton, pos=tree.visualItemRect(heading).center())
+    shown.app.processEvents()
+    assert texts(tree)[1][0] == "▾ Архив: 2" and len(texts(tree)[1]) == 3
+    tree.setCurrentItem(tree.topLevelItem(1))
+    QTest.keyClick(tree, Qt.Key.Key_Return)
+    shown.app.processEvents()
+    assert texts(tree)[1] == ["▸ Архив: 2"] and tree.currentItem().text(0) == "▸ Архив: 2"
+    shown.window.conversations.shown = ("s7", "")
+    shown.agents.refresh(at_once=True)
+    assert tree.currentItem().text(0).startswith("ещё")
+
+
+def test_the_list_of_one_subject_has_no_other_agents(shown):
+    shown.window.is_general = False
+    shown.roster.show(shown.row("a"))
+    shown.agents.show_history((past("d1", "Зрачок", category="image_processing"),))
+    assert texts(shown.tree) == [["Раньше", "Зрачок\n04.03.2025"]]

@@ -27,6 +27,31 @@ def long_path(path: str | Path) -> str:
     return "\\\\?\\UNC\\" + text[2:] if text.startswith("\\\\") else "\\\\?\\" + text
 
 
+def _retry_readonly(action, path: str, error: OSError) -> None:
+    info = os.lstat(path)
+    if (not isinstance(error, PermissionError) or action not in (os.unlink, os.rmdir)
+            or is_link(info) or (stat.S_ISREG(info.st_mode) and info.st_nlink > 1)
+            or info.st_mode & stat.S_IWRITE):
+        raise error
+    os.chmod(path, info.st_mode | stat.S_IWRITE)
+    action(path)
+
+
+def remove_path(path: str | Path) -> None:
+    """Remove one entry without changing permissions through a link."""
+    name = long_path(path)
+    info = os.lstat(name)
+    if is_link(info):
+        raise OSError(f"Refusing to remove a linked root: {path}")
+    if stat.S_ISDIR(info.st_mode):
+        remove_tree(name)
+        return
+    try:
+        os.unlink(name)
+    except PermissionError as error:
+        _retry_readonly(os.unlink, name, error)
+
+
 def remove_tree(folder: str | Path) -> None:
     """Delete a folder with everything in it, read-only files (objects of Git) included. A missing folder is
     fine; one file that cannot be deleted leaves only itself, and its error is raised at the end."""
@@ -37,10 +62,7 @@ def remove_tree(folder: str | Path) -> None:
         if isinstance(error, FileNotFoundError):
             return
         try:
-            if action not in (os.unlink, os.rmdir):
-                raise error
-            os.chmod(path, stat.S_IWRITE)
-            action(path)
+            _retry_readonly(action, path, error)
         except OSError as last:
             errors.append(last)
 
@@ -55,6 +77,7 @@ def is_link(info: os.stat_result) -> bool:
 
 
 def walk_files(root: str | Path, *, skip: Iterable[str | Path] = (), skip_worktrees: bool = False,
+               skip_names: frozenset[str] = SKIPPED_NAMES,
                errors: list[str] | None = None) -> Iterator[tuple[Path, os.stat_result]]:
     """(path, lstat) of every regular file below ``root``.
 
@@ -98,7 +121,7 @@ def walk_files(root: str | Path, *, skip: Iterable[str | Path] = (), skip_worktr
             if is_link(info):
                 continue
             if stat.S_ISDIR(info.st_mode):
-                if entry.name in SKIPPED_NAMES or os.path.normcase(os.path.abspath(entry.path)) in skipped:
+                if entry.name in skip_names or os.path.normcase(os.path.abspath(entry.path)) in skipped:
                     continue
                 pending.append(Path(entry.path))
             elif stat.S_ISREG(info.st_mode):

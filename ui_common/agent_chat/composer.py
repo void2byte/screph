@@ -25,9 +25,8 @@ class ChatSubmitButton(QPushButton):
     send_requested = Signal()
     stop_requested = Signal()
 
-    def __init__(self, parent=None, *, translate=None):
+    def __init__(self, parent=None):
         super().__init__(parent)
-        self._translate = translate or self.tr
         self.busy = False
         self._composer = None
         self._available = True
@@ -107,7 +106,7 @@ class ChatSubmitButton(QPushButton):
                 ]))
 
     def retranslate_ui(self):
-        text = self._translate("Остановить" if self.busy else "Отправить")
+        text = self.tr("Остановить") if self.busy else self.tr("Отправить")
         self.setText("■" if self.busy else "↑")
         self.setToolTip(text)
         self.setAccessibleName(text)

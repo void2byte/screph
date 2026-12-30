@@ -18,6 +18,7 @@ from gui.agent_composition import configure_builtin_agent_ui
 from screen_selector.selector.application.canvas_object_inventory import ElementCommandError
 from screen_selector.selector.main_window import MainWindow
 from settings_modules.settings_manager import SettingsManager
+from tests.capture_series import begin_test_series
 import ui_common.agent_ui_hooks as agent_ui_hooks
 
 
@@ -46,6 +47,8 @@ def _window(qtbot, monkeypatch, tmp_path):
     qtbot.addWidget(window)
     if window.frame_service.startup_pending:
         window.frame_service.complete_startup(restore_ok=True)
+    manager = window.screen_capture_widget.controller.model.frame_manager
+    begin_test_series(manager, tmp_path / "frames", limit_mb=128)
     return window
 
 

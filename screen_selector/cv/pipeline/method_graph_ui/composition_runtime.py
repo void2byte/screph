@@ -1,6 +1,7 @@
 """Bounded invocations of the existing lazy graph executor (no second engine)."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 import hashlib
 import json
@@ -10,15 +11,16 @@ import time
 import numpy as np
 
 from vision.cv_algorithms.detection_records import copy_detection_records, detection_bbox
-from ...methods.core.types import CVFrame, CVResult, CVResultStatus, is_problem_status
+from ...methods.core.types import CVFrame, CVIssue, CVResult, CVResultStatus
 from ...methods.core.spatial import CVSpatialUpdate, ensure_spatial_state, normalize_source_identity
 from ...programmable.values import CVValuePayload
 from ..trace_preview_budget import TracePreviewBudget
-from .composition_contracts import validate_composition_params, validate_definition
+from ..result_binding import classify_result_payload_state
+from .composition_contracts import compile_definition_body, validate_composition_params, validate_definition
 from .control_contracts import evaluate_predicate
 from screph_process.messages import translate
 
-ROI_BATCH_SCHEMA = "screph.cv.roi_batch.v1"
+ROI_BATCH_SCHEMA = "screph.cv.roi_batch.v2"
 
 
 class GraphBudgetExceeded(RuntimeError):
@@ -82,6 +84,7 @@ class GraphInvocation:
     deadline: float
     depth: int = 1
     owner_checkpoint: object = None
+    targets: tuple[dict, ...] = ()
 
     def checkpoint(self):
         if self.owner_checkpoint is not None:
@@ -91,12 +94,21 @@ class GraphInvocation:
 
 
 @dataclass
+class NestedExecution:
+    """One nested execution cache, queried by the actual outer consumer."""
+    read: Callable[[dict], tuple[object, CVFrame | None, list[dict]]]
+    trace: list
+    edges: dict
+
+
+@dataclass
 class CompositionResult:
     outputs: dict
     frames: dict
     runs: list
     omitted: int = 0
     stop_reason: str = "completed"
+    request: Callable[[str], None] | None = None
 
 
 def _invocation_frame(frame):
@@ -109,17 +121,17 @@ def _invocation_frame(frame):
 
 
 def execute_composition(node_type, params, inputs, input_frames, *, panel=None, checkpoint=None,
-                        python_executable=None, invocation=None, budget=None):
-    from .compiler import compile_graph_spec
+                        python_executable=None, invocation=None, budget=None, defer_outputs=False):
     from .lazy_runtime import run_lazy_method_flow_on_frame_traced
-    from .graph_runtime import _frame_coherence_mismatch, _get_port_value_from_frame
+    from .graph_runtime import _frame_coherence_mismatch
 
-    values = validate_composition_params(node_type, params)
+    values = validate_composition_params(node_type, params, compile_body=False)
     definition, graph = validate_definition(values["definition"], compile_body=False)
     for entry in definition["parameters"]:
         if entry["key"] in values["arguments"]:
             next(node for node in graph.nodes if node.id == entry["node_id"]).params[entry["parameter"]] = values["arguments"][entry["key"]]
-    plan = compile_graph_spec(graph)
+    targets = tuple(definition["outputs"])
+    plan = compile_definition_body(graph, targets)
     parent_budget = invocation.budget if invocation is not None else budget or GraphBudget()
     deadline = time.monotonic() + values["timeout_ms"] / 1000
     if invocation is not None:
@@ -128,7 +140,7 @@ def execute_composition(node_type, params, inputs, input_frames, *, panel=None, 
     if depth > 4:
         raise GraphBudgetExceeded("Nested invocation depth exceeds four.")
     context = GraphInvocation({}, parent_budget, deadline, depth,
-                              invocation.owner_checkpoint if invocation is not None else checkpoint)
+                              invocation.owner_checkpoint if invocation is not None else checkpoint, targets)
     runs, omitted = [], 0
     nodes = {node.id: node for node in graph.nodes}
 
@@ -145,29 +157,40 @@ def execute_composition(node_type, params, inputs, input_frames, *, panel=None, 
         body_frame = next((frames[entry["key"]] for entry in definition["inputs"] if entry["kind"] == "image"), next(iter(frames.values())))
         parent_budget.image(body_frame.working_image)
         context.sources = sources
-        result, trace = run_lazy_method_flow_on_frame_traced(_invocation_frame(body_frame), graph, panel=panel,
+        execution = run_lazy_method_flow_on_frame_traced(_invocation_frame(body_frame), graph, panel=panel,
             compiled_plan=plan, checkpoint=context.checkpoint, python_executable=python_executable, invocation=context)
         context.checkpoint()
+        row = {"index": index, "label": label, "status": "ok", "outputs": [],
+               "trace": execution.trace, "edge_payloads": []}
         if parent_budget.trace_runs < 64:
             parent_budget.trace_runs += 1
-            runs.append({"index": index, "label": label, "status": result.normalized_status().value,
-                         "trace": list(trace), "edge_payloads": list(result.artifacts.get("method_flow_edge_payloads", []))})
+            runs.append(row)
         else:
             omitted += 1
-        if is_problem_status(result.normalized_status()):
-            error = "; ".join(str(issue.get("message", "")) for issue in result.issue_data())
-            raise CompositionFailure(error or "Nested graph failed.", runs=runs, omitted=omitted, status=result.normalized_status())
-        declared = set(result.data.get("declared_result_kinds", ()))
-        outputs = {}
-        for entry in definition["outputs"]:
-            if entry["port"] not in declared:
-                raise CompositionFailure(f'Nested output "{entry["key"]}" is absent.', runs=runs, omitted=omitted)
-            outputs[entry["key"]] = _get_port_value_from_frame(result, entry["kind"])
-        return outputs, result
+        outputs, carriers = {}, {}
+
+        def request(key):
+            context.checkpoint()
+            target = next(item for item in targets if item["key"] == key)
+            value, carrier, issues = execution.read(target)
+            context.checkpoint()
+            row["edge_payloads"] = list(execution.edges.values())
+            state = "error" if issues else classify_result_payload_state(value, kind=target["kind"]).value
+            row["outputs"].append({**target, "state": state, **({"issues": issues} if issues else {})})
+            if issues:
+                issue = CVIssue.from_any(issues[0])
+                row["status"] = issue.normalized_status().value
+                raise CompositionFailure(issue.message, runs=runs, omitted=omitted, status=issue.normalized_status())
+            outputs[key], carriers[key] = value, carrier
+
+        if node_type == "graph_subgraph" and defer_outputs:
+            return CompositionResult(outputs, carriers, runs, omitted, request=request)
+        for target in targets:
+            request(target["key"])
+        return CompositionResult(outputs, carriers, runs, omitted)
 
     if node_type == "graph_subgraph":
-        outputs, result = invoke(inputs, input_frames, definition["title"], 0)
-        return CompositionResult(outputs, {key: result for key in outputs}, runs, omitted)
+        return invoke(inputs, input_frames, definition["title"], 0)
 
     image, image_frame = inputs.get("image"), input_frames.get("image")
     if not isinstance(image, np.ndarray) or image.ndim not in (2, 3) or not image.size or image_frame is None:
@@ -180,10 +203,12 @@ def execute_composition(node_type, params, inputs, input_frames, *, panel=None, 
         for index in range(values["max_iterations"]):
             context.checkpoint()
             arguments = {"image": current.working_image, "item": CVValuePayload({"index": index, "previous": previous_values})}
-            outputs, current = invoke(arguments, {key: current for key in arguments}, translate(
+            result = invoke(arguments, {key: current for key in arguments}, translate(
                 "CVMessages",
                 "Итерация {value}",
             ).format(value=index + 1), index)
+            outputs, frames = result.outputs, result.frames
+            current = frames["image"]
             payload = outputs.get("values")
             previous_values = payload.value if isinstance(payload, CVValuePayload) else None
             if values["stop_condition"] is not None:
@@ -191,7 +216,7 @@ def execute_composition(node_type, params, inputs, input_frames, *, panel=None, 
                 if decision:
                     stop_reason = "condition"
                     break
-        return CompositionResult(outputs, {key: current for key in outputs}, runs, omitted, stop_reason)
+        return CompositionResult(outputs, frames, runs, omitted, stop_reason)
 
     mismatch = _frame_coherence_mismatch(input_frames)
     if mismatch:
@@ -203,14 +228,11 @@ def execute_composition(node_type, params, inputs, input_frames, *, panel=None, 
     if len(records) > values["max_items"]:
         raise ValueError("Object count exceeds the ROI limit; filter objects explicitly before this step.")
     state = ensure_spatial_state(image_frame.data, base_image=image_frame.base_image, current_image=image)
+    from .roi_operations import check_detection_space
+
     object_ids, occurrences = [], {}
     for record in records:
-        if record.get("coordinate_space", "input_image_px") != "input_image_px":
-            raise ValueError("ROI records must use the connected image's input_image_px coordinate space.")
-        if "source_identity" in record and dict(normalize_source_identity({"source_identity": record["source_identity"]})) != identity:
-            raise ValueError("ROI record and connected image have incompatible source identity.")
-        if "spatial" in record and record["spatial"] != state.to_data():
-            raise ValueError("ROI record and connected image have incompatible spatial coordinates.")
+        check_detection_space(record, identity, state)
         fingerprint = hashlib.sha256(json.dumps(record, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:20]
         occurrence = occurrences.get(fingerprint, 0)
         occurrences[fingerprint] = occurrence + 1
@@ -235,9 +257,10 @@ def execute_composition(node_type, params, inputs, input_frames, *, panel=None, 
             crop_frame = image_frame.apply_result(CVResult(image=crop, spatial_update=update, replace_derived_payloads=True))
             roi["crop_spatial"] = crop_frame.data["spatial"]
             arguments = {"image": crop, "item": CVValuePayload({"object": record, "object_id": object_id, "index": index, "roi": roi})}
-            outputs, result = invoke(arguments, {key: crop_frame for key in arguments}, f"{index + 1}: {object_id}", index)
+            result = invoke(arguments, {key: crop_frame for key in arguments}, f"{index + 1}: {object_id}", index)
+            outputs, frames = result.outputs, result.frames
             item["outputs"] = {key: value.value if isinstance(value, CVValuePayload) else value for key, value in outputs.items()}
-            item["output_spatial"] = result.data["spatial"]
+            item["output_spatial"] = {key: frame.data["spatial"] for key, frame in frames.items()}
         except (ValueError, TypeError) as exc:
             if values["on_error"] == "stop":
                 raise CompositionFailure(f"ROI {object_id}: {exc}", runs=runs, omitted=omitted,

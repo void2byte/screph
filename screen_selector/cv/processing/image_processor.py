@@ -143,7 +143,14 @@ def format_metrics_label(panel, mode: str) -> str:
                     total_ms += float((s or {}).get("ms", 0.0) or 0.0)
             except Exception:
                 total_ms = 0.0
-            if warn:
+            if metrics.get("runtime") == "advanced_method_flow" and "method_flow_nodes" in metrics:
+                label = QCoreApplication.translate(
+                    "ImageProcessor", "Узлов в трассе {nodes} · Методов {methods} ({ms} мс) · Контуров {contours}"
+                ).format(nodes=metrics["method_flow_nodes"], methods=metrics["method_flow_methods"],
+                         ms=int(total_ms), contours=cnt)
+                if warn:
+                    label += f" · {warn}"
+            elif warn:
                 label = QCoreApplication.translate('ImageProcessor', "Pipeline: {warning}; Contours: {contours}").format(
                     warning=str(warn),
                     contours=cnt,

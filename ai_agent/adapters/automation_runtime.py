@@ -1906,49 +1906,50 @@ def _render_automation_script_draft(
     lines = [
         '"""Draft program using the Screph automation libraries.',
         "",
-        "Screph prepares visual data and the user task; the coding agent completes",
+        "Screph prepares visual data and the user task. The coding agent completes",
         "this program. Recognition and input run only when the program executes.",
-        "Choose the input backend in code or user settings, never from CV results.",
+        "The user selects the input backend in settings.",
         '"""',
         "",
         "from pathlib import Path",
         "",
-        "from automation_runtime import load_project",
+        "from automation_runtime import load_project, open_project_window_binding",
         "",
-        f"PROJECT_JSON = Path(r{project_path!r})",
+        f"PROJECT_JSON = Path({project_path!r})",
     ]
     if isinstance(replay, Mapping):
         lines.append(
-            f"RECORDED_REPLAY_PATH = Path(r{str(replay.get('recording_path') or '')!r})"
+            f"RECORDED_REPLAY_PATH = Path({str(replay['recording_path'])!r})"
         )
-    else:
-        lines.append("RECORDED_REPLAY_PATH = None")
     lines.extend(
         [
             "",
             "",
             "def main() -> None:",
-            "    bot, elements = load_project(str(PROJECT_JSON))",
-            '    print(f"Loaded automation project: {PROJECT_JSON.name}")',
-            '    print(f"Resolved elements: {len(elements)}")',
+            "    with open_project_window_binding(PROJECT_JSON) as window_binding:",
+            "        bot, elements = load_project(PROJECT_JSON, window_binding=window_binding)",
+            "        with bot:",
+            '            print(f"Loaded automation project: {PROJECT_JSON.name}")',
+            '            print(f"Resolved elements: {len(elements)}")',
         ]
     )
     if coordinate_space:
-        lines.append(f"    # coordinate_space={coordinate_space}")
+        lines.append(f"            # coordinate_space={coordinate_space!r}")
     if element_ids:
-        lines.append(f"    # suggested_element_ids={', '.join(element_ids)}")
+        lines.append(f"            # suggested_element_ids={element_ids!r}")
     if isinstance(replay, Mapping):
         lines.extend(
             [
-                "    if RECORDED_REPLAY_PATH is not None:",
-                '        print(f"Recorded replay source: {RECORDED_REPLAY_PATH}")',
-                "        # TODO: wire the recorded replay source into the chosen execution flow.",
+                '            print(f"Recorded replay source: {RECORDED_REPLAY_PATH}")',
+                "            # TODO: wire the recorded replay source into the chosen execution flow.",
             ]
         )
     lines.extend(
         [
-            "    # TODO: add deterministic wait/find/click steps here.",
-            "    # TODO: keep hardware input execution behind the existing confirmation/policy boundary.",
+            "            # After confirmation and input policy checks, find the target on a fresh frame.",
+            "            # match = bot.find_image(template_name)",
+            "            # if match is not None:",
+            "            #     bot.click_bbox(match)",
             "",
             "",
             'if __name__ == "__main__":',

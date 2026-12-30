@@ -3,6 +3,7 @@ import json
 import time
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -366,7 +367,10 @@ def test_codex_vscode_prompt_request_uses_bridge_watcher_and_terminal_log_endpoi
 
     interaction.open = fake_open
     _write_live_codex_bridge_window_state(tmp_path)
-    interaction._codex_bridge_log_endpoint = lambda: log_endpoint
+    monkeypatch.setattr(
+        "ide_interaction.codex_vscode.bridge_log_server.start_codex_bridge_log_server",
+        lambda: log_endpoint,
+    )
     interaction._start_codex_bridge_monitor = lambda request_path: monitor_calls.append(
         Path(request_path)
     )
@@ -1251,9 +1255,20 @@ def test_codex_vscode_interaction_does_not_relaunch_during_startup_grace(
     assert launch_calls == [workspace]
 
 
+@pytest.fixture
+def bridge_clock(monkeypatch):
+    clock = SimpleNamespace(now=100.0)
+    monkeypatch.setattr(
+        "ide_interaction.codex_vscode.codex_vscode_launcher.time",
+        SimpleNamespace(time=lambda: clock.now, monotonic=lambda: clock.now),
+    )
+    return clock
+
+
 def test_codex_vscode_existing_window_request_waits_remaining_startup_delay(
     monkeypatch,
     tmp_path,
+    bridge_clock,
 ):
     workspace = tmp_path / "workspace"
     settings_manager = _FakeSettingsManager(
@@ -1286,16 +1301,11 @@ def test_codex_vscode_existing_window_request_waits_remaining_startup_delay(
         "ide_interaction.codex_vscode.codex_vscode_launcher.CodexVSCodeLauncher.launch",
         fake_launch,
     )
-    time_values = iter([100.0, 110.0, 110.0, 110.0])
-    monkeypatch.setattr(
-        "ide_interaction.codex_vscode.codex_vscode_launcher.time.time",
-        lambda: next(time_values, 110.0),
-    )
-
     interaction = CodexVSCodeInteraction(settings_manager=settings_manager)
     interaction._start_codex_bridge_monitor = lambda request_path: None
 
     assert interaction.open(workspace)
+    bridge_clock.now = 110.0
     request_path = interaction.send_prompt_message(
         "selection payload",
         workspace=workspace,
@@ -1394,6 +1404,7 @@ def test_codex_vscode_startup_grace_survives_short_lived_cli_process(tmp_path):
 def test_codex_vscode_existing_window_request_skips_delay_after_startup_timer(
     monkeypatch,
     tmp_path,
+    bridge_clock,
 ):
     workspace = tmp_path / "workspace"
     settings_manager = _FakeSettingsManager(
@@ -1426,16 +1437,11 @@ def test_codex_vscode_existing_window_request_skips_delay_after_startup_timer(
         "ide_interaction.codex_vscode.codex_vscode_launcher.CodexVSCodeLauncher.launch",
         fake_launch,
     )
-    time_values = iter([100.0, 130.0, 130.0, 130.0])
-    monkeypatch.setattr(
-        "ide_interaction.codex_vscode.codex_vscode_launcher.time.time",
-        lambda: next(time_values, 130.0),
-    )
-
     interaction = CodexVSCodeInteraction(settings_manager=settings_manager)
     interaction._start_codex_bridge_monitor = lambda request_path: None
 
     assert interaction.open(workspace)
+    bridge_clock.now = 130.0
     request_path = interaction.send_prompt_message(
         "selection payload",
         workspace=workspace,

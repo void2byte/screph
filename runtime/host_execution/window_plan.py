@@ -13,7 +13,7 @@ from .drag import DRAG, areas, check_area, project_area
 from .protocol import DESKTOP_RESOURCE, Refused, digest, hex_string, require, window_instance
 from .window_actions import (
     CLICK, CLICKS, CTRL_CLICK, DOUBLE_CLICK, ESCAPE, FOCUS, HOTKEY, KEY, KEYBOARD, MOVE, POINTER,
-    RIGHT_CLICK, SCROLL, TEXT, check_duration_ms, check_key, check_text, check_ticks,
+    RIGHT_CLICK, SCROLL, TEXT, WindowAction, check_duration_ms, check_key, check_text, check_ticks,
 )
 
 MANUAL_ACTIONS = {action.removeprefix("gui."): action for action in (*POINTER, DRAG, ESCAPE)}
@@ -68,19 +68,26 @@ class WindowOperation:
                      else self.action in (KEY, HOTKEY, TEXT)))
 
     def placement(self, arguments, binding):
+        return self.resolve(arguments, binding)[1]
+
+    def resolve(self, arguments, binding):
         require(isinstance(arguments, dict) and arguments.get("element") == self.element, "window.element")
         fields = {k: v for k, v in arguments.items() if k != "element"}
+        if self.action == MOVE:
+            require(set(fields) <= {"area", "avoid"}, "window.invalid_click")
+            request = WindowAction.parse(MOVE, fields, binding)
+            return request, request.points(binding)
         if self.action == DRAG:
-            return areas(DRAG, fields, binding)
+            return self, areas(DRAG, fields, binding)
         if self.action == SCROLL:
             require(set(fields) == {"area", "ticks"}, "window.invalid_scroll")
             check_ticks(fields["ticks"])
-            return (project_area(fields["area"], binding),)
+            return self, (project_area(fields["area"], binding),)
         if self.action in POINTER:
             require(set(fields) == {"area"}, "window.invalid_click")
-            return (project_area(fields["area"], binding),)
+            return self, (project_area(fields["area"], binding),)
         require(not fields, "window.invalid_focus_arguments" if self.action == FOCUS else "window.invalid_key")
-        return ()
+        return self, ()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

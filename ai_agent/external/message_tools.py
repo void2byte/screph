@@ -45,6 +45,8 @@ def message_catalog() -> tuple[McpToolSpec, ...]:
             "done. changes are linked to this message. With other_work_after_delivery or result_unknown inspect "
             "the project before retrying. Pass any *_ref to screph_app_resolve as read_ref for the rest."), _schema((), {
                 "conversation_id": conversation,
+                "notify": {"type": "boolean", "description": "For a bound client channel: queued text and attachment labels "
+                       "in its own conversations. No claim, delivery, waiting or cursor confirmation."},
                 "cursor": {"type": "string", "minLength": 1, "maxLength": 128,
                            "description": "From your last answer of this tool: confirms that you have read it."},
                 "timeout_seconds": {"type": "number", "minimum": 0, "maximum": MAX_WAIT_SECONDS,
@@ -119,6 +121,11 @@ class MessageTools:
             raise refusal(refused) from refused
 
     def _inbox(self, received: McpCall, **asked: Any) -> dict[str, Any] | McpToolResult:
+        if asked.pop("notify", False):
+            if set(asked) - {"conversation_id"}:
+                raise ControlRefusal("agent.invalid_tool_arguments")
+            session = received.client.session
+            return {"notifications": self._service.notifications(session, **asked) if session else []}
         answer = self._service.inbox(received.client, cancelled=received.cancelled, **asked)
         if advice := _advice(answer):
             answer["next"] = advice

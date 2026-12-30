@@ -18,6 +18,7 @@ from screen_selector.cv.panel.constants import MODE_KEY_ROLE
 from screen_selector.cv.panel.roles import CVPanelRole
 from screen_selector.cv.panel.execution_context import CVExecutionContextToken
 from screen_selector.cv.results import cv_saver
+from screen_selector.selector.application.change_author import PERSON
 from screen_selector.selector.domain.models import ScreenElement
 from screen_selector.shared.selection_context import SelectionContextToken
 from test_cv_background_persistence import completed_roi
@@ -125,7 +126,7 @@ def submit_apply(panel, request, snapshot):
     results = []
     panel.context_ports.jobs.completed.connect(lambda *args: results.append(args))
     assert panel.context_ports.jobs.submit(
-        request, lambda result: apply_handler._complete_apply_job(panel, result, request))
+        request, lambda result: apply_handler._complete_apply_job(panel, result, request, PERSON))
     return request, results
 
 

@@ -2,7 +2,7 @@
 
 from PySide6.QtCore import QCoreApplication, Qt
 
-from ai_agent.chat.task_grant import TASK_MODES
+from ai_agent.chat.task_grant import DEFAULT_TASK_MODE, TASK_MODES
 from runtime.agent_hosts.codex.permission_policy import capture_permission_policy
 from ui_common.agent_chat.controls import ChatChoiceCombo
 from ui_common.icons import themed_icon
@@ -15,7 +15,7 @@ class TaskModeCombo(ChatChoiceCombo):
         self._settings = settings
         for mode, icon in zip(TASK_MODES, ("hand", "ai_agent"), strict=True):
             self.addItem(themed_icon(icon), "", mode)
-        self.setCurrentIndex(self.findData("delegated"))
+        self.setCurrentIndex(self.findData(DEFAULT_TASK_MODE))
         self.retranslate_ui()
 
     def display_text(self):

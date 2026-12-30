@@ -1477,9 +1477,32 @@ class TemporalRunWriter:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class TemporalTrackBox:
+    track_id: str
+    source_frame_ref: SourceFrameRef
+    bbox: tuple[float, float, float, float]
+
+
+@dataclass(slots=True)
+class _RunLookup:
+    directory: Path
+    revision: tuple | None
+    project_ref: str
+    project_generation: int | None
+    sequences: dict[SourceFrameRef, list[int]]
+    tracks: tuple[tuple, tuple[TemporalTrackBox, ...]] | None = None
+
+
+def _file_revision(path: Path) -> tuple[int, int, int]:
+    stat = path.stat()
+    return stat.st_ino, stat.st_size, stat.st_mtime_ns
+
+
 class TemporalRunQueryService:
     def __init__(self, root: str | Path) -> None:
         self.root = Path(root)
+        self._lookup: _RunLookup | None = None
 
     def _run_dir(self, run_id: str) -> Path:
         run_dir = _resolve_run_dir(self.root, run_id)
@@ -1509,6 +1532,46 @@ class TemporalRunQueryService:
     def get_run_input_snapshot(self, run_id: str) -> Mapping[str, Any]:
         self.get_run(run_id)
         return _read_json(self._run_dir(run_id) / "input_snapshot.json")
+
+    def _run_lookup(self, run_id: str) -> _RunLookup:
+        """Keep only one completed input index, never the source JSON or observations."""
+        directory = self._run_dir(run_id)
+        snapshot_path = directory / "input_snapshot.json"
+        commit_path = directory / "commit.json"
+        revision = None
+        if commit_path.is_file():
+            revision = (
+                run_id, directory, _file_revision(directory / "run_record.json"),
+                _file_revision(commit_path), _file_revision(snapshot_path),
+            )
+            cached = self._lookup
+            if cached is not None and cached.revision == revision:
+                return cached
+            if self.get_run(run_id).status != StoredRunStatus.COMPLETED:
+                revision = None
+        snapshot = _read_json(snapshot_path)
+        sequences: dict[SourceFrameRef, list[int]] = {}
+        for entry in snapshot.get("entries") or ():
+            if not isinstance(entry, Mapping):
+                continue
+            raw_ref = entry.get("source_frame_ref")
+            if isinstance(raw_ref, Mapping):
+                sequence = int(entry.get("sequence_number", -1))
+                if sequence >= 0:
+                    sequences.setdefault(SourceFrameRef.from_dict(raw_ref), []).append(sequence)
+        lookup = _RunLookup(
+            directory, revision, str(snapshot.get("project_ref") or ""),
+            snapshot.get("project_generation"), sequences,
+        )
+        self._lookup = lookup if revision is not None else None
+        return lookup
+
+    def get_run_input_binding(self, run_id: str) -> Mapping[str, Any]:
+        lookup = self._run_lookup(run_id)
+        return {
+            "project_ref": lookup.project_ref,
+            "project_generation": lookup.project_generation,
+        }
 
     def validate_terminal_commit(
         self,
@@ -2354,7 +2417,10 @@ class TemporalRunQueryService:
                 f"Frame location commit chunk count mismatch for run {run_id!r}."
             )
 
-        index_path = run_dir / "indexes" / "frame_index.json"
+        index_dir = run_dir / "indexes"
+        if not _within_directory(index_dir, run_dir):
+            raise TemporalRunStoreError(f"Invalid frame index directory for run {run_id!r}.")
+        index_path = index_dir / "frame_index.json"
         if not index_path.is_file():
             raise TemporalRunIndexUnavailableError(
                 f"Frame location index is unavailable for run {run_id!r}."
@@ -2385,6 +2451,10 @@ class TemporalRunQueryService:
         ] = []
         seen_chunks: set[int] = set()
         seen_files: set[str] = set()
+        # The writer publishes regular files directly in indexes/. Validate the
+        # directory once and check every descriptor against a fresh listing.
+        with os.scandir(index_dir) as files:
+            available = {entry.name for entry in files if entry.is_file(follow_symlinks=False)}
         for descriptor in chunks:
             if not isinstance(descriptor, Mapping):
                 raise TemporalRunStoreError(
@@ -2435,11 +2505,7 @@ class TemporalRunQueryService:
                 )
             seen_chunks.add(chunk_sequence)
             seen_files.add(relative_index_path)
-            location_path = run_dir / relative_path
-            if (
-                not _within_directory(location_path, run_dir)
-                or not location_path.is_file()
-            ):
+            if relative_path.parent != Path("indexes") or relative_path.name not in available:
                 raise TemporalRunIndexUnavailableError(
                     f"Frame location chunk is unavailable for run "
                     f"{run_id!r}: {relative_index_path}"
@@ -2667,6 +2733,52 @@ class TemporalRunQueryService:
 
     def query_run_observations(self, run_id: str) -> tuple[TemporalObservation, ...]:
         return tuple(self._iter_observations(run_id))
+
+    def query_track_boxes(self, run_id: str) -> tuple[TemporalTrackBox, ...]:
+        """Read compact trajectory geometry, including observations without an ID."""
+        lookup = self._run_lookup(run_id)
+        catalog_revision = None
+        if lookup.revision is not None:
+            index_dir = lookup.directory / "indexes"
+            try:
+                catalog_revision = (
+                    _file_revision(index_dir / "result_catalog.json"),
+                    _file_revision(index_dir / "result_catalog.jsonl"),
+                )
+            except FileNotFoundError as exc:
+                raise TemporalRunIndexUnavailableError(
+                    f"Result catalog is unavailable for run {run_id!r}."
+                ) from exc
+            tracks = lookup.tracks
+            if tracks is not None and tracks[0] == catalog_revision:
+                return tracks[1]
+            self.validate_terminal_commit(run_id, required_indexes=("result_catalog",))
+            # Unlike the per-ID inventory, output channels include anonymous tracks.
+            cursor = ""
+            while True:
+                page = self.query_output_channel_page(run_id, cursor=cursor)
+                if any(item.output_kind == "track_observation" for item in page.items):
+                    break
+                if not page.next_cursor:
+                    lookup.tracks = catalog_revision, ()
+                    return ()
+                cursor = page.next_cursor
+        boxes = []
+        for observation in self._iter_observations(run_id):
+            if observation.output_kind != "track_observation":
+                continue
+            bbox = observation.payload.get("bbox")
+            if not isinstance(bbox, (list, tuple)) or len(bbox) != 4:
+                continue
+            boxes.append(TemporalTrackBox(
+                str(observation.payload.get("track_id") or "track"),
+                observation.source_frame_ref,
+                tuple(float(value) for value in bbox),
+            ))
+        result = tuple(boxes)
+        if catalog_revision is not None:
+            lookup.tracks = catalog_revision, result
+        return result
 
     def query_track_mask_preview(
         self,
@@ -3026,20 +3138,13 @@ class TemporalRunQueryService:
         run_id: str,
         source_frame_ref: SourceFrameRef,
     ) -> tuple[int, ...]:
-        snapshot = _read_json(self._run_dir(run_id) / "input_snapshot.json")
-        sequences: list[int] = []
-        for entry in snapshot.get("entries") or ():
-            if not isinstance(entry, Mapping):
-                continue
-            raw_ref = entry.get("source_frame_ref")
-            if isinstance(raw_ref, Mapping) and SourceFrameRef.from_dict(raw_ref) == source_frame_ref:
-                sequences.append(int(entry.get("sequence_number", -1)))
-        return tuple(item for item in sequences if item >= 0)
+        return tuple(self._run_lookup(run_id).sequences.get(source_frame_ref, ()))
 
     def _iter_observations(self, run_id: str):
         record = self.get_run(run_id)
+        run_dir = self._run_dir(run_id)
         for sequence in range(record.next_chunk_sequence):
-            path = self._run_dir(run_id) / "chunks" / f"observations_{sequence:06d}.jsonl"
+            path = run_dir / "chunks" / f"observations_{sequence:06d}.jsonl"
             if not path.is_file():
                 raise TemporalRunStoreError(f"Committed observation chunk is missing: {path}")
             for line in path.read_text(encoding="utf-8").splitlines():
@@ -3206,6 +3311,7 @@ __all__ = [
     "TemporalRunIndexUnavailableError",
     "TemporalRunStoreError",
     "TemporalRunStoreService",
+    "TemporalTrackBox",
     "TemporalTrackInventoryRecord",
     "TemporalTrackMaskPreview",
     "TemporalTrackStateSpan",

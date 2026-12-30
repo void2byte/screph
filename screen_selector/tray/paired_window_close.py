@@ -23,11 +23,6 @@ logger = logging.getLogger(__name__)
 
 SETTING_KEY = "main.paired_window_close"
 ASK, BOTH, SINGLE, CANCEL = "ask", "both", "single", "cancel"
-_CONTEXT = "PairedWindowClose"
-
-
-def _tr(text: str) -> str:
-    return QCoreApplication.translate(_CONTEXT, text)
 
 
 def window_open(window) -> bool:
@@ -104,23 +99,23 @@ class PairedWindowClose(QObject):
         box = QMessageBox(window)
         box.setObjectName("pairedWindowCloseDialog")
         box.setIcon(QMessageBox.Icon.Question)
-        box.setWindowTitle(_tr("Закрыть оба окна?"))
+        box.setWindowTitle(QCoreApplication.translate("PairedWindowClose", "Закрыть оба окна?"))
         box.setText(
-            _tr("Закрыть также окно «Настройки и инструменты» этого экземпляра Screph?")
+            QCoreApplication.translate("PairedWindowClose", "Закрыть также окно «Настройки и инструменты» этого экземпляра Screph?")
             if closing_selector
-            else _tr("Закрыть также рабочее окно этого экземпляра Screph?")
+            else QCoreApplication.translate("PairedWindowClose", "Закрыть также рабочее окно этого экземпляра Screph?")
         )
         box.setInformativeText(process_details())
-        both = box.addButton(_tr("Закрыть оба окна"), QMessageBox.ButtonRole.AcceptRole)
-        single = box.addButton(_tr("Только это окно"), QMessageBox.ButtonRole.DestructiveRole)
-        cancel = box.addButton(_tr("Отмена"), QMessageBox.ButtonRole.RejectRole)
+        both = box.addButton(QCoreApplication.translate("PairedWindowClose", "Закрыть оба окна"), QMessageBox.ButtonRole.AcceptRole)
+        single = box.addButton(QCoreApplication.translate("PairedWindowClose", "Только это окно"), QMessageBox.ButtonRole.DestructiveRole)
+        cancel = box.addButton(QCoreApplication.translate("PairedWindowClose", "Отмена"), QMessageBox.ButtonRole.RejectRole)
         both.setObjectName("pairedWindowCloseBoth")
         single.setObjectName("pairedWindowCloseSingle")
         cancel.setObjectName("pairedWindowCloseCancel")
         box.setDefaultButton(both)
         box.setEscapeButton(cancel)
         remember = QCheckBox(
-            _tr("Запомнить выбор (изменить: Настройки трея → При закрытии одного из окон)"),
+            QCoreApplication.translate("PairedWindowClose", "Запомнить выбор (изменить: Настройки трея → При закрытии одного из окон)"),
             box,
         )
         remember.setObjectName("pairedWindowCloseRemember")

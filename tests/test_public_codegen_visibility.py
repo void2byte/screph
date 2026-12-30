@@ -2,7 +2,7 @@ from PySide6.QtWidgets import QApplication
 
 from optional_features.codegen import clear_codegen_optional_feature_cache
 from settings_modules.settings_manager import SettingsManager
-from translation_manager import cleanup_translation_manager, get_translation_manager
+from i18n.translation_manager import cleanup_translation_manager, get_translation_manager
 
 
 _APP = QApplication.instance() or QApplication([])
@@ -12,7 +12,7 @@ def _process_events():
     _APP.processEvents()
 
 
-def test_llm_settings_tab_hides_codegen_group_when_disabled(monkeypatch, tmp_path):
+def test_llm_settings_tab_omits_codegen_model_when_disabled(monkeypatch, tmp_path):
     from gui.llm_settings_tab import LLMSettingsTab
 
     monkeypatch.setenv("SCREPH_CODEGEN_ENABLED", "false")
@@ -23,7 +23,9 @@ def test_llm_settings_tab_hides_codegen_group_when_disabled(monkeypatch, tmp_pat
     tab = LLMSettingsTab(settings_manager)
     try:
         assert tab._codegen_enabled is False
-        assert tab.codegen_group.isHidden()
+        assert tab.codegen_task_model_combo is None
+        assert "codegen" not in tab._task_model_combos
+        assert "codegen" not in tab._task_model_labels
     finally:
         tab.deleteLater()
         _process_events()
@@ -52,6 +54,7 @@ def test_logging_settings_tab_hides_codegen_controls_when_disabled(
     finally:
         tab.deleteLater()
         _process_events()
+        cleanup_translation_manager()
         clear_codegen_optional_feature_cache()
 
 

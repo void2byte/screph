@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QWidget
 
 def test_plugin_contributes_controls_and_opaque_package_requests(qtbot, monkeypatch):
     from cnc_runtime.plugin import plugin
-    monkeypatch.setattr("translation_manager.get_translation_manager", lambda: SimpleNamespace(get_current_language=lambda: "ru_RU"))
+    monkeypatch.setattr("i18n.translation_manager.get_translation_manager", lambda: SimpleNamespace(get_current_language=lambda: "ru_RU"))
     parent = QWidget(); qtbot.addWidget(parent)
     widgets = []; actions = []; requests = []
     port = SimpleNamespace(open=lambda **kwargs: requests.append(kwargs), configuration_blocker=lambda: None)

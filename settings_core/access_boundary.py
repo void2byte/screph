@@ -18,6 +18,7 @@ from .issues import (
     get_settings_issue_reporter,
     report_settings_issue,
 )
+from .schema import SettingsValidationError
 from screph_process.messages import QT_TRANSLATE_NOOP, translate
 
 DEFAULT_SETTINGS_MANAGER_PATH = "<SettingsManager:settings_modules/settings.json>"
@@ -63,6 +64,7 @@ class SettingsAccessBoundary:
         "SettingsMessages",
         "Проверьте настройки или выполните явный сброс.",
     )
+    user_action_context: str = "SettingsMessages"
     _reported: OrderedDict = field(default_factory=OrderedDict, init=False, repr=False, compare=False)
     _report_lock: Any = field(default_factory=RLock, init=False, repr=False, compare=False)
 
@@ -90,6 +92,9 @@ class SettingsAccessBoundary:
     def _clear_failure(
         self, settings_manager, *, key: str, context: str, reason: str, path: str | None = None,
     ) -> None:
+        with self._report_lock:
+            if not self._reported:
+                return
         issue_id = self._issue_id(key, reason, context, self._issue_path(settings_manager, path), settings_manager)
         with self._report_lock:
             self._reported.pop(issue_id, None)
@@ -138,7 +143,7 @@ class SettingsAccessBoundary:
                 details=details,
                 fallback_value=fallback_value,
                 severity=severity,
-                user_action=translate("SettingsMessages", self.user_action),
+                user_action=translate(self.user_action_context, self.user_action),
             )
         )
 
@@ -178,7 +183,7 @@ class SettingsAccessBoundary:
         missing_backend_key: str | None = None,
         missing_backend_message: str | None = None,
         missing_backend_fallback: Any = None,
-        retry_without_expected_type_on_type_error: bool = False,
+        raise_on_error: bool = False,
         dedupe_failures: bool = True,
     ) -> Any:
         if settings_manager is None:
@@ -213,34 +218,21 @@ class SettingsAccessBoundary:
                 default=default,
                 expected_type=expected_type,
             )
-            self._clear_failure(settings_manager, key=key, context=context, reason="default_fallback")
-            return value
-        except TypeError as exc:
-            if expected_type is not None and retry_without_expected_type_on_type_error:
-                try:
-                    value = settings_manager.get_setting(key, deepcopy(default))
-                    self._clear_failure(settings_manager, key=key, context=context, reason="default_fallback")
-                    return value
-                except Exception as retry_exc:
-                    return self._fallback_after_read_error(
-                        settings_manager=settings_manager,
-                        key=key,
-                        default=default,
-                        context=context,
-                        exc=retry_exc,
-                        failure_message=failure_message,
-                        dedupe=dedupe_failures,
-                    )
-            return self._fallback_after_read_error(
-                settings_manager=settings_manager,
-                key=key,
-                default=default,
-                context=context,
-                exc=exc,
-                failure_message=failure_message,
-                dedupe=dedupe_failures,
-            )
         except Exception as exc:
+            # A rejected provider value or an unavailable prerequisite cannot
+            # authorize an operation using defaults.
+            if raise_on_error or isinstance(exc, SettingsValidationError):
+                self.report_once(
+                    settings_manager=settings_manager,
+                    key=key,
+                    message=translate("ApplicationMessages", "Не удалось прочитать настройку."),
+                    reason="read_failed",
+                    # The provider's exception may include the rejected value.
+                    details=f"Context: {context}\n{type(exc).__name__}",
+                    context=context,
+                    dedupe=dedupe_failures,
+                )
+                raise
             return self._fallback_after_read_error(
                 settings_manager=settings_manager,
                 key=key,
@@ -250,6 +242,9 @@ class SettingsAccessBoundary:
                 failure_message=failure_message,
                 dedupe=dedupe_failures,
             )
+        self._clear_failure(settings_manager, key=key, context=context, reason="default_fallback")
+        self._clear_failure(settings_manager, key=key, context=context, reason="read_failed")
+        return value
 
     def save_value(
         self,

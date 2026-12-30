@@ -54,6 +54,7 @@ def _ref(identity, kind="element"):
 ACTIONS = {
     "canvas.move_objects": lambda name: {"targets": [_ref(name("2")), _ref("feat_1", "feature")], "dx": 5, "dy": 7},
     "canvas.set_object_bbox": lambda name: {"target": _ref(name("2")), "bbox": {"x": 9, "y": 8, "w": 7, "h": 6}},
+    "canvas.set_element_shape": lambda name: {"targets": [_ref(name("2"))], "shape": "ellipse"},
     "canvas.align_objects": lambda name: {
         "targets": [_ref(name("1")), _ref(name("3"))], "anchor": _ref(name("1")), "edge": "left"},
     "canvas.distribute_objects": lambda name: {
@@ -68,7 +69,7 @@ ACTIONS = {
 
 def _state(canvas):
     return {
-        "elements": {identity: (item.geometry_v1.bounds, item.description_human, item.parent_id)
+        "elements": {identity: (item.geometry_v1.kind, item.geometry_v1.bounds, item.description_human, item.parent_id)
                      for identity, item in canvas.elements_cache.items()},
         "features": {identity: (item.geometry.geometry_v1.bounds, item.owner_element_id)
                      for identity, item in canvas.features_cache.items()},

@@ -103,9 +103,9 @@ def _format_payload_changes(
         if len(changed) > 6:
             lines.append(f"  ... and {len(changed) - 6} more")
     if unchanged_count:
-        lines.append(f"- unchanged: {unchanged_count}")
+        lines.append(f"- matching descriptions: {unchanged_count} (payload content not compared)")
     if len(lines) == 1:
-        lines.append("- no changes")
+        lines.append("- no changes in descriptions")
     return lines
 
 

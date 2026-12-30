@@ -103,7 +103,7 @@ def test_native_macro_identity_is_removed_with_redo_branch_and_limit(qapp):
 class _VisibilityCommand(ProjectCommand):
     def __init__(self, state, key):
         super().__init__(CommandMetadata(label=f"Hide {key}", project_generation=1,
-            affected_subjects=(SubjectRef(key, "917"),), origin="user"))
+            affected_subjects=(SubjectRef(key, "917"),)))
         self.state, self.key = state, key
 
     def _prepare_transition(self, direction):

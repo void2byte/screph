@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from secrets_config import SecretBackendError
+from utils.secrets_config import SecretBackendError
 
 from voice_control.ui.settings_tabs import google_settings_tab as google_tab_module
 from voice_control.ui.settings_tabs import google_credential_check as credential_module

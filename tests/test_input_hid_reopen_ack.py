@@ -85,6 +85,85 @@ def open_transport(monkeypatch, device):
     return owner
 
 
+def _extended_ack(packet, *, limit=9, status=0, micros=84):
+    payload = bytearray(packet[1:])
+    if not payload[0]:
+        return packet
+    payload[3] = status
+    payload[5] |= hid.CAP_MOVE_LIMIT | hid.CAP_EXECUTION_US
+    payload[7] = limit
+    payload[8:12] = micros.to_bytes(4, 'little')
+    payload[-1] = hid._crc8(payload[:-1])
+    return packet[:1] + payload
+
+
+@pytest.mark.parametrize("advertised,expected", [(None, 5), (5, 5), (9, 9), (127, 9)])
+def test_hello_negotiates_one_report_per_free_move_only(clock, monkeypatch, advertised, expected):
+    from types import SimpleNamespace
+    from screph_input.input_devices.hid_protocol import ArduinoHidInputEmulator
+    device = CachedFeatureDevice(clock, delay_reads=0)
+    if advertised is not None:
+        device.transform = lambda packet: _extended_ack(packet, limit=advertised)
+    emulator = ArduinoHidInputEmulator()
+    link = emulator.transport = open_transport(monkeypatch, device)
+    emulator._windows_mouse_tuning = SimpleNamespace(safe_for_direct_relative_arduino=True, pointer_speed=10)
+    assert link.move_limit == emulator.free_move_max_step == expected
+    with monkeypatch.context() as win:
+        from screph_input.input_devices import hid_protocol
+        win.setattr(hid_protocol, 'sys', SimpleNamespace(platform='win32'))
+        emulator._windows_mouse_tuning.safe_for_direct_relative_arduino = False
+        assert emulator.free_move_max_step == 5
+        emulator._windows_mouse_tuning.safe_for_direct_relative_arduino = True
+    emulator._pressed_mouse_buttons.add(1)
+    assert emulator.free_move_max_step == 5
+    emulator._pressed_mouse_buttons.clear()
+    link.send_command(hid.COMMAND_MOVE, x=expected)
+    assert link.move_totals['firmware_samples'] == int(advertised is not None)
+    assert link.move_totals['firmware_us'] == (84 if advertised is not None else 0)
+    assert link.move_totals['ack_first'] == 1
+    assert link.control_totals['exchanges'] == 1
+    link.close(send_release=False)
+    assert link.move_limit == emulator.free_move_max_step == 5
+
+
+@pytest.mark.parametrize("limit", [0, 4, 128, 255])
+def test_hello_rejects_an_invalid_advertised_limit(clock, monkeypatch, limit):
+    device = CachedFeatureDevice(clock, delay_reads=0)
+    device.transform = lambda packet: _extended_ack(packet, limit=limit)
+    with pytest.raises(hid.HidTransportError, match="movement limit"):
+        open_transport(monkeypatch, device)
+    assert device.closed
+
+
+def test_usb_write_failure_never_confirms_or_retries_move(clock, monkeypatch):
+    device = CachedFeatureDevice(clock, delay_reads=0)
+    device.transform = _extended_ack
+    link = open_transport(monkeypatch, device)
+    device.transform = lambda packet: _extended_ack(packet, status=hid.STATUS_USB_WRITE_FAILED, micros=250000)
+    with pytest.raises(hid.HidTransportError, match="delivery uncertain"):
+        link.send_command(hid.COMMAND_MOVE, x=9)
+    assert [r[4] for r in device.writes] == [hid.COMMAND_HELLO, hid.COMMAND_MOVE]
+    assert link.move_totals["usb_write_failures"] == 1
+    assert link.last_exchange_diagnostic['firmware_us'] == 250000
+    assert not link.last_exchange_diagnostic['ack_confirmed'] and link._mailbox is None
+    device.transform = _extended_ack
+    link.close()
+
+
+@pytest.mark.parametrize("stale,read_cost,fast,waits", [
+    (2, 0, 0, 0), (3, .0001, 1, 0), (4, .0001, 1, 1), (3, .0005, 0, 1)])
+def test_bounded_extra_poll_only_for_a_fast_unchanged_move_mailbox(clock, stale, read_cost, fast, waits):
+    device = CachedFeatureDevice(clock, ack(2, hid.COMMAND_HELLO), delay_reads=stale)
+    device.get_cost = read_cost
+    link = transport(device)
+    link.send_command(hid.COMMAND_MOVE, x=5)
+    totals = link.move_totals
+    assert totals["ack_polls"] == stale + 1 and totals['stale_acks'] == stale
+    assert totals["fast_repolls"] == fast and totals['stale_waits'] == waits
+    assert totals["stale_wait_s"] == pytest.approx(waits * .001)
+    assert len(device.writes) == 1
+
+
 def test_zero_bootstrap_cache_is_not_an_ack_and_hello_is_sent_once(clock, monkeypatch):
     device = CachedFeatureDevice(clock)
     owner = open_transport(monkeypatch, device)

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from importlib import import_module
 from importlib.util import find_spec
 
 from PySide6.QtCore import QEvent, QRect, QRectF, Qt, Signal
@@ -22,13 +21,28 @@ class TimelineSelectionNativeOverlay(QWidget):
             raise RuntimeError(
                 "Advanced timeline requires 'pyqtgraph' for native interval editing."
             )
-        self._pg = import_module("pyqtgraph")
         self._visible_start_frame = 0
         self._visible_end_frame = 0
         self._frame_count = 0
         self._frame_projection = TimelineFrameProjection(0)
         self._time_map = None
-        self._plot_widget = self._pg.PlotWidget(self)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self._plot_widget = None
+        self._region_item = None
+        self._syncing_region = False
+        self._emitting_region_preview = False
+        self._active_start_frame: int | None = None
+        self._active_end_frame: int | None = None
+        self._active_is_draft = False
+        self._press_position = None
+        self.installEventFilter(self)
+        self.hide()
+
+    def _create_plot(self) -> None:
+        from pyqtgraph import PlotWidget
+
+        self._plot_widget = PlotWidget(self)
+        self._plot_widget.setGeometry(self.rect())
         self._plot_widget.setMenuEnabled(False)
         self._plot_widget.hideButtons()
         self._plot_widget.setMouseEnabled(x=False, y=False)
@@ -43,21 +57,8 @@ class TimelineSelectionNativeOverlay(QWidget):
         self._plot_widget.getPlotItem().hideAxis("bottom")
         self._plot_widget.getViewBox().setDefaultPadding(0.0)
         self._plot_widget.getViewBox().setMouseEnabled(x=False, y=False)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self._region_item = None
-        self._syncing_region = False
-        self._emitting_region_preview = False
-        self._active_start_frame: int | None = None
-        self._active_end_frame: int | None = None
-        self._active_is_draft = False
-        self._press_position = None
-        self.installEventFilter(self)
         self._plot_widget.installEventFilter(self)
-        viewport_getter = getattr(self._plot_widget, "viewport", None)
-        viewport = viewport_getter() if callable(viewport_getter) else None
-        if viewport is not None:
-            viewport.installEventFilter(self)
-        self.hide()
+        self._plot_widget.viewport().installEventFilter(self)
 
     def set_frame_count(self, frame_count: int) -> None:
         self._frame_count = max(0, int(frame_count))
@@ -104,7 +105,8 @@ class TimelineSelectionNativeOverlay(QWidget):
         width = max(1, int(round(rect.width())))
         height = max(1, int(round(rect.height())))
         self.setGeometry(left, top, width, height)
-        self._plot_widget.setGeometry(0, 0, width, height)
+        if self._plot_widget is not None:
+            self._plot_widget.setGeometry(self.rect())
         self._update_view_range()
 
     def set_active_interval(
@@ -132,13 +134,19 @@ class TimelineSelectionNativeOverlay(QWidget):
             self._clear_region()
             self.hide()
             return
+        # A plain timeline does not need a graphics scene. Build it on the
+        # first actual interval, including a draft received during a drag.
+        import pyqtgraph as pg
+
+        if self._plot_widget is None:
+            self._create_plot()
         region = self._plot_region_for_frames(bounds[0], bounds[1])
-        pen = self._pg.mkPen(QColor("#22c55e"), width=1)
-        hover_pen = self._pg.mkPen(QColor("#4ade80"), width=1)
-        brush = self._pg.mkBrush(QColor(34, 197, 94, 70 if is_draft else 110))
-        hover_brush = self._pg.mkBrush(QColor(34, 197, 94, 90 if is_draft else 130))
+        pen = pg.mkPen(QColor("#22c55e"), width=1)
+        hover_pen = pg.mkPen(QColor("#4ade80"), width=1)
+        brush = pg.mkBrush(QColor(34, 197, 94, 70 if is_draft else 110))
+        hover_brush = pg.mkBrush(QColor(34, 197, 94, 90 if is_draft else 130))
         if self._region_item is None:
-            self._region_item = self._pg.LinearRegionItem(
+            self._region_item = pg.LinearRegionItem(
                 values=region,
                 orientation="vertical",
                 movable=False,
@@ -231,6 +239,8 @@ class TimelineSelectionNativeOverlay(QWidget):
 
     def _update_view_range(self) -> None:
         if self._emitting_region_preview:
+            return
+        if self._plot_widget is None:
             return
         end_frame = max(self._visible_start_frame, self._visible_end_frame)
         self._plot_widget.setXRange(

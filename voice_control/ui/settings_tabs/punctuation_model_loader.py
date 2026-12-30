@@ -201,18 +201,18 @@ class PunctuationModelLoadingThread(CooperativeLoaderWorker):
             )
 
             # Initiate model loading by calling restore()
-            test_result = restorer.restore("тест загрузки модели")
+            restorer.restore("тест загрузки модели")
             if self.isInterruptionRequested():
                 return
 
             # Check that the ML model is loaded
             if hasattr(restorer, "_use_simple_rules") and restorer._use_simple_rules:
-                raise RuntimeError(
-                    QCoreApplication.translate(
-                        "VoiceMessages",
-                        "ML модель не загружена, используются простые правила",
-                    )
-                )
+                logger.error("[PunctuationLoader] Model did not load. The restorer is using simple rules.")
+                self.loading_error.emit(QCoreApplication.translate(
+                    "VoiceMessages",
+                    "ML модель не загружена, используются простые правила",
+                ))
+                return
 
             has_pipeline = (
                 hasattr(restorer, "_pipeline") and restorer._pipeline is not None
@@ -222,15 +222,15 @@ class PunctuationModelLoadingThread(CooperativeLoaderWorker):
             )
 
             if not has_pipeline and not has_predictor:
-                raise RuntimeError(QCoreApplication.translate(
+                logger.error("[PunctuationLoader] Neither the pipeline nor the predictor was initialized.")
+                self.loading_error.emit(QCoreApplication.translate(
                     "VoiceMessages",
                     "Ни pipeline, ни predictor не инициализированы",
                 ))
+                return
 
             model_type = "recasepunc" if has_predictor else "HuggingFace"
-            logger.info(
-                f"[PunctuationLoader] Model {model_type} loaded successfully. Test: '{test_result}'"
-            )
+            logger.info("[PunctuationLoader] Loaded %s successfully.", model_type)
 
             self.status_update.emit(QCoreApplication.translate(
                 "VoiceMessages",

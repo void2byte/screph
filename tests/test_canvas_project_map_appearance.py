@@ -70,7 +70,7 @@ def test_gear_changes_links_live_and_remembers_the_look(map_layer, qtbot):  # no
     other = Ref("frame", "next", "material")
     layer = display([current, other], (Link("next_frame", current, other),))
     _render_at(layer, current, 100)
-    assert layer._groups[0][0].elementAt(1).isCurveTo()
+    assert layer.drawing.groups[0][0].elementAt(1).isCurveTo()
     controls = layer.workspace.controls_widget.layout()
     assert controls.indexOf(layer.settings_button) == controls.indexOf(layer.button) + 1
     layer.settings_button.click()
@@ -79,7 +79,7 @@ def test_gear_changes_links_live_and_remembers_the_look(map_layer, qtbot):  # no
     qtbot.mouseClick(panel.shape.buttons[1], Qt.MouseButton.LeftButton)   # Straight
     assert layer.appearance.link_shape == "straight" and not panel.curvature.isEnabled()
     _render_at(layer, current, 100)
-    path = layer._groups[0][0]
+    path = layer.drawing.groups[0][0]
     assert path.elementCount() == 2 and not path.elementAt(1).isCurveTo()
     panel.strategy.buttons[2].click()                                    # Rings
     assert layer.strategy == "radial" and layer.appearance.strategy == "radial"

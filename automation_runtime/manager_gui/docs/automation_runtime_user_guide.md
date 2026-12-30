@@ -152,6 +152,12 @@ The `load_project(path)` function reads this file and returns a pair:
 - `bot: GuiBotController` is the controller that works with the screen;
 - `elements: list[GuiElement]` is the list of elements prepared in Screph.
 
+Each call to `load_project()` creates a separate controller. Loading another
+project leaves the first controller open even if the new load fails. Immediately
+after unpacking the pair, enter `with bot:` inside the window binding block.
+If you only need the elements and their coordinates, use `load_project_elements()`.
+It returns the list of elements without creating a controller.
+
 Each `GuiElement` has:
 
 - `id`, the element number as a string, for example `"3"`. The element template
@@ -195,11 +201,11 @@ The threshold is taken from the first source that is set:
 
 ```python
 from pathlib import Path
-from automation_runtime import load_project, open_project_window_binding
+from automation_runtime import load_project_elements, open_project_window_binding
 
 project_path = Path(__file__).resolve().parent / "SCREPH_SOURCE_PROJECT" / "my_ui_project.json"
 with open_project_window_binding(project_path) as window_binding:
-    bot, elements = load_project(project_path, window_binding=window_binding)
+    elements = load_project_elements(project_path, window_binding=window_binding)
     print(f"Elements loaded: {len(elements)}")
 ```
 
@@ -218,7 +224,8 @@ are recalculated from the current geometry of the selected window. A closed wind
 replaced with a similar one; the program gets an error and requires a new explicit launch
 with a selection. Changing the JSON after the selection also requires a new launch.
 
-Leaving `with` releases the source. If cleanup is not confirmed, the program
+Leaving `with bot:` closes the controller's frame source and input session.
+The outer block then releases the window binding. If cleanup is not confirmed, the program
 reports an error and keeps the previous binding; a new one cannot be opened until
 cleanup completes. `retry_project_window_cleanup()` performs an explicit retry.
 Call these functions from an ordinary program, not from the handlers
@@ -254,29 +261,30 @@ def main():
     project_path = Path(__file__).resolve().parent / "SCREPH_SOURCE_PROJECT" / "my_ui_project.json"
     with open_project_window_binding(project_path) as window_binding:
         bot, elements = load_project(project_path, window_binding=window_binding)
-        by_id = {element.id: element for element in elements}
+        with bot:
+            by_id = {element.id: element for element in elements}
 
-        ok = wait_and_click_image(
-            bot,
-            BUTTON_ID,
-            timeout=20.0,
-            desc="Clicking the Start button",
-        )
-        if not ok:
-            print("The Start button was not found. Check the window and templates.")
-            return
+            ok = wait_and_click_image(
+                bot,
+                BUTTON_ID,
+                timeout=20.0,
+                desc="Clicking the Start button",
+            )
+            if not ok:
+                print("The Start button was not found. Check the window and templates.")
+                return
 
-        text = ensure_text_contains(
-            bot,
-            region=by_id[STATUS_ID].area,
-            expected_substring="Done",
-            timeout=30.0,
-            desc="Waiting for the text 'Done'",
-        )
-        if not text:
-            print("The expected text did not appear.")
-        else:
-            print(f"Script finished, text found: {text}")
+            text = ensure_text_contains(
+                bot,
+                region=by_id[STATUS_ID].area,
+                expected_substring="Done",
+                timeout=30.0,
+                desc="Waiting for the text 'Done'",
+            )
+            if not text:
+                print("The expected text did not appear.")
+            else:
+                print(f"Script finished, text found: {text}")
 
 
 if __name__ == "__main__":
@@ -329,8 +337,9 @@ switch to `load_project()` and template search.
 
 ## 4. Ready-made steps (high-level steps)
 
-So that you do not have to rewrite the same waiting loops,
-`automation_runtime` has several ready-made steps. They share these rules:
+Run the examples in this section inside `with bot:` as in section 3.
+Pass the controller as the first argument to search helpers. Use the same
+controller's methods for scrolling and dragging.
 
 - **Template name.** `load_project()` registers each template under `GuiElement.id`,
   so the name is an element number such as `"3"`. The numbers in the examples are arbitrary.
@@ -504,9 +513,7 @@ if ok:
 Performs drag and drop from one area to another.
 
 ```python
-from automation_runtime import drag_from_to
-
-drag_from_to(
+bot.drag_from_to(
     from_area=(100, 100, 50, 50),
     to_area=(400, 300, 50, 50),
     duration=0.5,
@@ -518,13 +525,11 @@ drag_from_to(
 Scrolls the mouse wheel.
 
 ```python
-from automation_runtime import scroll
-
 # Scroll down by 5 "clicks"
-scroll(5, direction="down")
+bot.scroll(5, direction="down")
 
 # Scroll up
-scroll(3, direction="up")
+bot.scroll(3, direction="up")
 ```
 
 ---
@@ -547,14 +552,21 @@ The monitor selected in the settings serves as a strict limit of the input area 
 add an offset. A target outside the selected monitor or in a gap between
 monitors ends with an explicit error.
 
-Usage example:
+This standalone example uses the program's shared input interface. Entering
+`with bot:` alone does not route these functions through the controller.
+Use `run_verified_action(bot, ...)` to run a callback with the controller's
+input settings and mode. Call `close_input()` after the program's last input
+action. Further calls through the shared interface will fail.
 
 ```python
-from automation_runtime import click_in_area, type_text
+from automation_runtime import click_in_area, close_input, type_text
 
 area = (100, 200, 150, 40)
-click_in_area(area)
-type_text("demo@example.com")
+try:
+    click_in_area(area)
+    type_text("demo@example.com")
+finally:
+    close_input()
 ```
 
 ---
@@ -582,7 +594,10 @@ Usually you do not need to call them manually: the high-level steps
 The built-in captions are in Russian; pass `desc` to the steps to see your own text.
 
 Automation Manager sets the environment variables `AM_THRESHOLD`, `AM_TIMEOUT` and
-`AM_INTERVAL` for the script. If at least one of them is set, the library sends events.
+`AM_INTERVAL` for the script. Events require both `AM_GUI_SESSION_ID` and
+`AM_GUI_RUN_ID`, supplied by the manager. Save screenshots in `AM_GUI_OUTPUT_DIR`.
+For a partial screen or a monitor with a negative origin, pass the screen coordinates
+of the first pixel as `emit_screen(path, origin=(left, top))`. Use screen coordinates for matches.
 `load_project()` applies the threshold itself. The steps do not read the timeout and
 interval: get them with `get_am_parameters()` and pass them on.
 

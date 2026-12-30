@@ -483,6 +483,8 @@ def test_settings_selected_set_reaches_all_backends_and_fails_closed(
     path = save_mouse_tracks(tmp_path / "personal.xml", [_track()])
     settings.save_input_emulation_settings({"mouse_tracks_file": str(path)})
     config = settings.load_input_emulation_settings(allow_missing=False)
+    playback = MouseTrack(((0, 0), (30, 10), (110, 60)), (0, 80, 240))
+    changed = MouseTrack(((0, 0), (30, 25), (110, 60)), (0, 80, 240))
     for backend in (
         ArduinoInputEmulator,
         ArduinoHidInputEmulator,
@@ -494,21 +496,22 @@ def test_settings_selected_set_reaches_all_backends_and_fails_closed(
         RelativeInputEmulator.__init__(emulator)
         monkeypatch.setattr(emulator, "set_active_monitor", lambda *_: None)
         emulator._apply_runtime_settings(config)
-        assert emulator._select_prepared_track(50).source == _track()
+        assert emulator._select_prepared_track(50).source == playback
+        assert load_mouse_tracks(path) == [_track()]
         path.unlink()
         with pytest.raises(InputEmulationError, match="unavailable"):
             emulator._apply_runtime_settings(config)
         assert emulator._tracks is None
         save_mouse_tracks(path, [_track(15)])
         emulator._apply_runtime_settings(config)
-        assert emulator._select_prepared_track(50).source == _track(15)
+        assert emulator._select_prepared_track(50).source == changed
         path.write_text("broken", encoding="utf-8")
         with pytest.raises(InputEmulationError):
             emulator._apply_runtime_settings(config)
         assert emulator._tracks is None
         save_mouse_tracks(path, [_track()])
         emulator._apply_runtime_settings(config)
-        assert emulator._select_prepared_track(50).source == _track()
+        assert emulator._select_prepared_track(50).source == playback
         emulator._apply_runtime_settings({**config, "mouse_tracks_file": ""})
         assert emulator._select_prepared_track(50).source.direct_distance > 0
     with pytest.raises(settings.InputEmulationSettingsError):

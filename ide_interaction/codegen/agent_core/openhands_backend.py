@@ -13,12 +13,11 @@ from typing import Any
 from ide_interaction.agent_handoff_v2.write_policy import WritePolicyEvaluator
 
 from llm.core.adapters.codegen import build_codegen_secret_reader, get_codegen_status
-from llm.core.catalog import LLMModelCatalogService
 from llm.core.adapters.openhands import build_openhands_llm
 from runtime.agent_hosts.openhands.conversation import scoped_local_conversation_class
 from runtime.agent_hosts.openhands.events import stream_chunk_text
 from runtime.agent_hosts.openhands.governed_llm import require_governed_openhands_agent
-from llm.core.profiles import LLMProfileService, profile_secret_key
+from llm.core.profiles import profile_secret_key
 from llm.core.usage import LLMUsageEvent, LLMUsageStore
 from runtime.agent_skills import SkillLibrary
 from runtime.agent_skills.tools import SKILL_GUIDANCE
@@ -278,47 +277,12 @@ class OpenHandsCodegenChatBackend(CodegenWorkspaceContext):
             )
         return tool_items
 
-    def _resolve_model_canonical_name(self, status: dict[str, Any]) -> str:
-        canonical = str(status.get("model_canonical_name") or "").strip()
-        if canonical:
-            return canonical
-
-        profile_id = str(status.get("profile_id") or "").strip()
-        model_id = str(status.get("model") or status.get("model_id") or "").strip()
-        if not profile_id or not model_id:
-            return ""
-
-        profile_service = LLMProfileService(
-            settings_manager=self.settings_manager,
-            read_secret=self._read_secret,
-        )
-        catalog_service = LLMModelCatalogService(profile_service)
-        try:
-            profile = profile_service.get_profile(profile_id)
-        except Exception:
-            return ""
-
-        try:
-            for item in catalog_service.list_models(profile):
-                if str(item.id or "").strip() != model_id:
-                    continue
-                metadata = item.metadata if isinstance(item.metadata, dict) else {}
-                return str(
-                    metadata.get("model_canonical_name")
-                    or metadata.get("canonical_model")
-                    or metadata.get("canonical_model_name")
-                    or ""
-                ).strip()
-        except Exception:
-            return ""
-        return ""
-
     def _build_llm(self, primitives: dict[str, Any], status: dict[str, Any]):
         profile_id = str(status.get("profile_id") or status.get("provider") or "").strip()
         api_key = self._read_secret(profile_secret_key(profile_id), "").strip() if profile_id else ""
         return build_openhands_llm(
             primitives["LLM"], status, api_key=api_key, usage_id="screph-codegen",
-            canonical_name=self._resolve_model_canonical_name(status),
+            canonical_name=str(status.get("model_canonical_name") or ""),
         )
 
     def _create_agent(
@@ -683,10 +647,7 @@ class OpenHandsCodegenChatBackend(CodegenWorkspaceContext):
             ),
             provider=str(status.get("provider") or ""),
             model=str(status.get("model") or ""),
-            model_canonical_name=(
-                str(status.get("model_canonical_name") or "").strip()
-                or self._resolve_model_canonical_name(dict(status))
-            ),
+            model_canonical_name=str(status.get("model_canonical_name") or ""),
             runtime_backend=self.backend_name,
             request_id=journal.request_id,
             handoff_delivery_id=handoff_delivery_id,
@@ -1178,12 +1139,7 @@ class OpenHandsCodegenChatBackend(CodegenWorkspaceContext):
                             ),
                             provider=str(status.get("provider") or ""),
                             model=str(status.get("model") or ""),
-                            model_canonical_name=(
-                                str(
-                                    status.get("model_canonical_name") or ""
-                                ).strip()
-                                or self._resolve_model_canonical_name(status)
-                            ),
+                            model_canonical_name=str(status.get("model_canonical_name") or ""),
                             usage=usage,
                             cost=cost,
                             runtime_backend=self.backend_name,
@@ -1205,10 +1161,7 @@ class OpenHandsCodegenChatBackend(CodegenWorkspaceContext):
                         profile_label=str(status.get("profile_label") or status.get("provider") or ""),
                         provider=str(status.get("provider") or ""),
                         model=str(status.get("model") or ""),
-                        model_canonical_name=(
-                            str(status.get("model_canonical_name") or "").strip()
-                            or self._resolve_model_canonical_name(status)
-                        ),
+                        model_canonical_name=str(status.get("model_canonical_name") or ""),
                         usage=usage,
                         cost=cost,
                         runtime_backend=self.backend_name,
@@ -1231,7 +1184,8 @@ class OpenHandsCodegenChatBackend(CodegenWorkspaceContext):
                             conversation.close()
                         except Exception:
                             pass
-        except Exception as exc:
+        except Exception as original_error:
+            exc = original_error
             if request.handoff_command_grant is not None:
                 from .handoff_command_authority import HandoffIntegrityError, validate_handoff_command_grant
                 try:

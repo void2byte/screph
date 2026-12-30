@@ -74,7 +74,7 @@ except ImportError:
         return None, None
 
 try:
-    from secrets_config import delete_secret, get_secret, set_secret
+    from utils.secrets_config import delete_secret, get_secret, set_secret
 
     _SECRETS_AVAILABLE = True
 except ImportError:

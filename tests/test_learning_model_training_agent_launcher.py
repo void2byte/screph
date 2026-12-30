@@ -4,7 +4,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QObject, Qt, Signal
 
 from ai_agent.chat import AgentWorkspaceStateStore, AgentWorkspaceStore
 from ai_agent.ui.model_training_workspace import ModelTrainingAgentWorkspaceWindow
@@ -13,7 +13,7 @@ from learning_workspace.model_training_agent import capture_context
 from learning_workspace.training_agent_profile import capture_training_agent_dataset_profile
 from llm.core.contracts import LLMProfile
 from llm.core.profiles import LLMProfileService
-from tests.settings_test_double import MutableSettingsTestDouble
+from tests.settings_test_double import MutableSettingsTestDouble, SettingsPatchTestDouble
 from tests.test_learning_workspace_gui import _main_window, _missing_ml_runtime_snapshot
 from tests.test_learning_workspace_gui import _image_sample
 from tests.test_ai_agent_model_training import _FakeRuntime
@@ -27,7 +27,7 @@ from project_core import ArtifactStore
 from visual_authoring import GeometryBounds
 
 
-class Settings(MutableSettingsTestDouble):
+class Settings(MutableSettingsTestDouble, SettingsPatchTestDouble):
     def __init__(self):
         self.values = {"ai_agent.enabled": True, "ai_agent.agent.default_backend": "custom"}
 
@@ -40,7 +40,13 @@ class Settings(MutableSettingsTestDouble):
 def workspace(qtbot, tmp_path, monkeypatch):
     monkeypatch.setattr("runtime.dependencies.RuntimeDependencyService.load_snapshot",
                         lambda self: _missing_ml_runtime_snapshot())
+    class VoiceHandler(QObject):
+        editor_activity_changed = Signal(bool)
+        current_request = None
+
     window = _main_window()
+    window.ui_manager.voice_annotation_handler = VoiceHandler(window)
+    window.ui_manager.forget_dictation = lambda _field: None
     window.settings_manager = Settings()
     window.program_mode_transition_service = SimpleNamespace(publish_current_state=lambda: SimpleNamespace(effective_mode="general"))
     qtbot.addWidget(window)
@@ -69,6 +75,7 @@ def test_actual_learning_button_opens_reuses_refreshes_and_closes_read_only_chat
     assert button.accessibleName()
     assert button.toolTip()
     qtbot.mouseClick(button, Qt.MouseButton.LeftButton)
+    assert hasattr(workspace.learning_page, "model_training_agent_workspace"), workspace.dataset_panel.status_label.text()
     window = workspace.learning_page.model_training_agent_workspace
     qtbot.addWidget(window)
     qtbot.waitUntil(window.isVisible)

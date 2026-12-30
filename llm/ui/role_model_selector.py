@@ -32,7 +32,6 @@ class RoleLlmModelSelector(QWidget):
         empty_label: str = "",
         disable_label: str = "",
         tooltip: str = "",
-        include_advanced: bool = False,
         disable_when_empty: bool = False,
         combo: QComboBox | None = None,
     ) -> None:
@@ -41,7 +40,6 @@ class RoleLlmModelSelector(QWidget):
         if not self._role:
             raise ValueError("RoleLlmModelSelector requires role")
         self._settings_manager = settings_manager
-        self._include_advanced = bool(include_advanced)
         self._disable_when_empty = bool(disable_when_empty)
         self._empty_label = empty_label
         self._disable_label = disable_label
@@ -232,99 +230,17 @@ class RoleLlmModelSelector(QWidget):
     ) -> tuple[str, str]:
         if self._local_selection is not None:
             return self._local_selection
-        try:
-            selection = profile_service.get_role_selection(self._role)
-        except Exception:
-            return "", ""
-        profile_id = str(selection.profile_id or "").strip()
-        model_id = str(selection.model_id or "").strip()
-        if profile_id and not model_id:
-            try:
-                _, model_id = profile_service.resolve_profile_and_model(
-                    profile_id=profile_id,
-                    feature=self._role,
-                )
-            except Exception:
-                model_id = ""
-        return profile_id, model_id
+        return profile_service.get_role_model_choice(self._role)
 
     def _available_rows(
         self,
         profile_service: LLMProfileService,
     ) -> list[LLMAvailableModel]:
-        rows: list[LLMAvailableModel] = []
         try:
-            rows = list(
-                self._connection_service(profile_service).list_available_models(
-                    role=self._role,
-                    include_advanced=self._include_advanced,
-                )
-            )
+            return self._connection_service(profile_service).list_available_models(role=self._role)
         except Exception:
-            logger.exception(
-                "llm.role_model_selector.available_models_failed role=%s",
-                self._role,
-            )
-
-        seen = {(row.profile_id, row.model_id) for row in rows}
-        selected_profile_id, selected_model_id = self._selected_model(profile_service)
-        try:
-            profiles = profile_service.list_profiles()
-        except Exception:
-            profiles = []
-        # Account models come exclusively from the authenticated catalog above.
-        # Saved profile rows must not resurrect signed-out or unsupported models.
-        profiles = [profile for profile in profiles if profile.kind != "chatgpt" and profile.enabled]
-        profiles_by_id = {profile.id: profile for profile in profiles}
-
-        if (
-            selected_profile_id
-            and selected_model_id
-            and (selected_profile_id, selected_model_id) not in seen
-        ):
-            profile = profiles_by_id.get(selected_profile_id)
-            if profile is not None:
-                rows.insert(
-                    0,
-                    LLMAvailableModel(
-                        role=self._role,
-                        connection_id=f"selected_{self._role}",
-                        provider_label=str(profile.label or profile.id),
-                        profile_id=profile.id,
-                        model_id=selected_model_id,
-                        display_label=(
-                            f"{selected_model_id} · {profile.label or profile.id}"
-                        ),
-                        source=f"selected_{self._role}",
-                        authenticated=False,
-                        configured=True,
-                        warning=self.tr("Текущая модель взята из сохранённого профиля."),
-                    ),
-                )
-                seen.add((selected_profile_id, selected_model_id))
-
-        for profile in profiles:
-            model_id = str(profile.model or "").strip()
-            if not profile.enabled or not model_id:
-                continue
-            if (profile.id, model_id) in seen:
-                continue
-            rows.append(
-                LLMAvailableModel(
-                    role=self._role,
-                    connection_id="saved_profile",
-                    provider_label=str(profile.label or profile.id),
-                    profile_id=profile.id,
-                    model_id=model_id,
-                    display_label=f"{model_id} · {profile.label or profile.id}",
-                    source="saved_profile",
-                    authenticated=False,
-                    configured=True,
-                    warning=self.tr("Доступ к модели ещё не проверен."),
-                )
-            )
-            seen.add((profile.id, model_id))
-        return rows
+            logger.exception("llm.role_model_selector.available_models_failed role=%s", self._role)
+            return []
 
     def _empty_text(self) -> str:
         return self._empty_label or self.tr("Модель не выбрана")

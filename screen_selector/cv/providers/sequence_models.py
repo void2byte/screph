@@ -100,7 +100,9 @@ def sequence_model_output_schemas(family):
         kinds = (("track_observation", "screph.temporal.track_observation.bbox.v1", (
             _field("track_id", "Track", T, role="entity_id"),
             _field("state", "State", T, role="state"),
-            _field("confidence", "Confidence", F, "ratio", "confidence"),
+            _field("confidence", "Confidence", F, "ratio", "confidence", required=False),
+            _field("update_ok", "Tracker update succeeded", B, required=False),
+            _field("confidence_kind", "Score source", T, required=False),
             _field("keyframe", "Keyframe", B), _field("algorithm", "Algorithm", T, required=False),
         )),)
     elif family == "flow":
@@ -159,6 +161,11 @@ def register_sequence_model_providers(registry, *, environment=None, contributio
             supported_scopes=(("offline_range", "offline_clip", "offline_timeline") if offline else
                               ("offline_range", "offline_clip", "offline_timeline", "live")),
             output_schemas=sequence_model_output_schemas(contribution.output_family),
+            graph_outputs={
+                "tracks": (("temporal_tracker", ("track_observation",)),),
+                "mask": (("temporal_tracker", ("track_mask_observation",)),),
+                "flow": (("temporal_motion_detector", ("optical_flow_metric",)),),
+            }[contribution.output_family],
             required_seed_kinds=(TemporalSeedKind.BBOX,) if offline else (),
         )
         descriptor = TemporalProviderDescriptor(

@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 import pytest
 
-from benchmarks.cv_quality import (
+from tools.benchmarks.cv_quality import (
     build_synthetic_farneback_evaluator_registry,
     build_synthetic_farneback_preview_benchmark_spec,
 )

@@ -14,6 +14,7 @@ from ide_interaction.agent_handoff_v2.capture_resources import (
 from ide_interaction.agent_handoff_v2.control_store import ControlStore
 from ide_interaction.agent_handoff_v2.errors import InvalidContractError
 from screen_selector.capture.application.automation_context_exporter import AutomationContextExporter
+from ide_interaction.code_mode_settings import InMemoryCodeModeSettingsAdapter
 from tests.test_agent_handoff_v2 import _write_project
 
 
@@ -162,18 +163,49 @@ def test_explicit_command_bypasses_only_autostart_and_forwards_frozen_context(tm
     calls = []
     backend = SimpleNamespace(mode="generic_manual", display_name="Manual", is_enabled=lambda: True,
                               send_generation_request=lambda **kw: calls.append(kw) or tmp_path / "task.json")
-    monkeypatch.setattr(service, "_resolve_backend", lambda h: backend)
-    monkeypatch.setattr(service, "_get_configured_code_tool_mode", lambda h: "generic_manual")
-    monkeypatch.setattr(service, "_is_code_tool_open_after_save_enabled", lambda h: False)
+    monkeypatch.setattr(service, "_resolve_backend", lambda h, *, selection=None: backend)
     monkeypatch.setattr(service, "_publish_dispatch_result", lambda *a: None)
-    handler = SimpleNamespace(main_window_ref=SimpleNamespace(
-        mode_transition_service=SimpleNamespace(current_mode="general")))
+    settings = InMemoryCodeModeSettingsAdapter()
+    settings.set_setting("code.mode", "generic_manual")
+    handler = SimpleNamespace(
+        code_tool_autostart_enabled=False,
+        main_window_ref=SimpleNamespace(
+            settings_manager=settings,
+            mode_transition_service=SimpleNamespace(current_mode="general"),
+        ),
+    )
     assert service.send_code_context(handler, str(tmp_path), "project.json").status == "skipped"
     result = service.send_code_context(handler, str(tmp_path), "project.json", explicit_request=True,
                                       delivery_resources=resources, objective="Recorded task", project_file_policy={"copy_categories": []})
     assert result.accepted
     assert calls[0]["delivery_resources"] == resources
     assert calls[0]["objective"] == "Recorded task"
+
+
+@pytest.mark.parametrize(
+    "mode, status, code",
+    [(None, "failed", "backend_unavailable"), ("none", "skipped", "mode_disabled")],
+)
+def test_recording_without_target_does_not_prepare_files(tmp_path, monkeypatch, mode, status, code):
+    from screen_selector.selector.application import recording_codegen_service as service
+
+    def read(key, default, expected_type):
+        assert (key, expected_type) == ("code.mode", str)
+        if mode is None:
+            raise TypeError("mode unavailable")
+        return mode
+
+    handler = SimpleNamespace(main_window_ref=SimpleNamespace(
+        settings_manager=SimpleNamespace(get_setting=read),
+        mode_transition_service=SimpleNamespace(current_mode="general"),
+    ))
+    results = []
+    monkeypatch.setattr(service.code_tool_service, "_publish_dispatch_result", lambda h, r: results.append(r))
+    monkeypatch.setattr(service, "handoff_jobs", lambda *_: pytest.fail("unexpected recording job"))
+    location = SimpleNamespace(canonical_path=_write_project(tmp_path), workspace_root=tmp_path)
+    service.prepare_recording_codegen(handler, tmp_path / "recording", location)
+    assert [(r.status, r.code) for r in results] == [(status, code)]
+    assert not getattr(handler, "_recording_codegen_pending", False)
 
 
 @pytest.mark.parametrize("retire", ["none", "project", "close"])
@@ -227,8 +259,9 @@ def test_recording_native_dispatch_keeps_desktop_presentation(qtbot, tmp_path, m
             calls.append(kw)
             return tmp_path / "draft.md"
 
-    monkeypatch.setattr(service, "_resolve_backend", lambda h: Backend())
-    monkeypatch.setattr(service, "_get_configured_code_tool_mode", lambda h: "codex_cli")
+    monkeypatch.setattr(service, "_resolve_backend", lambda h, *, selection=None: Backend())
+    window.settings_manager = InMemoryCodeModeSettingsAdapter()
+    window.settings_manager.set_setting("code.mode", "codex_cli")
     monkeypatch.setattr(service, "_publish_dispatch_result", lambda h, result: results.append(result))
 
     def unexpected(*args):

@@ -67,7 +67,7 @@ def test_saved_project_survives_receipt_capacity_failure_and_preserves_warning(t
     assert summary["handoff_available"] is False
     assert summary["warning"] == warning
     assert "saved_receipt" not in summary
-    assert summary["saved_project_path"].startswith("[REDACTED_ABSOLUTE_PATH")
+    assert summary["saved_project_path"] == canvas.current_project_file_path
 
     history = tmp_path / "actions.jsonl"
     store = AgentHistoryStore(history_path=history, mirror_project_history=False, auto_save_turn_docs=False)
@@ -76,6 +76,7 @@ def test_saved_project_survives_receipt_capacity_failure_and_preserves_warning(t
     assert event["status"] == "applied"
     assert event["output_payload"]["warning"] == warning
     assert event["output_payload"]["handoff_available"] is False
+    assert event["output_payload"]["saved_project_path"] == canvas.current_project_file_path
 
 
 def test_default_save_issues_canonical_receipt_without_publishing_generation(tmp_path, monkeypatch):

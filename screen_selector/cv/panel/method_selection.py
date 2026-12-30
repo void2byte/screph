@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from shiboken6 import isValid
 
 from ui_common import notifications
+from ui_common.widget_events import watch_widget_events
 from ..methods.core.registry import get_method, get_method_by_step_type
 from ..methods.core.params_store import save_method_params
 from ..pipeline.models import PipelineSpec, new_step
@@ -44,7 +45,7 @@ class MethodSelectionController(QObject):
         self.workspace.graph_host.layoutChanged.connect(self.sync)
         self.workspace.graph_host.apply_to_linear_btn.hide()
         self.workspace.graph_host.resync_btn.hide()
-        QApplication.instance().installEventFilter(self)
+        watch_widget_events(QApplication.instance(), self, QEvent.Type.MouseButtonPress, QEvent.Type.FocusIn)
         self.retranslate_ui()
 
     def retranslate_ui(self):

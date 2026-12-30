@@ -9,6 +9,8 @@ from PySide6.QtCore import QCoreApplication, QT_TRANSLATE_NOOP, Slot
 from PySide6.QtGui import QUndoCommand, QUndoStack
 from shiboken6 import isValid
 
+from screen_selector.selector.application.change_author import PERSON, ChangeAuthor
+
 from .history_contracts import (
     HistoryAdapter,
     HistoryEntryView,
@@ -73,6 +75,24 @@ def _command_entry_text(command, index: int) -> HistoryText:
         QT_TRANSLATE_NOOP("HistoryEntry", "Состояние {index}"),
         index=index,
     )
+
+
+def _command_authors(command) -> tuple[ChangeAuthor, ...]:
+    """Those of its nested commands for a group; none for a command of a panel's own history."""
+
+    author = getattr(command, "author", None)
+    if author is not None:
+        return (author,)
+    nested = (_command_authors(command.child(index)) for index in range(command.childCount()))
+    return tuple(dict.fromkeys(author for authors in nested for author in authors))
+
+
+def _command_label(command, index: int) -> str:
+    """The step which Undo or Redo is about to make, with whoever else than the person has made it."""
+
+    label = _command_entry_text(command, index).render()
+    others = ", ".join(author.title for author in _command_authors(command) if author != PERSON)
+    return f"{label} ({others})" if others else label
 
 
 class CVHistoryAdapter(HistoryAdapter):
@@ -969,13 +989,13 @@ class QUndoStackHistoryAdapter(HistoryAdapter):
         index = self._stack.index() - 1
         if index < 0:
             return ""
-        return _command_entry_text(self._stack.command(index), index + 1).render()
+        return _command_label(self._stack.command(index), index + 1)
 
     def next_label(self) -> str:
         index = self._stack.index()
         if index >= self._stack.count():
             return ""
-        return _command_entry_text(self._stack.command(index), index + 1).render()
+        return _command_label(self._stack.command(index), index + 1)
 
     def entries(self) -> tuple[HistoryEntryView, ...]:
         commands = self._synchronize_ids()
@@ -997,6 +1017,7 @@ class QUndoStackHistoryAdapter(HistoryAdapter):
                     index=command_index + 1,
                     state_kind="edit",
                     is_clean=clean_index == command_index + 1,
+                    authors=_command_authors(command),
                 )
             )
         return tuple(result)

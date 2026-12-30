@@ -19,7 +19,8 @@ def test_package_import_and_help_from_unrelated_directory(tmp_path):
 import sys
 from pathlib import Path
 before = list(sys.path)
-from screph_character import RobotActor, BrandRobot, CHARACTER_NAME
+from screph_character import RobotActor, BrandRobot, CHARACTER_NAME, ContactGestures, MonitorPerformance
+from screph_character.score_playback import ScorePlayback
 from screph_character.paths import ASSETS_ROOT, NARRATION_ROOT
 from screph_character.logo_motion import LogoMotion, SOURCE
 from PySide6.QtWidgets import QApplication

@@ -108,6 +108,13 @@ class ExpressionController:
     def busy(self):
         return self._kind in _DURATIONS or self._clock < self._settle_until
 
+    @property
+    def changing(self):
+        """The face blends now, was asked to, or is about to lose a finite emotion."""
+        return (self.busy or self._clock < self._face_since + _BLEND
+                or self._manual is not None and (self._manual != self._face_goal
+                                                 or self._clock > self._manual_until - 2 * _BLEND))
+
     def set_manual(self, name, seconds=2.4):
         name = _emotion(name)
         duration = _seconds(seconds, minimum=.05, maximum=30.)

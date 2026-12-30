@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from copy import deepcopy
 from collections.abc import Mapping
+from screen_selector.selector.application.agent_region_review import note_changes
+from screen_selector.selector.application.change_author import AuthorKind, current_author
 from screen_selector.selector.application.geometry_edit_session import (
     ElementGeometrySnapshot,
 )
@@ -70,9 +72,6 @@ class CanvasProjectMutationGateway:
         self._controller = controller
         self._service = service
         self._checkpoint_owner_token = object()
-        # (project generation, detached after-state) of the last recorded
-        # checkpoint: the next checkpoint shares every unchanged object with it.
-        self._tail_snapshot: tuple[int, dict] | None = None
         self._selection_area_membership_owner_token = object()
 
     def begin_checkpoint(self) -> CanvasProjectCheckpointBoundary:
@@ -234,6 +233,7 @@ class CanvasProjectMutationGateway:
         before = capture_canvas_project_state(self._controller)
         try:
             operation_result = operation()
+            self._note_changes(before["elements"], before["features"])
             after = capture_canvas_project_state(self._controller)
         except Exception:
             # A legacy mutator may perform several writes before reporting an
@@ -253,7 +253,6 @@ class CanvasProjectMutationGateway:
         if not result.ok:
             restore_canvas_project_state(self._controller, before)
             raise RuntimeError(result.message or "project history command failed")
-        self._tail_snapshot = (command.metadata.project_generation, command.detached_after)
         return True if operation_result is None else operation_result
 
     def run_frame_mutation(
@@ -267,6 +266,7 @@ class CanvasProjectMutationGateway:
         )
         try:
             result = operation()
+            self._note_changes(before.elements, before.features, only=True)
             after = FrameMutationSnapshot.capture(
                 self._controller, element_ids, feature_ids
             )
@@ -291,6 +291,8 @@ class CanvasProjectMutationGateway:
         """Record a mutation that was already applied (e.g. a completed drag)."""
         if self._states_equal(before, after):
             return False
+        self._note_changes(before["elements"], before["features"])
+        self._note_changes(before["elements"], before["features"], now=after)
         command = self._checkpoint_command(before, after, label)
         try:
             result = self._service.execute(command)
@@ -300,12 +302,42 @@ class CanvasProjectMutationGateway:
         if not result.ok:
             restore_canvas_project_state(self._controller, before)
             raise RuntimeError(result.message or "project history command failed")
-        self._tail_snapshot = (command.metadata.project_generation, command.detached_after)
         return True
+
+    def _note_changes(self, elements: Mapping, features: Mapping, *, now: Mapping | None = None,
+                      only: bool = False) -> None:
+        """For the review of what agents change, inside the same step of the history.
+
+        ``elements`` and ``features`` are the states before it. ``only``: nothing else has changed; otherwise it is
+        the whole project, where an edit by a person speaks of no single object. ``now``: the captured state after it.
+        """
+
+        author = current_author()
+        if author.kind is AuthorKind.PROGRAM or author.kind is AuthorKind.PERSON and not only:
+            return
+        moved = frozenset()
+        for kind, before in (("element", elements), ("feature", features)):
+            present = getattr(self._controller, f"{kind}s_cache", {}) if now is None else now[f"{kind}s"]
+            if only:
+                present = {key: present[key] for key in before if key in present}
+            moved = note_changes(
+                author, kind, {key: getattr(state, kind, state) for key, state in before.items()}, present,
+                moved_along=moved)
+
+    def _note_creation(self, kind: str, key: str) -> None:
+        present = getattr(self._controller, f"{kind}s_cache", {})
+        if key in present:
+            note_changes(current_author(), kind, {}, {key: present[key]})
 
     def _checkpoint_command(self, before: dict, after: dict, label: str):
         generation = self._service.project_generation
-        tail = self._tail_snapshot
+        stack = self._service.stack
+        index = stack.index()
+        # Only the applied side of the cursor survives a new edit. A macro ends
+        # in its last child, which may itself be a macro.
+        previous = stack.command(index - 1) if index else None
+        while previous is not None and previous.childCount():
+            previous = previous.child(previous.childCount() - 1)
         return CanvasProjectSnapshotCommand(
             self._controller,
             before=before,
@@ -313,7 +345,7 @@ class CanvasProjectMutationGateway:
             label=label,
             generation=generation,
             already_applied=True,
-            share_with=tail[1] if tail is not None and tail[0] == generation else None,
+            previous=previous if isinstance(previous, CanvasProjectSnapshotCommand) else None,
         )
 
     def record_geometry_applied(
@@ -365,6 +397,7 @@ class CanvasProjectMutationGateway:
             element_id = str(
                 operation_result or getattr(element, "id", "") or ""
             ).strip()
+            self._note_creation("element", element_id)
             created = _capture_element_presence(
                 self._controller,
                 element_id,
@@ -414,6 +447,7 @@ class CanvasProjectMutationGateway:
         if not isinstance(selection_before, _CanvasSelectionState):
             raise TypeError("element creation boundary is invalid")
         element_id = str(getattr(element, "id", "") or "").strip()
+        self._note_creation("element", element_id)
         created = _capture_element_presence(
             self._controller,
             element_id,
@@ -514,6 +548,7 @@ class CanvasProjectMutationGateway:
         )
         try:
             operation_result = operation()
+            self._note_changes(before, {}, only=True)
             after = _capture_element_states(self._controller, before)
             changed_hierarchy = tuple(
                 item
@@ -588,6 +623,8 @@ class CanvasProjectMutationGateway:
         before = _capture_feature_aggregate_state(self._controller, normalized)
         try:
             operation_result = operation()
+            if before.feature is None:
+                self._note_creation("feature", normalized)
             after = _capture_feature_aggregate_state(self._controller, normalized)
             if _values_equal(before, after):
                 return operation_result if operation_result is not None else False
@@ -718,6 +755,10 @@ class CanvasProjectMutationGateway:
             raise TypeError("feature state boundary is invalid")
         if _values_equal(before, after):
             return False
+        for state in (self._controller.features_cache.get(before.feature_id), after.feature):
+            if state is not None:
+                key = before.feature_id
+                note_changes(current_author(), "feature", {key: before.feature}, {key: state})
         command = CanvasFeatureStateCommand(
             self._controller,
             before=before,

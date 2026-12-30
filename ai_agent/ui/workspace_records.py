@@ -39,7 +39,8 @@ def _action_request_from_record(
         raise ValueError("Action request input_payload must be an object")
     if context is not None:
         # An old card may be repeated when another agent works in the window, or none after a restart.
-        context = replace(context, connected_agent=bool(raw_request.get("connected_agent")))
+        context = replace(context, connected_agent=bool(raw_request.get("connected_agent")),
+                          agent_name=str(raw_request.get("agent_name") or ""))
     return ActionRequest(
         kind=kind,
         input_payload=dict(input_payload),
@@ -112,6 +113,7 @@ def _action_request_payload(request: ActionRequest | None) -> dict[str, Any]:
         "confirmed": bool(request.confirmed),
         "request_id": request.request_id,
         "connected_agent": bool(getattr(request.context, "connected_agent", False)),
+        "agent_name": str(getattr(request.context, "agent_name", "")),
         "preview_token_digest": _opaque_token_digest(request.preview_token),
     }
 
@@ -140,7 +142,8 @@ def _action_title(kind: str, runtime: Any) -> str:
 
 def _action_result_answer(phase: str, result: ActionResult, title: str) -> str:
     if phase not in {"apply", "approve_apply"}:
-        title = f"{QCoreApplication.translate('AgentMessages', 'Откат')}: {title}"
+        rollback = QCoreApplication.translate("AgentMessages", "Откат")
+        title = f"{rollback}: {title}"
     return f"{title}. {result.message or result.error_code or result.status.value}"
 
 
@@ -406,32 +409,31 @@ def _compact_session_row(row: dict[str, Any]) -> str:
     metadata = _mapping(row.get("metadata"))
     last_message = _mapping(row.get("last_message"))
     last_action = _mapping(row.get("last_action"))
-    tr = QCoreApplication.translate
     lines = [
         str(row.get("session_id") or ""),
         str(row.get("updated_at") or row.get("created_at") or ""),
-        tr("AgentHistoryPanel", "В архиве") if row.get("archived") else "",
-        tr("AgentHistoryPanel", "Сообщений {messages} · действий {actions} · снимков контекста {contexts}").format(
+        QCoreApplication.translate("AgentHistoryPanel", "В архиве") if row.get("archived") else "",
+        QCoreApplication.translate("AgentHistoryPanel", "Сообщений {messages} · действий {actions} · снимков контекста {contexts}").format(
             messages=int(row.get("message_count") or 0), actions=int(row.get("action_count") or 0),
             contexts=int(row.get("context_snapshot_count") or 0)),
     ]
     metadata_fields = (metadata.get(key) for key in ("surface", "competence", "project_path"))
     lines.append(" · ".join(str(value) for value in metadata_fields if value))
     if last_message.get("content"):
-        lines.append(tr("AgentHistoryPanel", "Последнее сообщение · {role}").format(
+        lines.append(QCoreApplication.translate("AgentHistoryPanel", "Последнее сообщение · {role}").format(
             role=last_message.get("role", "")))
         lines.append(str(last_message["content"]))
     if last_action.get("action_kind"):
-        lines.append(tr("AgentHistoryPanel", "Последнее действие"))
+        lines.append(QCoreApplication.translate("AgentHistoryPanel", "Последнее действие"))
         lines.append(" · ".join(str(last_action[key]) for key in ("action_kind", "status", "summary")
                                 if last_action.get(key)))
     context = _mapping(row.get("last_context_snapshot"))
     if context.get("id"):
-        lines.append(tr("AgentHistoryPanel", "Последний контекст"))
+        lines.append(QCoreApplication.translate("AgentHistoryPanel", "Последний контекст"))
         lines.append(" · ".join(str(context[key]) for key in ("id", "source", "competence", "subject_id")
                                 if context.get(key)))
     if row.get("match_excerpt"):
-        lines.extend((tr("AgentHistoryPanel", "Фрагмент совпадения"), str(row["match_excerpt"])))
+        lines.extend((QCoreApplication.translate("AgentHistoryPanel", "Фрагмент совпадения"), str(row["match_excerpt"])))
     return "\n".join(line for line in lines if line)
 
 
@@ -496,10 +498,10 @@ def _chat_result_status_text(result: AgentChatResult) -> str:
         return QCoreApplication.translate("AgentMessages", "Запрос агенту отменён.")
     if result.status == "failed":
         details = str(result.answer or result.diagnostics.get("error") or "").strip()
-        return f"Ошибка агента: {details}".strip()
+        return QCoreApplication.translate("AgentMessages", "Ошибка агента: {details}").format(details=details).strip()
     if result.status == "blocked":
         return QCoreApplication.translate("AgentMessages", "Агент не может выполнить этот запрос.")
-    return f"Запрос агенту завершён: {result.status}".strip()
+    return QCoreApplication.translate("AgentMessages", "Запрос агенту завершён: {status}").format(status=result.status).strip()
 
 
 def _compact_artifact_ref(ref: Mapping[str, Any]) -> str:

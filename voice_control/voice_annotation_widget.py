@@ -5,13 +5,10 @@ Lets you record sound, recognize it and edit the resulting text.
 """
 
 import sys
-import json
 import logging
-import hashlib
 import math
 import time
 import uuid
-from typing import Any
 
 from PySide6.QtWidgets import (
     QApplication,
@@ -23,15 +20,12 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QFocusEvent, QShowEvent
 from PySide6.QtCore import Qt, QTimer, Signal, QRect
 
-# Import RecognitionWorker from the new file
-# Removed: RecognitionWorker is no longer used directly in the widget
 from voice_control.voice_annotation_view import VoiceAnnotationView
 from voice_control.voice_annotation_model import VoiceAnnotationModel
 
 from voice_control.runtime_settings import (
     VoiceAnnotationRuntimeSettings,
     VoiceRecognizerRuntimeState,
-    VoiceStreamingRuntimeSettings,
 )
 from voice_control.settings_access import get_voice_settings_backend
 
@@ -39,9 +33,7 @@ from voice_control.utils.widget_positioning import WidgetPositioningHelper
 from voice_control.utils.focus_handler import FocusHandler
 from voice_control.utils.commit_policy import CommitPolicy
 from voice_control.utils.visibility_manager import VisibilityManager
-from voice_control.utils.streaming_transcript import StreamingTranscriptAccumulator
 from voice_control.utils.ui_state_controller import UiStateController
-from voice_control.runtime_paths import get_voice_runtime_file
 from voice_control.session import (
     AudioLevel,
     PartialTranscript,
@@ -76,14 +68,6 @@ def _join_voice_text(*parts: object) -> str:
     )
 
 
-def _disabled_cloud_recognizer(*_args, **_kwargs):
-    raise RuntimeError(
-        "Cloud voice providers are disabled until their portable lifecycle "
-        "is fully qualified."
-    )
-
-
-# SpeechRecognizer INITIALIZATION NEEDS TO BE FIXED
 class VoiceAnnotationWidget(QWidget):
     """
     Widget for voice annotation of selected areas.
@@ -119,25 +103,10 @@ class VoiceAnnotationWidget(QWidget):
         session_runtime=None,
     ):
         logger.info("VoiceAnnotationWidget.__init__: Initializing...")
-        """
-        Initialization of the voice annotation widget.
-
-        Args:
-            parent: Parent widget
-            settings_manager: Explicit settings backend of the host application. If not
-                passed, the registered host backend is used.
-        """
         if session_runtime is None:
-            raise ValueError(
-                "VoiceAnnotationWidget requires the host voice session runtime; "
-                "the legacy provider lifecycle is no longer a production entry."
-            )
+            raise ValueError("VoiceAnnotationWidget requires the host voice session runtime.")
         super().__init__(parent)
-        # Instance logger for compatibility with controllers that expect self.logger
         self.logger = logger
-
-        # Flag to avoid showing the credentials notification repeatedly
-        self._credentials_notified = False
 
         self.settings_manager = self._resolve_settings_backend(
             session_runtime,
@@ -170,11 +139,6 @@ class VoiceAnnotationWidget(QWidget):
         self._opening_settings_in_progress = (
             False  # Flag preventing the settings from being opened twice
         )
-        self._recognizer_warning_shown = (
-            False  # Flag: the missing-recognizer dialog has already been shown
-        )
-        self._recognizer_load_attempted = False
-        self._recognizer_settings_fingerprint: str | None = None
 
         # Allow the widget to resize vertically
         self.setSizePolicy(
@@ -203,7 +167,7 @@ class VoiceAnnotationWidget(QWidget):
         # Emit recognition_finished only for final non-empty texts
         self.view.text_set.connect(self._on_view_text_set_emit_if_final)
         self.view.done_button_clicked.connect(self._accept_text)
-        self.view.close_button_clicked.connect(self._on_close_clicked)
+        self.view.close_button_clicked.connect(self.close)
         self.view.text_changed_signal.connect(self._on_view_text_changed)
 
         # Connect signals from the Model to the View update methods
@@ -214,11 +178,6 @@ class VoiceAnnotationWidget(QWidget):
         self.view.set_stream_controls_visible(False)
         self._refresh_quick_selection()
 
-        # Portable session runtime exclusively owns capture/provider lifecycle.
-        self.audio_capture = None
-        self.streaming_controller = None
-        self.recognition_controller = None
-        self.recognizer = None
         self._voice_invoked_at: float | None = None
 
         # Keep the widget within the parent window and correct its position on changes
@@ -227,78 +186,16 @@ class VoiceAnnotationWidget(QWidget):
         except Exception:
             self._placement_helper = None
 
-        # UI state controller and streaming text accumulation
         self.ui_state = UiStateController()
-        self._stream_acc = StreamingTranscriptAccumulator()
-
-        # Recording flag
-        self.is_recording = False
-
-        # Flag for deferred widget closing
         self._finalize_after_recognition = False
-        self._discard_recording_on_stop = False
-
-        # Sound level smoothing is now handled in SoundLevelController
 
         # Timer that stops recording automatically when the maximum duration is reached
-        self.recording_timer = QTimer()
+        self.recording_timer = QTimer(self)
         self.recording_timer.setSingleShot(True)
         self.recording_timer.timeout.connect(self.stop_recording)
 
-        self.temp_wav_file = ""
-        if self.audio_capture is not None:
-            temp_wav_path = get_voice_runtime_file("temp_recording.wav")
-            temp_wav_path.parent.mkdir(parents=True, exist_ok=True)
-            self.temp_wav_file = str(temp_wav_path)
-
         # Call retranslate_ui at the end of initialization
         self.retranslate_ui()
-
-    def _initialize_legacy_runtime_resources(self) -> None:
-        """Construct resources only for the explicit compatibility entry."""
-
-        from voice_control.core.recognition_controller import RecognitionController
-        from voice_control.microphone.qt_audio_capture import QtAudioCapture
-        from voice_control.streaming.voice_streaming_controller import (
-            VoiceStreamingController,
-        )
-
-        self.audio_capture = QtAudioCapture()
-        self.audio_capture.recording_started.connect(
-            self._on_actual_audio_recording_started
-        )
-        self.streaming_controller = VoiceStreamingController(
-            audio_capture=self.audio_capture,
-            get_recognizer=lambda: self.recognizer,
-            view=self.view,
-            model=self.model,
-        )
-        try:
-            target_ms = VoiceStreamingRuntimeSettings.load(
-                self.settings_manager
-            ).target_chunk_ms
-            self.streaming_controller.set_target_chunk_ms(target_ms)
-        except Exception:
-            pass
-        events = getattr(self.streaming_controller, "_events", None)
-        if events is not None:
-            try:
-                events.final.connect(self._on_streaming_final_update)
-            except Exception:
-                pass
-        self.recognition_controller = RecognitionController(
-            owner_widget=self,
-            get_recognizer=lambda: self.recognizer,
-            view=self.view,
-            model=self.model,
-        )
-        self.view.stream_start_clicked.connect(
-            self.streaming_controller.start_streaming
-        )
-        self.view.stream_stop_clicked.connect(
-            self.streaming_controller.stop_streaming
-        )
-        self.audio_capture.recording_stopped.connect(self._on_recording_stopped)
 
     def start_recording_and_show(self):
         """Shows the widget and starts recording if it is not already running."""
@@ -306,20 +203,14 @@ class VoiceAnnotationWidget(QWidget):
         if not self.model.is_recording:
             self._toggle_recording()
 
-    def mark_voice_widget_invoked(self, started_at: float | None = None) -> None:
-        """Remembers the moment the user invoked the voice widget."""
-        self._voice_invoked_at = (
-            float(started_at) if started_at is not None else time.perf_counter()
-        )
-
     def _on_actual_audio_recording_started(self) -> None:
-        """Records the delay until the audio stream is actually opened and started."""
+        """Measure startup through delivery of the session readiness event."""
         started_at = self._voice_invoked_at
         self._voice_invoked_at = None
         if started_at is None:
             return
         delay = max(0.0, time.perf_counter() - started_at)
-        logger.info("Voice recording startup latency: %.3f sec", delay)
+        logger.info("Voice session ready after: %.3f sec", delay)
 
     def open_as_window(self, stay_on_top: bool = False):
         self.setParent(None)
@@ -341,47 +232,13 @@ class VoiceAnnotationWidget(QWidget):
             pass
 
     def _on_settings_button_clicked(self):
-        # Opening settings must never acquire the microphone. An active session
-        # is cancelled instead of being finalized with a partial transcript.
-        if self._has_active_session_runtime():
-            self._cancel_session_runtime()
-            self.open_settings_dialog()
-            return
-        if self.model.is_recording:
-            self.discard_current_recording_result()
-            try:
-                if (
-                    hasattr(self, "streaming_controller")
-                    and self.streaming_controller.is_streaming_active()
-                ):
-                    self.streaming_controller.stop_streaming()
-                else:
-                    self.stop_recording()
-            except Exception:
-                logger.exception(
-                    "Failed to cancel active voice recording before settings"
-                )
-        elif self.model.is_recognizing:
-            try:
-                self.recognition_controller.cancel_recognition(
-                    wait_ms=3000,
-                    force=False,
-                )
-            except Exception:
-                logger.exception(
-                    "Failed to cancel active recognition before settings"
-                )
+        # Cancel without committing a partial transcript.
+        self._cancel_session_runtime()
         self.open_settings_dialog()
 
     def retranslate_ui(self):
         """Updates the interface translations."""
-        # Update translations in the view
-        if hasattr(self.view, "retranslate_ui"):
-            self.view.retranslate_ui()
-
-        # Update translations in the model if needed
-        if hasattr(self.model, "retranslate_ui"):
-            self.model.retranslate_ui()
+        self.view.retranslate_ui()
 
     def _is_streaming_mode_selected(self) -> bool:
         """Determines whether streaming mode is selected in the active voice settings."""
@@ -398,9 +255,6 @@ class VoiceAnnotationWidget(QWidget):
         except Exception as e:
             logger.warning(f"_is_streaming_mode_selected: error reading the config: {e}")
             return False
-
-    def _uses_session_runtime(self) -> bool:
-        return self._session_runtime is not None
 
     def _has_active_session_runtime(self) -> bool:
         handle = self._session_handle
@@ -526,8 +380,6 @@ class VoiceAnnotationWidget(QWidget):
         consumer_request_id: str | None = None,
         text_prefix: str | None = None,
     ) -> bool:
-        if not self._uses_session_runtime():
-            return False
         if self._has_active_session_runtime():
             if (consumer_request_id is not None
                     and self._session_handle.request.consumer_request_id != consumer_request_id):
@@ -541,7 +393,6 @@ class VoiceAnnotationWidget(QWidget):
                 "Новый голосовой runtime не предоставляет start_session()."
             )
             return True
-        self._discard_recording_on_stop = False
         self._finalize_after_recognition = False
         self._session_final_text = ""
         self._reset_recording_pause_state()
@@ -563,6 +414,7 @@ class VoiceAnnotationWidget(QWidget):
         self.model.error_message = ""
         try:
             expected_consumer = consumer_request_id or f"voice-widget:{uuid.uuid4().hex}"
+            self._voice_invoked_at = time.perf_counter()
             handle = starter(
                 consumer_request_id=expected_consumer,
             )
@@ -622,8 +474,6 @@ class VoiceAnnotationWidget(QWidget):
     ):
         """Start the injected session runtime through the public widget API."""
 
-        if not self._uses_session_runtime():
-            return None
         if not self._start_session_runtime(
             consumer_request_id=consumer_request_id,
         ):
@@ -641,11 +491,6 @@ class VoiceAnnotationWidget(QWidget):
         """Return whether the injected runtime currently owns a live session."""
 
         return self._has_active_session_runtime()
-
-    def is_voice_session_runtime_enabled(self) -> bool:
-        """Expose runtime selection without leaking widget internals."""
-
-        return self._uses_session_runtime()
 
     def set_message_mode(self, enabled: bool) -> None:
         self.view.set_message_mode(enabled)
@@ -686,16 +531,8 @@ class VoiceAnnotationWidget(QWidget):
 
         return bool(str(self.model.error_message or "").strip())
 
-    def can_retry_recording_start(self) -> bool:
-        """Return whether legacy host retry may attempt another recording start."""
-
-        return not (
-            self._opening_settings_in_progress
-            or self._recognizer_warning_shown
-        )
-
     def mark_annotation_consumed(self) -> None:
-        """Prevent a legacy presenter result from being emitted twice."""
+        """Prevent a presenter result from being emitted twice."""
 
         self.model.annotation_emitted_once = True
 
@@ -706,7 +543,7 @@ class VoiceAnnotationWidget(QWidget):
         return True
 
     def apply_recognition_settings(self, recognizer_instance=None) -> bool:
-        """Apply host settings without exposing the legacy private callback."""
+        """Apply host settings for the next session."""
 
         self._on_settings_applied(recognizer_instance)
         return True
@@ -731,8 +568,6 @@ class VoiceAnnotationWidget(QWidget):
                 waveform_setter(waveform)
 
     def _attach_runtime_waveform_buffer(self) -> bool:
-        if not self._uses_session_runtime():
-            return False
         handle = self._session_handle
         getter = getattr(self._session_runtime, "get_waveform_buffer", None)
         setter = getattr(self.view, "set_audio_ring_buffer", None)
@@ -745,8 +580,6 @@ class VoiceAnnotationWidget(QWidget):
         return True
 
     def _detach_runtime_waveform_buffer(self) -> None:
-        if not self._uses_session_runtime():
-            return
         setter = getattr(self.view, "set_audio_ring_buffer", None)
         if callable(setter):
             setter(None)
@@ -901,6 +734,7 @@ class VoiceAnnotationWidget(QWidget):
             return
 
         if isinstance(event, SessionReady):
+            self._on_actual_audio_recording_started()
             self.model.is_recognizing = False
             self.model.is_recording = True
             self._attach_runtime_waveform_buffer()
@@ -1060,28 +894,8 @@ class VoiceAnnotationWidget(QWidget):
         except Exception:
             pass
 
-    def _on_streaming_final_update(self, texts):
-        """Updates the full text of the streaming session and passes it on to the document/info panel."""
-        try:
-            if not texts:
-                return
-            full_text = self._stream_acc.update_and_get(texts)
-            if not full_text:
-                return
-            # Display the full text in VA
-            self.model.current_text = full_text
-            self.ui_state.ensure_text_visible(self.view, min_height=150)
-            self.view.set_current_text(full_text)
-            # Do not send intermediate results to the document/info panel.
-            # They are sent only on explicit completion ("Done" button or forced finalization).
-        except Exception:
-            pass
-
-    # NEW SLOTS FOR MODEL SIGNALS
     def _on_model_is_recording_changed(self, is_recording: bool):
-        logger.debug(
-            self.tr("Модель: is_recording изменился на {}").format(is_recording)
-        )
+        logger.debug("Model is_recording changed to %s", is_recording)
         try:
             self.recording_state_changed.emit(bool(is_recording))
         except Exception:
@@ -1113,21 +927,17 @@ class VoiceAnnotationWidget(QWidget):
         QTimer.singleShot(0, self._settle_quick_selection_if_idle)
 
     def _on_model_is_recognizing_changed(self, is_recognizing: bool):
-        logger.debug(
-            self.tr("Модель: is_recognizing изменился на {}").format(is_recognizing)
-        )
+        logger.debug("Model is_recognizing changed to %s", is_recognizing)
         try:
             self.recognizing_state_changed.emit(bool(is_recognizing))
         except Exception:
             pass
         if is_recognizing:
-            if hasattr(self.view, "set_error_state"):
-                self.view.set_error_state(False)
+            self.view.set_error_state(False)
             self.ui_state.ensure_text_visible(
                 self.view, min_height=150, placeholder=self.tr("Распознавание...")
             )
         QTimer.singleShot(0, self._settle_quick_selection_if_idle)
-        # The UI update may be more complex, for example disabling the record button
 
     def _on_model_error_message_changed(self, error_message: str):
         logger.debug(
@@ -1139,259 +949,18 @@ class VoiceAnnotationWidget(QWidget):
             self.error_message_changed.emit(str(error_message or ""))
         except Exception:
             pass
-        if error_message:  # If there is an error message
-            if hasattr(self.view, "set_error_state"):
-                self.view.set_error_state(True)
-            if hasattr(self.view, "set_placeholder_text"):
-                self.view.set_placeholder_text(
-                    self.tr("Ошибка распознавания. Подробности показаны в диалоге и логах.")
-                )
+        self.view.set_error_state(bool(error_message))
+        if error_message:
+            self.view.set_placeholder_text(
+                self.tr("Ошибка распознавания. Подробности показаны в диалоге и логах.")
+            )
             self.view.show_text_edit(True)
             return
-        if hasattr(self.view, "set_error_state"):
-            self.view.set_error_state(False)
-        if hasattr(self.view, "set_placeholder_text"):
-            self.view.set_placeholder_text(
-                self.tr("Здесь появится распознанный текст...")
-            )
+        self.view.set_placeholder_text(self.tr("Здесь появится распознанный текст..."))
 
     def _load_voice_settings(self):
         """Loading voice annotation settings into the Model."""
         self.model.load_settings()
-
-    def _load_ui_behavior_settings(self) -> None:
-        """Loads UI behaviour settings from the common settings backend."""
-        try:
-            if hasattr(self, "focus_handler") and self.focus_handler:
-                self.focus_handler.load_settings()
-                return
-        except Exception:
-            pass
-        try:
-            value = self.settings_manager.get_setting(
-                "ui_behavior.auto_hide_on_focus_loss", True
-            )
-            self._auto_hide_on_focus_loss = bool(value)
-            logger.debug(
-                self.tr("Настройка auto_hide_on_focus_loss={}.").format(
-                    self._auto_hide_on_focus_loss
-                )
-            )
-            scope_value = self.settings_manager.get_setting(
-                "ui_behavior.focus_loss_scope", "screen_selector_only"
-            )
-            self._focus_loss_scope = str(scope_value)
-            logger.debug(
-                self.tr("Настройка focus_loss_scope='{}'.").format(
-                    self._focus_loss_scope
-                )
-            )
-        except Exception as e:
-            logger.warning(
-                self.tr(
-                    "Не удалось загрузить настройку auto_hide_on_focus_loss: {}"
-                ).format(e)
-            )
-            self._auto_hide_on_focus_loss = True
-            self._focus_loss_scope = "screen_selector_only"
-
-    def reload_recognizer(self):
-        """Reloads the current recognizer based on the saved settings."""
-        logger.info(self.tr("Перезагрузка распознавателя из-за изменения настроек..."))
-        self.load_recognizer()
-
-    def _current_recognizer_settings_fingerprint(self) -> str | None:
-        try:
-            payload = self.settings_manager.get_setting(
-                "voice_recognition",
-                {},
-                expected_type=dict,
-            )
-            fingerprint_payload = {
-                "settings": payload,
-                "secret": self._current_recognizer_secret_fingerprint(payload),
-            }
-            return json.dumps(
-                fingerprint_payload,
-                ensure_ascii=False,
-                sort_keys=True,
-                separators=(",", ":"),
-                default=str,
-            )
-        except Exception:
-            logger.exception(
-                "voice_recognition.live_reload_fingerprint_failed: "
-                "cannot read active recognizer settings"
-            )
-            return None
-
-    @staticmethod
-    def _secret_hash(value: str) -> str:
-        normalized = str(value or "").strip()
-        if not normalized:
-            return ""
-        return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
-
-    def _current_recognizer_secret_fingerprint(self, payload: Any) -> dict[str, str]:
-        try:
-            from voice_control.utils.openai_speech import (
-                is_openai_transcription_model,
-                resolve_litellm_provider_api_key,
-                resolve_openai_voice_api_key,
-            )
-
-            if not isinstance(payload, dict):
-                return {}
-            recognizer_type = str(payload.get("recognizer_type") or "").strip().lower()
-            if recognizer_type != "openai":
-                return {}
-
-            openai_settings = payload.get("openai")
-            if not isinstance(openai_settings, dict):
-                openai_settings = {}
-
-            model = str(openai_settings.get("model", "") or "").strip()
-            custom_llm_provider = str(
-                openai_settings.get("custom_llm_provider", "") or ""
-            ).strip()
-            if is_openai_transcription_model(model):
-                resolution = resolve_openai_voice_api_key(
-                    use_separate_key=bool(
-                        openai_settings.get("use_separate_key", False)
-                    ),
-                    override_key=str(
-                        openai_settings.get("voice_api_key_override", "") or ""
-                    ),
-                )
-                return {
-                    "provider": "openai",
-                    "source": resolution.source,
-                    "key_hash": self._secret_hash(resolution.api_key),
-                }
-
-            resolution = resolve_litellm_provider_api_key(
-                model_id=model,
-                custom_llm_provider=custom_llm_provider,
-                override_key=str(openai_settings.get("provider_api_key", "") or ""),
-            )
-            return {
-                "provider": resolution.provider_id,
-                "source": resolution.source,
-                "key_hash": self._secret_hash(resolution.api_key),
-            }
-        except Exception:
-            logger.exception(
-                "voice_recognition.live_reload_secret_fingerprint_failed"
-            )
-            return {"source": "error", "key_hash": ""}
-
-    def _reload_recognizer_if_settings_changed(self) -> None:
-        current = self._current_recognizer_settings_fingerprint()
-        if current is None:
-            return
-        previous = self._recognizer_settings_fingerprint
-        if previous is None:
-            self._recognizer_settings_fingerprint = current
-            return
-        if previous == current:
-            return
-        logger.info(
-            "voice_recognition.live_reload: settings changed since recognizer load"
-        )
-        self.load_recognizer()
-
-    def load_recognizer(self):
-        """Loads the recognizer through RecognizerLoader and registers the streaming callbacks."""
-        if self._uses_session_runtime():
-            raise RuntimeError(
-                "Legacy recognizer construction is disabled for the host "
-                "voice session runtime."
-            )
-        from voice_control.recognizer_loader.vosk_loader import (
-            load_vosk_recognizer,
-        )
-        from voice_control.utils.recognizer_loader import RecognizerLoader
-
-        logger.debug(self.tr("Начинаем загрузку распознавателя речи..."))
-        self.recognizer = RecognizerLoader.load(
-            settings_manager=self.settings_manager,
-            model=self.model,
-            streaming_controller=self.streaming_controller,
-            load_yandex_recognizer_fn=_disabled_cloud_recognizer,
-            load_yandex_backend_fn=_disabled_cloud_recognizer,
-            load_vosk_fn=load_vosk_recognizer,
-            load_openai_fn=_disabled_cloud_recognizer,
-            load_google_fn=_disabled_cloud_recognizer,
-            yandex_notify_cb=lambda: QTimer.singleShot(
-                0, self._yandex_notify_if_needed
-            ),
-            load_error_cb=lambda message: QTimer.singleShot(
-                0, lambda: self._show_recognizer_load_error_dialog(message)
-            ),
-        )
-        self._recognizer_load_attempted = True
-        self._recognizer_settings_fingerprint = (
-            self._current_recognizer_settings_fingerprint()
-        )
-        if self.recognizer is not None:
-            self._recognizer_warning_shown = False
-        try:
-            supports_streaming = bool(
-                getattr(self.recognizer, "supports_streaming", False)
-            )
-        except Exception:
-            supports_streaming = False
-        try:
-            if hasattr(self.view, "set_stream_controls_visible"):
-                self.view.set_stream_controls_visible(supports_streaming)
-        except Exception:
-            pass
-
-    def _show_recognizer_settings_prompt(
-        self,
-        *,
-        icon,
-        title: str,
-        text: str,
-        informative_text: str = "",
-    ) -> None:
-        """Shows a single prompt offering to open the recognition settings."""
-        if self._opening_settings_in_progress or self._recognizer_warning_shown:
-            return
-
-        self._recognizer_warning_shown = True
-
-        msg_box = QMessageBox(self)
-        msg_box.setIcon(icon)
-        msg_box.setTextFormat(Qt.TextFormat.PlainText)
-        msg_box.setWindowTitle(title)
-        msg_box.setText(text)
-        if informative_text:
-            msg_box.setInformativeText(_bounded_error_text(informative_text))
-
-        open_settings_btn = msg_box.addButton(
-            self.tr("Открыть настройки"), QMessageBox.AcceptRole
-        )
-        msg_box.addButton(QMessageBox.Close)
-        msg_box.setDefaultButton(open_settings_btn)
-
-        if self.windowFlags() & Qt.WindowStaysOnTopHint:
-            msg_box.setWindowFlags(msg_box.windowFlags() | Qt.WindowStaysOnTopHint)
-
-        from ui_common.non_blocking_dialogs import show_non_blocking_action_message
-
-        show_non_blocking_action_message(
-            msg_box, {open_settings_btn: self.open_settings_dialog}
-        )
-
-    def _show_recognizer_load_error_dialog(self, error_message: str):
-        """Shows the user a detailed recognizer loading error."""
-        self._show_recognizer_settings_prompt(
-            icon=QMessageBox.Critical,
-            title=self.tr("Ошибка загрузки распознавателя"),
-            text=self.tr("Не удалось загрузить распознаватель речи."),
-            informative_text=error_message,
-        )
 
     def _build_runtime_recognition_error_summary(
         self, error_message: str
@@ -1446,35 +1015,8 @@ class VoiceAnnotationWidget(QWidget):
             msg_box, {open_settings_btn: self.open_settings_dialog}
         )
 
-    def _yandex_notify_if_needed(self, force: bool = False):
-        """Bridge for checking Yandex credentials and showing a notification (moved to a separate module)."""
-        if self._credentials_notified and not force:
-            return
-        try:
-            from voice_control.ui.yandex_credentials_notifier import (
-                check_and_notify as notify_yandex_credentials,
-            )
-
-            shown = notify_yandex_credentials(
-                self, self.settings_manager, self.open_settings_dialog
-            )
-            if shown:
-                self._credentials_notified = True
-        except Exception as e:
-            logger.debug(
-                self.tr("Проверка Yandex креденшелов не выполнена: {}").format(e)
-            )
-
-    def _on_streaming_error(self, message: str):
-        try:
-            logger.error(self.tr("Ошибка стриминга: {}").format(message))
-            self.model.error_message = self.tr("Ошибка стриминга: {}").format(message)
-            self.view.show_text_edit(True)
-        except Exception:
-            pass
-
     def open_settings_dialog(self):
-        logger.debug(self.tr("Открытие окна настроек распознавания речи..."))
+        logger.debug("Opening speech recognition settings.")
 
         # Prevent a repeated call while the window is opening
         if self._opening_settings_in_progress:
@@ -1535,23 +1077,9 @@ class VoiceAnnotationWidget(QWidget):
                 session_runtime=self._session_runtime,
             )
 
-            # Connect signals to update state when settings change
-            if hasattr(self.settings_window, "settings_tab"):
-                st = self.settings_window.settings_tab
-                # Yandex specific handlers
-                if hasattr(st, "yandex_settings_tab"):
-                    st.yandex_settings_tab.use_backend_changed.connect(
-                        self.reload_recognizer
-                    )
-
-                # General settings applied handler
-                if hasattr(st, "settings_applied"):
-                    self.settings_window.settings_tab.settings_applied.connect(
-                        self._on_settings_applied
-                    )
-
-            # Important: track the window closing to clear the reference and reload the recognizer
-            # SpeechRecognitionWindow inherits from QDialog, use the finished signal
+            self.settings_window.settings_tab.settings_applied.connect(
+                self._on_settings_applied
+            )
             self.settings_window.finished.connect(self._on_settings_closed)
 
             # Show the window and EXPLICITLY activate it
@@ -1562,35 +1090,16 @@ class VoiceAnnotationWidget(QWidget):
             return self.settings_window
 
         except Exception as e:
-            logger.error(
-                self.tr("Не удалось открыть окно настроек: {}").format(e), exc_info=True
-            )
+            logger.error("Failed to open speech recognition settings: %s", e, exc_info=True)
             self.settings_window = None
             self._opening_settings_in_progress = False  # Reset the flag on error
             return None
 
     def _on_settings_closed(self):
-        """Handler for closing the settings window."""
-        logger.info(self.tr("Окно настроек закрыто, перезагружаем распознаватель..."))
-        uses_runtime = getattr(self, "_uses_session_runtime", None)
-        if callable(uses_runtime) and uses_runtime():
-            self._load_voice_settings()
-            self._settle_quick_selection_if_idle()
-            self.settings_window = None
-            self._opening_settings_in_progress = False
-            if getattr(self, "_was_hidden_for_settings", False):
-                self.show()
-                self.activateWindow()
-                self._was_hidden_for_settings = False
-            return
-        warning_was_shown = self._recognizer_warning_shown
-        self.load_recognizer()
-        self.settings_window = None  # Clear the reference
-        self._opening_settings_in_progress = False  # Reset the flag
-        self._recognizer_warning_shown = bool(
-            warning_was_shown and self.recognizer is None
-        )
-
+        self._load_voice_settings()
+        self._settle_quick_selection_if_idle()
+        self.settings_window = None
+        self._opening_settings_in_progress = False
         if getattr(self, "_was_hidden_for_settings", False):
             self.show()
             self.activateWindow()
@@ -1598,335 +1107,22 @@ class VoiceAnnotationWidget(QWidget):
 
     def _toggle_recording(self):
         """Toggles sound recording."""
-        if self._uses_session_runtime():
-            if self._has_active_session_runtime():
-                self._finish_session_runtime()
-            else:
-                # A repeated recording belongs to the consumer of the previous
-                # session; a new id would detach it from that consumer.
-                previous = self._session_handle
-                self._start_session_runtime(
-                    consumer_request_id=(
-                        previous.request.consumer_request_id
-                        if previous is not None
-                        else None
-                    ),
-                )
+        if self._has_active_session_runtime():
+            self._finish_session_runtime()
             return
-        if not self.model.is_recording:
-            self._reload_recognizer_if_settings_changed()
-        streaming_selected = self._is_streaming_mode_selected()
-        if not self.model.is_recording:
-            if streaming_selected:
-                # Start a streaming session instead of ordinary recording
-                # Reset the accumulated transcript for the new session
-                try:
-                    self._stream_acc.clear()
-                except Exception:
-                    pass
-                # Make sure a recognizer with streaming support is loaded
-                try:
-                    if not (
-                        self.recognizer
-                        and getattr(self.recognizer, "supports_streaming", False)
-                    ):
-                        self.load_recognizer()
-                except Exception:
-                    pass
-                self.streaming_controller.start_streaming()
-            else:
-                self.start_recording()
-        else:
-            if streaming_selected:
-                self.streaming_controller.stop_streaming()
-            else:
-                self.stop_recording()
+        # A repeated recording belongs to the previous consumer.
+        previous = self._session_handle
+        self._start_session_runtime(
+            consumer_request_id=(
+                previous.request.consumer_request_id if previous is not None else None
+            ),
+        )
 
     def start_recording(self):
-        """Start of sound recording."""
-        logger.info(
-            "VoiceAnnotationWidget.start_recording: Attempting to start recording."
-        )
-        if self._voice_invoked_at is None:
-            self.mark_voice_widget_invoked()
-        if self._uses_session_runtime():
-            self._start_session_runtime()
-            return
-        logger.debug(self.tr("Вызван метод start_recording()"))
-        self._discard_recording_on_stop = False
-        self._reload_recognizer_if_settings_changed()
-
-        # If streaming mode is selected in settings, delegate the stream start and return
-        if self._is_streaming_mode_selected():
-            try:
-                self._stream_acc.clear()
-            except Exception:
-                pass
-            self.streaming_controller.start_streaming()
-            return
-
-        # Check credentials again before starting recording, to guarantee that the dialog is shown
-        try:
-            runtime_state = VoiceRecognizerRuntimeState.load(self.settings_manager)
-            if runtime_state.recognizer_type == "yandex":
-                prev_flag = self._credentials_notified
-                self._yandex_notify_if_needed(force=True)
-                if not prev_flag and self._credentials_notified:
-                    logger.info(
-                        self.tr(
-                            "Показано уведомление о недостающих креденшелах Yandex."
-                        )
-                    )
-        except Exception:
-            pass
-
-        if self.model.is_recording:  # CHECK ADDED
-            logger.warning(
-                self.tr(
-                    "VoiceAnnotationWidget.start_recording: Попытка начать запись, когда она уже идет. Игнорируется."
-                )
-            )
-            return
-
-        if self.recognizer is None:
-            try:
-                self.load_recognizer()
-            except Exception as e:
-                logger.error(
-                    self.tr(
-                        "Ошибка при загрузке распознавателя перед стартом записи: {}"
-                    ).format(e)
-                )
-            if self.recognizer is None:
-                self._check_recognizer_status()
-            return
-
-        try:
-            self.model.annotation_emitted_once = False
-
-            # Only clear text if no external text was set (e.g., from adapter)
-            # This preserves element descriptions while still allowing normal recording flow
-            if not self.model.current_text:
-                self.view.clear_text_edit()
-            self.ui_state.show_input_mode(self.view)
-
-            self.view.setMinimumHeight(40)
-            self.view.resize(self.view.width(), 40)
-
-            devices = self.audio_capture.get_available_devices()
-            if not devices:
-                logger.error(self.tr("Не найдены микрофоны"))
-                return
-
-            if self.audio_capture.start_recording():
-                self.model.is_recording = True
-                try:
-                    runnable = getattr(
-                        self.audio_capture, "audio_capture_runnable", None
-                    )
-                    if (
-                        runnable
-                        and hasattr(runnable, "audio_buffer")
-                        and hasattr(self.view, "audio_vis")
-                        and hasattr(self.view.audio_vis, "set_ring_buffer")
-                    ):
-                        self.view.audio_vis.set_ring_buffer(runnable.audio_buffer)
-                except Exception:
-                    pass
-
-                logger.info(
-                    self.tr("Начата запись звука (макс. длительность: {} сек)").format(
-                        self.model.max_duration_sec
-                    )
-                )
-            else:
-                logger.error(self.tr("Не удалось начать запись"))
-        except Exception as e:
-            logger.error(self.tr("Ошибка при запуске записи: {}").format(e))
-
-    def discard_current_recording_result(self):
-        """Marks the current recording as cancelled so that stopping does not start recognition."""
-        self._discard_recording_on_stop = True
-        self._finalize_after_recognition = False
-
-    @staticmethod
-    def _recorded_audio_payload_size(audio_data: Any) -> int:
-        if isinstance(audio_data, tuple):
-            payload = audio_data[0] if audio_data else None
-        else:
-            payload = audio_data
-        if payload is None:
-            return 0
-        try:
-            return len(payload)
-        except TypeError:
-            return 0
+        self._start_session_runtime()
 
     def stop_recording(self, finalize_after: bool = False):
-        """Stops sound recording."""
-        if self._finish_session_runtime(finalize_after=finalize_after):
-            return
-        logger.info(
-            "VoiceAnnotationWidget.stop_recording: Attempting to stop recording."
-        )
-        logger.debug(self.tr("Попытка остановить запись..."))
-        try:
-            if finalize_after:
-                self._finalize_after_recognition = True
-            if self.recording_timer.isActive():
-                self.recording_timer.stop()
-
-            if self.model.is_recording:
-                if not self.audio_capture.stop_recording():
-                    logger.error(self.tr("audio_capture.stop_recording() не удалось."))
-                    self.model.is_recording = False
-                    # Force-stop the runnable in case of desynchronization
-                try:
-                    runnable = getattr(
-                        self.audio_capture, "audio_capture_runnable", None
-                    )
-                    if runnable:
-                        try:
-                            if hasattr(self.view, "audio_vis") and hasattr(
-                                self.view.audio_vis, "set_ring_buffer"
-                            ):
-                                self.view.audio_vis.set_ring_buffer(None)
-                        except Exception:
-                            pass
-                        runnable.stop()
-                        logger.warning(
-                            self.tr(
-                                "Принудительная остановка runnable из stop_recording."
-                            )
-                        )
-                except Exception:
-                    pass
-            else:
-                logger.debug(
-                    self.tr(
-                        "Запись не была активна, вызов stop_recording проигнорирован для audio_capture."
-                    )
-                )
-                if not self.view.record_button.isChecked():
-                    self.model.is_recording = False
-                # Extra safety: if the runnable exists, stop it
-                try:
-                    runnable = getattr(
-                        self.audio_capture, "audio_capture_runnable", None
-                    )
-                    if runnable:
-                        try:
-                            if hasattr(self.view, "audio_vis") and hasattr(
-                                self.view.audio_vis, "set_ring_buffer"
-                            ):
-                                self.view.audio_vis.set_ring_buffer(None)
-                        except Exception:
-                            pass
-                        runnable.stop()
-                        logger.warning(
-                            self.tr(
-                                "Принудительная остановка runnable при неактивном флаге записи."
-                            )
-                        )
-                except Exception:
-                    pass
-
-        except Exception as e:
-            logger.error(
-                self.tr("Ошибка при вызове audio_capture.stop_recording: {}").format(e),
-                exc_info=True,
-            )
-            self.model.is_recording = False
-
-        if self.view.record_button.isChecked():
-            self.view.record_button.setChecked(False)
-            self.model.is_recording = False
-
-    def _update_button_and_animation_on_stop(self):
-        """Helper method that updates the button UI and animation on stop."""
-        self.view._update_record_button_style(False)
-        logger.debug(self.tr("UI кнопки и анимация обновлены после остановки записи."))
-
-    def _on_recording_stopped(self):
-        """Handler for the recording-finished signal."""
-        logger.info(self.tr("Получен сигнал о завершении записи от audio_capture"))
-        self.model.is_recording = False
-
-        try:
-            if not self.audio_capture:
-                logger.warning(
-                    self.tr(
-                        "audio_capture отсутствует при обработке завершения записи."
-                    )
-                )
-                return
-            audio_data = self.audio_capture.get_recorded_data()
-            audio_payload_size = VoiceAnnotationWidget._recorded_audio_payload_size(
-                audio_data
-            )
-            discard_recording = bool(
-                getattr(self, "_discard_recording_on_stop", False)
-            )
-            self._discard_recording_on_stop = False
-
-            if discard_recording:
-                logger.info(
-                    "Recording stopped as cancelled, recognition is not started."
-                )
-                self._finalize_after_recognition = False
-                return
-
-            if audio_payload_size > 0:
-                logger.info(
-                    self.tr("Аудиоданные успешно получены из буфера.")
-                )
-                # If streaming mode is selected, do not start the recognition worker
-                is_streaming_mode = self._is_streaming_mode_selected()
-
-                if is_streaming_mode:
-                    logger.info(
-                        self.tr("Режим Streaming: воркер распознавания не запускается.")
-                    )
-                    # Show the text field for final stream results
-                    self.ui_state.ensure_text_visible(self.view, min_height=150)
-                    QApplication.processEvents()
-                else:
-                    if self.model.auto_recognition_enabled:
-                        logger.debug(
-                            self.tr(
-                                "Автоматическое распознавание включено, запускаем контроллер распознавания."
-                            )
-                        )
-                        self.recognition_controller.recognize_audio_data(audio_data)
-                    else:
-                        logger.info(self.tr("Автоматическое распознавание выключено."))
-                        self.ui_state.ensure_text_visible(self.view, min_height=150)
-                        self.model.current_text = self.tr(
-                            "Запись завершена. Отредактируйте текст или нажмите 'Готово'."
-                        )
-                        QApplication.processEvents()
-            else:
-                logger.info(
-                    "Recording stopped without audio data, recognition is not started."
-                )
-                self._finalize_after_recognition = False
-
-        except Exception as e:
-            logger.error(
-                self.tr(
-                    "Ошибка при обработке аудиоданных в _on_recording_stopped: {}"
-                ).format(e),
-                exc_info=True,
-            )
-            self.model.error_message = self.tr("Ошибка обработки аудио: {}").format(e)
-
-    # Sound level smoothing moved to SoundLevelController
-
-    # Removed: recognition through a local thread/worker moved to RecognitionController
-
-    # Removed: recognition result handling moved to RecognitionController
-
-    # Removed: recognition error handling moved to RecognitionController
+        self._finish_session_runtime(finalize_after=finalize_after)
 
     def get_annotation_text(self) -> str:
         """
@@ -1966,80 +1162,39 @@ class VoiceAnnotationWidget(QWidget):
         self.model.annotation_emitted_once = False
         self.setFocus()  # Set focus on the widget when it is shown
         QTimer.singleShot(0, self.adjustSize)  # Adjust the size after showing
-        QTimer.singleShot(
-            200, self._check_recognizer_status
-        )  # Check the recognizer status after a short delay
-
-    def _check_recognizer_status(self):
-        """Checks for a loaded recognizer and notifies the user if there is none."""
-        if self._uses_session_runtime():
-            return
-        # If the dialog has already been shown or settings are opening, skip
-        if self._recognizer_warning_shown or self._opening_settings_in_progress:
-            logger.debug(
-                "_check_recognizer_status: dialog already shown or settings are opening, skipping"
-            )
-            return
-
-        # If streaming mode is selected, credentials are checked separately
-        if self._is_streaming_mode_selected():
-            return
-
-        # If the recognizer is loaded, everything is fine
-        if self.recognizer is not None:
-            return
-
-        if not getattr(self, "_recognizer_load_attempted", False):
-            return
-
-        logger.warning(
-            "_check_recognizer_status: Recognizer is not loaded. Showing the dialog."
-        )
-
-        self._show_recognizer_settings_prompt(
-            icon=QMessageBox.Warning,
-            title=self.tr("Модель не найдена"),
-            text=self.tr(
-                "Не удалось инициализировать распознаватель речи. Возможно, модель не выбрана или не загружена или API ключ не указан."
-            ),
-        )
 
     def focusOutEvent(self, event: QFocusEvent):
-        if self.view.message_mode:
-            # Focus can move to the transcript or its checkmark. Neither is permission to send.
-            super().focusOutEvent(event)
+        super().focusOutEvent(event)
+        if self.view.message_mode or not self.has_active_voice_session():
             return
-        try:
-            if hasattr(self, "focus_handler") and self.focus_handler:
-                self.focus_handler.handle_focus_out(event)
-            else:
-                super().focusOutEvent(event)
-        except Exception:
-            super().focusOutEvent(event)
+        if not self.focus_handler.should_finalize_annotation():
+            return
+
+        handle = self._session_handle
+
+        def finish_if_current():
+            # A click can close this editor or start another recording before delivery.
+            if (
+                self._session_handle is handle
+                and not handle.state.is_terminal
+                and handle.state is not VoiceSessionState.CANCELLING
+                and not self._finalize_after_recognition
+                and not self.view.message_mode
+                and self.isVisible()
+            ):
+                self.finish_annotation()
+
+        if event.reason() == Qt.FocusReason.MouseFocusReason:
+            QTimer.singleShot(120, self, finish_if_current)
+        else:
+            finish_if_current()
 
     def _on_settings_applied(self, recognizer_instance):
         """Synchronizes the widget with the applied settings (including streaming mode)."""
         del recognizer_instance
-        logger.info(self.tr("Настройки распознавания применены из диалога."))
+        logger.info("Applied speech recognition settings from the dialog.")
         self._load_voice_settings()
-        uses_runtime = getattr(self, "_uses_session_runtime", None)
-        if callable(uses_runtime) and uses_runtime():
-            self._settle_quick_selection_if_idle()
-            return
-        self.load_recognizer()
-        if self.recognizer is None:
-            raise RuntimeError(
-                "Applied recognition settings did not produce a recognizer"
-            )
-        try:
-            target_ms = VoiceStreamingRuntimeSettings.load(
-                self.settings_manager
-            ).target_chunk_ms
-            self.streaming_controller.set_target_chunk_ms(target_ms)
-        except Exception:
-            logger.exception(
-                "Failed to apply streaming chunk size after recognizer reload"
-            )
+        self._settle_quick_selection_if_idle()
 
     def set_voice_input_mode_enabled(self, enabled: bool):
         # Enables/disables voice input (for example, to block it while drawing)
@@ -2071,34 +1226,20 @@ class VoiceAnnotationWidget(QWidget):
         self._finalize_annotation()
 
     def _finalize_annotation(self):
-        logger.debug(self.tr("Завершение аннотации..."))
+        logger.debug("Finishing the annotation.")
         if self._finish_session_runtime(finalize_after=True):
             return
-        if self.model.is_recording:
-            logger.debug(
-                self.tr(
-                    "Запись активна. Устанавливаем флаг для завершения после распознавания."
-                )
-            )
-            self.stop_recording(finalize_after=True)
-        elif self.model.is_recognizing:
-            logger.debug(
-                self.tr("Распознавание активно. Устанавливаем флаг для завершения.")
-            )
+        # The handle may be terminal while its queued result is still in transit.
+        if self.model.is_recording or self.model.is_recognizing:
+            logger.debug("Waiting for recognition to finish before completing the annotation.")
             self._finalize_after_recognition = True
         else:
-            logger.debug(
-                self.tr("Запись и распознавание неактивны. Немедленное завершение.")
-            )
+            logger.debug("Recording and recognition are idle. Completing the annotation now.")
             self._emit_and_hide()
 
     def _emit_and_hide(self):
         if self.model.annotation_emitted_once:
-            logger.debug(
-                self.tr(
-                    "Аннотация уже была отправлена один раз, повторная отправка отменена."
-                )
-            )
+            logger.debug("Skipping duplicate annotation submission.")
             VisibilityManager.hide_and_release(self)
             return
 
@@ -2124,17 +1265,11 @@ class VoiceAnnotationWidget(QWidget):
         VisibilityManager.hide_and_release(self)
         VisibilityManager.return_focus(self)
 
-        logger.debug(
-            self.tr("VoiceAnnotationWidget reset, hidden, and keyboard released.")
-        )
+        logger.debug("VoiceAnnotationWidget reset, hidden, and keyboard released.")
 
     def _finish_failed_recognition_without_emit(self):
         """Closes the widget after a recognition error without sending any text outside."""
-        logger.debug(
-            self.tr(
-                "Распознавание завершилось ошибкой, распознанный текст не отправляется."
-            )
-        )
+        logger.debug("Recognition failed. Skipping transcript submission.")
         try:
             self.model.annotation_emitted_once = True
         except Exception:
@@ -2153,70 +1288,27 @@ class VoiceAnnotationWidget(QWidget):
             else:
                 self._request_annotation_finalize()
         elif event.key() == Qt.Key.Key_Escape:
-            logger.debug(
-                self.tr(
-                    "Нажата клавиша Escape, закрываем окно аналогично нажатию на крестик."
-                )
-            )
+            logger.debug("Escape pressed. Closing the annotation window.")
             self.close()
             event.accept()
         else:
             super().keyPressEvent(event)
 
-    def _on_close_clicked(self):
-        try:
-            self.model.annotation_emitted_once = True
-        except Exception:
-            pass
-        try:
-            self.discard_current_recording_result()
-        except Exception:
-            pass
-        self.close()
-
     def closeEvent(self, event):
-        logger.debug(self.tr("VoiceAnnotationWidget closeEvent"))
+        logger.debug("VoiceAnnotationWidget closeEvent")
         try:
             self.annotation_cancelled.emit()
         except Exception:
-            logger.exception(
-                self.tr("Не удалось отправить сигнал отмены голосовой аннотации.")
-            )
+            logger.exception("Failed to emit the voice annotation cancellation signal.")
         try:
             self.model.annotation_emitted_once = True
         except Exception:
             pass
-        try:
-            self.discard_current_recording_result()
-        except Exception:
-            pass
+        self._finalize_after_recognition = False
         try:
             self._cancel_session_runtime()
         except Exception:
             logger.exception("Failed to cancel portable voice session on close")
-        if not self._uses_session_runtime():
-            try:
-                if (
-                    hasattr(self, "recognition_controller")
-                    and self.recognition_controller is not None
-                ):
-                    self.recognition_controller.cancel_recognition(
-                        wait_ms=3000,
-                        force=True,
-                    )
-            except Exception:
-                pass
-            # Forcibly stop legacy recording workers.
-            try:
-                if self._is_streaming_mode_selected() and hasattr(
-                    self, "streaming_controller"
-                ):
-                    self.streaming_controller.stop_streaming()
-            except Exception:
-                pass
-            if self.model.is_recording:
-                self.stop_recording()
-
         super().closeEvent(event)
 
 

@@ -42,6 +42,7 @@ from screen_selector.capture.application.temporal_reader import (
     TemporalInputSnapshot,
     TemporalReadSpec,
 )
+from screen_selector.capture.domain.temporal_identity import SourceFrameRef
 
 from screen_selector.cv.temporal.contracts import (
     TemporalProjectBinding,
@@ -3414,9 +3415,6 @@ class VideoCvWorkspace(QWidget):
     def refresh_run_range_summary(self, *_args) -> None:
         """Say which frames the next run freezes and where the range comes from."""
 
-        def translate(source: str) -> str:
-            return QCoreApplication.translate("VideoCvWorkspace", source)
-
         scope = str(self.scope_box.currentData() or "offline_range")
         try:
             run_range = self._resolve_run_range(scope)
@@ -3431,39 +3429,47 @@ class VideoCvWorkspace(QWidget):
         self.start_spin.setEnabled(scope != "live")
         self.end_spin.setEnabled(scope != "live")
         if run_range is None:
-            self.range_summary_label.setText(translate(
+            self.range_summary_label.setText(QCoreApplication.translate(
+                "VideoCvWorkspace",
                 "Текущий кадр находится вне клипов таймлайна: для режима "
                 "«Текущий клип» переместите его в клип."
             ))
             return
         if run_range.origin == ORIGIN_LIVE:
-            self.range_summary_label.setText(translate(
+            self.range_summary_label.setText(QCoreApplication.translate(
+                "VideoCvWorkspace",
                 "Live поток: кадры обрабатываются по мере поступления, "
                 "диапазон таймлайна не применяется."
             ))
             return
         origin_text = {
-            ORIGIN_ACTIVE_INTERVAL: translate(
+            ORIGIN_ACTIVE_INTERVAL: QCoreApplication.translate(
+                "VideoCvWorkspace",
                 "Активный интервал таймлайна. Поля диапазона для запуска не используются, "
                 "пока на таймлайне есть активный интервал."
             ),
-            ORIGIN_MANUAL: translate(
+            ORIGIN_MANUAL: QCoreApplication.translate(
+                "VideoCvWorkspace",
                 "Диапазон из полей выше: на таймлайне нет активного интервала."
             ),
-            ORIGIN_CLIP: translate(
+            ORIGIN_CLIP: QCoreApplication.translate(
+                "VideoCvWorkspace",
                 "Клип таймлайна под текущим кадром. Поля диапазона для запуска не используются."
             ),
-            ORIGIN_TIMELINE: translate(
+            ORIGIN_TIMELINE: QCoreApplication.translate(
+                "VideoCvWorkspace",
                 "Все кадры таймлайна. Поля диапазона для запуска не используются."
             ),
-            ORIGIN_WINDOW: translate(
+            ORIGIN_WINDOW: QCoreApplication.translate(
+                "VideoCvWorkspace",
                 "Окно вокруг текущего кадра для быстрого просмотра. "
                 "Поля диапазона для запуска не используются."
             ),
         }.get(run_range.origin, "")
         stride = self.stride_spin.value()
         parts = [
-            translate(
+            QCoreApplication.translate(
+                "VideoCvWorkspace",
                 "Будут обработаны кадры с индексами {start}–{end}: {count} шт."
             ).format(
                 start=run_range.request_start_frame,
@@ -3472,18 +3478,20 @@ class VideoCvWorkspace(QWidget):
             )
         ]
         if stride > 1:
-            parts.append(translate("Шаг {stride}: из {total} кадров диапазона.").format(
+            parts.append(QCoreApplication.translate("VideoCvWorkspace", "Шаг {stride}: из {total} кадров диапазона.").format(
                 stride=stride, total=run_range.frame_count,
             ))
         parts.append(origin_text)
         if run_range.has_roll:
-            parts.append(translate(
+            parts.append(QCoreApplication.translate(
+                "VideoCvWorkspace",
                 "Pre/post-roll расширяет исходный диапазон {start}–{end}."
             ).format(start=run_range.start_frame, end=run_range.end_frame))
         if run_range.origin == ORIGIN_ACTIVE_INTERVAL:
             others = self._committed_interval_count() - 1
             if others > 0:
-                parts.append(translate(
+                parts.append(QCoreApplication.translate(
+                    "VideoCvWorkspace",
                     "Остальные выбранные интервалы ({count}) в запуск не входят: "
                     "обрабатывается только активный."
                 ).format(count=others))
@@ -3494,7 +3502,8 @@ class VideoCvWorkspace(QWidget):
             run_range.request_end_frame,
         )
         if hidden:
-            parts.append(translate(
+            parts.append(QCoreApplication.translate(
+                "VideoCvWorkspace",
                 "Фильтр кадров таймлайна меняет только показ и воспроизведение: "
                 "скрытые кадры диапазона ({count}) тоже будут обработаны."
             ).format(count=hidden))
@@ -4053,7 +4062,7 @@ class VideoCvWorkspace(QWidget):
 
     @Slot(int)
     def refresh_overlay(self, frame_index: int) -> None:
-        self._update_source_header(int(frame_index))
+        source_ref = self._update_source_header(int(frame_index))
         run_id = str(getattr(self._panel, "active_temporal_run_id", "") or "")
         overlay = {
             "run_id": run_id,
@@ -4078,10 +4087,9 @@ class VideoCvWorkspace(QWidget):
                     ).format(message=f"{type(exc).__name__}: {exc}")
                 )
         try:
-            markup = self._temporal_markup_service().snapshot()
-            mapping = self._panel._capture_model.frame_manager.timeline_mapping_service()
-            source_ref = mapping.resolve_placement(int(frame_index)).source_frame_ref
-            for track in markup.tracks:
+            # A project can publish its markup before the first frame is placed.
+            tracks = self._temporal_markup_service().snapshot().tracks if source_ref is not None else ()
+            for track in tracks:
                 bbox = track.interpolated_bbox(source_ref)
                 if bbox is not None:
                     overlay.setdefault("regions", []).append(
@@ -4308,7 +4316,7 @@ class VideoCvWorkspace(QWidget):
             self._on_failed(f"{type(exc).__name__}: {exc}")
             return ()
 
-    def _update_source_header(self, frame_index: int) -> None:
+    def _update_source_header(self, frame_index: int) -> SourceFrameRef | None:
         if str(self.scope_box.currentData() or "") in {"offline_clip", "window_preview"}:
             # These ranges follow the playhead.
             self.refresh_run_range_summary()
@@ -4317,7 +4325,7 @@ class VideoCvWorkspace(QWidget):
             self.source_label.setText(
                 QCoreApplication.translate("VideoCvWorkspace", "Источник не выбран")
             )
-            return
+            return None
         try:
             placement = manager.timeline_mapping_service().resolve_placement(frame_index)
             seconds = 0.0
@@ -4333,10 +4341,12 @@ class VideoCvWorkspace(QWidget):
                     seconds=seconds,
                 )
             )
+            return placement.source_frame_ref
         except (LookupError, ValueError, AttributeError):
             self.source_label.setText(
                 QCoreApplication.translate("VideoCvWorkspace", "Кадр {frame} не размещён").format(frame=frame_index)
             )
+            return None
 
     @Slot()
     def _refresh_current_overlay(self, *_args) -> None:

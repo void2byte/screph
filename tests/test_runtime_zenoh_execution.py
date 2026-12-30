@@ -1,7 +1,10 @@
 """An assigned synthetic source, separate control and a device that only changes bytes in memory."""
 from contextlib import ExitStack
 from concurrent.futures import ThreadPoolExecutor
+import json
+from pathlib import Path
 from queue import Queue
+import sys
 from threading import Event
 
 import pytest
@@ -18,6 +21,52 @@ from runtime.inspection import FrameReference
 from runtime.program.commands import Decision
 from runtime.program.session import Observation, ProgramSession
 from runtime.sources import CoordinateSpace, SourceFrame, SourceSpec
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="LocalWindow launches the Windows kit")
+def test_only_the_local_frame_relay_prepares_a_uhd_pool(tmp_path, monkeypatch):
+    from runtime.host_execution import window_route
+    from runtime.host_execution.protocol import Refused
+    from runtime.host_execution.window_access import KIT
+    from runtime.host_execution.window_resource import WindowResource
+
+    # Run the three real relay processes. Record their Zenoh settings and stop before opening a worker.
+    (tmp_path / "window-node.json").write_text(json.dumps({"schema": KIT}))
+    module = tmp_path / "runtime/host_execution/window_console.py"
+    module.parent.mkdir(parents=True)
+    module.touch()
+    monkeypatch.setattr(window_route, "_ENDPOINT", "probe")
+    (tmp_path / "probe.py").write_text(f"""
+import sys
+from pathlib import Path
+sys.path.insert(0, {str(Path(__file__).resolve().parents[1])!r})
+from runtime.host_execution import bridge, window_console
+from runtime.host_execution.protocol import Refused
+from runtime.transport import zenoh_link
+
+zenoh = zenoh_link._lib()
+original = zenoh.open
+
+def observe(config):
+    Path(sys.argv[2] + ".json").write_text(config.get_json("transport/shared_memory"))
+    return original(config)
+
+def refuse_worker(*args, **kwargs):
+    raise Refused("test.before_worker")
+
+zenoh.open = observe
+bridge.capture.relay = refuse_worker
+bridge.main("window", window_console._assignment, None)
+""", encoding="utf-8")
+    route = window_route.LocalWindow("station", tmp_path, Path(sys.executable), "warp", None)
+    resource = WindowResource("station", "left", "a" * 64, 3840, 2160, (), "b" * 64)
+    with pytest.raises(Refused, match="test.before_worker"):
+        window_route.open_window(route, "a" * 32, resource.select("observe"))
+    default = json.loads(z._lib().Config().get_json("transport/shared_memory"))
+    for lane in ("commands", "control"):
+        assert json.loads((tmp_path / f"{lane}.json").read_bytes()) == default
+    frames = json.loads((tmp_path / "frames.json").read_bytes())
+    assert frames["mode"] == "init" and frames["transport_optimization"]["pool_size"] == 256 * 1024**2
 
 
 class FakePanel:

@@ -9,6 +9,7 @@ from threading import Event
 
 from PySide6.QtCore import QObject, QThread, QTimer, Qt, Signal, Slot
 
+from .frame_read import AgentPlace
 from .gui_call import GuiCall, GuiCallOutcome
 from .tool_session import (AgentToolSession, ToolCallCancelled, ToolCallNotStarted, ToolCallUnfinished,
                            ToolExecution)
@@ -16,6 +17,7 @@ from .tool_session import (AgentToolSession, ToolCallCancelled, ToolCallNotStart
 
 class _Call(GuiCall):
     result: ToolExecution | None
+    read: AgentPlace | None = None
 
     def __init__(self, kind: str, arguments: dict, stopped, *, validate_images: bool = False) -> None:
         super().__init__(stopped)
@@ -31,6 +33,7 @@ class AgentToolDispatcher(QObject):
     """
 
     requested = Signal(object)
+    frame_read = Signal(str, object)
 
     def __init__(self, session: AgentToolSession, *, stopped: Callable[[], object] | None = None,
                  admit: Callable[[str], None] | None = None,
@@ -103,9 +106,14 @@ class AgentToolDispatcher(QObject):
             # A turn has one call at a time: the client gave up the earlier read.
             self._drop_waiting_read()
         try:
+            if call.kind == "capture.read_frame":
+                call.read = AgentPlace()
             call.result = self._perform(call)
             if self._pending_read(call):
                 self._waiting_read = call
+                if call.read is not None:
+                    call.read = replace(call.read, target=call.result.frame_placement)
+                    self.frame_read.emit(self.session.request.request_id, call.read)
                 QTimer.singleShot(self._read_interval(call), self, lambda: self._resolve_read(call))
                 return
         except Exception as exc:
@@ -119,6 +127,10 @@ class AgentToolDispatcher(QObject):
         elif call.result is not None and call.result.proposed_actions and self._owner_stopped():
             call.error, withdrawn = ToolCallCancelled("The call was withdrawn while its action was prepared."), True
         received = call.finish()
+        if call.read is not None:
+            self.frame_read.emit(self.session.request.request_id, call.read.finished(
+                call.result if call.error is None else None, received=received,
+                cancelled=withdrawn or isinstance(call.error, ToolCallCancelled)))
         if withdrawn or not received and not call.validate_images:
             if self._waiting_read is None:
                 self.session.withdraw_call()
@@ -144,6 +156,8 @@ class AgentToolDispatcher(QObject):
         call.error = ToolCallCancelled("The read was cancelled.")
         call.finish()
         self.session.withdraw_call()
+        if call.read is not None:
+            self.frame_read.emit(self.session.request.request_id, call.read.finished(None, cancelled=True))
 
     def _resolve_read(self, call):
         if call is not self._waiting_read:

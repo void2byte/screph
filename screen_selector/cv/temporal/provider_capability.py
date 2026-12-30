@@ -45,6 +45,7 @@ class TemporalProviderCapabilityContract:
     issue_code: str = ""
     message: str = ""
     repair_action: str = ""
+    graph_outputs: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
     def __post_init__(self) -> None:
         method_id = str(self.method_id or "").strip()
@@ -84,6 +85,14 @@ class TemporalProviderCapabilityContract:
             raise TypeError("output_schemas requires typed schemas.")
         if len({item.output_kind for item in schemas}) != len(schemas):
             raise ValueError("output_schemas must have unique output kinds.")
+        outputs = {item.output_kind for item in schemas}
+        seen = set()
+        projections = tuple((role, tuple(kinds)) for role, kinds in self.graph_outputs)
+        for role, kinds in projections:
+            if (not isinstance(role, str) or not role.strip() or role in seen or not kinds
+                    or len(set(kinds)) != len(kinds) or not set(kinds) <= outputs):
+                raise ValueError("Graph roles must be unique and project declared output kinds.")
+            seen.add(role)
         issue_code = str(self.issue_code or "").strip()
         message = str(self.message or "").strip()
         repair_action = str(self.repair_action or "").strip()
@@ -110,6 +119,7 @@ class TemporalProviderCapabilityContract:
         object.__setattr__(self, "supported_directions", directions)
         object.__setattr__(self, "supported_scopes", scopes)
         object.__setattr__(self, "output_schemas", schemas)
+        object.__setattr__(self, "graph_outputs", projections)
         object.__setattr__(self, "issue_code", issue_code)
         object.__setattr__(self, "message", message)
         object.__setattr__(self, "repair_action", repair_action)
@@ -181,6 +191,7 @@ class TemporalProviderCapabilityContract:
             "supported_scopes": list(self.supported_scopes),
             "required_seed_kinds": [item.value for item in self.required_seed_kinds],
             "output_schemas": [item.to_dict() for item in self.output_schemas],
+            "graph_outputs": {role: list(kinds) for role, kinds in self.graph_outputs},
             "ready": self.ready,
             "issue_code": self.issue_code,
             "message": self.message,

@@ -17,7 +17,8 @@ import ui_common.icon_motion as icon_motion
 from ui_common.assets import load_icon
 from ui_common.icon_catalog import ASSET_GLYPHS
 from ui_common.icon_motion import install_list_widget_icon_motion, motion_spec_for_source
-from voice_control.utils.wheel_event_filter import WheelEventFilter
+from ui_common.widget_events import unwatch_widget_events
+from voice_control.utils.wheel_event_filter import apply_wheel_filter_to_app
 
 
 def _enter(button, qapp):
@@ -329,8 +330,7 @@ def test_list_icon_motion_does_not_change_spinbox_wheel_protection(qapp, qtbot):
     spin.show()
     qtbot.waitExposed(spin)
 
-    wheel_filter = WheelEventFilter(qapp)
-    qapp.installEventFilter(wheel_filter)
+    wheel_filter = apply_wheel_filter_to_app(qapp)
     event = QWheelEvent(
         QPointF(5, 5),
         QPointF(5, 5),
@@ -347,7 +347,8 @@ def test_list_icon_motion_does_not_change_spinbox_wheel_protection(qapp, qtbot):
         assert spin.value() == 50
         assert wheel_filter.get_blocked_count() == 1
     finally:
-        qapp.removeEventFilter(wheel_filter)
+        unwatch_widget_events(qapp, wheel_filter)
+        wheel_filter.deleteLater()
 
 
 def test_reduced_motion_list_item_stays_static(qapp, qtbot):

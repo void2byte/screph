@@ -23,6 +23,7 @@ from screen_selector.selector.domain.feature_geometry import target_offset
 from screen_selector.selector.domain.feature_sampling import sample_pixel_color, summarize_grid, summarize_region
 from screen_selector.selector.domain.features import FeatureGeometry, FeatureKind, FeaturePoint, ImagePrimitiveFeature
 from screen_selector.selector.domain.selection_subject import SelectionSubjectKind
+from screen_selector.selector.persistence.serialization.features import feature_assets_from_feature
 from utils.qt_threading import require_qt_gui_thread
 from screph_process.messages import QT_TRANSLATE_NOOP
 
@@ -64,6 +65,17 @@ UPDATE_INPUT_SCHEMA = {
 }
 
 
+REFRESH_INPUT_SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "required": ["feature_id", "expected_revision", "image_id"],
+    "properties": {
+        "feature_id": UPDATE_INPUT_SCHEMA["properties"]["feature_id"],
+        "expected_revision": UPDATE_INPUT_SCHEMA["properties"]["expected_revision"],
+        "image_id": FEATURE_INPUT_SCHEMA["properties"]["image_id"],
+    },
+}
+
+
 @dataclass(frozen=True)
 class _Plan:
     kind: str
@@ -90,7 +102,7 @@ class CanvasFeatureCommandService:
                 "can_edit": profile.allows(SelectorCapability.FEATURE_EDIT),
                 "pattern_asset": "saved as a real crop in the project artifact store; a saved project is required"}
 
-    def inspect(self, arguments):
+    def inspect(self, arguments, *, assets=False):
         self._gui()
         if set(arguments) - {"offset", "expected_revision"}:
             raise ElementCommandError("invalid_arguments", "Unexpected feature inspection arguments.")
@@ -105,15 +117,48 @@ class CanvasFeatureCommandService:
         ids = sorted(self.canvas.features_cache)
         features = [self.canvas.features_cache[identity] for identity in ids[offset:offset + 50]]
         facts = object_facts(self.canvas, [("feature", feature) for feature in features])
-        rows = [{**self._description(feature), **fact} for feature, fact in zip(features, facts)]
+        describe = self._asset_status if assets else self._description
+        rows = [{**describe(feature), **fact} for feature, fact in zip(features, facts)]
         end = offset + len(rows)
         return {"revision": revision, "total_count": len(ids), "offset": offset,
                 "features": rows, "next_offset": end if end < len(ids) else None,
                 "units": "source_image_pixels"}
 
+    def _asset_status(self, feature):
+        # Expose only fixed slot names and flags. Imported metadata can include local paths.
+        entries = feature_assets_from_feature(feature)
+        assets = [{"slot": item["kind"], "referenced": bool(item.get("artifact_ref")),
+                   "stale": bool(item.get("lifecycle", {}).get("stale"))} for item in entries]
+        return {"id": feature.id, "display_id": feature.display_id, "kind": feature.kind.value,
+                "affinity": canvas_source_affinity(self.canvas, feature), "assets": assets,
+                "stale": any(item["stale"] for item in assets)}
+
+    def _asset_project(self):
+        path = str(getattr(self.canvas, "current_project_file_path", "") or "").strip()
+        if not path or not Path(path).is_file():
+            raise ElementCommandError("saved_project_required", "Save the project before writing feature assets.")
+        save_profile = self.canvas.data_manager.current_save_profile_payload or {}
+        if (save_profile.get("feature_output_profile") or {}).get("include_assets", True) is False:
+            raise ElementCommandError("pattern_assets_disabled", "The save profile does not include feature assets.")
+        return str(Path(path).resolve())
+
+    def _refresh_target(self, identity, frame_ref):
+        feature = self._editable(identity)
+        status = self._asset_status(feature)
+        if not feature.geometry or not status["assets"] or feature.kind == FeatureKind.PIXEL:
+            raise ElementCommandError("invalid_arguments", "Choose an existing feature with bitmap assets.")
+        address = feature.properties.get("geometry_source_frame_ref")
+        if address and address != getattr(self.canvas.image_source, "frame_ref", ""):
+            raise ElementCommandError("geometry_source_stale", "Select the exact authored frame.")
+        box = feature.geometry.geometry_v1.bounds.to_bbox_payload()
+        if (min(box["x"], box["y"]) < 0 or min(box["w"], box["h"]) <= 0 or
+                box["x"] + box["w"] > frame_ref["width"] or box["y"] + box["h"] > frame_ref["height"]):
+            raise ElementCommandError("invalid_geometry", "The feature must fit entirely inside the source.")
+        return feature, {**status, "geometry": box, "image_id": frame_ref["id"]}
+
     def prepare(self, kind, arguments):
         self._gui()
-        schema = FEATURE_INPUT_SCHEMA if kind == "create" else UPDATE_INPUT_SCHEMA
+        schema = {"create": FEATURE_INPUT_SCHEMA, "refresh": REFRESH_INPUT_SCHEMA, "update": UPDATE_INPUT_SCHEMA}[kind]
         self._validate(arguments, schema)
         if self.canvas._project_mutation_gateway() is None:
             raise ElementCommandError("history_unavailable", "Project history is unavailable.")
@@ -121,7 +166,13 @@ class CanvasFeatureCommandService:
         if revision.digest != arguments["expected_revision"]:
             raise ElementCommandError("stale_query", "Inspect Canvas objects again before editing.")
         frame_ref = None
-        if kind == "create":
+        project_path = ""
+        if kind == "refresh":
+            project_path = self._asset_project()
+            frame_ref = self.frames.reference(arguments["image_id"])
+            self._frame_image(frame_ref)
+            _, expected = self._refresh_target(arguments["feature_id"], frame_ref)
+        elif kind == "create":
             frame_ref = self.frames.reference(arguments["image_id"])
             self.frames.source.require_current(frame_ref["source"])
             candidate = self._candidate(arguments, frame_ref)
@@ -129,6 +180,7 @@ class CanvasFeatureCommandService:
             expected["image_id"] = frame_ref["id"]
             if candidate.kind == FeatureKind.PATTERN:
                 expected["will_save_crop"] = True
+                project_path = self._asset_project()
         else:
             feature = self._editable(arguments["feature_id"])
             expected = self._description(feature)
@@ -140,8 +192,6 @@ class CanvasFeatureCommandService:
                                            if key not in {"expected_revision", "feature_id"}}
         encoded = self._encode(arguments)
         token = uuid.uuid4().hex
-        project_path = (str(Path(self.canvas.current_project_file_path).resolve())
-                        if kind == "create" and arguments["kind"] == "pattern" else "")
         self._prepared[token] = _Plan(kind, encoded, revision, deepcopy(frame_ref), expected, project_path)
         while len(self._prepared) > 8:
             self._prepared.popitem(last=False)
@@ -158,20 +208,29 @@ class CanvasFeatureCommandService:
         self.element_commands.require_turn_revision(plan.revision)
         if self.canvas._project_mutation_gateway() is None:
             raise ElementCommandError("history_unavailable", "Project history is unavailable.")
-        if kind == "create":
+        if kind in {"create", "refresh"}:
             frame_ref = self.frames.reference(arguments["image_id"])
             if frame_ref != plan.frame_ref:
                 raise ElementCommandError("source_unavailable", "The attached image changed.")
-            if plan.project_path and str(Path(self.canvas.current_project_file_path or "").resolve()) != plan.project_path:
+            if plan.project_path and self._asset_project() != plan.project_path:
                 raise ElementCommandError("stale_query", "The saved project changed since feature preview.")
+            if kind == "refresh":
+                feature, status = self._refresh_target(arguments["feature_id"], frame_ref)
+                if status != plan.expected:
+                    raise ElementCommandError("preview_mismatch", "The reviewed feature assets changed.")
+                self.canvas.data_manager.write_reviewed_feature_assets(
+                    feature, source_image=self._frame_image(frame_ref), source_rgba_sha256=frame_ref["sha256"],
+                    create=False,
+                )
+                return {**self._asset_status(feature), "undo_available": True, "requires_save": True}
             feature = self._candidate(arguments, frame_ref)
             expected_fields = {k: v for k, v in plan.expected.items() if k not in {"id", "image_id", "will_save_crop"}}
             if {k: v for k, v in self._description(feature).items() if k != "id"} != expected_fields:
                 raise ElementCommandError("preview_mismatch", "Feature sampling changed since preview.")
             if feature.kind == FeatureKind.PATTERN:
                 source_image = self._frame_image(frame_ref)
-                self.canvas.data_manager.create_feature_with_assets(
-                    feature, source_image=source_image, source_rgba_sha256=frame_ref["sha256"],
+                self.canvas.data_manager.write_reviewed_feature_assets(
+                    feature, source_image=source_image, source_rgba_sha256=frame_ref["sha256"], create=True,
                 )
                 actual = self.canvas.features_cache.get(feature.id)
                 if actual is None or not actual.asset_ref or not actual.asset_meta.get("crop"):
@@ -225,14 +284,6 @@ class CanvasFeatureCommandService:
         kind = FeatureKind(arguments["kind"])
         if not profile.allows_feature_kind(kind.value):
             raise ElementCommandError("capability_denied", "The active Selector mode cannot author this feature kind.")
-        if kind == FeatureKind.PATTERN:
-            project_path = str(getattr(self.canvas, "current_project_file_path", "") or "").strip()
-            if not project_path or not Path(project_path).is_file():
-                raise ElementCommandError("saved_project_required", "Save the project before creating a pattern feature.")
-            save_profile = dict(getattr(self.canvas.data_manager, "current_save_profile_payload", {}) or {})
-            feature_output = dict(save_profile.get("feature_output_profile") or {})
-            if feature_output.get("include_assets", True) is False:
-                raise ElementCommandError("pattern_assets_disabled", "The save profile does not include feature assets.")
         image = self._frame_image(frame_ref)
         common = {"kind": kind, "name": arguments["name"].strip(),
                   "description_human": arguments.get("description", "").strip(),

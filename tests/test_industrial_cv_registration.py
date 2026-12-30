@@ -90,6 +90,33 @@ def test_industrial_ecc_step_publishes_typed_transform_overlap_and_reference_has
     )
 
 
+def test_transform_only_target_is_an_explicit_structured_result():
+    from screen_selector.cv.pipeline.method_graph_ui.catalog import build_graph_node
+    from screen_selector.cv.pipeline.method_graph_ui.graph_runtime import run_method_flow_on_frame_traced
+    from screen_selector.cv.pipeline.method_graph_ui.models import GraphSpec, new_graph_edge
+    from screen_selector.cv.pipeline.method_graph_ui.target_execution import build_target_graph
+    from screen_selector.cv.results.cv_saver import _frame_result_payloads, _pipeline_result_kinds
+    from screen_selector.cv.result_store.package_writer import build_returned_data_projection
+
+    fixture = make_affine_fixture(model="translation", tx=5.0, ty=-3.0)
+    frame, _ = _state(fixture.target_image, fixture.source_image)
+    graph = GraphSpec(cv_mode="industrial", nodes=[
+        build_graph_node("source_image", node_id="source", cv_mode="industrial"),
+        build_graph_node("align_reference_ecc", node_id="align", cv_mode="industrial",
+                         params=_params(max_translation_px=12.0)),
+    ], edges=[new_graph_edge("source", "image", "align", "image")])
+    target, plan = build_target_graph(graph, "align", "transform")
+    result, _ = run_method_flow_on_frame_traced(frame, target, compiled_plan=plan)
+    assert result.normalized_status() == CVResultStatus.OK, result.issue_data()
+    assert result.metrics["compiled_result_outcome"]["state"] == "present"
+    assert _pipeline_result_kinds(result, "Pipeline") == ["transform"]
+    returned = build_returned_data_projection(result_payloads=_frame_result_payloads(result),
+                                              metrics_payload={}, mask=None, contours=None)
+    assert returned["transform"] == result.artifacts["compiled_result_values"]["result:transform"]
+    transform = FrameTransform2D.from_data(returned["transform"])
+    np.testing.assert_allclose(transform.normalized_matrix()[:2, 2], (-5.0, 3.0), atol=0.35)
+
+
 def test_reference_diff_consumes_only_role_marked_registration_overlap():
     fixture = make_affine_fixture(model="translation", tx=7.0, ty=-4.0)
     frame, _bundle = _state(fixture.target_image, fixture.source_image)

@@ -105,14 +105,14 @@ class ProjectScanner:
                 "SelectorMessages",
                 "Папка проектов не найдена: {root}",
             ).format(root=root)
-            logger.error(message)
+            logger.error("Projects directory not found: %s", root)
             return ProjectScanResult(str(root), (), (message,))
         if not root.is_dir():
             message = translate(
                 "SelectorMessages",
                 "Путь проектов не является папкой: {root}",
             ).format(root=root)
-            logger.error(message)
+            logger.error("Projects path is not a directory: %s", root)
             return ProjectScanResult(str(root), (), (message,))
         self._candidate_paths = tuple(
             sorted(

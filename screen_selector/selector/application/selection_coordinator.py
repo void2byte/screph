@@ -5,8 +5,10 @@ from PySide6.QtCore import QCoreApplication, QTimer
 from screen_selector.cv.panel.constants import (
     ALGO_MODE_INVALID,
     UI_MODE_PIPELINE_GRAPH,
+    UI_MODE_NO_PROCESSING,
     UI_MODE_INVALID,
     UI_MODE_PIPELINE_LINEAR,
+    UI_MODE_TO_EFFECTIVE_MODE,
     get_current_algo_mode_key,
     get_current_algo_ui_mode,
 )
@@ -623,14 +625,15 @@ class SelectionCoordinator:
         try:
             panel = self._current_cv_panel()
             mode_text = get_current_algo_mode_key(panel) if panel else ""
-            use_cv = bool(mode_text and mode_text != "без обработки")
+            no_processing = mode_text == UI_MODE_TO_EFFECTIVE_MODE[UI_MODE_NO_PROCESSING]
+            use_cv = bool(mode_text and not no_processing)
             if learning_handoff_route == "dataset_direct":
                 use_cv = False
             auto_apply_enabled = self._auto_apply_future_selection_enabled()
             logger.info(
                 "SelectionCoordinator: element_created element_id=%s mode=%s use_cv=%s auto_apply=%s learning_handoff=%s",
                 element_id,
-                mode_text,
+                UI_MODE_NO_PROCESSING if no_processing else mode_text,
                 use_cv,
                 auto_apply_enabled,
                 learning_handoff_route,

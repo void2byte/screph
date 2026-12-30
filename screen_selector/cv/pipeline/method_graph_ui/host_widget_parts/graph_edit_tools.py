@@ -37,6 +37,7 @@ from ..mutation_service import (
 )
 from ..node_settings_dialog import AdvancedMethodNodeSettingsDialog
 from ..text_formatting import plain_tooltip_html
+from ...registry import merge_params_with_defaults
 from screen_selector.cv.pipeline.method_graph_ui.control_presentation import control_title
 
 logger = logging.getLogger(__name__)
@@ -578,6 +579,29 @@ class MethodFlowGraphEditMethods:
         self.refresh_view()
         self.changed.emit()
 
+
+    def edit_node_param(self, node_id: str, name: str, value) -> None:
+        """Edit one parameter from another view of this graph (its card on Canvas)."""
+        node = self._find_node_by_id(node_id)
+        if node is None or is_graph_node_locked(node):
+            return
+        cv_mode = graph_spec_cv_mode(self._committed_graph_spec)
+        params = merge_params_with_defaults(node.node_type, dict(node.params or {}), cv_mode=cv_mode)
+        params[name] = value
+
+        def change(spec) -> None:
+            result = update_graph_node(spec, node_id, params=params)
+            if not result.ok:
+                raise ValueError(result.message)
+
+        prepared = self.mutate_graph_spec(
+            change,
+            mutation_operation="update_node_settings",
+            mutation_message="Update node settings",
+        )
+        method = get_method_by_step_type(node.node_type, cv_mode=cv_mode)
+        if prepared.changed and method is not None:
+            method.remember_authoring_params(self._panel, {name: value}, cv_mode=cv_mode)
 
     def _create_node_settings_dialog(self, node_id: str):
         node = self._find_node_by_id(node_id)

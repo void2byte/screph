@@ -226,7 +226,7 @@ class AccountUpdatesWidget(QWidget):
                 "Контроллер безопасного обновления недоступен. "
                 "Перезапустите приложение и повторите попытку."
             )
-            logger.error(message)
+            logger.error("The secure update controller is unavailable. Restart the application and try again.")
             notifications.warning(self, self.tr("Обновления"), message)
             return
 

@@ -34,37 +34,37 @@ def prepare_demo_workspace(workspace_root: Path, scenario_ids, *, config_root: P
     config = Path(config_root).expanduser().resolve()
     is_junction = getattr(root, "is_junction", lambda: False)
     if root.is_symlink() or is_junction():
-        raise RuntimeError("Учебный workspace не может быть символической ссылкой")
+        raise RuntimeError("The demo workspace cannot be a symbolic link")
     root.mkdir(parents=True, exist_ok=True)
     if not root.is_dir():
-        raise RuntimeError("Учебный workspace должен быть каталогом")
+        raise RuntimeError("The demo workspace must be a directory")
     marker = root / TOUR_WORKSPACE_MARKER
     if marker.is_symlink() or getattr(marker, "is_junction", lambda: False)():
-        raise RuntimeError("Маркер учебного workspace не может быть символической ссылкой")
+        raise RuntimeError("The demo workspace marker cannot be a symbolic link")
     if marker.exists():
         if marker.stat().st_size > 64 * 1024:
-            raise RuntimeError("Маркер учебного workspace слишком велик")
+            raise RuntimeError("The demo workspace marker is too large")
         try:
             identity = json.loads(marker.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
-            raise RuntimeError("Маркер учебного workspace повреждён") from exc
+            raise RuntimeError("The demo workspace marker is corrupt") from exc
         workspace_value = identity.get("workspace") if isinstance(identity, dict) else None
         if (not isinstance(identity, dict)
                 or not isinstance(workspace_value, str) or not workspace_value.strip()
                 or identity.get("format") != "screph.tour-workspace.v1"
                 or Path(workspace_value).expanduser().resolve() != root.resolve()):
-            raise RuntimeError("Маркер учебного workspace относится к другому каталогу")
+            raise RuntimeError("The demo workspace marker belongs to another directory")
         config_value = identity.get('config')
         if (not isinstance(config_value, str) or not config_value.strip()
                 or Path(config_value).resolve() != config
                 or identity.get('personal_config_imported') is not False):
-            raise RuntimeError("Маркер учебного workspace не соответствует изолированной конфигурации")
+            raise RuntimeError("The demo workspace marker does not match the isolated configuration")
         return
     entries = [item for item in root.iterdir() if item.name != TOUR_WORKSPACE_MARKER]
     if entries:
         raise RuntimeError(
-            "Учебный demo требует fresh managed workspace: каталог уже содержит файлы; "
-            "выберите новый Test Lab session root"
+            "The demo requires a fresh managed workspace. This directory already contains files. "
+            "Choose a new Test Lab session root."
         )
     payload = {"format": "screph.tour-workspace.v1", "workspace": str(root.resolve()),
                "config": str(config), "created_utc": utc_now(), "personal_config_imported": False}
@@ -76,7 +76,7 @@ def prepare_demo_workspace(workspace_root: Path, scenario_ids, *, config_root: P
         temporary.replace(marker)
     except OSError as exc:
         temporary.unlink(missing_ok=True)
-        raise RuntimeError(f"Не удалось создать маркер учебного workspace: {exc}") from exc
+        raise RuntimeError(f"Could not create the demo workspace marker: {exc}") from exc
 
 
 @dataclass(frozen=True)
@@ -121,7 +121,7 @@ class TestLabController(QObject):
         self.session.error_received.connect(self._on_error)
         self.session.process_finished.connect(self._on_finished)
         self.state = "stopped"
-        self.message = "Screph ещё не запущен"
+        self.message = self.tr("Screph ещё не запущен")
         self.plan: RunPlan | None = None
         self.report: dict | None = None
         self.report_path: Path | None = None
@@ -276,7 +276,7 @@ class TestLabController(QObject):
         self._pending_plan = None
         try:
             self.session.run(plan)
-            self._set_state("running", "Выполняется набор тестов")
+            self._set_state("running", self.tr("Выполняется набор тестов"))
         except Exception as error:
             self._on_error(str(error))
 
@@ -292,9 +292,9 @@ class TestLabController(QObject):
                 self.process_finished.emit(0)
             return
         if self._pending_plan is not None:
-            self._abort_plan("Запуск отменён", status="cancelled")
+            self._abort_plan(self.tr("Запуск отменён"), status="cancelled")
         else:
-            self._set_state("cancelling", "Ожидаем завершения отмены…")
+            self._set_state("cancelling", self.tr("Ожидаем завершения отмены…"))
             self._cancel_deadline.start()
             self.session.cancel()
 
@@ -423,7 +423,7 @@ class TestLabController(QObject):
         except OSError as error:
             self.last_error = f"Report could not be saved: {error}"
             self.error_received.emit(self.last_error)
-        self._set_state("ready" if self.session.client.is_connected else "stopped", "Набор тестов завершён")
+        self._set_state("ready" if self.session.client.is_connected else "stopped", self.tr("Набор тестов завершён"))
         if self._shutdown_when_idle:
             self._shutdown_when_idle = False
             self.session.shutdown()

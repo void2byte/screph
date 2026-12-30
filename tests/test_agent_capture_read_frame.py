@@ -22,6 +22,7 @@ from screen_selector.capture.application import temporal_source_service as sourc
 from screen_selector.capture.application.temporal_source_service import CaptureTemporalSourceService
 from screen_selector.capture.domain.external_sources import MediaSourceSpec
 from screen_selector.capture.domain.frame_manager import FrameManager
+from tests.capture_series import begin_test_series
 from screen_selector.capture.domain.temporal_identity import new_timeline_clip_id
 from screen_selector.selector.application.canvas.presentations.pixel_source_resolver import CanvasPixelSourceResolver
 from screen_selector.selector.domain.models import ScreenElement
@@ -104,6 +105,8 @@ def reader(commands, qtbot):
             images = [Image.open(BytesIO(b64decode(row["data"]))) for row in content[1:]]
             return json.loads(content[0]["text"]), images
 
+        read.places = []
+        dispatcher.frame_read.connect(lambda key, event: read.places.append((key, event)))
         read.start, read.dispatcher = start, dispatcher
         return read
 
@@ -170,6 +173,14 @@ def test_reading_another_frame_leaves_the_users_timeline_and_canvas_alone(comman
     assert payload["status"] == "applied", payload
     assert images[0].getpixel((5, 5))[:3] == COLORS[0]
     assert payload["output"]["frame_index"] == 0
+    (request_id, started), (finished_id, finished) = read.places
+    assert request_id == finished_id == "read-turn"
+    assert started.phase == "running" and started.image_delivered is None
+    assert started.operation_id == finished.operation_id
+    assert started.target == finished.target == manager.timeline_mapping_service().resolve_placement(0)
+    assert finished.phase == "done" and finished.image_delivered is True
+    assert finished.finished_at >= started.started_at
+    assert "operation_id" not in payload["output"] and "frame_placement" not in payload["output"]
     assert _user_state(commands, controller, capture) == before
     assert moved == []
 
@@ -218,15 +229,20 @@ def test_a_source_frame_standing_twice_is_answered_at_its_first_place(folder_man
 def test_an_address_without_a_frame_is_refused_by_name(folder_manager, reader, address, code):
     if address.get("clip_id") == "":
         address = {**address, "clip_id": folder_manager.get_timeline_media_clips()[1]["clip_id"]}
-    payload, images = reader(_binding(folder_manager))(address)
+    read = reader(_binding(folder_manager))
+    payload, images = read(address)
     assert payload["status"] in {"blocked", "failed"} and payload["error_code"] == code, payload
+    if read.places:  # A malformed call may be rejected before reaching the GUI.
+        (_, place), = read.places
+        assert place.target is None and place.image_delivered is None
+        assert place.phase in {"failed", "refused"}
     assert not images
 
 
 @pytest.fixture
 def recording(qapp, tmp_path):
     manager = FrameManager()
-    manager.configure_storage(output_dir=tmp_path / "запись")
+    begin_test_series(manager, tmp_path / "запись")
     for color in COLORS[:3]:
         image = QImage(40, 30, QImage.Format.Format_RGB32)
         image.fill(QColor(*color))
@@ -309,11 +325,16 @@ def test_lost_damaged_and_unsaved_frames_have_their_own_codes(recording, reader)
 def test_without_image_consent_the_agent_gets_facts_and_the_missing_permission(
         commands, folder_manager, reader, options, setting, code, reason):
     commands.settings.values.update(setting)
-    payload, images = reader(_binding(folder_manager), **options)({"frame_index": 3})
+    read = reader(_binding(folder_manager), **options)
+    payload, images = read({"frame_index": 3})
     output = payload["output"]
     assert payload["status"] == "applied" and not images and "delivered_images" not in output
     assert output["source_size"] == [40, 30] and output["frame_index"] == 3
     assert output["image_delivery"]["delivered"] is False
+    _, place = read.places[-1]
+    assert place.phase == "done" and place.image_delivered is False
+    assert place.source_size == (40, 30)
+    assert place.target.timeline_frame_index == 3 and reason in place.reason
     assert output["image_delivery"]["error_code"] == code and reason in output["image_delivery"]["message"]
 
 
@@ -321,8 +342,10 @@ def test_a_large_frame_keeps_the_attachment_limits(qapp, tmp_path, reader):
     manager = FrameManager()
     assert manager.set_external_media_sources(
         [_save(tmp_path / "wide.png", COLORS[0], (2000, 500))], 16, False, 0.8)
-    payload, images = reader(_binding(manager))({"frame_index": 0})
+    read = reader(_binding(manager))
+    payload, images = read({"frame_index": 0})
     assert images[0].size == (1024, 256) and payload["output"]["source_size"] == [2000, 500]
+    assert read.places[-1][1].source_size == (2000, 500)
 
 
 def test_the_person_may_leave_the_frame_and_mark_objects_between_two_reads(commands, folder_manager, reader):
@@ -406,6 +429,8 @@ def test_cancelling_the_call_stops_the_read_and_closes_its_reader(folder_manager
         qtbot.waitUntil(lambda: bool(outcome), timeout=60000)
         assert isinstance(outcome[0], ToolCallCancelled)
         assert job.cancelled.is_set() and not adapter._frame_reads
+        assert [place.phase for _, place in read.places] == ["running", "cancelled"]
+        assert read.places[-1][1].image_delivered is None
     finally:
         release.set()
     qtbot.waitUntil(lambda: bool(closed), timeout=60000)
@@ -421,6 +446,7 @@ def test_a_read_that_takes_too_long_is_refused_without_ending_the_turn(folder_ma
     try:
         payload, images = read({"frame_index": 1})
         assert payload["error_code"] == "agent.capture.frame_read_timeout" and not images
+        assert read.places[-1][1].phase == "failed"
     finally:
         release.set()
     monkeypatch.setattr(capture_frame_reads, "FRAME_READ_SECONDS", 200.0)

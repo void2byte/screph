@@ -16,6 +16,7 @@ class AgentUiHooks:
     install_agents_button: Callable[..., Any]
     install_selector_shortcut: Callable[..., Any]
     install_selector_chat_tab: Callable[[Any], Any]
+    install_selector_agent_places: Callable[[Any], Any]
     install_selector_proactive_popup: Callable[..., Any]
     open_agents_window: Callable[..., Any]
     open_agent_conversation: Callable[[Any, str], Any]

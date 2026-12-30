@@ -2,7 +2,7 @@
 
 Animation tracks: pqoqubbw/icons (MIT), itshover/itshover (Apache-2.0).
 Modified to animate existing Screph SVG geometry in Qt without React.
-See third_party/icon_motion for pinned sources, licenses and modifications.
+See third_party_notices/icon_motion for pinned sources, licenses and modifications.
 Original Screph action storyboards live in icon_action_sequences.
 """
 

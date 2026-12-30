@@ -81,7 +81,7 @@ def test_english_delivery_downloads_own_pins_and_reuses_shared_cache(tmp_path, m
     document = json.loads(descriptor.read_text())
     document["base_url"] = ""
     descriptor.write_text(json.dumps(document))
-    with pytest.raises(RuntimeError, match="не настроен.*en-US"):
+    with pytest.raises(RuntimeError, match="No narration download source is configured.*en-US"):
         delivery.prepare_narration(resource_root=resources, asset_root=tmp_path / "absent",
                                    destination=tmp_path / "empty-cache", texts=[text], locale="en-US")
     document["locale"] = "ru-RU"
@@ -119,7 +119,7 @@ def test_manifest_pinning_missing_text_and_origin_validation(tmp_path):
         prepare(tmp_path, resources)
     descriptor["base_url"] = ""
     descriptor_path.write_text(json.dumps(descriptor))
-    with pytest.raises(RuntimeError, match="не настроен"):
+    with pytest.raises(RuntimeError, match="No narration download source is configured"):
         prepare(tmp_path, resources)
     descriptor["manifest_sha256"] = "0" * 64
     descriptor_path.write_text(json.dumps(descriptor))
@@ -346,7 +346,9 @@ def test_controller_preparation_cancel_and_silent_plan(qapp, qtbot, tmp_path, mo
 
     def delayed(**kwargs):
         from application_test_lab.narration_catalog import source_texts
-        assert set(kwargs["texts"]) == set(source_texts(("demo.canvas-project",), include_launch_notice=False).values())
+        # Playback uses the default narration only. The full catalog includes optional jokes.
+        expected = source_texts(("demo.canvas-project",), include_launch_notice=False, jokes_enabled=False)
+        assert set(kwargs["texts"]) == set(expected.values())
         entered.set()
         assert finish.wait(5)
         kwargs["cancelled"]()
@@ -391,16 +393,18 @@ def test_english_controller_preflight_failure_does_not_launch(qapp, qtbot, tmp_p
     assert starts == [] and "English audio missing" in controller.last_error
     assert calls[0]["locale"] == "en-US"
     assert controller.plan.parameters["demo.applied-learning"]["narration_locale"] == "en-US"
-    assert set(calls[0]["texts"]) == set(prepared_texts(
-        source_texts(("demo.applied-learning",), include_launch_notice=False), "en-US").values())
+    expected = source_texts(("demo.applied-learning",), include_launch_notice=False, jokes_enabled=False)
+    assert set(calls[0]["texts"]) == set(prepared_texts(expected, "en-US").values())
+
+
 def test_selected_old_route_prepares_without_unpublished_skill_clips(qtbot, tmp_path, monkeypatch):
     from application_test_lab.narration_catalog import source_texts
     from application_test_lab.narration_preparation import NarrationPreparation
     from application_test_lab.agent_skills_demo.content import INTRO_SPEECH
     from application_test_lab.demonstration_speech import russian_speech_text
     intro_speech = russian_speech_text(INTRO_SPEECH)
-    old_texts = source_texts(("demo.canvas-project",), include_launch_notice=False)
-    skill_texts = source_texts(("demo.agent-skills",), include_launch_notice=False)
+    old_texts = source_texts(("demo.canvas-project",), include_launch_notice=False, jokes_enabled=False)
+    skill_texts = source_texts(("demo.agent-skills",), include_launch_notice=False, jokes_enabled=False)
     assert text_key(intro_speech) in skill_texts
     assert text_key(intro_speech) not in old_texts
     assert set(old_texts) <= set(source_texts())
@@ -433,7 +437,7 @@ def test_selected_old_route_prepares_without_unpublished_skill_clips(qtbot, tmp_
     assert text_key(intro_speech) not in {text_key(text) for text in requested[0]}
     preparation.start(("demo.agent-skills",), include_launch_notice=False)
     qtbot.waitUntil(lambda: len(results) == 2)
-    assert not results[1].ok and "Нет готовой озвучки" in results[1].error.message
+    assert not results[1].ok and "No prepared narration" in results[1].error.message
     assert set(requested[1]) == set(skill_texts.values())
     preparation.deleteLater()
 

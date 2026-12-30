@@ -8,7 +8,7 @@
 * ``benchmark`` - run the test set on the processor and on every device and print the
   measurements with a recommendation. Changes nothing.
 * ``tune``      - the same run, stored as this computer's benchmark: under the ``auto``
-  policy the server uses the recommended device from its next start.
+  policy the server compares verified devices per request from its next start.
 * ``select``    - the operator's policy: ``auto``, ``cpu`` or ``opencl:<device name>``.
 * ``status``    - the stored policy and benchmark and what they mean on the current setup.
 
@@ -224,7 +224,7 @@ def select(policy: str) -> dict:
 
 def status() -> dict:
     """The stored selection read against the current setup, without starting a device."""
-    from vision import compute_inventory, template_compute
+    from vision import compute_calibration, compute_inventory, template_compute
 
     profile = template_compute.read_profile(profile_path())
     facts = compute_inventory.inventory()
@@ -235,7 +235,7 @@ def status() -> dict:
     if stored:
         report["benchmark"] = {
             "created": stored.get("created"), "selected": stored.get("selected"), "set": stored.get("set"),
-            "current": stored.get("fingerprint") == facts["fingerprint"],
+            "current": compute_calibration.current(stored, facts),
             "executors": {key: {name: entry.get(name) for name in ("verified", "faster_cells", "saved_ms", "error")
                                 if name in entry}
                           for key, entry in (stored.get("executors") or {}).items()}}
@@ -246,9 +246,9 @@ def status() -> dict:
         outcome = ((profile["policy"], "named", "the device is selected by name") if profile["policy"] in present
                    else (None, "named_absent", "the selected device is not on this computer: the server will not start"))
     elif not stored:
-        outcome = (template_compute.PROCESSOR, "no_benchmark", "no hardware benchmark yet: run tune")
+        outcome = (template_compute.PROCESSOR, "no_benchmark", "automatic calibration at server start")
     elif not report["benchmark"]["current"]:
-        outcome = (template_compute.PROCESSOR, "stale", "the benchmark belongs to another setup: run tune")
+        outcome = (template_compute.PROCESSOR, "stale", "setup changed, automatic calibration at server start")
     elif not stored.get("selected"):
         outcome = (template_compute.PROCESSOR, "none_faster", "no verified device was faster than the processor")
     else:

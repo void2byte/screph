@@ -225,16 +225,22 @@ def test_runtime_loads_view_templates_without_treating_json_as_png(
         screen_capture=object(),
     )
 
-    class Controller:
-        def __init__(self, **_kwargs):
-            pass
+    from automation_runtime.manager_gui.gui_automation import core
 
-        def add_template(self, name, pixels):
-            templates.append((name, pixels))
-            return recognizer.add_template(name, pixels)
+    add_template = recognizer.add_template
 
-    monkeypatch.setattr(projects, "GuiBotController", Controller)
-    projects.load_project(project, threshold=0.8)
+    def register(name, pixels):
+        templates.append((name, pixels))
+        return add_template(name, pixels)
+
+    monkeypatch.setenv("AM_ACTUATION_MODE", "record")
+    monkeypatch.setattr(core, "create_screen_capture", lambda config: object())
+    monkeypatch.setattr(core, "TextRecognizer", lambda *args: None)
+    monkeypatch.setattr(core, "TemplateRecognizer", lambda *args, **kwargs: recognizer)
+    monkeypatch.setattr(recognizer, "add_template", register)
+    controller, _ = projects.load_project(project, threshold=0.8)
+    with controller:
+        assert controller.get_template_metadata("button") is not None
     assert len(templates) == 1 and templates[0][0] == "button"
     np.testing.assert_array_equal(
         templates[0][1], cv2.cvtColor(expected, cv2.COLOR_RGBA2BGRA)

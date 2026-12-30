@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import Any, Callable, Dict
 
 from llm.core.access import direct_profile_requires_key
@@ -86,7 +85,7 @@ def get_codegen_status(
                 "details": "Codex requires a saved ChatGPT codegen connection",
             }
         if selected_backend == "codex":
-            model_id = service.get_role_model_id("codegen") or profile.model
+            model_id = selection.model_id or profile.model
             if not str(model_id or "").strip():
                 return {
                     "available": False,
@@ -151,29 +150,15 @@ def get_codegen_status(
             ),
             "details_full": f"Missing api_base or {profile.id} profile key",
         }
-    if profile.kind == "direct" and direct_profile_requires_key(replace(profile, model=model_id)) and not api_key:
+    if profile.kind == "direct" and direct_profile_requires_key(profile, model_id) and not api_key:
         return {"available": False, "backend": "openhands", "error_code": "codegen_connection_required",
                 "profile_id": profile.id, "model": model_id,
                 "details": "OpenHands requires an API key for the selected profile"}
 
-    model_label = model_id
-    model_canonical_name = ""
-    try:
-        models = LLMModelCatalogService(service).list_models(profile) if discover_models else ()
-        for item in models:
-            if str(item.id or "").strip() != model_id:
-                continue
-            model_label = str(item.label or model_id).strip() or model_id
-            metadata = item.metadata if isinstance(item.metadata, dict) else {}
-            model_canonical_name = str(
-                metadata.get("model_canonical_name")
-                or metadata.get("canonical_model")
-                or metadata.get("canonical_model_name")
-                or ""
-            ).strip()
-            break
-    except Exception:
-        pass
+    model_label, model_canonical_name = (
+        LLMModelCatalogService(service).describe_model(profile, model_id)
+        if discover_models else (model_id, "")
+    )
 
     status: Dict[str, Any] = {
         "available": True,

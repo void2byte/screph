@@ -26,9 +26,9 @@ ROOTS = (
     "optional_features",
     "ai_agent",
     "main.py",
+    "runtime/startup",
     "logging_config.py",
-    "translation_manager.py",
-    "secrets_config.py",
+    "i18n/translation_manager.py",
 )
 
 EXCLUDED_PARTS = {

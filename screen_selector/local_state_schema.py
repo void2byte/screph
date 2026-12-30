@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from screen_selector.selector.domain.canvas_object_display import CanvasObjectDisplayMode
+from screen_selector.selector.domain.companion_preferences import CompanionPreferences
 
 from settings_core import (
     FallbackPolicy,
@@ -314,8 +315,26 @@ def iter_selector_local_state_specs() -> tuple[SettingSpec, ...]:
                 default=False,
                 description=translate(
                     "SelectorMessages",
-                    "Скреп, the Screph robot, flies beside the pointer on Canvas.",
+                    "Show the Screph robot on Canvas.",
                 ),
+            ),
+            _optional_spec(
+                "local_state.selector.canvas.companion_behavior", dict,
+                default_factory=dict, validator=CompanionPreferences.valid,
+                description="Agent preview, camera, light and gestures in this device's Selector.",
+            ),
+            _optional_spec(
+                "local_state.selector.canvas.companion_input", str, default="text",
+                validator=_optional_string_in(frozenset({"text", "voice"})),
+                description="How an explicit click on the companion starts a message.",
+            ),
+            _optional_spec(
+                "local_state.selector.canvas.companion_speak", bool, default=False,
+                description="Read agent replies aloud while the conversation bubble is open.",
+            ),
+            _optional_spec(
+                "local_state.selector.canvas.companion_memories", bool, default=True,
+                description="Show recent messages alongside the open conversation.",
             ),
             _optional_spec(
                 "local_state.selector.canvas.dataset_object_display_mode", str,

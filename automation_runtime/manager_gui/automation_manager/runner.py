@@ -21,6 +21,7 @@ from runtime.dependencies import RuntimeDependencyService
 from runtime.dependencies.probes import ProbeResult, probe_python_environment
 from runtime.dependencies.service import RuntimeDependencyServiceError
 from automation_runtime.manager_gui.gui_automation.events import (
+    MAX_GUI_EVENT_BYTES,
     GuiRuntimeEventEnvelope,
     GuiRuntimeEventError,
 )
@@ -95,6 +96,7 @@ class ScriptRunner(QObject):
         self._active_run_id: Optional[str] = None
         self._active_gui_session_id: Optional[str] = None
         self._gui_event_sequence = 0
+        self._gui_screen_rejected = False
         self._accepted_gui_events = 0
         self._stop_requested = False
         self._stop_mode: Optional[str] = None
@@ -716,6 +718,7 @@ class ScriptRunner(QObject):
             self._active_run_id = run_id
             self._active_gui_session_id = session_id
             self._gui_event_sequence = 0
+            self._gui_screen_rejected = False
             self._accepted_gui_events = 0
             self._stop_requested = False
             self._stop_mode = None
@@ -728,7 +731,7 @@ class ScriptRunner(QObject):
             self._worker_thread = thread
 
         self.state_changed.emit("starting")
-        self.log_message.emit(QCoreApplication.translate("AutomationMessages", "Runner стартует"))
+        self.log_message.emit("Runner starting")
         logger.info("Runner.start: script=%s params=%s", self._script_path, params)
         try:
             thread.start()
@@ -769,24 +772,14 @@ class ScriptRunner(QObject):
             ):
                 with self._lock:
                     self._stop_mode = "cooperative"
-                self.log_message.emit(self.tr("Скрипт подтвердил запрос остановки"))
+                self.log_message.emit("The script acknowledged the stop request")
                 return True
-            self.log_message.emit(
-                QCoreApplication.translate(
-                    "AutomationMessages",
-                    "Runner: cooperative stop не подтверждён, завершаю process tree",
-                )
-            )
+            self.log_message.emit("Runner: no acknowledgement of the stop request. Terminating the process tree.")
             if process.poll() is not None:
                 with self._lock:
                     self._is_running = False
                     self._stop_mode = "failed"
-                self.log_message.emit(
-                    QCoreApplication.translate(
-                        "AutomationMessages",
-                        "Runner: процесс завершился, но cleanup descendants не подтверждён",
-                    )
-                )
+                self.log_message.emit("Runner: process exited, but cleanup of child processes was not confirmed")
                 return False
 
         with self._lock:
@@ -1084,10 +1077,7 @@ class ScriptRunner(QObject):
         if mode != "live":
             return True
 
-        self.log_message.emit(QCoreApplication.translate(
-            "AutomationMessages",
-            "Runner: проверка backend реального ввода",
-        ))
+        self.log_message.emit("Runner: checking the real input backend")
         command = [
             *python_cmd,
             "-u",
@@ -1122,10 +1112,7 @@ class ScriptRunner(QObject):
             raise RuntimeError(f"GUI actuation preflight failed: {detail}")
 
         backend = str(report.get("backend") or "configured backend")
-        self.log_message.emit(QCoreApplication.translate(
-            "AutomationMessages",
-            "Runner: backend реального ввода готов: {backend}",
-        ).format(backend=backend))
+        self.log_message.emit(f"Runner: real input backend ready: {backend}")
         env["AM_ACTUATION_PREFLIGHT_PASSED"] = "1"
         return True
 
@@ -1391,26 +1378,17 @@ class ScriptRunner(QObject):
         terminal_exit_code: Optional[int] = None
         try:
             logger.info("Runner._run_process: begin")
-            self.log_message.emit(QCoreApplication.translate(
-                "AutomationMessages",
-                "Runner: подготовка запуска процесса",
-            ))
+            self.log_message.emit("Runner: preparing to launch the process")
             run_output = self._prepare_run_output(params)
             if not self._script_path.exists():
-                self.log_message.emit(QCoreApplication.translate(
-                    "AutomationMessages",
-                    "Файл не найден: {script_path}",
-                ).format(script_path=self._script_path))
+                self.log_message.emit(f"File not found: {self._script_path}")
                 logger.error("Script not found: %s", self._script_path)
                 return
 
             python_cmd = self._resolve_python_command()
             cmd = [*python_cmd, "-u", str(self._script_path)]
             logger.info("Resolved cmd: %s", cmd)
-            self.log_message.emit(QCoreApplication.translate(
-                "AutomationMessages",
-                "Runner: интерпретатор: {value}",
-            ).format(value=python_cmd[0]))
+            self.log_message.emit(f"Runner: interpreter: {python_cmd[0]}")
             env = os.environ.copy()
             for key, value in params.items():
                 env_key = f"AM_{key.upper()}"
@@ -1442,30 +1420,22 @@ class ScriptRunner(QObject):
 
             if not self._run_actuation_preflight(python_cmd, params, env):
                 terminal_status = "stopped"
-                self.log_message.emit(self.tr("Скрипт остановлен до запуска"))
+                self.log_message.emit("Script stopped before launch")
                 return
 
             if not self.is_running():
                 terminal_status = "stopped"
-                self.log_message.emit(self.tr("Скрипт остановлен до запуска"))
+                self.log_message.emit("Script stopped before launch")
                 return
 
-            self.log_message.emit(QCoreApplication.translate(
-                "AutomationMessages",
-                "Runner: создание control-файла",
-            ))
+            self.log_message.emit("Runner: creating the control file")
             self._init_control_file()
             logger.info("Control file initialized: %s", self._control_path)
-            self.log_message.emit(QCoreApplication.translate(
-                "AutomationMessages",
-                "Runner: control-файл: {control_path}",
-            ).format(control_path=self._control_path))
+            self.log_message.emit(f"Runner: control file: {self._control_path}")
             if self._control_path:
                 env["AM_CONTROL_FILE"] = str(self._control_path)
 
-            self.log_message.emit(
-                QCoreApplication.translate("AutomationMessages", "Запуск: ") + " ".join(cmd) + f" (cwd={self._script_path.parent})"
-            )
+            self.log_message.emit("Launching: " + " ".join(cmd) + f" (cwd={self._script_path.parent})")
             logger.info("Popen cwd=%s", self._script_path.parent)
 
             process = self._spawn_managed_process(
@@ -1475,13 +1445,10 @@ class ScriptRunner(QObject):
             )
             if process is None:
                 terminal_status = "stopped"
-                self.log_message.emit(self.tr("Скрипт остановлен до запуска"))
+                self.log_message.emit("Script stopped before launch")
                 return
             logger.info("Popen started pid=%s", process.pid)
-            self.log_message.emit(QCoreApplication.translate(
-                "AutomationMessages",
-                "Runner: процесс запущен (pid={pid})",
-            ).format(pid=process.pid))
+            self.log_message.emit(f"Runner: process started (pid={process.pid})")
 
             run_output.mark_running()
             self.state_changed.emit("running")
@@ -1509,7 +1476,7 @@ class ScriptRunner(QObject):
                 terminal_status = "stopped"
                 terminal_exit_code = process.returncode
                 mode = self._stop_mode or "requested"
-                self.log_message.emit(self.tr("Скрипт остановлен пользователем ({mode})").format(mode=mode))
+                self.log_message.emit(f"Script stopped by the user ({mode})")
                 return
 
             exit_code = process.returncode
@@ -1517,46 +1484,36 @@ class ScriptRunner(QObject):
             logger.info("Process exited code=%s", exit_code)
             if exit_code == 0:
                 terminal_status = "succeeded"
-                self.log_message.emit(self.tr("Скрипт завершён успешно"))
+                self.log_message.emit("Script completed successfully")
             else:
                 terminal_status = "failed"
-                self.log_message.emit(self.tr("Скрипт завершён с кодом {exit_code}").format(exit_code=exit_code))
+                self.log_message.emit(f"Script exited with code {exit_code}")
 
         except RuntimeDependencyServiceError as e:
             payload = self._runtime_dependency_error_payload(e)
             self.runtime_dependency_error.emit(payload)
-            self.log_message.emit(
-                self.tr("Ошибка подготовки среды Python для скрипта: {error}").format(
-                    error=payload["summary"]
-                )
-            )
+            self.log_message.emit(f"Could not prepare the script's Python environment: {payload['summary']}")
             logger.error(
                 "Runtime dependency launch error: %s\n%s",
                 payload["summary"],
                 payload["details"],
             )
         except Exception as e:
-            self.log_message.emit(self.tr("Ошибка запуска скрипта: {error}").format(error=e))
+            self.log_message.emit(f"Could not launch the script: {e}")
             logger.exception("Runner exception")
         finally:
             process = self._process
             if process is not None and process.poll() is None:
                 if not self._terminate_process(timeout=2.0):
                     terminal_status = "failed"
-                    self.log_message.emit(QCoreApplication.translate(
-                        "AutomationMessages",
-                        "Не удалось завершить дочерние процессы",
-                    ))
+                    self.log_message.emit("Could not terminate child processes")
             output_finalized = self._finalize_run_output(
                 status=terminal_status,
                 exit_code=terminal_exit_code,
             )
             if not output_finalized:
                 terminal_status = "failed"
-                self.log_message.emit(QCoreApplication.translate(
-                    "AutomationMessages",
-                    "Не удалось финализировать диагностику запуска",
-                ))
+                self.log_message.emit("Could not finalize run diagnostics")
             self._set_not_running()
             terminal_state = {
                 "succeeded": "finished",
@@ -1569,26 +1526,13 @@ class ScriptRunner(QObject):
     def _normalize_gui_event(
         self,
         data: Dict[str, Any],
-    ) -> tuple[GuiRuntimeEventEnvelope, bool]:
-        run_id = self.current_run_id
+    ) -> GuiRuntimeEventEnvelope:
+        event = GuiRuntimeEventEnvelope.from_mapping(data)
         with self._lock:
+            run_id = self._active_run_id
             session_id = self._active_gui_session_id
-        if not run_id or not session_id:
-            raise GuiRuntimeEventError("runner has no active GUI run identity")
-
-        typed = all(
-            key in data
-            for key in (
-                "version",
-                "session_id",
-                "run_id",
-                "seq",
-                "type",
-                "payload",
-            )
-        )
-        if typed:
-            event = GuiRuntimeEventEnvelope.from_mapping(data)
+            if not run_id or not session_id:
+                raise GuiRuntimeEventError("runner has no active GUI run identity")
             if event.session_id != session_id or event.run_id != run_id:
                 raise GuiRuntimeEventError(
                     "event belongs to a stale GUI session or run"
@@ -1598,27 +1542,21 @@ class ScriptRunner(QObject):
                     f"event seq {event.seq} is not newer than "
                     f"{self._gui_event_sequence}"
                 )
-            if event.seq != self._gui_event_sequence + 1:
-                logger.warning(
-                    "GUI event gap: expected=%s actual=%s run_id=%s",
-                    self._gui_event_sequence + 1,
-                    event.seq,
-                    run_id,
+            if self._accepted_gui_events >= MAX_ACCEPTED_GUI_EVENTS:
+                raise GuiRuntimeEventError(
+                    f"GUI event limit {MAX_ACCEPTED_GUI_EVENTS} exceeded"
                 )
-        else:
-            event = GuiRuntimeEventEnvelope.from_legacy(
-                data,
-                session_id=session_id,
-                run_id=run_id,
-                seq=self._gui_event_sequence + 1,
+            expected = self._gui_event_sequence + 1
+            self._gui_event_sequence = event.seq
+            self._accepted_gui_events += 1
+        if event.seq != expected:
+            logger.warning(
+                "GUI event gap: expected=%s actual=%s run_id=%s",
+                expected,
+                event.seq,
+                run_id,
             )
-        self._gui_event_sequence = event.seq
-        if self._accepted_gui_events >= MAX_ACCEPTED_GUI_EVENTS:
-            raise GuiRuntimeEventError(
-                f"GUI event limit {MAX_ACCEPTED_GUI_EVENTS} exceeded"
-            )
-        self._accepted_gui_events += 1
-        return event, typed
+        return event
 
     @staticmethod
     def _path_within(path: Path, root: Path) -> bool:
@@ -1633,35 +1571,25 @@ class ScriptRunner(QObject):
         value: Any,
         *,
         event_type: str,
-        typed: bool,
     ) -> Optional[Path]:
         if not isinstance(value, str) or not value.strip():
-            self.log_message.emit(QCoreApplication.translate(
-                "AutomationMessages",
-                "GUI event не содержит путь к изображению",
-            ))
+            self.log_message.emit("GUI event has no image path")
             return None
         candidate = Path(value)
         if not candidate.is_absolute():
             candidate = self._script_path.parent / candidate
-        try:
-            resolved = candidate.resolve(strict=True)
-        except (OSError, RuntimeError) as exc:
-            self.log_message.emit(QCoreApplication.translate(
-                "AutomationMessages",
-                "Изображение недоступно: {candidate}: {exc}",
-            ).format(candidate=candidate, exc=exc))
-            return None
-        if not typed:
-            return resolved
-
-        allowed_roots: list[Path] = []
         with self._lock:
             output = self._run_output
-        if output is not None:
-            allowed_roots.append(output.run_dir.resolve(strict=True))
-        if event_type == "template":
-            allowed_roots.append(self._script_path.parent.resolve(strict=True))
+        allowed_roots: list[Path] = []
+        try:
+            resolved = candidate.resolve(strict=True)
+            if output is not None:
+                allowed_roots.append(output.run_dir.resolve(strict=True))
+            if event_type == "gui.template":
+                allowed_roots.append(self._script_path.parent.resolve(strict=True))
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.log_message.emit(f"Image unavailable: {candidate}: {exc}")
+            return None
         if not any(self._path_within(resolved, root) for root in allowed_roots):
             self.log_message.emit(
                 "GUI event image reference is outside allowed run/script roots: "
@@ -1749,33 +1677,30 @@ class ScriptRunner(QObject):
         if line.startswith("EVT "):
             payload = line[4:].strip()
             try:
-                data = json.loads(payload)
-                if not isinstance(data, dict):
-                    raise GuiRuntimeEventError("GUI event JSON must contain an object")
-                event, typed = self._normalize_gui_event(data)
-            except (json.JSONDecodeError, GuiRuntimeEventError) as exc:
-                logger.warning("Bad EVT json: %s", payload)
-                self.log_message.emit(QCoreApplication.translate(
-                    "AutomationMessages",
-                    "Отклонено GUI event: {exc}",
-                ).format(exc=exc))
+                if len(payload.encode("utf-8")) > MAX_GUI_EVENT_BYTES:
+                    raise GuiRuntimeEventError(
+                        f"GUI event exceeds {MAX_GUI_EVENT_BYTES} bytes"
+                    )
+                event = self._normalize_gui_event(json.loads(payload))
+            except (ValueError, RecursionError) as exc:
+                logger.warning("Rejected GUI event: %s", exc)
+                self.log_message.emit(f"Rejected GUI event: {exc}")
                 return
-            event_type = event.legacy_type
+            event_type = event.event_type
             data = dict(event.payload)
-            if event_type == "screen":
+            if event_type == "gui.screen":
+                # A failed update leaves the previous image visible. Its origin
+                # and pixels cannot be used for matches from the rejected frame.
+                self._gui_screen_rejected = True
                 try:
                     left, top = data.get("origin") or (0, 0)
                     origin = (int(left), int(top))
                 except (TypeError, ValueError) as exc:
-                    self.log_message.emit(QCoreApplication.translate(
-                        "AutomationMessages",
-                        "Некорректный screen event: {exc}",
-                    ).format(exc=exc))
+                    self.log_message.emit(f"Invalid screen event: {exc}")
                     return
                 resolved = self._resolve_event_image_path(
                     data.get("path"),
                     event_type=event_type,
-                    typed=typed,
                 )
                 if resolved is None:
                     return
@@ -1794,11 +1719,11 @@ class ScriptRunner(QObject):
                         ),
                     )
                     self.screen_updated.emit(image, description, origin)
-            elif event_type == "template":
+                    self._gui_screen_rejected = False
+            elif event_type == "gui.template":
                 resolved = self._resolve_event_image_path(
                     data.get("path"),
                     event_type=event_type,
-                    typed=typed,
                 )
                 if resolved is None:
                     return
@@ -1817,7 +1742,7 @@ class ScriptRunner(QObject):
                         ),
                     )
                     self.template_updated.emit(image, description)
-            elif event_type == "match":
+            elif event_type == "gui.match":
                 try:
                     raw_confidence = data.get("confidence")
                     confidence = (
@@ -1828,59 +1753,38 @@ class ScriptRunner(QObject):
                     w = int(data.get("w", 0))
                     h = int(data.get("h", 0))
                 except (TypeError, ValueError) as exc:
-                    self.log_message.emit(QCoreApplication.translate(
-                        "AutomationMessages",
-                        "Некорректный match event: {exc}",
-                    ).format(exc=exc))
+                    self.log_message.emit(f"Invalid match event: {exc}")
                     return
                 if confidence is not None and (
                     not math.isfinite(confidence) or not 0.0 <= confidence <= 1.0
                 ):
-                    self.log_message.emit(
-                        QCoreApplication.translate(
-                            "AutomationMessages",
-                            "Некорректный match event: confidence вне [0, 1]",
-                        )
-                    )
+                    self.log_message.emit("Invalid match event: confidence is outside [0, 1]")
                     return
                 if w <= 0 or h <= 0:
-                    self.log_message.emit(
-                        QCoreApplication.translate(
-                            "AutomationMessages",
-                            "Некорректный match event: width/height должны быть "
-                            "положительными",
-                        )
-                    )
+                    self.log_message.emit("Invalid match event: width and height must be positive")
                     return
                 self._record_gui_event(event, data)
-                self.match_detected.emit(confidence, x, y, w, h)
-            elif event_type == "progress":
+                if not self._gui_screen_rejected:
+                    self.match_detected.emit(confidence, x, y, w, h)
+            elif event_type == "gui.progress":
                 try:
                     current = int(data.get("current", 0))
                     total = int(data.get("total", 0))
                 except (TypeError, ValueError) as exc:
-                    self.log_message.emit(QCoreApplication.translate(
-                        "AutomationMessages",
-                        "Некорректный progress event: {exc}",
-                    ).format(exc=exc))
+                    self.log_message.emit(f"Invalid progress event: {exc}")
                     return
                 if current < 0 or total < 0 or current > total:
-                    self.log_message.emit(
-                        QCoreApplication.translate(
-                            "AutomationMessages",
-                            "Некорректный progress event: invalid current/total",
-                        )
-                    )
+                    self.log_message.emit("Invalid progress event: invalid current or total count")
                     return
                 label = str(data.get("label", ""))
                 self._record_gui_event(event, data)
                 self.progress_changed.emit(current, total, label)
-            elif event_type == "step":
+            elif event_type == "gui.step":
                 message = str(data.get("message", ""))
                 self._record_gui_event(event, data)
                 if message:
                     self.action_event.emit(message)
-            elif event_type == "text_search":
+            elif event_type == "gui.text_search":
                 text = str(data.get("text", ""))
                 description = str(data.get("description", QCoreApplication.translate(
                     "AutomationMessages",
@@ -1888,15 +1792,10 @@ class ScriptRunner(QObject):
                 )))
                 self._record_gui_event(event, data)
                 self.text_search_updated.emit(text, description)
-            elif event_type == "source_status":
+            elif event_type == "gui.source_status":
                 state = str(data.get("state") or "").strip().lower()
                 if state not in {"eof", "failed"}:
-                    self.log_message.emit(
-                        QCoreApplication.translate(
-                            "AutomationMessages",
-                            "Некорректный source_status event: state={state!r}",
-                        ).format(state=state)
-                    )
+                    self.log_message.emit(f"Invalid source_status event: state={state!r}")
                     return
                 self._record_gui_event(event, data)
                 source_kind = str(data.get("source_kind") or "recorded")
@@ -1914,37 +1813,23 @@ class ScriptRunner(QObject):
         if not full_path.is_absolute():
             full_path = self._script_path.parent / full_path
         if not full_path.exists():
-            self.log_message.emit(QCoreApplication.translate(
-                "AutomationMessages",
-                "Изображение не найдено: {full_path}",
-            ).format(full_path=full_path))
+            self.log_message.emit(f"Image not found: {full_path}")
             logger.warning("Image not found: %s", full_path)
             return None
         try:
             data = np.fromfile(str(full_path), dtype=np.uint8)
             if data.size == 0:
-                self.log_message.emit(QCoreApplication.translate(
-                    "AutomationMessages",
-                    "Пустой файл изображения: {full_path}",
-                ).format(full_path=full_path))
+                self.log_message.emit(f"Empty image file: {full_path}")
                 logger.error("Empty image file: %s", full_path)
                 return None
             image = cv2.imdecode(data, cv2.IMREAD_COLOR)
             if image is None or getattr(image, "size", 0) == 0:
-                self.log_message.emit(
-                    QCoreApplication.translate(
-                        "AutomationMessages",
-                        "Не удалось декодировать изображение: {full_path}",
-                    ).format(full_path=full_path)
-                )
+                self.log_message.emit(f"Could not decode image: {full_path}")
                 logger.error("Failed to decode image: %s", full_path)
                 return None
             return image
         except Exception as e:
-            self.log_message.emit(QCoreApplication.translate(
-                "AutomationMessages",
-                "Ошибка чтения изображения {full_path}: {e}",
-            ).format(full_path=full_path, e=e))
+            self.log_message.emit(f"Could not read image {full_path}: {e}")
             logger.exception("Failed to load image: %s", full_path)
             return None
 

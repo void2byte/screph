@@ -3,7 +3,7 @@
 from types import SimpleNamespace
 
 import pytest
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QColor, QPixmap
 from PySide6.QtWidgets import QWidget
 
@@ -12,7 +12,7 @@ from screen_selector.capture.application import export_controller
 from screen_selector.capture.widget import ScreenCaptureWidget
 from screen_selector.selector.application.capture_bridge import CaptureBridge
 from settings_modules.settings_manager import SettingsManager
-from translation_manager import TranslationManager
+from i18n.translation_manager import TranslationManager
 
 
 def frame(color):
@@ -150,7 +150,7 @@ def test_close_autosave_reopens_the_last_selected_frame(capture_factory, qtbot, 
         manager.add_frame(frame(color))
     manager.flush_storage()
     original.go_to_frame(1)
-    ok, error = original.auto_save_recording_before_close()
+    ok, error = original.auto_save_recording_before_close(closing_window=original)
     assert ok, error
     from screen_selector.capture.domain.project_timeline_state import read_project_timeline_state, write_project_timeline_state
     project = tmp_path / "project" / "project.json"
@@ -393,6 +393,80 @@ def test_close_cancels_starting_owner_before_project_snapshot(capture_factory, m
     monkeypatch.setattr(owner, "stop_recording", cancel)
     with pytest.raises(RuntimeError, match="Остановите запись"):
         capture.get_project_timeline_state()
-    assert capture.auto_save_recording_before_close() == (True, "")
+    assert capture.auto_save_recording_before_close(closing_window=capture) == (True, "")
     cancel.assert_called_once()
     assert capture.get_project_timeline_state()["kind"] == "empty"
+
+
+def test_idle_close_checks_storage_errors_without_toggling_window(capture_factory, monkeypatch):
+    capture = capture_factory()
+    changes = []
+    monkeypatch.setattr(capture, "setEnabled", changes.append)
+    assert capture.auto_save_recording_before_close(closing_window=capture) == (True, "")
+    manager = capture.controller.model.frame_manager
+    monkeypatch.setattr(manager, "storage_diagnostics", lambda: {"error": "disk full"})
+    assert capture.auto_save_recording_before_close(closing_window=capture) == (False, "disk full")
+    assert changes == []
+
+
+def test_close_guards_selector_while_stopping_all_producers(capture_factory, qtbot, monkeypatch):
+    capture = capture_factory()
+    selector = QWidget()
+    qtbot.addWidget(selector)
+    controller = capture.controller
+    stopped = []
+
+    def stop(owner):
+        stopped.append((owner, selector.isEnabled(), capture.isEnabled()))
+        owner._recording_state = "stopped"
+
+    owners = (controller.recording_controller, controller.action_sequence_controller, controller.source_controller)
+    for owner, state in zip(owners, ("starting", "paused", "recording")):
+        monkeypatch.setattr(owner, "_recording_state", state)
+        monkeypatch.setattr(owner, "stop_recording", lambda owner=owner: stop(owner))
+    assert capture.auto_save_recording_before_close(closing_window=selector) == (True, "")
+    assert stopped == [(owner, False, True) for owner in owners]
+    assert selector.isEnabled()
+
+
+@pytest.mark.parametrize("waiting_for", ["storage", "stopping"])
+def test_close_guards_selector_through_nested_wait(capture_factory, qtbot, monkeypatch, waiting_for):
+    capture = capture_factory()
+    selector = QWidget()
+    qtbot.addWidget(selector)
+    controller = capture.controller
+    manager = controller.model.frame_manager
+    owner = controller.source_controller
+    pending = waiting_for == "storage"
+    monkeypatch.setattr(type(manager), "storage_pending", property(lambda self: pending))
+    if waiting_for == "stopping":
+        monkeypatch.setattr(owner, "_recording_state", "stopping")
+        monkeypatch.setattr(owner, "stop_recording", lambda: pytest.fail("already stopping"))
+    observed = []
+
+    def finish():
+        nonlocal pending
+        observed.append((selector.isEnabled(), capture.isEnabled()))
+        pending = False
+        owner._recording_state = "stopped"
+
+    QTimer.singleShot(0, selector, finish)
+    assert capture.auto_save_recording_before_close(closing_window=selector) == (True, "")
+    assert observed == [(False, True)]
+    assert selector.isEnabled()
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_failed_stop_restores_original_window_state(capture_factory, monkeypatch, enabled):
+    capture = capture_factory()
+    capture.setEnabled(enabled)
+    owner = capture.controller.recording_controller
+
+    def fail():
+        raise OSError("stop failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(owner, "_recording_state", "starting")
+        patch.setattr(owner, "stop_recording", fail)
+        assert capture.auto_save_recording_before_close(closing_window=capture) == (False, "stop failed")
+    assert capture.isEnabled() is enabled

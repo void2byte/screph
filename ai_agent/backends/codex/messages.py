@@ -16,6 +16,8 @@ def error_answer(code):
         return QCoreApplication.translate("CodexBackend", "Проверьте подключение в разделе OpenCodex блока Codex. Код: %1.").replace("%1", code)
     if code == "model_unavailable":
         return QCoreApplication.translate("CodexBackend", "Выберите доступную модель в подключении Codex.")
+    if code == "runtime_unavailable":
+        return QCoreApplication.translate("CodexBackend", "Codex внутри Screph не установлен или не запускается. Установите его в настройках, раздел «Подключения к моделям», или выберите другого исполнителя.")
     if code == "native_image_retention_required":
         return QCoreApplication.translate("CodexBackend", "Codex сохраняет изображения в своей истории. Для отправки включите хранение полных артефактов в настройках агента.")
     if code == "unsupported_modality":

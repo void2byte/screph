@@ -28,6 +28,7 @@ from screen_selector.selector.application.save_profile_service import (
     DEFAULT_SAVE_PROFILE,
     SAVE_SCOPE_SUBPROJECT,
     SAVE_PROFILE_SETTINGS_KEY,
+    SaveProfile,
     format_save_profile_view,
     get_default_save_profile,
     load_user_save_profile,
@@ -377,7 +378,7 @@ def test_user_save_profile_survives_settings_manager_restart(tmp_path: Path):
     assert restored_profile.feature_output_profile.include_debug is True
 
 
-def test_action_handler_uses_user_save_profile_settings():
+def test_action_handler_uses_user_save_profile_settings(monkeypatch):
     from screen_selector.selector import actions as actions_module
 
     saved_payload = {
@@ -426,14 +427,6 @@ def test_action_handler_uses_user_save_profile_settings():
         def set_code_tool_view(self, **kwargs):
             self.code_tool_view = kwargs
 
-    class _CodeInteractionManager:
-        def __init__(self):
-            self.modes = []
-
-        def set_mode(self, mode):
-            self.modes.append(mode)
-            return None
-
     settings_manager = _MemoryProfileSettingsManager()
     data_manager = _ProfileDataManager()
     main_window = SimpleNamespace(
@@ -441,21 +434,16 @@ def test_action_handler_uses_user_save_profile_settings():
         canvas_controller=SimpleNamespace(data_manager=data_manager),
         tools_panel=_ToolsPanel(),
     )
-    code_interaction_manager = _CodeInteractionManager()
-    original_factory = actions_module._create_code_interaction_manager
-    actions_module._create_code_interaction_manager = (
-        lambda _settings_manager: code_interaction_manager
+    monkeypatch.setattr(
+        "ide_interaction.code_interaction.create_backend",
+        lambda *a, **kw: pytest.fail("loading a save profile must not prepare an editor"),
     )
-    try:
-        handler = actions_module.MainWindowActionHandler(main_window)
-    finally:
-        actions_module._create_code_interaction_manager = original_factory
+    handler = actions_module.MainWindowActionHandler(main_window)
 
     assert handler.get_save_profile().project_target_by_mode["gui_automation"] == (
         "pyautogui"
     )
     assert handler.get_save_profile().code_tool_mode == "codex_vscode"
-    assert code_interaction_manager.modes == ["codex_vscode"]
 
     handler.set_save_profile(
         {
@@ -472,7 +460,7 @@ def test_action_handler_uses_user_save_profile_settings():
         gui="pyautogui"
     )
     assert settings_manager.flush_count == 1
-    assert code_interaction_manager.modes[-1] == "pearai"
+    assert handler.get_save_profile().code_tool_mode == "pearai"
 
     settings_manager.saved.clear()
     settings_manager.values[SAVE_PROFILE_SETTINGS_KEY] = dict(saved_payload)
@@ -486,7 +474,7 @@ def test_action_handler_uses_user_save_profile_settings():
         gui="pyautogui"
     )
     assert settings_manager.saved == []
-    assert code_interaction_manager.modes[-1] == "codex_vscode"
+    assert handler.get_save_profile().code_tool_mode == "codex_vscode"
 
 
 _ENVIRONMENT_CASES = (
@@ -1303,6 +1291,83 @@ def test_timeline_save_failure_reports_whether_canonical_project_was_written(
     assert diagnostics["canonical_written"] is (stage == "publication")
     assert diagnostics["issue_code"] == f"project_timeline_{stage}_failed"
     assert target.exists() is (stage == "publication")
+
+
+def test_canonical_save_receipt_keeps_published_bytes_after_late_failure(
+    workspace_tmp_path, monkeypatch,
+):
+    from screen_selector.selector.persistence.project_package_writer import CanonicalSaveReceipt
+    from screen_selector.selector.persistence.project_artifact_storage_preparer import (
+        ProjectArtifactStoragePreparer,
+    )
+
+    controller = _DummyCanvasController({"1": _build_element()})
+    manager = DataManager(controller)
+    controller.data_manager = manager
+    target = workspace_tmp_path / "receipt.json"
+    first = CanonicalSaveReceipt()
+    assert manager.save_annotations(str(target), "First", canonical_save=first)
+    assert first.before is None
+    assert first.published == target.read_bytes()
+    with pytest.raises(RuntimeError, match="one save only"):
+        manager.save_annotations(str(target), "Reuse", canonical_save=first)
+
+    second = CanonicalSaveReceipt()
+    commit = ProjectArtifactStoragePreparer.commit_published_storage
+
+    def fail_after_commit(storage):
+        commit(storage)
+        assert second.published == target.read_bytes()
+        target.write_bytes(b'{"external":true}')
+        raise OSError("late commit failure")
+
+    monkeypatch.setattr(ProjectArtifactStoragePreparer, "commit_published_storage", fail_after_commit)
+    assert not manager.save_annotations(str(target), "Second", canonical_save=second)
+    assert second.before == first.published
+    assert json.loads(second.published)["project_info"]["name"] == "Second"
+    assert target.read_bytes() == b'{"external":true}'
+    assert manager.get_current_save_diagnostics()["canonical_written"] is True
+
+
+@pytest.mark.parametrize("change", ["create", "edit", "remove"])
+def test_canonical_save_receipt_rejects_changed_document_before_replace(
+    workspace_tmp_path, monkeypatch, change,
+):
+    from screen_selector.selector.persistence.project_package_writer import CanonicalSaveReceipt
+    from screen_selector.selector.persistence.project_artifact_storage_preparer import (
+        ProjectArtifactStoragePreparer,
+    )
+
+    controller = _DummyCanvasController({"1": _build_element()})
+    manager = DataManager(controller)
+    controller.data_manager = manager
+    target = workspace_tmp_path / "conflict.json"
+    before = None
+    if change != "create":
+        assert manager.save_annotations(str(target), "First")
+        before = target.read_bytes()
+    update = ProjectArtifactStoragePreparer.update_publication_canonical_digest
+
+    def edit_before_replace(storage, temporary):
+        update(storage, temporary)
+        if change == "remove":
+            target.unlink()
+        else:
+            target.write_bytes(b'{"external":true}')
+
+    monkeypatch.setattr(ProjectArtifactStoragePreparer, "update_publication_canonical_digest",
+                        edit_before_replace)
+    receipt = CanonicalSaveReceipt()
+    assert not manager.save_annotations(str(target), "Second", canonical_save=receipt)
+    assert receipt.before == before
+    assert receipt.published is None
+    assert receipt.conflict
+    assert manager.get_current_save_diagnostics()["issue_code"] == "canonical_save_conflict"
+    if change == "remove":
+        assert not target.exists()
+    else:
+        assert target.read_bytes() == b'{"external":true}'
+    assert not list(target.parent.glob(".*.tmp"))
 
 
 def test_load_auto_save_restores_valid_empty_project(workspace_tmp_path: Path):
@@ -2556,11 +2621,16 @@ def test_data_manager_records_feature_validation_report_after_load(
 def test_data_manager_writes_feature_crop_mask_and_preview_assets(
     workspace_tmp_path: Path,
 ):
+    from screen_selector.selector.domain.image_source import CanvasImageSource
+    from screen_selector.selector.persistence.source_material_identity import image_identity
+
     image = QImage(4, 4, QImage.Format.Format_RGB32)
     image.fill(QColor(20, 40, 60))
-    controller = _DummyCanvasController()
+    controller = _SourceCanvasController()
     controller.canvas_view.base_pixmap = image
+    digest = image_identity(image)
     frame_context = {
+        "source_image_hash": digest, "raw_size_px": {"w": 4, "h": 4},
         "capture_provenance": "selector_screenshot", "capture_scope_mode": "selected_window",
         "capture_origin": {"x": 10, "y": 20}, "device_pixel_ratio": 1.0,
         "capture_target": {
@@ -2571,9 +2641,8 @@ def test_data_manager_writes_feature_crop_mask_and_preview_assets(
             "geometry_revision": 1, "sequence": 1, "captured_at_ns": 123456,
         },
     }
-    controller.main_window_logic.screenshot_service = SimpleNamespace(
-        get_last_capture_pixmap=lambda: QPixmap.fromImage(image),
-        get_last_capture_context_hint=lambda: frame_context,
+    controller.image_source = CanvasImageSource.from_qimage(
+        image, context=CanvasImageContext.from_capture_context(frame_context),
     )
     controller.features_map["feat_poly"] = ImagePrimitiveFeature(
         id="feat_poly",
@@ -2585,7 +2654,7 @@ def test_data_manager_writes_feature_crop_mask_and_preview_assets(
             type="polygon",
             bbox={"x": 0, "y": 0, "w": 4, "h": 4},
             points=[(0.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 0.0)],
-            source_revision="test-source@presentation:1",
+            source_revision=digest,
         ),
     )
     manager = DataManager(controller)
@@ -3981,11 +4050,6 @@ def test_save_with_current_profile_uses_default_profile_without_settings_dialog(
             )
         ),
     )
-    monkeypatch.setattr(
-        project_save_flow_service.code_tool_service,
-        "get_code_tool_name",
-        lambda handler: "Screph Code",
-    )
 
     class _DummyMainWindow:
         def __init__(self):
@@ -4135,8 +4199,9 @@ def test_save_with_current_profile_rejects_out_of_source_automation_bounds(
         lambda _handler: "ru_RU",
     )
     element = _build_element()
+    # Bounds are checked against this element's own frame, which ends at x=100.
+    element.properties["geometry_source_size_px"] = {"w": 100, "h": 80}
     controller = _DummyCanvasController({"1": element})
-    # Save validates source geometry offline; the live target is resolved at execution.
     image = QImage(100, 80, QImage.Format.Format_RGB32)
     image.fill(QColor(20, 40, 60))
     controller.canvas_view.base_pixmap = image
@@ -4266,11 +4331,6 @@ def test_save_subproject_opens_code_tool_at_parent_project_root(
         project_save_flow_service.code_tool_service,
         "send_code_context",
         send_context,
-    )
-    monkeypatch.setattr(
-        project_save_flow_service.code_tool_service,
-        "get_code_tool_name",
-        lambda handler: "Codex VS Code",
     )
 
     class _DummyMainWindow:
@@ -4706,28 +4766,6 @@ def test_project_file_load_flow_shows_saved_project_diagnostics(monkeypatch, tmp
             self.project_name = self.canvas_controller.current_project_name
 
     handler = SimpleNamespace(main_window_ref=_DummyMainWindow())
-    transition_calls = []
-    monkeypatch.setattr(
-        code_tool_service,
-        "suspend_code_tool_handoff_for_project_transition",
-        lambda value: (
-            transition_calls.append("suspend"),
-            setattr(value, "_code_tool_handoff_transition_suspended", True),
-        ),
-    )
-    monkeypatch.setattr(
-        code_tool_service,
-        "reset_code_tool_handoff_for_project_transition",
-        lambda value: (
-            transition_calls.append("reset"),
-            setattr(value, "_code_tool_handoff_transition_suspended", False),
-        ),
-    )
-    monkeypatch.setattr(
-        code_tool_service,
-        "resume_code_tool_handoff_after_project_transition_abort",
-        lambda _value: transition_calls.append("resume"),
-    )
     monkeypatch.setattr(
         project_file_service.QFileDialog,
         "getOpenFileName",
@@ -4744,7 +4782,6 @@ def test_project_file_load_flow_shows_saved_project_diagnostics(monkeypatch, tmp
     assert handler.main_window_ref.diagnostics_issue_count == 3
     assert "Диагностика загрузки" in handler.main_window_ref.diagnostics_text
     assert "Saved summary: partial, issues=3" in handler.main_window_ref.diagnostics_text
-    assert transition_calls == ["suspend", "reset"]
 
 
 def test_code_tool_service_reuses_same_profile_backend_during_save(monkeypatch, tmp_path):
@@ -4842,7 +4879,7 @@ def test_code_tool_service_does_not_fallback_to_context_only_backend(
     monkeypatch.setattr(
         code_tool_service,
         "_resolve_backend",
-        lambda handler: _ContextOnlyBackend(),
+        lambda handler, *, selection: _ContextOnlyBackend(),
     )
     monkeypatch.setattr(
         code_tool_service,
@@ -4903,7 +4940,7 @@ def test_code_tool_service_submits_one_codex_generation_task(monkeypatch, tmp_pa
     monkeypatch.setattr(
         code_tool_service,
         "_resolve_backend",
-        lambda handler: backend,
+        lambda handler, *, selection: backend,
     )
     monkeypatch.setattr(
         code_tool_service,
@@ -4968,7 +5005,7 @@ def test_code_tool_service_retries_codex_startup_without_duplicate_request(
             return request_path
 
     backend = _AsyncBackend()
-    monkeypatch.setattr(code_tool_service, "_resolve_backend", lambda handler: backend)
+    monkeypatch.setattr(code_tool_service, "_resolve_backend", lambda handler, *, selection: backend)
     monkeypatch.setattr(
         code_tool_service,
         "resolve_project_guide_path",
@@ -5036,7 +5073,7 @@ def test_code_tool_service_rejects_input_revision_changed_during_codex_startup(
             raise error
 
     backend = _AsyncBackend()
-    monkeypatch.setattr(code_tool_service, "_resolve_backend", lambda handler: backend)
+    monkeypatch.setattr(code_tool_service, "_resolve_backend", lambda handler, *, selection: backend)
     monkeypatch.setattr(
         code_tool_service,
         "resolve_project_guide_path",
@@ -5090,15 +5127,81 @@ def test_code_tool_service_uses_host_settings_without_profile():
         def __init__(self):
             self.calls = []
 
-        def get_setting(self, key, default=None):
-            self.calls.append((key, default))
+        def get_setting(self, key, default=None, expected_type=None):
+            self.calls.append((key, default, expected_type))
             return "codegen"
 
     settings = _Settings()
     handler = SimpleNamespace(main_window_ref=SimpleNamespace(settings_manager=settings))
 
     assert code_tool_service._get_configured_code_tool_mode(handler) == "codegen"
-    assert settings.calls == [("code.mode", "pearai")]
+    assert settings.calls == [("code.mode", "pearai", str)]
+
+
+@pytest.mark.parametrize("explicit", [True, False])
+def test_code_tool_service_stops_on_unreadable_mode_without_profile(monkeypatch, tmp_path, explicit):
+    calls = []
+
+    def read(key, default=None, expected_type=None):
+        calls.append((key, expected_type))
+        if expected_type is not None:
+            raise TypeError("setting conversion failed")
+        return "pearai"
+
+    handler = SimpleNamespace(
+        main_window_ref=SimpleNamespace(settings_manager=SimpleNamespace(get_setting=read))
+    )
+    monkeypatch.setattr(
+        code_tool_service, "create_backend", lambda *a, **kw: pytest.fail("unexpected backend")
+    )
+    result = code_tool_service.send_code_context(
+        handler, str(tmp_path), "", explicit_request=explicit
+    )
+    assert (result.status, result.code) == ("failed", "backend_unavailable")
+    assert calls == [("code.mode", str)]
+    calls.clear()
+    code_tool_service.launch_code_tool(handler, str(tmp_path))
+    assert calls == [("code.mode", str)]
+
+
+@pytest.mark.parametrize("source", ["profile", "host", "broken_profile", "invalid_profile"])
+def test_code_tool_service_resolves_one_target_and_never_switches_after_failure(
+    source, monkeypatch, tmp_path,
+):
+    reads = []
+    attempted = []
+
+    def profile():
+        reads.append("profile")
+        if source == "broken_profile":
+            raise RuntimeError("unavailable profile")
+        if source == "invalid_profile":
+            return {"code_tool_mode": "codex_vscode"}
+        return SaveProfile(code_tool_mode="codex_vscode" if len(reads) == 1 else "pearai")
+
+    def setting(key, default, expected_type):
+        reads.append(key)
+        assert expected_type is str
+        return "codex_vscode" if len(reads) == 1 else "pearai"
+
+    handler = SimpleNamespace(
+        main_window_ref=SimpleNamespace(settings_manager=SimpleNamespace(get_setting=setting)),
+        _code_interaction_manager=SimpleNamespace(
+            get_backend=lambda: pytest.fail("unexpected manager fallback")
+        ),
+    )
+    if source != "host":
+        handler.get_save_profile = profile
+
+    def unavailable(mode, *, settings_manager):
+        attempted.append(mode)
+        return None
+
+    monkeypatch.setattr(code_tool_service, "create_backend", unavailable)
+    result = code_tool_service.send_code_context(handler, str(tmp_path), "", explicit_request=True)
+    assert (result.status, result.code) == ("failed", "backend_unavailable")
+    assert reads == ["code.mode" if source == "host" else "profile"]
+    assert attempted == (["codex_vscode"] if source in {"profile", "host"} else [])
 
 
 def test_code_tool_service_defaults_without_host_settings_or_profile():

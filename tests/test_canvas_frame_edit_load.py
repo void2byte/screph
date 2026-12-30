@@ -569,6 +569,8 @@ def test_histogram_is_not_rebuilt_for_the_same_pixels_and_channel(qtbot):
     image = QImage(64, 32, QImage.Format.Format_RGBA8888)
     image.fill(0xFF336699)
     widget.set_source(CanvasImageSource.from_qimage(image))
+    assert widget.image_item is None
+    widget.show()
     builds = []
     original = widget.image_item.setImage
 

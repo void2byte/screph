@@ -243,6 +243,29 @@ def test_model_asset_verification_state_persists_by_family_and_asset():
     assert saved["yolo:yolov5s"]["verification_message"] == "SHA256 mismatch"
 
 
+def test_model_asset_update_preserves_records_when_read_fails():
+    class Backend(_FakeSettingsManager):
+        def get_setting(self, key, default=None, expected_type=None):
+            reads.append((key, expected_type))
+            if expected_type is not None:
+                raise TypeError("cannot decode asset records")
+            return default
+
+    reads = []
+    backend = Backend()
+    status = SimpleNamespace(family="yolo", asset_id="yolov5s")
+    reporter = get_settings_issue_reporter()
+    reporter.clear()
+    try:
+        assert save_model_asset_verification_status(backend, status) is False
+        assert reads == [(MODEL_ASSET_VERIFICATION_KEY, dict)]
+        assert backend.saved == {}
+        issue, = reporter.issues()
+        assert (issue.key, issue.reason) == (MODEL_ASSET_VERIFICATION_KEY, "read_failed")
+    finally:
+        reporter.clear()
+
+
 def test_model_asset_verification_state_loads_empty_state_by_default():
     assert load_model_asset_verification_state(_FakeSettingsManager()) == {}
 

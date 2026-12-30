@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 APPLICATION_PACKAGES = (
     "ai_agent", "application_plugins", "application_test_lab", "camera_calibration", "cnc_runtime",
     "gui", "learning_workspace", "mode_plugins", "mouse_track_collector", "runtime", "screen_selector",
-    "screph_character", "ui_common", "voice_control", "welding",
+    "screph_character", "ui_common", "voice_control",
 )
 PAINTERS = {"QPainter", "QStylePainter"}
 

@@ -18,7 +18,7 @@ import time
 
 from .declaration import DECLARATION_NAME, ProjectStorage
 from .policy import StoragePolicy, StorageSettings, load_settings
-from .walk import is_link, walk_files
+from .walk import is_link, remove_path, walk_files
 
 ACTIVE_S = 2 * 3600
 KEEP_MARKER = "KEEP"
@@ -83,11 +83,12 @@ def evict(project: ProjectStorage, policy: StoragePolicy, *, now: float | None =
           free_bytes: int | None = None) -> dict:
     """Delete expired temporary folders, then the oldest ones until ``min_free_gb`` is free."""
     now = time.time() if now is None else now
+    result = dict(folders=0, bytes=0, failed=0, issues=[])
     if free_bytes is None:
         try:
             free_bytes = shutil.disk_usage(project.root).free
         except OSError:
-            return dict(folders=0, bytes=0, failed=0)
+            return result
     found = []
     for area in project.areas:
         root = project.area_path(area)
@@ -101,15 +102,18 @@ def evict(project: ProjectStorage, policy: StoragePolicy, *, now: float | None =
                 continue
             if measured is not None:
                 found.append(measured)
-    result = dict(folders=0, bytes=0, failed=0)
     need = policy.min_free_gb * 2**30
     for newest, size, path in sorted(found, key=lambda row: row[0]):
         if now - newest < policy.scratch_days * 86400 and free_bytes >= need:
             break
         try:
-            shutil.rmtree(path) if path.is_dir() else path.unlink()
-        except OSError:
+            if (path / KEEP_MARKER).exists() or _changed(os.lstat(path)) > newest:
+                continue
+            remove_path(path)
+        except OSError as error:
             result["failed"] += 1
+            if len(result["issues"]) < 20:
+                result["issues"].append(dict(path=str(path), error=str(error)))
             continue
         result["folders"] += 1
         result["bytes"] += size
@@ -121,15 +125,19 @@ def _measure(path: Path, info: os.stat_result, now: float) -> tuple[float, int, 
     """(last change, bytes, path), or None for a child that stays."""
     newest, size = _changed(info), info.st_size
     if path.is_dir():
-        if (path / KEEP_MARKER).exists():
+        pytest_output = path.name.startswith(PYTEST_PREFIX)
+        if (path / KEEP_MARKER).exists() or (not pytest_output and _has_checkout(path)):
             return None
         size = 0
-        for _, data in walk_files(path):
-            newest, size = max(newest, _changed(data)), size + data.st_size
+        errors = []
+        # Unlike the image inventory, eviction includes Git objects and test caches.
+        for _, data in walk_files(path, skip_names=frozenset(), errors=errors):
+            # Tests simulate future mtimes. Keep the actual creation time as evidence of use.
+            changed = data.st_ctime if pytest_output and data.st_mtime > now else _changed(data)
+            newest, size = max(newest, changed), size + data.st_size
+        if errors:
+            return None
     if now - newest < ACTIVE_S:
-        return None
-    # A checkout may hold unpublished work; the repositories tests create are part of their output.
-    if path.is_dir() and not path.name.startswith(PYTEST_PREFIX) and _has_checkout(path):
         return None
     return newest, size, path
 

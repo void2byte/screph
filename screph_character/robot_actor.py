@@ -18,7 +18,7 @@ from .robot_interactions.geometry import Rect, body_rect, inside, colliding
 from .robot_interactions.widgets import WidgetWorld
 from .robot_interactions.poses import pose_for
 from .robot_orientation import FacingController
-from .robot_flight import exhaust_vector, flight_pose
+from .robot_flight import exhaust_vector, flight_pose, glide_anchor, glide_frame
 from .robot_power import ScreenPower
 from .support_motion import SupportController
 from .relocation import RelocationController
@@ -27,11 +27,14 @@ from .presentation.session import PresentationController
 from .presentation.recovery import ARM_CHANNELS, NEUTRAL_ANGLES, PALM_CHANNELS, PoseSample, PresentationReason
 from .presentation.targets import WidgetTarget
 from .presentation.visibility import TargetVisibility
-from .overlay_repaint import update_underlay
+from .overlay_repaint import tiled_mask, update_underlay
 from .editor_drag import EditorDrag
 from .editor_actions import EDITOR_ACTIONS, EditorAction, apply_gesture
 from .action_catalog import SIMPLE_ACTIONS
 from .work_area import WorkAreaProtection
+from .agent_effects import AgentEffects
+from .skits import SKITS
+from .skits.player import SkitPlayer
 
 
 class RobotActor(QGraphicsView):
@@ -42,9 +45,11 @@ class RobotActor(QGraphicsView):
     editorDragStarted = Signal(object)
     editorDragFinished = Signal(object)
     SIZE_FACTOR = 1/3
+    REST_SECONDS = .19  # five frames a second at rest, counted in 33 ms timer steps
+    CALM_SECONDS = .35  # lets the last turn, gaze and pose settle at the full rate
     FOOT_Y = 100.0
 
-    def __init__(self, host=None, *, overlay=True, base_scale=1.0, powered=True,
+    def __init__(self, host=None, *, overlay=True, base_scale=1.0, powered=True, widget_surfaces=True,
                  movement_settings: MovementSettings | None = None):
         if movement_settings is not None and not isinstance(movement_settings, MovementSettings):
             raise TypeError("movement_settings must be MovementSettings")
@@ -89,11 +94,13 @@ class RobotActor(QGraphicsView):
         self.destination = QPointF(self.origin)
         self.robot.setPos(self.origin)
         self.body = Body(116*self.robot.scale(), 220*self.robot.scale())
-        self.world = WidgetWorld(host if overlay and host is not None else self.viewport(), self, self)
+        surfaces = host if overlay and host is not None and widget_surfaces else self.viewport()
+        self.world = WidgetWorld(surfaces, self, self)
         self.motion = MotionEngine(self.body, self._feet(self.origin),
                                    movement_settings=movement_settings)
         self.support = SupportController(self)
-        self.last_tick = monotonic()
+        self._glide = None
+        self.last_tick = self._last_poll = self._calm_since = monotonic()
         self.motion_frame = self.motion.frame
         self.point_target = None
         self._point_identity = None
@@ -106,6 +113,8 @@ class RobotActor(QGraphicsView):
         self._point_rendered = False
         self.point_side = "l"
         self._foreground_region = QRegion()
+        self._footprint = QRegion()
+        self.agent_effects = AgentEffects()
         self.lip_sync = None
         self.records = []
         self.relocation = RelocationController(self)
@@ -120,12 +129,13 @@ class RobotActor(QGraphicsView):
         self.observation = ObservationController(self)
         self.editor_drag = EditorDrag(self)
         self.editor_action = EditorAction(self)
+        self.skit = SkitPlayer(self)
         self.work_area = WorkAreaProtection(self)
         self.destroyed.connect(self.observation.destroyed)
         self.timer = QTimer(self)
         self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.setInterval(33)
-        self.timer.timeout.connect(self._tick)
+        self.timer.timeout.connect(self._poll)
         self.timer.start()
         if host is not None and overlay:
             host.installEventFilter(self)
@@ -227,6 +237,17 @@ class RobotActor(QGraphicsView):
         active = self.editor_action.busy
         self.editor_action.finish()
         return active
+
+    def play_skit(self, name, resolve, sight=None):
+        """Play one comic performance beside an object.
+
+        ``resolve`` gives the live scene rectangle of the object or None. ``sight`` is what computer
+        vision found inside it.
+        """
+        return self.skit.start(SKITS[name], resolve, sight)
+
+    def cancel_skit(self):
+        self.skit.finish()
 
     def observe_widget(self, widget, *, region=None, avoid=()):
         """Look without movement, hand contact or edits.
@@ -339,12 +360,20 @@ class RobotActor(QGraphicsView):
         # Contact tests still use the exact body sweep inside this neighbourhood.
         return self.world.snapshot_near(region.expanded(max(12., body.width*2)))
 
-    def place(self, anchor):
+    def place(self, anchor, *, base_scale=None):
+        """Place an authored pose. Keep its feet and physical envelope at the same scale."""
+        if base_scale is not None and (not math.isfinite(base_scale) or base_scale <= 0):
+            raise ValueError("Invalid character scale")
+        self._glide = None
         self.support.detach()
         self.relocation.cancel()
         self._cancel_observation_for_command()
         self.approach.cancel("superseded")
         self.presentation.handoff(PresentationReason.PLACE)
+        if base_scale is not None and self.character_scale != base_scale*self.SIZE_FACTOR:
+            self.character_scale = base_scale*self.SIZE_FACTOR
+            self.robot.setScale(self.character_scale)
+            self.body = self.motion.body = Body(116*self.character_scale, 220*self.character_scale)
         feet = self._feet(anchor)
         self.motion.place(feet, self.nearby_world(feet))
         self.motion_frame = self.motion.frame
@@ -352,6 +381,15 @@ class RobotActor(QGraphicsView):
         if not self.presentation.busy:
             self.robot.setPos(point.x, point.y-self.FOOT_Y*self.character_scale)
         self._update_overlay_mask()
+
+    def glide(self, start, end, progress, seconds, *, base_scale):
+        """One authored step between two anchors, shared by live and recorded playback."""
+        anchor, motion = glide_anchor(start, end, progress, seconds)
+        self.place(anchor, base_scale=base_scale)
+        self._glide = motion
+
+    def end_glide(self):
+        self._glide = None
 
     def walk_to(self, anchor, *, speed=100):
         self.relocation.cancel()
@@ -556,7 +594,17 @@ class RobotActor(QGraphicsView):
         if not self._stopped and self.power.powered:
             self.gaze_target = GazeBinding(resolve, resolve if identity is None else identity, head_weight)
 
+    def show_agent_effect(self, identity, resolve):
+        """Play once at a live scene target. Rebinding the same step does not replay it."""
+        self.agent_effects.play(identity, resolve)
+
+    def clear_agent_effect(self):
+        if self.agent_effects.identity is not None:
+            self.agent_effects.clear()
+            self._update_foreground()
+
     def clear_look(self):
+        self.clear_agent_effect()
         self.gaze_target = None
         self._gaze_snapshot = TargetSnapshot(None, None)
         if self._incidental_gaze:
@@ -692,6 +740,37 @@ class RobotActor(QGraphicsView):
         angles[side+"f"]=math.degrees(elbow)
         hands[side]="point"
 
+    @property
+    def calm(self):
+        """Nothing moves except the small ambient motion of a hovering figure.
+
+        A figure that stands on a widget follows it, and a bound voice may start at any
+        moment. Both keep the full rate.
+        """
+        if not self.power.powered:
+            return not (self.power.busy or self.relocation.active)
+        gaze_requested = (self.gaze_target is not None
+                          and self.attention.identity != ("incidental", self.gaze_target.identity))
+        return not (self.mode != "idle" or self._glide is not None or self.busy or self.agent_effects.busy
+                    or gaze_requested or self.expression.changing or self.facing.turning or not self.attention.settled
+                    or self.support.landing is not None or self.lip_sync is not None or self.editor_action.busy)
+
+    def _poll(self):
+        """Notice every request within one timer step, but let a calm figure keep its last frame.
+
+        Only the live timer skips frames. A demonstration samples _tick before a press,
+        a film or a recording calls advance_frame itself.
+        """
+        now, polled = monotonic(), self._last_poll
+        self._last_poll = now
+        if not self.calm:
+            self._calm_since = now
+            # The rest skipped before a new action is not part of that action.
+            self.last_tick = max(self.last_tick, polled)
+        elif now-self._calm_since > self.CALM_SECONDS and now-self.last_tick < self.REST_SECONDS:
+            return
+        self._tick()
+
     def _tick(self):
         now=monotonic()
         self.advance_frame(now-self.last_tick)
@@ -719,6 +798,7 @@ class RobotActor(QGraphicsView):
         self.robot.power_frame = self.power.frame
         if previous_power != self.power.state:
             self.powerChanged.emit(self.power.state)
+        self.agent_effects.advance(presentation_seconds, visible=self.power.powered and not relocating)
         if not self.power.powered:
             self.support.detach()
             self.robot.time += max(0, seconds)
@@ -755,6 +835,8 @@ class RobotActor(QGraphicsView):
             self.motion_frame = replace(self.motion_frame, airborne=support.airborne,
                                         thrust=support.thrust,
                                         flight_phase=support.phase if support.airborne else "")
+            if self._glide is not None:
+                self.motion_frame = glide_frame(self.motion_frame, self._glide)
         self.approach.after_motion(max(0., seconds-self.relocation.frame_consumed) if relocating else seconds)
         frame=self.motion_frame
         self.robot.setScale(self.character_scale)
@@ -822,6 +904,7 @@ class RobotActor(QGraphicsView):
         self.robot.pose(angles,hands)
         self.presentation.advance(presentation_seconds)
         self._compose_expression(seconds, priority=reacting, previous_pose=previous_pose)
+        self.agent_effects.project(self.robot)
         self.approach.after_pose()
         self.observation.after_pose()
         self._update_foreground()
@@ -842,10 +925,12 @@ class RobotActor(QGraphicsView):
         """
         self.work_area.refresh()
         region = QRegion()
+        if self.agent_effects.frame is not None:
+            region |= self.agent_effects.frame.damage(self.viewportTransform())
         if self.point_target is not None and self.target_snapshot.available:
             target = self.target_snapshot.point
             bounds = QRectF(target.x()-7, target.y()-7, 14, 14)
-            region = QRegion(self.mapFromScene(bounds).boundingRect().adjusted(-2, -2, 2, 2))
+            region |= QRegion(self.mapFromScene(bounds).boundingRect().adjusted(-2, -2, 2, 2))
             tip = self.robot.finger_tip(self.point_side)
             if self._point_rendered and math.hypot((tip-target).x(), (tip-target).y()) > 10:
                 path = QPainterPath(tip)
@@ -867,8 +952,8 @@ class RobotActor(QGraphicsView):
 
         A transparent sibling covering a scroll viewport disables its cheap
         pixel scrolling even when that sibling only invalidates a small area.
-        The mask contains all scene layers and the current pointer. Changing it
-        exposes departed areas for Qt to repaint underneath.
+        The mask covers all scene layers and the current pointer with whole
+        tiles; the damage below keeps their exact footprint.
         """
         if not self.overlay or self.parentWidget() is None:
             return
@@ -880,10 +965,11 @@ class RobotActor(QGraphicsView):
         # An empty QWidget mask means unrestricted painting, not an empty layer.
         if region.isEmpty():
             region = QRegion(QRect(-2, -2, 1, 1))
-        previous = self.mask()
-        if region != previous:
-            self.setMask(region)
-        damage = previous.united(region)
+        mask = tiled_mask(region)
+        if mask != self.mask():
+            self.setMask(mask)
+        damage = self._footprint.united(region)
+        self._footprint = region
         # A child snapshot moves and changes bounds while its parent is scaled
         # in the same frame. Scene damage may describe an intermediate pose;
         # repaint the complete old/new overlay footprints on the first paint.
@@ -894,6 +980,7 @@ class RobotActor(QGraphicsView):
         update_underlay(self, damage)
 
     def drawForeground(self,painter,rect):
+        self.agent_effects.paint(painter)
         if self.point_target is None or not self.target_snapshot.available:
             return
         target=self.target_snapshot.point

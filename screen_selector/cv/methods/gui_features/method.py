@@ -7,6 +7,7 @@ from typing import Any, Dict, Iterable, Sequence, Tuple
 import cv2
 import numpy as np
 from PySide6.QtGui import QImage
+from vision.cv_algorithms.template_tracking import TemplateTrack
 from vision.cv_algorithms.gui_features import (
     align_to_reference,
     analyze_shapes,
@@ -325,7 +326,12 @@ class TemplateMatchCVMethod(ExplicitReferenceMethod, ImageToDetectionsMethod):
                 "Template Match requires a connected template image or template_path.",
                 "template_missing",
             )
-        detections, mask, metrics = template_match(
+        tracker = params.get("_template_track")
+        match = template_match
+        if isinstance(tracker, TemplateTrack):
+            from functools import partial
+            match = partial(tracker.match, template_match)
+        detections, mask, metrics = match(
             img,
             template,
             method=str(params.get("method", "ccoeff_normed") or "ccoeff_normed"),

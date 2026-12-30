@@ -57,19 +57,19 @@ RECASEPUNC_MODELS = {
         "url": "https://alphacephei.com/vosk/models/vosk-recasepunc-ru-0.22.zip",
         "name": "vosk-recasepunc-ru-0.22",
         "size": "600MB",
-        "description": "Русский язык",
+        "description": "Russian",
     },
     "en": {
         "url": "https://alphacephei.com/vosk/models/vosk-recasepunc-en-0.22.zip",
         "name": "vosk-recasepunc-en-0.22",
         "size": "500MB",
-        "description": "Английский язык",
+        "description": "English",
     },
     "de": {
         "url": "https://alphacephei.com/vosk/models/vosk-recasepunc-de-0.21.zip",
         "name": "vosk-recasepunc-de-0.21",
         "size": "500MB",
-        "description": "Немецкий язык",
+        "description": "German",
     },
 }
 
@@ -301,10 +301,10 @@ def list_punctuation_models():
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Скачивание моделей Vosk для распознавания речи",
+        description="Download Vosk speech recognition models",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
-Примеры использования:
+Examples:
   %(prog)s --language ru --size small
   %(prog)s --language en --size large
   %(prog)s --list
@@ -312,11 +312,11 @@ def main():
     )
 
     parser.add_argument(
-        "--language", "-l", choices=list(VOSK_MODELS.keys()), help="Язык модели"
+        "--language", "-l", choices=list(VOSK_MODELS.keys()), help="Model language"
     )
 
     parser.add_argument(
-        "--size", "-s", choices=["small", "large"], help="Размер модели"
+        "--size", "-s", choices=["small", "large"], help="Model size"
     )
 
     parser.add_argument(
@@ -324,11 +324,11 @@ def main():
         "-d",
         type=Path,
         default=get_vosk_models_dir(),
-        help="Директория для установки моделей (по умолчанию: ScrephData/model)",
+        help="Model installation directory (default: %(default)s)",
     )
 
     parser.add_argument(
-        "--list", action="store_true", help="Показать список доступных моделей"
+        "--list", action="store_true", help="List available models"
     )
 
     args = parser.parse_args()

@@ -11,32 +11,37 @@ _BACKEND_NAMES = {backend.id: backend.title for backend in SCREPH_BACKENDS}
 
 
 def history_row(root, row):
+    """``agent`` leads the dialogue, ``title`` is its own name; ``subtitle`` tells which engine answers."""
     if row.get("archived"):
         title, binding = row["title"], row
     else:
         store = AgentWorkspaceStore(sessions_root=root, session_id=row["session_id"], mirror_project_history=False)
         title = session_title(store.paths, row)
         binding = ConversationStore(store).read()
-    subtitle = (client_title(binding["agent"]) if binding["backend_id"] == "external"
-                else _BACKEND_NAMES[binding["backend_id"]])
+    connected = binding["backend_id"] == "external"
+    subtitle = client_title(binding["agent"]) if connected else _BACKEND_NAMES[binding["backend_id"]]
+    agent = subtitle if connected else QCoreApplication.translate("AgentMessages", "Агент Screph")
     if row.get("archived"):
         subtitle = QCoreApplication.translate("AgentWorkspaceWindow", "{agent} · в архиве").format(agent=subtitle)
     return {"id": row["session_id"],
-            "title": title or QCoreApplication.translate("AgentWorkspaceWindow", "Новый диалог"),
+            "conversation_id": binding.get("conversation_id", "") if connected else "",
+            "agent": agent,
+            # An own chat of the agent keeps its name here: the person knows it by this name in the other program.
+            "title": (binding.get("chat", {}).get("name") or title
+                      or QCoreApplication.translate("AgentWorkspaceWindow", "Новый диалог")),
+            "named": bool(title),
             "category": row.get("metadata", {}).get("category", ""),
             "archived": bool(row.get("archived")),
             "subtitle": subtitle,
-            "date": str(row.get("updated_at") or row.get("created_at") or "")[:10]}
+            "changed": str(row.get("updated_at") or row.get("created_at") or "")}
 
 
-def search_history(root, scope, indexed, query, *, archive_only, all_projects, token):
+def search_history(root, scope, indexed, query, *, all_projects, token):
     """Off the GUI thread. Other projects can appear only in the read-only diagnostics."""
     def candidates():
         for row in indexed:
             if token.is_cancelled:
                 return
-            if archive_only and not row.get("archived"):
-                continue
             if all_projects or in_history(scope, row.get("metadata", {})):
                 yield row
 

@@ -351,7 +351,7 @@ def _previews(pixels):
     from screen_selector.selector.ui.canvas.project_map.thumbnails import MapThumbnails
 
     asked = []
-    host = SimpleNamespace(get_timeline_thumbnail=lambda *_args, **_options: None)
+    host = SimpleNamespace(peek_timeline_thumbnail=lambda *_args: None)
     thumbnails = MapThumbnails(SimpleNamespace(
         capture=SimpleNamespace(get_timeline_presentation_host=lambda: host),
         frames=SimpleNamespace(current_frame=0)), None, None)
@@ -384,6 +384,24 @@ def test_a_tall_frame_is_asked_for_once_more_in_a_tall_box():
     assert len(asked) == 5   # all are loaded now
 
 
+def test_prefetch_prioritizes_the_upcoming_sheet_without_cancelling_a_decode():
+    from PySide6.QtCore import QRectF
+
+    thumbnails, asked, answer = _previews(dict.fromkeys(range(4), (320, 180)))
+    rows = {Ref("frame", f"r@1:{n}"): n for n in range(4)}
+    thumbnails.want(rows)
+    # The first instance of frame 2 is outside. A second one overlaps
+    # the pane by just one pixel. Frame 3 is in the prefetch margin.
+    refs = list(rows)
+    placements = [(refs[n], QRectF(x, 100, 30, 50)) for n, x in
+                  ((0, 700), (1, 600), (2, 900), (3, 315), (2, -29))]
+    thumbnails.prioritize(placements, QRectF(0, 0, 300, 300), QRectF(-50, -50, 400, 400))
+    assert [index for index, _ in asked] == [0]
+    for _ in rows:
+        answer()
+    assert [index for index, _ in asked] == [0, 2, 3, 1]
+
+
 def test_a_large_scene_keeps_all_of_its_pictures():
     count = 255   # a method in the centre of the largest view
     thumbnails, asked, answer = _previews(dict.fromkeys(range(2 * count), (320, 180)))
@@ -408,6 +426,32 @@ def test_a_frame_without_a_picture_has_the_shape_of_another_one_of_its_recording
     assert height / width == pytest.approx(2400 / 1080, abs=0.05) and thumbnails.shape(beside) is None
     assert thumbnails.likely_shape(elsewhere) is None
     assert thumbnails.likely_shape(Ref("frame", "phone@1:7", "material")) is None   # an image of its own
+
+
+def test_wheel_reverses_from_the_visible_scale_and_accepts_pixel_only_input(qtbot):
+    from PySide6.QtCore import QPointF
+
+    from screen_selector.selector.ui.zoom.smooth_wheel import SmoothWheelZoom
+
+    zoom = SmoothWheelZoom(None, duration_ms=200)
+    samples = []
+    anchor = QPointF(14, 91)
+
+    def show(scale, point):
+        assert point == anchor
+        samples.append(scale)
+
+    zoom.turn(1.0, 360, anchor, show)
+    zoom._animation.setCurrentTime(50)
+    visible = samples[-1]
+    assert 1 < visible < 8
+    target = zoom.turn(visible, -120, anchor, show)
+    assert target == pytest.approx(visible / 2)
+    samples.clear()
+    qtbot.waitUntil(lambda: not zoom.running, timeout=2000)
+    assert all(a >= b for a, b in zip([visible, *samples], samples))
+    assert samples[-1] == pytest.approx(target)
+    assert zoom.turn(1, 0, anchor, show, pixel_delta=30) == pytest.approx(2 ** 0.25)
 
 
 def test_wheel_notches_ease_one_level_each_and_touchpads_zoom_at_once(qtbot):

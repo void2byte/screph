@@ -112,6 +112,8 @@ class CodegenChatWorker(QThread):
         """This request was stopped, or the person has stopped all agents, perhaps in another program."""
         if general_stop().active():
             self.requestInterruption()
+            # A synchronous run has no running QThread to latch the interruption.
+            return True
         return self.isInterruptionRequested()
 
     def _stage(self, phase: str) -> None:

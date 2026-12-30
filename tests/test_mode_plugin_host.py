@@ -549,7 +549,7 @@ def test_missing_saved_context_is_preserved_then_explicit_default_recovers(monke
 
 @pytest.mark.parametrize("blocked,mode,context", (
     ("cnc_runtime", "industrial", "cnc_planar"),
-    ("welding", "industrial", "welding"),
+    ("mode_plugins.welding", "industrial", "welding"),
     ("mode_plugins.builtin.industrial", "industrial", "default"),
     ("mode_plugins.builtin.uav", "uav", "default"),
     ("mode_plugins.builtin.gui_automation", "gui_automation", "default"),

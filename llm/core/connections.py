@@ -1,16 +1,14 @@
 from __future__ import annotations
 
-import logging
-from dataclasses import dataclass, replace
-from typing import Any, Literal
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import Literal
 
-from .access import LLMAccessService, direct_profile_requires_key
-from .catalog import LLMModelCatalogService, LLMModelInfo
+from .access import LLMAccessStatus, direct_profile_requires_key
 from .contracts import LLMProfile
-from .chatgpt import CHATGPT_KIND, CHATGPT_PROFILE_ID, CHATGPT_ROLES, get_chatgpt_service
+from .chatgpt import CHATGPT_KIND, CHATGPT_PROFILE_ID, account_models_for_role, get_chatgpt_service
+from .errors import LLMNotConfiguredError
 from .profiles import LLMProfileService
-
-logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -149,31 +147,17 @@ class LLMConnectionService:
     def __init__(
         self,
         profile_service: LLMProfileService | None = None,
-        catalog_service: LLMModelCatalogService | None = None,
-        access_service: LLMAccessService | None = None,
     ) -> None:
         if profile_service is None:
             raise ValueError(
                 "LLMConnectionService requires an injected LLMProfileService"
             )
         self.profile_service = profile_service
-        self.catalog_service = catalog_service or LLMModelCatalogService(
-            self.profile_service
-        )
-        self.access_service = access_service or LLMAccessService(
-            self.profile_service,
-            self.catalog_service,
-        )
-        self._access_status_by_profile: dict[str, Any] = {}
+        self._checked: dict[str, tuple[LLMProfile, LLMAccessStatus]] = {}
 
-    def list_definitions(
-        self, *, include_advanced: bool = False
-    ) -> list[LLMConnectionDefinition]:
-        return [
-            item
-            for item in CONNECTION_DEFINITIONS
-            if include_advanced or not item.advanced_only
-        ]
+    def list_definitions(self) -> list[LLMConnectionDefinition]:
+        """Only the connection editor hides advanced rows, never the model picker."""
+        return [item for item in CONNECTION_DEFINITIONS if not item.advanced_only]
 
     def get_definition(self, connection_id: str) -> LLMConnectionDefinition:
         normalized = str(connection_id or "").strip().lower()
@@ -199,25 +183,26 @@ class LLMConnectionService:
         return self.profile_service.get_api_key(self.get_profile_id(connection_id))
 
     def delete_api_key(self, connection_id: str) -> None:
-        self.profile_service.delete_api_key(self.get_profile_id(connection_id))
+        profile_id = self.get_profile_id(connection_id)
+        self.profile_service.delete_api_key(profile_id)
+        self.forget_access(profile_id)
 
     def ensure_profile(self, connection_id: str) -> LLMProfile:
         definition = self.get_definition(connection_id)
-        existing = self._existing_profile(definition)
-        profile = self._build_profile(definition, existing=existing)
-        if profile != existing:
-            self.profile_service.save_profile(profile)
+        existing = self.profile_service.find_profile(definition.profile_id)
+        if existing is not None:
+            if not existing.enabled:
+                raise LLMNotConfiguredError(f"LLM profile is disabled: {existing.id}")
+            return existing
+        profile = self._build_profile(definition)
+        self.profile_service.save_profile(profile)
         return profile
 
     def ensure_profile_for_id(self, profile_id: str) -> LLMProfile:
-        normalized = str(profile_id or "").strip()
-        try:
-            return self.profile_service.get_profile(normalized)
-        except Exception as missing_error:
-            definition = self.get_definition_by_profile_id(normalized)
-            if definition is None:
-                raise missing_error
-        return self.ensure_profile(definition.id)
+        definition = self.get_definition_by_profile_id(profile_id)
+        if definition is not None:
+            return self.ensure_profile(definition.id)
+        return self.profile_service.get_profile(profile_id)
 
     def ensure_role_profile(self, role: str) -> LLMProfile | None:
         profile_id = self.profile_service.get_role_profile_id(role)
@@ -232,10 +217,9 @@ class LLMConnectionService:
         api_key: str | None = None,
         api_base: str | None = None,
         enabled: bool | None = None,
-        refresh_models: bool = False,
     ) -> LLMProfile:
         definition = self.get_definition(connection_id)
-        existing = self._existing_profile(definition)
+        existing = self.profile_service.find_profile(definition.profile_id)
         profile = self._build_profile(
             definition,
             existing=existing,
@@ -243,18 +227,15 @@ class LLMConnectionService:
             enabled=enabled,
         )
         self.profile_service.save_profile(profile, api_key=api_key)
-        if refresh_models:
-            profile = self.refresh_models(connection_id)
+        self.forget_access(profile.id)
         return profile
 
-    def refresh_models(self, connection_id: str) -> LLMProfile:
-        profile = self.ensure_profile(connection_id)
-        models = self.catalog_service.list_models(profile)
-        selected = _choose_preferred_model(models, current_model=profile.model)
-        if selected and selected != profile.model:
-            profile = replace(profile, model=selected)
-            self.profile_service.save_profile(profile)
-        return profile
+    def forget_access(self, profile_id: str) -> None:
+        self._checked.pop(profile_id, None)
+
+    def _access_for(self, profile: LLMProfile) -> LLMAccessStatus | None:
+        result = self._checked.get(profile.id)
+        return result[1] if result and result[0] == profile else None
 
     def get_state(self, connection_id: str) -> LLMConnectionState:
         definition = self.get_definition(connection_id)
@@ -265,148 +246,112 @@ class LLMConnectionService:
                 configured=state.authenticated, authenticated=state.authenticated,
                 has_api_key=False, model_count=len(state.models), details=state.error_code,
             )
-        existing = self._existing_profile(definition)
-        profile = existing or self._build_profile(definition)
-        has_api_key = self.profile_service.profile_has_api_key(profile.id)
-        if existing is None and not has_api_key:
+        has_key = self.profile_service.profile_has_api_key(definition.profile_id)
+        try:
+            existing = self.profile_service.find_profile(definition.profile_id)
+        except LLMNotConfiguredError as exc:
             return LLMConnectionState(
-                connection_id=definition.id,
-                label=definition.label,
-                profile_id=profile.id,
-                configured=False,
-                authenticated=False,
-                has_api_key=False,
-                api_base="",
-                model_count=0,
-                details="",
-                budget={},
-                rate_limits={},
+                definition.id, definition.label, definition.profile_id,
+                configured=False, authenticated=False, has_api_key=has_key, details=str(exc),
             )
-        access = self._access_status_by_profile.get(profile.id)
-        configured = self._connection_has_enough_input(
-            definition,
-            profile,
-            existing=existing,
-        )
+        if existing is None and (not has_key or definition.endpoint_editable):
+            return LLMConnectionState(
+                definition.id, definition.label, definition.profile_id,
+                configured=False, authenticated=False, has_api_key=has_key,
+            )
+        profile = existing or self._build_profile(definition)
+        configured = self._connection_has_enough_input(definition, profile, has_key=has_key)
+        access = self._access_for(profile) if configured else None
         return LLMConnectionState(
             connection_id=definition.id,
             label=definition.label,
             profile_id=profile.id,
-            configured=(
-                bool(getattr(access, "configured", False))
-                if access is not None
-                else configured
-            ),
-            authenticated=bool(getattr(access, "authenticated", False)),
-            has_api_key=has_api_key,
-            api_base=str(profile.api_base or ""),
-            model_count=len(tuple(getattr(access, "allowed_models", ()) or ())),
-            details=str(getattr(access, "details", "") or ""),
-            budget=dict(getattr(access, "budget", {}) or {}),
-            rate_limits=dict(getattr(access, "rate_limits", {}) or {}),
+            configured=access.configured if access else configured,
+            authenticated=bool(access and access.authenticated),
+            has_api_key=has_key,
+            api_base=profile.api_base or "",
+            model_count=len(access.allowed_models) if access else 0,
+            details=access.details if access else "",
+            budget=dict(access.budget) if access else {},
+            rate_limits=dict(access.rate_limits) if access else {},
         )
 
-    def record_access_status(self, profile: LLMProfile, status: Any) -> None:
-        profile_id = str(getattr(profile, "id", "") or "").strip()
-        status_profile_id = str(getattr(status, "profile_id", "") or profile_id)
-        if not profile_id or status_profile_id != profile_id:
+    def record_access_status(self, profile: LLMProfile, status: LLMAccessStatus) -> None:
+        if not profile.id or status.profile_id != profile.id:
             raise ValueError("LLM access status does not match the checked profile")
-        self._access_status_by_profile[profile_id] = status
+        self._checked[profile.id] = (profile, status)
 
-    def list_available_models(
-        self, *, role: str, include_advanced: bool = False
-    ) -> list[LLMAvailableModel]:
-        rows: list[LLMAvailableModel] = []
-        saved_profiles = {profile.id: profile for profile in self.profile_service.list_profiles()}
-        for definition in self.list_definitions(include_advanced=include_advanced):
-            saved = saved_profiles.get(definition.profile_id)
-            if saved is not None and not saved.enabled:
-                continue
+    def list_available_models(self, *, role: str) -> list[LLMAvailableModel]:
+        """Return configured choices without contacting a server or changing assignments."""
+        return self.models_by_role((role,))[role]
+
+    def models_by_role(self, roles: Iterable[str]) -> dict[str, list[LLMAvailableModel]]:
+        """Read each connection once so all task pickers see the same local state."""
+        choices: dict[str, list[LLMAvailableModel]] = {role: [] for role in roles}
+        profiles = {p.id: p for p in self.profile_service.list_profiles()}
+        for definition in CONNECTION_DEFINITIONS:
+            saved = profiles.get(definition.profile_id)
             if definition.kind == CHATGPT_KIND:
-                state = get_chatgpt_service(self.profile_service.settings_manager).snapshot
-                if role not in CHATGPT_ROLES or not state.authenticated:
-                    continue
-                for model in state.models:
-                    if "text" not in model.modalities or (role == "cv" and "image" not in model.modalities):
-                        continue
-                    rows.append(LLMAvailableModel(
-                        role=role, connection_id=definition.id, provider_label=definition.label,
-                        profile_id=definition.profile_id, model_id=model.id,
-                        display_label=f"{model.label} · {definition.label}", source="chatgpt_account",
-                        authenticated=True, configured=True,
-                    ))
+                if saved is None or saved.enabled:
+                    self._add_account_models(choices, definition)
+            elif saved is None and not definition.endpoint_editable:
+                # A stored API key alone can expose a preset without creating a profile.
+                profiles[definition.profile_id] = self._build_profile(definition)
+
+        for profile in profiles.values():
+            if not profile.enabled or profile.kind == CHATGPT_KIND:
                 continue
-            existing = self._existing_profile(definition)
-            profile = existing or self._build_profile(definition)
+            definition = self.get_definition_by_profile_id(profile.id)
             if not self._connection_has_enough_input(
-                definition, profile, existing=existing
+                definition, profile, has_key=self.profile_service.profile_has_api_key(profile.id),
             ):
                 continue
-            rows.extend(self._profile_model_rows(role, profile, definition.id, definition.label))
-        known_profile_ids = {definition.profile_id for definition in CONNECTION_DEFINITIONS}
-        for profile in saved_profiles.values():
-            if not profile.enabled or profile.kind == CHATGPT_KIND or profile.id in known_profile_ids:
-                continue
-            has_key = self.profile_service.profile_has_api_key(profile.id)
-            if profile.kind == "proxy" and not (profile.api_base and has_key):
-                continue
-            if profile.kind == "direct" and direct_profile_requires_key(profile) and not has_key:
-                continue
-            rows.extend(self._profile_model_rows(role, profile, "saved_profile", profile.label))
-        return _sort_available_models(rows)
+            connection_id = definition.id if definition else "saved_profile"
+            for role, rows in choices.items():
+                rows.extend(self._profile_model_rows(role, profile, connection_id, profile.label))
+        return {role: _sort_available_models(rows) for role, rows in choices.items()}
+
+    def _add_account_models(
+        self, choices: dict[str, list[LLMAvailableModel]], definition: LLMConnectionDefinition,
+    ) -> None:
+        state = get_chatgpt_service(self.profile_service.settings_manager).snapshot
+        for role in choices:
+            for model in account_models_for_role(state, role):
+                choices[role].append(LLMAvailableModel(
+                    role=role, connection_id=definition.id, provider_label=definition.label,
+                    profile_id=definition.profile_id, model_id=model.id,
+                    display_label=f"{model.label} · {definition.label}", source="chatgpt_account",
+                    authenticated=True, configured=True,
+                ))
 
     def _profile_model_rows(
         self, role: str, profile: LLMProfile, connection_id: str, label: str
     ) -> list[LLMAvailableModel]:
-        access = self._access_status_by_profile.get(profile.id)
-        model_ids = tuple(getattr(access, "allowed_models", ()) or ())
-        authenticated = bool(getattr(access, "authenticated", False))
-        verified_ids = set(model_ids) if authenticated else set()
-        if profile.model and profile.model not in model_ids:
-            model_ids = (*model_ids, profile.model)
-        models = [
-            LLMModelInfo(id=str(model_id), label=str(model_id),
-                         source="verified" if model_id in verified_ids else "configured")
-            for model_id in model_ids if str(model_id or "").strip()
-        ]
+        access = self._access_for(profile)
+        verified = set(access.allowed_models) if access and access.authenticated else set()
+        # A proxy alias need not contain the vendor name or the word "vision".
+        # Manual choices stay available, but a catalog response only verifies listed IDs.
+        ids = dict.fromkeys((*access.allowed_models, profile.model) if verified else (profile.model,))
         return [
             LLMAvailableModel(
                 role=role, connection_id=connection_id, provider_label=label,
-                profile_id=profile.id, model_id=model.id,
-                display_label=f"{model.label} · {label}", source=model.source,
-                authenticated=authenticated, configured=True,
-                warning="" if model.source == "verified" else "Access has not been verified in this session",
+                profile_id=profile.id, model_id=model, display_label=f"{model} · {label}",
+                source="verified" if model in verified else "configured",
+                authenticated=bool(access and access.authenticated), configured=True,
+                warning="" if model in verified else "Access has not been verified in this session",
             )
-            for model in _filter_models_for_role(role, models)
+            for model in ids if model
         ]
 
-    def _existing_profile(
-        self, definition: LLMConnectionDefinition
-    ) -> LLMProfile | None:
-        try:
-            return self.profile_service.get_profile(definition.profile_id)
-        except Exception:
-            return None
-
+    @staticmethod
     def _connection_has_enough_input(
-        self,
-        definition: LLMConnectionDefinition,
-        profile: LLMProfile,
-        *,
-        existing: LLMProfile | None,
+        definition: LLMConnectionDefinition | None, profile: LLMProfile, *, has_key: bool,
     ) -> bool:
-        if definition.kind == CHATGPT_KIND:
-            return get_chatgpt_service(self.profile_service.settings_manager).snapshot.authenticated
-        has_api_key = self.profile_service.profile_has_api_key(profile.id)
-        if existing is None and not has_api_key:
+        if not profile.enabled or (definition and definition.endpoint_editable and not profile.api_base):
             return False
-        if definition.id in {"ollama", "lmstudio"}:
-            return existing is not None and bool(profile.api_base)
-        if definition.id == "custom_openai_compat":
-            return existing is not None and bool(profile.api_base)
-        if definition.id == "litellm_proxy":
-            return bool(profile.api_base and has_api_key)
-        return bool(has_api_key)
+        if profile.kind == "proxy":
+            return bool(profile.api_base and has_key)
+        return profile.kind == "direct" and (has_key or not direct_profile_requires_key(profile))
 
     def _build_profile(
         self,
@@ -432,8 +377,8 @@ class LLMConnectionService:
         )
         return LLMProfile(
             id=definition.profile_id,
-            label=definition.label,
-            kind=definition.kind,
+            label=existing.label if existing else definition.label,
+            kind=existing.kind if existing else definition.kind,
             model=model,
             api_base=resolved_base or None,
             timeout_seconds=float(
@@ -446,53 +391,6 @@ class LLMConnectionService:
                 else enabled if enabled is not None else True
             ),
         )
-
-
-def _choose_preferred_model(
-    models: list[LLMModelInfo], *, current_model: str = ""
-) -> str:
-    current_model = str(current_model or "").strip()
-    if current_model and any(item.id == current_model for item in models):
-        return current_model
-    for preferred_prefix in (
-        "openai/gpt-5",
-        "openai/gpt-4.1",
-        "anthropic/claude-sonnet",
-        "anthropic/claude-3-5-sonnet",
-        "gemini/gemini-2.5",
-        "gemini/gemini-2.0",
-        "ollama/",
-    ):
-        for item in models:
-            if item.id.startswith(preferred_prefix):
-                return item.id
-    return str(models[0].id) if models else current_model
-
-
-def _filter_models_for_role(
-    role: str, models: list[LLMModelInfo]
-) -> list[LLMModelInfo]:
-    normalized = str(role or "").strip().lower()
-    if normalized == "cv":
-        vision = [
-            item for item in models if _looks_like_vision_model(item.id, item.metadata)
-        ]
-        return vision or models
-    return list(models)
-
-
-def _looks_like_vision_model(model_id: str, metadata: dict[str, object] | None) -> bool:
-    text = str(model_id or "").lower()
-    if any(
-        token in text
-        for token in ("vision", "vl", "llava", "gpt-4o", "gpt-5", "gemini", "claude")
-    ):
-        return True
-    info = metadata or {}
-    for key in ("supports_vision", "vision", "image_input"):
-        if bool(info.get(key)):
-            return True
-    return False
 
 
 def _sort_available_models(rows: list[LLMAvailableModel]) -> list[LLMAvailableModel]:

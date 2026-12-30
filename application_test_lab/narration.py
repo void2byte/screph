@@ -43,7 +43,7 @@ def narration_asset(text, root=None, *, locale="ru-RU"):
             entry = clip_entry(text, clips)
             path = cached_path(entry)
             if not verified(path, entry):
-                raise RuntimeError(f"Озвучка не подготовлена: {text[:120]}")
+                raise RuntimeError(f"Narration is not ready: {text[:120]}")
             return path.resolve()
     root = Path(root)
     manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
@@ -57,11 +57,11 @@ def local_narration_asset(text, root, clips):
     key = text_key(text)
     item = clips.get(key)
     if item is None or normalized_text(item["text"]) != normalized_text(text):
-        raise RuntimeError(f"Нет озвучки для описания: {text[:120]}")
+        raise RuntimeError(f"No narration for description: {text[:120]}")
     unresolved = root / item["file"]
     if not unresolved.is_file():
         # The source tree lists prepared clips without carrying the recordings.
-        raise FileNotFoundError(f"Нет озвучки для описания: {text[:120]}")
+        raise FileNotFoundError(f"No narration for description: {text[:120]}")
     path = unresolved.resolve(strict=True)
     if not path.is_relative_to(root.resolve()) or unresolved.is_symlink():
         raise ValueError("Narration file is outside its asset directory")
@@ -200,7 +200,7 @@ class DemoNarration(QObject):
                                              if self._play_started_at is not None else None),
                     **snapshot, **qualification)
         if qualification["passed"] is False:
-            self._verification_error = "Озвучка не подтверждена: начало, конец, длительность или аудиовыход"
+            self._verification_error = "Could not verify narration playback start, end, duration or audio output"
         emit_timing(self.execution, "audio_end", position_s=round(self.audio.player.position() / 1000, 3),
                     error=self.audio.error)
         if self._recording:
@@ -304,7 +304,7 @@ def finish_speaking(execution, *, completed=None):
     wait = getattr(execution, "wait", None) or execution._wait
     try:
         if voice.busy:
-            yield wait(lambda: not voice.busy, "Озвучка описания не завершилась", 240)
+            yield wait(lambda: not voice.busy, "Narration playback did not finish", 240)
         if voice.error:
             raise RuntimeError(voice.error)
         if completed:

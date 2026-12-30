@@ -1,11 +1,15 @@
 from __future__ import annotations
 
-from types import SimpleNamespace
+import json
 from dataclasses import replace
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
 
+import automation_runtime
+from automation_runtime.manager_gui import gui_automation
 from automation_runtime.manager_gui.gui_automation import core
 from screph_input.session import (
     GuiAutomationCancelled,
@@ -14,6 +18,37 @@ from screph_input.session import (
 from vision.recognition import TemplateMatch
 
 REGION = (10, 20, 110, 120)
+
+
+@pytest.mark.parametrize("operation", ["find", "wait_for", "click", "move_to"])
+@pytest.mark.parametrize("kind", ["image", "text"])
+def test_screen_helpers_use_the_supplied_controller_and_emit_preview(
+    monkeypatch, capsys, operation, kind,
+):
+    monkeypatch.setenv("AM_GUI_SESSION_ID", "preview")
+    monkeypatch.setenv("AM_GUI_RUN_ID", "preview-run")
+    bot = Mock(spec=core.GuiBotController)
+    bot.get_template_metadata.return_value = {"path": "sample.png"}
+    method = f"{operation}_{kind}"
+    helper = getattr(automation_runtime, f"{method}_on_screen")
+    assert helper is getattr(gui_automation, f"{method}_on_screen")
+    with pytest.raises(TypeError):
+        helper("sample")
+
+    action = getattr(bot, method)
+    assert helper(bot, "sample") is action.return_value
+    action.assert_called_once()
+    args, kwargs = action.call_args
+    assert (args[0] if args else kwargs["template_name" if kind == "image" else "text"]) == "sample"
+    event = json.loads(capsys.readouterr().out.removeprefix("EVT "))
+    if kind == "image":
+        bot.get_template_metadata.assert_called_once_with("sample")
+        assert event["type"] == "gui.template"
+        assert event["payload"]["path"] == "sample.png"
+    else:
+        bot.get_template_metadata.assert_not_called()
+        assert event["type"] == "gui.text_search"
+        assert event["payload"]["text"] == "sample"
 
 
 class _FrameBot:
@@ -64,6 +99,87 @@ def _packet(sequence: int) -> GuiFramePacket:
     )
 
 
+def _preview_events(capsys):
+    events = [json.loads(line[4:]) for line in capsys.readouterr().out.splitlines()
+              if line.startswith("EVT ")]
+    return [event for event in events if event["type"] in {"gui.screen", "gui.match"}]
+
+
+@pytest.fixture
+def manager_preview(monkeypatch, tmp_path):
+    monkeypatch.setenv("AM_GUI_SESSION_ID", "preview-frames")
+    monkeypatch.setenv("AM_GUI_RUN_ID", tmp_path.name)
+    monkeypatch.setenv("AM_GUI_OUTPUT_DIR", str(tmp_path))
+    return tmp_path
+
+
+def test_preview_publishes_all_frame_matches_before_the_next_controller(
+    manager_preview, monkeypatch, capsys,
+):
+    # Schedule the next controller at the first possible event lock release.
+    class SwitchOnRelease:
+        locked = False
+        switched = False
+
+        def __enter__(self):
+            assert not self.locked
+            self.locked = True
+
+        def __exit__(self, *_):
+            self.locked = False
+            if not self.switched:
+                self.switched = True
+                core.emit_screen("other.png")
+
+    lock = SwitchOnRelease()
+    monkeypatch.setattr(core, "_GUI_EVENT_LOCK", lock)
+
+    def save(*_):
+        assert not lock.locked
+        return "first.png"
+
+    monkeypatch.setattr(core, "_save_debug_image", save)
+    core._emit_screen_snapshot(
+        _FrameBot([], {}), "first", frame=_packet(1),
+        matches=(((10, 20, 18, 30), 0.9), ((30, 20, 38, 30), None)),
+    )
+    events = _preview_events(capsys)
+    assert [event["type"] for event in events] == ["gui.screen", "gui.match", "gui.match", "gui.screen"]
+    assert [event["seq"] for event in events] == [1, 2, 3, 4]
+    assert events[0]["payload"]["path"] == "first.png"
+    assert events[-1]["payload"]["path"] == "other.png"
+
+
+@pytest.mark.parametrize("failure", ["directory", "envelope"])
+def test_failed_frame_never_overlays_previous_preview(manager_preview, monkeypatch, capsys, failure):
+    core.emit_screen("previous.png")
+    if failure == "directory":
+        occupied = manager_preview / "file"
+        occupied.touch()
+        monkeypatch.setenv("AM_GUI_OUTPUT_DIR", str(occupied))
+    else:
+        monkeypatch.setattr(core, "_save_debug_image", lambda *_: "a" * 32768)
+    bot = _FrameBot([_packet(1)], {(1, "target"): 0.9})
+    assert core.wait_for_any_image(bot, ["target"], region=REGION) == "target"
+    events = _preview_events(capsys)
+    assert [event["type"] for event in events] == ["gui.screen"]
+    assert events[0]["payload"]["path"] == "previous.png"
+
+
+def test_each_seen_groups_new_matches_on_their_original_frames(manager_preview, capsys):
+    matches = {(1, "first"): 0.91, (1, "second"): 0.92, (2, "third"): 0.93}
+    bot = _FrameBot([_packet(1), _packet(2)], matches)
+    assert core.wait_until_each_seen(bot, ["first", "second", "third"], region=REGION)
+    events = _preview_events(capsys)
+    assert [event["type"] for event in events] == [
+        "gui.screen", "gui.match", "gui.match", "gui.screen", "gui.match",
+    ]
+    assert [event["payload"]["frame_ref"]["sequence"] for event in events
+            if event["type"] == "gui.screen"] == [1, 2]
+    assert [event["payload"]["x"] for event in events if event["type"] == "gui.match"] == [10, 10, 20]
+    assert bot.capture_calls == [REGION, REGION]
+
+
 def test_each_seen_and_all_current_have_distinct_frame_semantics(monkeypatch):
     matches = {(1, "first"): 0.91, (2, "second"): 0.92}
     each_bot = _FrameBot([_packet(1), _packet(2)], matches)
@@ -103,21 +219,15 @@ def test_each_seen_and_all_current_have_distinct_frame_semantics(monkeypatch):
 )
 def test_image_click_helpers_use_one_measured_match(
     monkeypatch,
+    manager_preview,
+    capsys,
     helper,
     expected_button,
     expected_clicks,
 ):
     packet = _packet(1)
     bot = _FrameBot([packet], {(1, "target"): 0.934})
-    emitted_matches = []
     monkeypatch.setattr(core.time, "monotonic", lambda: bot.clock)
-    monkeypatch.setattr(
-        core,
-        "emit_match",
-        lambda confidence, x, y, width, height: emitted_matches.append(
-            (confidence, x, y, width, height)
-        ),
-    )
 
     assert helper(
         bot,
@@ -142,7 +252,9 @@ def test_image_click_helpers_use_one_measured_match(
             },
         )
     ]
-    assert emitted_matches == [(0.934, 10, 20, 8, 10)]
+    emitted_matches = [event["payload"] for event in _preview_events(capsys)
+                       if event["type"] == "gui.match"]
+    assert emitted_matches == [{"confidence": 0.934, "x": 10, "y": 20, "w": 8, "h": 10}]
 
 
 class _SessionStub:

@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from benchmarks.cv_quality import (
+from tools.benchmarks.cv_quality import (
     SYNTHETIC_MONOCULAR_VO_CASE_REFS,
     SYNTHETIC_MONOCULAR_VO_DATASET_SLICE_REF,
     SYNTHETIC_MONOCULAR_VO_EVALUATOR_REF,

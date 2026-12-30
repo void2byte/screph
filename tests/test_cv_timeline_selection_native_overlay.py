@@ -12,6 +12,34 @@ from screen_selector.cv.timeline.selection_native_overlay import (
 _APP = QApplication.instance() or QApplication([])
 
 
+def test_overlay_builds_one_plot_on_the_first_nonempty_draft(qtbot):
+    from screen_selector.cv.timeline.selection.region_backend import (
+        build_timeline_selection_region_backend,
+    )
+
+    backend = build_timeline_selection_region_backend()
+    overlay = TimelineSelectionNativeOverlay()
+    qtbot.addWidget(overlay)
+    overlay.update_timeline_rect(QRectF(12, 0, 320, 24))
+    overlay.set_active_interval(0, 0, True)
+    overlay.set_frame_count(12)
+    overlay.set_visible_range(2, 10)
+    overlay.set_active_interval(None, None, False)
+    assert overlay._plot_widget is None
+
+    overlay.set_active_interval(4, 7, True)
+    plot = overlay._plot_widget
+    assert plot.geometry() == overlay.rect()
+    assert isinstance(overlay._region_item, backend.native_region_item_class())
+    assert overlay._region_to_frames(overlay._region_item.getRegion()) == (4, 7)
+    assert not overlay._region_item.movable
+    overlay.set_active_interval(None, None, False)
+    assert overlay.isHidden()
+    overlay.set_active_interval(5, 6, False)
+    assert overlay._plot_widget is plot
+    assert overlay._region_item.movable
+
+
 def test_native_selection_overlay_updates_interval_without_attribute_error():
     overlay = TimelineSelectionNativeOverlay()
     overlay.set_frame_count(12)

@@ -15,7 +15,7 @@ from voice_control.utils.litellm_provider_presets import get_litellm_provider_pr
 logger = logging.getLogger(__name__)
 
 try:
-    from secrets_config import get_secret
+    from utils.secrets_config import get_secret
 
     _SECRETS_AVAILABLE = True
 except ImportError:

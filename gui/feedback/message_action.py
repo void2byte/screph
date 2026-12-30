@@ -36,5 +36,5 @@ class MessageAction(QAction):
         elif recipient.own:
             text = self.tr("Сообщить агенту Screph…")
         else:
-            text = self.tr("Сообщить {agent}…").format(agent=recipient.agent.replace("&", "&&"))
+            text = self.tr("Сообщить {agent}…").format(agent=recipient.name.replace("&", "&&"))
         self.setText(text)

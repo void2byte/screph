@@ -75,7 +75,6 @@ def test_removed_automation_integration_has_no_runtime_or_packaging_surface():
         Path("pyproject.toml"),
         Path("scripts/hybrid_component_manifest.json"),
         Path("scripts/nuitka_build_manifest.json"),
-        Path("nuitka-crash-report.xml"),
     ):
         text = path.read_text(encoding="utf-8", errors="ignore").casefold()
         assert not any(name in text for name in removed_names)

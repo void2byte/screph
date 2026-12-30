@@ -1,6 +1,6 @@
 """Process entry of the LAN recognition server for this computer's settings.
 
-``python -m automation_runtime.recognition_lan_server [--parent-pid N | --runtime-port PORT ...] [--runtime-loopback] [--priority NAME]``
+``python -m automation_runtime.recognition_lan_server [--parent-pid N | --runtime-port PORT ...] [--runtime-loopback] [--diagnostics] [--cv-max-lanes N] [--priority NAME]``
 
 Composition only: it resolves the stored bind address, port, allowed clients,
 published markup projects, the shared key, the selected OCR environment and
@@ -14,7 +14,7 @@ programs of the computer (tests, builds, a virtual machine) must not delay the
 answers its clients wait for. ``--priority normal`` returns to the ordinary class.
 
 Progress is one JSON object per stdout line for the settings page, stamped
-with UTC time (``at``); served and refused requests name the client and the
+with UTC time (``at``); refusals and optional request diagnostics name the client and the
 route so a client's failure can be matched. No pixels, text, paths of
 published projects or key ever appear there.
 """
@@ -70,19 +70,50 @@ def _listeners(settings, loopback):
             for address in addresses]
 
 
+def _reuse_settings(settings, desktop_file=None):
+    """Windows tasks share only the desktop's recognition optimizations.
+
+    The private service profile still owns the listener, key, projects and model.
+    Never initialize a second SettingsManager or write into the desktop profile.
+    """
+    from settings_core import JsonSettingsStore
+    from vision.recognition_options import REUSE_DEFAULTS
+    from .recognition_reuse import reuse_options
+
+    if desktop_file is None:
+        return reuse_options({name: getattr(settings, name) for name in REUSE_DEFAULTS})
+    values = JsonSettingsStore(desktop_file).load()
+    for group in ("cv", "ocr", "server"):
+        values = values.get(group, {})
+        if not isinstance(values, dict):
+            raise ValueError("Invalid recognition settings group in desktop profile")
+    return reuse_options({name: values[name] for name in REUSE_DEFAULTS if name in values})
+
+
 def main(argv=None):
+    from .recognition_pool import DEFAULT_LANES
+
     parser = argparse.ArgumentParser()
+    parser.add_argument("--cv-max-lanes", type=int, choices=range(DEFAULT_LANES, 17),
+                        help="Concurrent CV jobs across sessions. A single session retains its base width.")
+    parser.add_argument("--diagnostics", action="store_true",
+                        help="Log requests and CV waits, monitor memory and enable panel snapshots.")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--parent-pid", type=int)
     mode.add_argument("--runtime-port", type=int, action="append", default=[],
                       help="Standalone Runtime data port on each LAN listener. Repeat for concurrent sessions.")
     parser.add_argument("--runtime-loopback", action="store_true",
                         help="Also serve this PC's signed Runtime requests at 127.0.0.1 on the configured port.")
+    parser.add_argument("--reuse-settings-from", metavar="FILE",
+                        help="Read only the recognition reuse settings from this desktop settings file.")
     parser.add_argument("--priority", choices=process_priority.PRIORITIES, default=process_priority.ABOVE_NORMAL,
                         help="Scheduling priority of the server and its text model worker.")
     args = parser.parse_args(argv)
     if args.parent_pid is not None and args.runtime_loopback:
         parser.error("A Desktop child cannot own a Runtime endpoint")
+    # Allow two full batches plus an independent session on the 12-CPU host.
+    standalone_limit = min(16, 3 * DEFAULT_LANES)
+    limit = args.cv_max_lanes or (DEFAULT_LANES if args.parent_pid is not None else standalone_limit)
     # Before anything heavy: a class above normal is not inherited from the launcher.
     process_priority.set_process_priority(args.priority)
     server = None
@@ -96,18 +127,20 @@ def main(argv=None):
         from screen_selector.cv.methods.text_ocr.gui import DEFAULT_OCR_BACKEND
         from settings_modules.settings_manager import SettingsManager
         from utils.app_paths import get_runtime_file
-        from vision import ocr_lan_contracts, ocr_lan_server, template_compute
+        from vision import compute_calibration, ocr_lan_contracts, ocr_lan_server, template_compute
         from . import recognition_hardware, recognition_service
         from .recognition_zenoh import recognition_listener
 
         emit("starting")
         settings = settings_access.ocr_server_settings(SettingsManager.instance())
+        reuse = _reuse_settings(settings, args.reuse_settings_from)
         key = ocr_lan_contracts.read_shared_key()
         projects = ocr_lan_contracts.parse_projects(settings.projects)
         # Where template search runs on this computer: the stored policy and hardware benchmark.
         compute = template_compute.configure(template_compute.resolve(
-            template_compute.read_profile(recognition_hardware.profile_path())))
-        compute.share_device(recognition_service.DEFAULT_LANES)
+            compute_calibration.prepare(recognition_hardware.profile_path())))
+        compute.count_maps = args.diagnostics
+        compute.share_device(limit)
         engine = ocr_lan_server.LocalEngine(
             settings_access.neural_ocr_command_for_panel(None), settings_access.neural_ocr_execution_for_panel(None),
             on_worker=lambda pid: process_priority.set_process_priority(args.priority, pid))
@@ -116,13 +149,21 @@ def main(argv=None):
             # The text model has one queue for every route of this server.
             return engine.recognize(image, backend, float(timeout_sec))[0]
 
+        def report_wait(row):
+            emit("cv_wait", **row, template_compute=compute.status())
+
+        def report_request(row):
+            emit("request", served=next(served), server_ms=round(row["server_ms"]),
+                 client=row.get("client"), path=row.get("path"))
+
         recognition = recognition_service.ProjectRecognition(
             projects, get_runtime_file("recognition_server", "snapshots"),
             text_recognizer=recognize_text, text_backends=engine.backends,
-            on_wait=lambda row: emit("cv_wait", **row, template_compute=compute.status()),
+            cv_max_lanes=limit, reuse=reuse,
+            on_wait=report_wait if args.diagnostics else None,
             lifecycle="desktop" if args.parent_pid else "standalone")
         routes = recognition.routes()
-        served = itertools.count(1)  # across listeners; each listener counts only its own
+        served = itertools.count(1) if args.diagnostics else None
 
         def status():
             return {**recognition.status(), "template_compute": compute.status()}
@@ -130,8 +171,7 @@ def main(argv=None):
         def listener(address, clients):
             return ocr_lan_server.LanOCRServer(
                 address, settings.port, clients, key, engine,
-                on_request=lambda row: emit("request", served=next(served), server_ms=round(row["server_ms"]),
-                                            client=row.get("client"), path=row.get("path")),
+                on_request=report_request if args.diagnostics else None,
                 on_refused=lambda row: emit("refused", **row),
                 routes=routes, status_extra=status,
                 runtime_open=None if args.parent_pid is not None else recognition_listener(
@@ -158,7 +198,7 @@ def main(argv=None):
         for extra in extras:
             threading.Thread(target=extra.serve_forever, name="recognition-listener", daemon=True).start()
             serving.append(extra)
-        if not args.parent_pid:
+        if args.diagnostics and not args.parent_pid:
             # Optional local diagnostics must never prevent admission of CV calls.
             try:
                 from .recognition_server_control import listen_for_snapshots
@@ -167,7 +207,7 @@ def main(argv=None):
                     lambda: emit("cv_snapshot", **recognition.worker_snapshot(), template_compute=compute.status()))
             except (ImportError, OSError, RuntimeError) as error:
                 emit("monitor_unavailable", error=type(error).__name__)
-        emit("ready", cv_workers=recognition_service.DEFAULT_LANES,
+        emit("ready", diagnostics=args.diagnostics, cv_workers=limit, cv_per_session=DEFAULT_LANES,
              bind=settings.bind_address, also=[extra.server_address[0] for extra in extras],
              port=settings.port, runtime_ports=args.runtime_port, runtime_loopback=args.runtime_loopback,
              clients=sorted(server.clients),
@@ -175,7 +215,8 @@ def main(argv=None):
              device=engine.device, projects=sorted(projects),
              template_device=compute.device_key, template_note=compute.note,
              pid=os.getpid(), priority=process_priority.process_priority())
-        threading.Thread(target=_watch_memory, args=(finished,), name="memory-watch", daemon=True).start()
+        if args.diagnostics:
+            threading.Thread(target=_watch_memory, args=(finished,), name="memory-watch", daemon=True).start()
         server.serve_forever()
         emit("stopped")
     except KeyboardInterrupt:

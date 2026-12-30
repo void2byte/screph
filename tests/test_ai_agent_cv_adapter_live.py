@@ -2971,17 +2971,24 @@ def test_cv_adapter_generic_mode_promotion_rejects_missing_patch_payload():
     assert "promotion_patch" in result.message
 
 
-def test_cv_adapter_generic_mode_promotion_reports_setter_failure():
-    class _Panel:
-        def set_gui_automation_markup_promotion_patch(self, _draft):
+def test_cv_adapter_generic_mode_promotion_reports_setter_failure(monkeypatch):
+    from screen_selector.cv.panel import gui_automation_workspace as workspace
+
+    panel = SimpleNamespace()
+
+    def refresh(panel):
+        if panel.gui_automation_cv_markup_promotion_patch:
             raise RuntimeError("setter boom")
 
+    monkeypatch.setattr(workspace, "refresh_gui_automation_cv_workspace", refresh)
+
     adapter = CVAgentAdapter(
-        _Panel(),
+        panel,
         provider_registry=_FakeModeProviderRegistry(
             _FakeModeProvider(
                 {
                     "kind": "cv.gui_automation.prepare_markup_promotion_patch",
+                    "context_revision": "sha256:" + "0" * 64,
                     "promotion_patch": {
                         "schema_version": "cv-mode-markup-promotion.v1",
                         "element_id": "save_button_adapter",
@@ -3006,3 +3013,5 @@ def test_cv_adapter_generic_mode_promotion_reports_setter_failure():
     assert result.status.value == "failed"
     assert result.error_code == "agent.cv.mode_apply_draft_failed"
     assert "setter boom" in result.message
+    assert panel.gui_automation_cv_markup_promotion_patch is None
+    assert panel.gui_automation_cv_markup_promotion_patch_outcome is None

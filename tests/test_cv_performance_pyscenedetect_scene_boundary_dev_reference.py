@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from benchmarks.cv_quality import (
+from tools.benchmarks.cv_quality import (
     SYNTHETIC_PYSCENEDETECT_SCENE_BOUNDARY_DEV_REFERENCE_BACKGROUND_LOAD_PROFILE,
     SYNTHETIC_PYSCENEDETECT_SCENE_BOUNDARY_DEV_REFERENCE_CAPABILITY_KEY,
     SYNTHETIC_PYSCENEDETECT_SCENE_BOUNDARY_DEV_REFERENCE_WORKLOAD_ID,
@@ -20,7 +20,7 @@ from benchmarks.cv_quality import (
     synthetic_pyscenedetect_scene_boundary_runtime_identity_refs,
     validate_synthetic_pyscenedetect_scene_boundary_dev_reference_environment,
 )
-from benchmarks.cv_quality.synthetic_dev_reference import (
+from tools.benchmarks.cv_quality.synthetic_dev_reference import (
     synthetic_dev_reference_settings_digest,
 )
 from screen_selector.cv.performance_profiles import (

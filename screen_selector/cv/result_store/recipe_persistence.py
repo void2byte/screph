@@ -13,7 +13,7 @@ import hashlib
 from typing import Any, Mapping
 
 from screen_selector.cv.result_store.contracts import ConfigSnapshot
-from screen_selector.cv.result_store.execution_recipe import CVExecutionRecipeGraph
+from screen_selector.cv.result_store.execution_recipe import CVExecutionRecipeEdge, CVExecutionRecipeGraph
 
 
 class CVRecipePersistenceError(RuntimeError):
@@ -367,14 +367,17 @@ def _verify_compiled_result_outcome(
             "the recipe"
         )
     for key, outcome_payload in outcome_by_key.items():
-        outcome_payload.pop("state", None)
-        if outcome_payload != declared_by_key[key]:
+        issues = outcome_payload.get("issues", [])
+        if not isinstance(issues, list) or not all(isinstance(issue, Mapping) for issue in issues):
+            raise CVRecipePersistenceError("persisted compiled result issues are invalid")
+        contract = {k: v for k, v in outcome_payload.items() if k not in {"state", "issues"}}
+        if contract != declared_by_key[key]:
             raise CVRecipePersistenceError(
                 "persisted compiled result outcome payload does not match "
                 f"the recipe binding {key}"
             )
     allowed_states = {"present", "empty", "absent", "error"}
-    if str(outcome.get("state") or "") not in allowed_states or any(
+    if any(outcome.get(key) not in allowed_states for key in ("state", "preview_state")) or any(
         str(item.get("state") or "") not in allowed_states
         for item in outcome_payloads
     ):
@@ -529,10 +532,11 @@ class CVCodegenRecipeIR:
     declared_output_contract: Mapping[str, Any]
     reproducibility: Mapping[str, Any]
     nodes: tuple[CVCodegenRecipeNodeIR, ...]
+    edges: tuple[CVExecutionRecipeEdge, ...]
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "schema_version": 1,
+            "schema_version": 2,
             "recipe_id": self.recipe_id,
             "recipe_hash": self.recipe_hash,
             "cv_mode": self.cv_mode,
@@ -544,6 +548,7 @@ class CVCodegenRecipeIR:
             "declared_output_contract": dict(self.declared_output_contract),
             "reproducibility": dict(self.reproducibility),
             "nodes": [node.to_dict() for node in self.nodes],
+            "edges": [edge.to_dict() for edge in self.edges],
         }
 
 
@@ -556,7 +561,8 @@ def build_codegen_recipe_ir(
     dependencies = _node_dependencies(recipe)
     nodes_by_id = {node.node_id: node for node in recipe.nodes}
     ordered_nodes: list[CVCodegenRecipeNodeIR] = []
-    for node_id in topological_recipe_node_ids(recipe):
+    ordered_ids = topological_recipe_node_ids(recipe)
+    for node_id in ordered_ids:
         node = nodes_by_id[node_id]
         ordered_nodes.append(
             CVCodegenRecipeNodeIR(
@@ -564,7 +570,7 @@ def build_codegen_recipe_ir(
                 kind=node.kind.value,
                 depends_on=tuple(
                     candidate
-                    for candidate in topological_recipe_node_ids(recipe)
+                    for candidate in ordered_ids
                     if candidate in dependencies[node.node_id]
                 ),
                 input_ids=tuple(node.input_ids),
@@ -599,6 +605,7 @@ def build_codegen_recipe_ir(
         declared_output_contract=dict(recipe.declared_output_contract),
         reproducibility=dict(recipe.reproducibility),
         nodes=tuple(ordered_nodes),
+        edges=recipe.edges,
     )
 
 

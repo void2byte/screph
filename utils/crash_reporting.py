@@ -27,6 +27,9 @@ logger = logging.getLogger(__name__)
 DIAGNOSTICS_REPORT_SCHEMA_VERSION = "0.1.0"
 _FAULTHANDLER_LOCK = threading.RLock()
 _FAULTHANDLER_OWNER: CrashReportManager | None = None
+# RPC_E_CANTCALLOUT_ININPUTSYNCCALL: faulthandler logs it first-chance, the program handles it and goes on.
+_HARMLESS_FAULT_ENTRY = "Windows fatal exception: code 0x8001010d"
+_FAULTHANDLER_READ_LIMIT = 4 * 1024 * 1024
 
 
 def _native_thread_policy(requested: bool) -> tuple[bool, str]:
@@ -38,6 +41,21 @@ def _native_thread_policy(requested: bool) -> tuple[bool, str]:
     if sys.platform == "win32" and sys.implementation.name == "cpython" and sys.version_info[:2] == (3, 12):
         return False, "windows_cpython312_current_thread"
     return requested, "user_preference"
+
+
+def _faulthandler_log_reports_crash(path: Path) -> bool:
+    try:
+        with path.open("rb") as stream:
+            data = stream.read(_FAULTHANDLER_READ_LIMIT + 1)
+    except OSError:
+        return path.exists()
+    text = data.decode("utf-8", errors="replace").strip()
+    if not text:
+        return False
+    if len(data) > _FAULTHANDLER_READ_LIMIT or not text.startswith(_HARMLESS_FAULT_ENTRY):
+        return True
+    rest = text.replace(_HARMLESS_FAULT_ENTRY, "")
+    return any(marker in rest for marker in ("Windows fatal exception:", "Fatal Python error:", "Timeout ("))
 
 
 def _utc_now() -> datetime:
@@ -376,14 +394,7 @@ def _build_saved_crash_report(
     exception_message = str(
         last_exception.get("message") or exception_payload.get("message") or ""
     )
-    faulthandler_path = report_path / "faulthandler.log"
-    has_faulthandler_log = False
-    try:
-        has_faulthandler_log = (
-            faulthandler_path.exists() and faulthandler_path.stat().st_size > 0
-        )
-    except Exception:
-        has_faulthandler_log = faulthandler_path.exists()
+    has_faulthandler_log = _faulthandler_log_reports_crash(report_path / "faulthandler.log")
 
     current_resolved = current_dir.expanduser().resolve() if current_dir else None
     return SavedCrashReport(

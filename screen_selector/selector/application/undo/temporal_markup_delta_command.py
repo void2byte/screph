@@ -112,7 +112,6 @@ class TemporalTrackDeltaProjectCommand(ProjectCommand):
             CommandMetadata(
                 label=label,
                 project_generation=generation,
-                origin="user",
                 affected_subjects=tuple(
                     SubjectRef("temporal_track", track_id)
                     for track_id in delta.track_ids

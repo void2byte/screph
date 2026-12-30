@@ -133,6 +133,8 @@ def prepare_agent_handoff(
     coding_scope: CodingScope | None = None,
     project_file_policy: dict | None = None,
 ) -> AgentHandoffPreparation:
+    from ide_interaction.settings_access import IDE_SETTINGS
+
     if coding_scope is not None:
         if not isinstance(coding_scope, CodingScope):
             raise ValueError("coding_scope must be issued by the host")
@@ -151,9 +153,12 @@ def prepare_agent_handoff(
     )
     scoped_delivery_resources = tuple(delivery_resources)
     if project_file_policy is None:
-        from ide_interaction.settings_access import IdeInteractionSettingsPayload
-        project_file_policy = IdeInteractionSettingsPayload.load(
-            settings_manager, context="prepare_agent_handoff.project_file_policy").project_file_policy
+        project_file_policy = IDE_SETTINGS.load(
+            settings_manager,
+            key="agent_handoff.project_file_policy",
+            context="prepare_agent_handoff.project_file_policy",
+            raise_on_error=True,
+        )
     published = ensure_current_generation(
         canonical,
         guide_paths=None if guide_paths is None else guides,
@@ -295,16 +300,14 @@ def prepare_agent_handoff(
         if item.source_path is not None and not item.project_ref and item.source_path.is_relative_to(canonical.parent)
         else item for item in scoped_delivery_resources)
     profile = get_adapter_profile(adapter_profile_id)
+    # A caller or the project's document profile takes precedence. Consult
+    # the global preference only when neither supplied the strategy.
     if projection_strategy_id is None:
-        from ide_interaction.settings_access import (
-            IdeInteractionSettingsPayload,
-        )
-
-        projection_strategy_id = str(
-            IdeInteractionSettingsPayload.load(
-                settings_manager,
-                context="prepare_agent_handoff.projection_strategy",
-            ).default_projection_strategy
+        projection_strategy_id = IDE_SETTINGS.load(
+            settings_manager,
+            key="agent_handoff.default_projection_strategy",
+            context="prepare_agent_handoff.projection_strategy",
+            raise_on_error=True,
         )
     strategy = get_projection_strategy(projection_strategy_id)
     target = resolve_codegen_target_profile(
@@ -431,19 +434,17 @@ def prepare_agent_handoff(
     )
     if control_store is None:
         try:
-            from ide_interaction.settings_access import (
-                IdeInteractionSettingsPayload,
-            )
             from .retention import (
                 retention_policy_from_settings,
                 schedule_background_retention,
             )
 
-            retention_settings = IdeInteractionSettingsPayload.load(
+            if IDE_SETTINGS.load(
                 settings_manager,
+                key="agent_handoff.retention_background_enabled",
                 context="prepare_agent_handoff.background_retention",
-            )
-            if bool(retention_settings.retention_background_enabled):
+                raise_on_error=True,
+            ):
                 schedule_background_retention(
                     policy=retention_policy_from_settings(settings_manager),
                     control_store=store,

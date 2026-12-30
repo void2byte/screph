@@ -108,6 +108,19 @@ def test_read_only_field_cannot_scrub(numeric_field):
     assert QApplication.overrideCursor() is None
 
 
+def test_release_delivered_to_window_clears_global_drag(qtbot):
+    spin = QSpinBox()
+    qtbot.addWidget(spin)
+    scrub = install_global_spinbox_scrubbing()
+    spin.show()
+    qtbot.waitExposed(spin)
+    drag(spin)
+    assert scrub.active_spinbox is spin
+    send_mouse(spin.windowHandle(), QEvent.Type.MouseButtonRelease, QPoint(-20, -20),
+               button=Qt.MouseButton.LeftButton, buttons=Qt.MouseButton.NoButton)
+    assert scrub.active_spinbox is None
+
+
 @pytest.mark.parametrize("interruption", ["hide", "deactivate", "focus-out", "delete"])
 def test_interrupted_scrub_releases_cursor_and_timer(numeric_field, qtbot, interruption):
     host, spin = numeric_field

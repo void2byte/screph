@@ -55,6 +55,26 @@ def _publish(panel: _GraphResultPanel, trace: list[dict]) -> None:
     panel.result_ready.emit({"kind": "cv_result"})
 
 
+def test_hidden_graph_paints_the_latest_condition_when_shown(qapp):
+    panel = _GraphResultPanel()
+    host = AdvancedCVMethodFlowHost(panel)
+    try:
+        node_id = host.get_graph_spec().nodes[0].id
+        host.show()
+        _publish(panel, [{"id": node_id, "runtime_badge": "TRUE"}])
+        host._flush_runtime_ui_refresh()
+        item = host.graph_view._node_items[node_id]
+        assert item._runtime_entry["runtime_badge"] == "TRUE"
+        host.hide()
+        _publish(panel, [{"id": node_id, "runtime_badge": "FALSE"}])
+        host.show()
+        assert item._runtime_entry["runtime_badge"] == "FALSE"
+        assert not host._runtime_refresh_pending
+    finally:
+        host.close()
+        panel.close()
+
+
 def test_graph_result_inspector_syncs_frozen_trace_without_draft_mutation(qtbot):
     panel = _GraphResultPanel()
     host = AdvancedCVMethodFlowHost(panel)

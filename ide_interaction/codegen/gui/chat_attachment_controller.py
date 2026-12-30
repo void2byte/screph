@@ -7,7 +7,7 @@ from html import escape
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QT_TRANSLATE_NOOP, Qt
 from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
 
@@ -95,7 +95,7 @@ class ChatAttachmentController:
 
         self.refresh()
         self._set_status(
-            self._translate("Добавлены файлы: ")
+            self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "Добавлены файлы: "))
             + ", ".join(path.name for path in added[:8]),
             color="gray",
         )
@@ -200,7 +200,7 @@ class ChatAttachmentController:
 
         button = ChatIconButton("close", chip)
         button.setObjectName("codegenRemoveAttachment")
-        button.set_label(self._translate("Убрать вложение"))
+        button.set_label(self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "Убрать вложение")))
         button.setAccessibleDescription(full_path)
         button.clicked.connect(
             lambda _checked=False, selected=path: self.remove(selected)

@@ -76,7 +76,7 @@ def _theme(application):
 
 
 def _interface_language():
-    module = sys.modules.get("translation_manager")
+    module = sys.modules.get("i18n.translation_manager")
     if module is None:
         return None
     try:

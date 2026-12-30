@@ -75,6 +75,28 @@ class GraphEdgeSpec:
     target_port_key: str
     enabled: bool = True
     metadata: Dict[str, Any] = field(default_factory=dict)
+    input_order: int = 0
+
+
+def graph_edge_order_key(edge: GraphEdgeSpec) -> tuple[str, str, int]:
+    return edge.target_node_id, edge.target_port_key, edge.input_order
+
+
+def graph_edge_order_errors(edges: Iterable[GraphEdgeSpec]) -> list[str]:
+    """Positions belong to the destination port, including inactive wires."""
+    seen = set()
+    errors = []
+    for edge in edges:
+        key = graph_edge_order_key(edge)
+        if type(edge.input_order) is not int or edge.input_order < 0:
+            errors.append(f'Edge "{edge.id}" requires a non-negative integer input_order.')
+        elif key in seen:
+            errors.append(
+                f'Duplicate input_order {edge.input_order} on "{edge.target_node_id}.{edge.target_port_key}".'
+            )
+        else:
+            seen.add(key)
+    return errors
 
 
 @dataclass(frozen=True)
@@ -143,7 +165,7 @@ class GraphSpec:
         self.metadata = metadata
 
 
-GRAPH_SCHEMA_VERSION = "0.3.0"
+GRAPH_SCHEMA_VERSION = "0.4.0"
 GRAPH_LEGACY_SCHEMA_VERSIONS = ("0.1.0", "0.2.0")
 GRAPH_LEGACY_FORMAT_VERSIONS = ("1", "2")
 PRODUCER = "Screph"
@@ -209,6 +231,7 @@ _GRAPH_EDGE_FIELDS = frozenset(
         "source_port_key",
         "target_node_id",
         "target_port_key",
+        "input_order",
         "enabled",
         "metadata",
     }
@@ -347,6 +370,7 @@ def new_graph_edge(
     enabled: bool = True,
     metadata: Optional[Dict[str, Any]] = None,
     edge_id: Optional[str] = None,
+    input_order: int = 0,
 ) -> GraphEdgeSpec:
     return GraphEdgeSpec(
         id=str(edge_id or uuid.uuid4()),
@@ -354,6 +378,7 @@ def new_graph_edge(
         source_port_key=str(source_port_key or "").strip(),
         target_node_id=str(target_node_id or "").strip(),
         target_port_key=str(target_port_key or "").strip(),
+        input_order=input_order,
         enabled=bool(enabled),
         metadata=dict(metadata or {}),
     )
@@ -493,6 +518,7 @@ def serialize_graph_edge(edge: GraphEdgeSpec) -> Dict[str, Any]:
         "source_port_key": str(edge.source_port_key or ""),
         "target_node_id": str(edge.target_node_id or ""),
         "target_port_key": str(edge.target_port_key or ""),
+        "input_order": edge.input_order,
         "enabled": bool(edge.enabled),
         "metadata": dict(edge.metadata or {}),
     }
@@ -507,12 +533,16 @@ def deserialize_graph_edge(data: Any) -> Optional[GraphEdgeSpec]:
     target_port_key = str(data.get("target_port_key") or "").strip()
     if not source_node_id or not target_node_id or not source_port_key or not target_port_key:
         return None
+    order = data.get("input_order")
+    if type(order) is not int or order < 0:
+        return None
     return GraphEdgeSpec(
         id=str(data.get("id") or "legacy-edge"),
         source_node_id=source_node_id,
         source_port_key=source_port_key,
         target_node_id=target_node_id,
         target_port_key=target_port_key,
+        input_order=order,
         enabled=bool(data.get("enabled", True)),
         metadata=dict(data.get("metadata", {}) or {}),
     )
@@ -550,16 +580,7 @@ def serialize_graph_spec(spec: GraphSpec) -> Dict[str, Any]:
         ],
         "edges": [
             serialize_graph_edge(edge)
-            for edge in sorted(
-                (spec.edges or []),
-                key=lambda item: (
-                    str(item.source_node_id or ""),
-                    str(item.source_port_key or ""),
-                    str(item.target_node_id or ""),
-                    str(item.target_port_key or ""),
-                    str(item.id or ""),
-                ),
-            )
+            for edge in sorted(spec.edges, key=graph_edge_order_key)
         ],
         "metadata": metadata,
         "validation_errors": list(metadata.get("validation_errors", []) or []),
@@ -693,9 +714,20 @@ def advance_graph_spec_revision(
     return semantic_changed, layout_changed
 
 
+def semantic_json_numbers(value):
+    """Keep JSON number spelling out of graph identity across MCP clients."""
+    if isinstance(value, float) and value.is_integer() and abs(value) < 2**53:
+        return int(value)
+    if isinstance(value, dict):
+        return {key: semantic_json_numbers(item) for key, item in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [semantic_json_numbers(item) for item in value]
+    return value
+
+
 def graph_spec_semantic_digest(spec: GraphSpec) -> str:
     normalized = json.dumps(
-        graph_spec_semantic_payload(spec),
+        semantic_json_numbers(graph_spec_semantic_payload(spec)),
         ensure_ascii=False,
         sort_keys=True,
         separators=(",", ":"),
@@ -1039,6 +1071,9 @@ def _deserialize_graph_spec(data: Any, *, strict: bool) -> GraphSpec:
             )
             continue
         edges.append(edge)
+    order_errors = graph_edge_order_errors(edges)
+    if order_errors:
+        raise GraphSpecDecodeError(" ".join(order_errors))
     if infer_output_binding:
         output_binding = _infer_graph_output_binding_from_nodes(nodes)
         metadata = _append_migration_warning(
@@ -1384,6 +1419,7 @@ def _prepare_graph_edge_payload(
                 "source_port_key",
                 "target_node_id",
                 "target_port_key",
+                "input_order",
                 "enabled",
                 "metadata",
             )
@@ -1399,6 +1435,10 @@ def _prepare_graph_edge_payload(
             raise GraphSpecDecodeError(
                 f"Graph edge at index {index} enabled must be a boolean."
             )
+    if type(prepared.get("input_order")) is not int or prepared["input_order"] < 0:
+        raise GraphSpecDecodeError(
+            f"Graph edge at index {index} requires a non-negative integer input_order."
+        )
     edge_metadata = prepared.get("metadata", {})
     if not isinstance(edge_metadata, dict):
         if strict:

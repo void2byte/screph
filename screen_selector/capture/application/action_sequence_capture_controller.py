@@ -201,7 +201,7 @@ class ActionSequenceCaptureController(QObject):
                 message = self.tr(
                     "Запись по действиям заблокирована: выберите provider ввода в настройках захвата"
                 )
-                logger.error(message)
+                logger.error("Action recording blocked: select an input provider in capture settings")
                 self.error_occurred.emit(message)
                 return
 

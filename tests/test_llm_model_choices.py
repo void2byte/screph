@@ -91,15 +91,16 @@ def test_codegen_open_codex_model_save_never_falls_back_to_chatgpt(qtbot):
     assert manager.get_setting("llm.roles.codegen.profile_id", "") == ""
 
 
-def test_custom_profiles_expose_verified_models_without_discovery():
+def test_custom_profiles_expose_verified_models_without_discovery(monkeypatch):
     manager = _FakeSettingsManager()
     profiles = _profile(manager)
     _profile(manager, "openai_direct", enabled=False)
     profiles._read_secret = lambda *_: "fixture-key"
-    service = LLMConnectionService(
-        profiles,
-        catalog_service=SimpleNamespace(list_models=lambda *_: pytest.fail("Unexpected discovery")),
+    monkeypatch.setattr(
+        "llm.core.catalog.LLMModelCatalogService.list_models",
+        lambda *_: pytest.fail("Unexpected discovery"),
     )
+    service = LLMConnectionService(profiles)
     service.record_access_status(profiles.get_profile("custom"), LLMAccessStatus(
         configured=True, authenticated=True, profile_id="custom", model="default-model",
         allowed_models=("default-model", "other-model"),
@@ -161,7 +162,7 @@ def test_training_model_can_be_selected_from_custom_profile_without_changing_oth
     assert profiles.resolve_profile_and_model(feature="model_training")[1] == "default-model"
     assert profiles.get_role_selection("agent") == before
     assert combo.currentData()["profile_id"] == "custom"
-    assert tab.model_training_profile_combo.currentData() == "custom"
+    assert combo.currentData()["profile_id"] == "custom"
     assert combo.accessibleName() and combo.objectName() == "llmTaskModel_model_training"
 
 
@@ -180,21 +181,16 @@ def test_settings_refresh_preserves_exact_missing_selection(monkeypatch, qtbot, 
     manager.set_setting("llm.roles.agent.model_id", "selected-model")
     tab, _ = _build_tab(monkeypatch, manager=manager)
     qtbot.addWidget(tab)
-    monkeypatch.setattr(tab.connection_service, "list_available_models",
-                        lambda *, role, **_: [_row(role, profile_id, "default-model")])
+    monkeypatch.setattr(tab.connection_service, "models_by_role",
+                        lambda roles: {role: [_row(role, profile_id, "default-model")] for role in roles})
     before = deepcopy(manager.data)
     task_combo = tab.agent_task_model_combo
-    profile_combo = tab.agent_profile_combo
     old_task_item = task_combo.model().item(task_combo.currentIndex())
-    old_profile_item = profile_combo.model().item(profile_combo.currentIndex())
     task_model = task_combo.model()
-    profile_model = profile_combo.model()
 
     tab.refresh_from_external_config()
     assert not isValid(old_task_item)
-    assert not isValid(old_profile_item)
     assert task_combo.model() is task_model
-    assert profile_combo.model() is profile_model
     tab.retranslate_ui()
     tab.save_settings()
 
@@ -212,14 +208,15 @@ def test_profile_default_is_displayed_instead_of_first_catalog_model(monkeypatch
     profiles.set_role_selection("agent", "custom", "")
     tab, _ = _build_tab(monkeypatch, manager=manager)
     qtbot.addWidget(tab)
-    monkeypatch.setattr(tab.connection_service, "list_available_models", lambda *, role, **_: [
+    monkeypatch.setattr(tab.connection_service, "models_by_role", lambda roles: {role: [
         _row(role, "custom", "alphabetically-first"), _row(role, "custom", "default-model"),
-    ])
+    ] for role in roles})
     before = deepcopy(manager.data)
 
     tab._refresh_task_model_combos()
 
-    assert tab.agent_task_model_combo.currentData()["model_id"] == "default-model"
+    assert tab.agent_task_model_combo.currentData()["model_id"] == ""
+    assert "default-model" in tab.agent_task_model_combo.currentText()
     assert profiles.resolve_profile_and_model(feature="agent")[1] == "default-model"
     assert manager.data == before
 
@@ -286,4 +283,77 @@ def test_codegen_picker_displays_profile_default_or_missing_profile_without_writ
     assert combo.model() is combo_model
     assert combo.currentData() == {"profile_id": "custom", "model_id": "default-model" if exists else ""}
     assert combo_item_enabled(combo, combo.currentIndex()) is exists
+    assert manager.data == before
+
+
+def test_configured_proxy_and_manual_alias_remain_available_for_cv():
+    profiles = LLMProfileService(_FakeSettingsManager(), read_secret=lambda key, *_: (
+        "fixture" if key == "LLM_PROFILE_LITELLM_PROXY_API_KEY" else ""
+    ))
+    connections = LLMConnectionService(profiles)
+    proxy = LLMProfile("litellm_proxy", "Team", "proxy", "my-alias", api_base="http://localhost:4000")
+    profiles.save_profile(proxy)
+    connections.record_access_status(proxy, LLMAccessStatus(
+        configured=True, authenticated=True, profile_id=proxy.id, model=proxy.model,
+        allowed_models=("openai/gpt-5-mini", "openai/gpt-5-mini"),
+    ))
+    assert not any(row.id == "litellm_proxy" for row in connections.list_definitions())
+    rows = connections.list_available_models(role="cv")
+    assert sorted((row.model_id, row.source) for row in rows) == [
+        ("my-alias", "configured"), ("openai/gpt-5-mini", "verified"),
+    ]
+    profiles.save_profile(LLMProfile(proxy.id, "Team", "proxy", "my-alias", api_base="http://localhost:4001"))
+    assert [row.model_id for row in connections.list_available_models(role="cv")] == ["my-alias"]
+
+
+def test_ensuring_a_disabled_managed_connection_does_not_recreate_it():
+    from llm.core.errors import LLMNotConfiguredError
+
+    manager = _FakeSettingsManager()
+    service = _profile(manager, "openai_direct", enabled=False)
+    before = deepcopy(manager.data)
+    with pytest.raises(LLMNotConfiguredError, match="disabled"):
+        LLMConnectionService(service).ensure_profile_for_id("openai_direct")
+    assert manager.data == before
+
+
+def test_profile_choice_follows_edits_and_pinned_model_does_not(monkeypatch, qtbot):
+    manager = _FakeSettingsManager()
+    profiles = _profile(manager, model="ollama/one")
+    tab, _ = _build_tab(monkeypatch, manager=manager)
+    qtbot.addWidget(tab)
+    for role, model in (("cv", ""), ("agent", "ollama/one")):
+        combo = tab._task_model_combos[role]
+        index = tab._find_task_model_index(combo, "custom", model)
+        assert index > 0
+        combo.setCurrentIndex(index)
+    _profile(manager, model="ollama/two")
+    tab.refresh_from_external_config()
+    tab.save_settings()
+    assert profiles.get_role_model_choice("agent") == ("custom", "ollama/one")
+    assert profiles.get_role_selection("cv").model_id == ""
+    assert profiles.get_role_model_choice("cv") == ("custom", "ollama/two")
+    assert "ollama/two" in tab.cv_task_model_combo.currentText()
+
+
+@pytest.mark.parametrize("saved_profile", ["missing", ""])
+def test_cv_panel_never_substitutes_another_route_with_the_same_model(monkeypatch, qtbot, saved_profile):
+    from PySide6.QtWidgets import QComboBox
+    from screen_selector.cv.auto_tune import ui
+
+    manager = _FakeSettingsManager()
+    if saved_profile:
+        manager.set_setting("llm.roles.cv.profile_id", saved_profile)
+        manager.set_setting("llm.roles.cv.model_id", "shared")
+    combo = QComboBox()
+    qtbot.addWidget(combo)
+    panel = SimpleNamespace(auto_tune_settings_manager=manager, auto_tune_model_combo=combo)
+    monkeypatch.setattr(ui, "_list_panel_cv_models", lambda _: [_row("cv", "other", "shared")])
+    before = deepcopy(manager.data)
+    ui._sync_panel_auto_tune_model_combo(panel)
+    index = combo.currentIndex()
+    assert combo.itemData(index, ui._PANEL_MODEL_PROFILE_ROLE) == saved_profile
+    assert combo.currentData() == ("shared" if saved_profile else "")
+    assert not combo_item_enabled(combo, index)
+    assert combo.isEnabled() and combo_item_enabled(combo, 0)
     assert manager.data == before

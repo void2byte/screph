@@ -10,7 +10,7 @@ from shiboken6 import isValid
 
 import gui.logging_settings_tab as logging_tab
 from settings_modules.settings_manager import SettingsManager
-from translation_manager import cleanup_translation_manager, get_translation_manager
+from i18n.translation_manager import cleanup_translation_manager, get_translation_manager
 from utils.diagnostics_upload import DiagnosticsUploadResult, UploadedReport
 
 

@@ -190,7 +190,8 @@ def ablate_case(case: CVVariantCase, step_ids: tuple[str, ...], label: str) -> C
                     raise ValueError("Graph bypass is ambiguous; connect compatible ports explicitly in the graph editor.")
                 source = candidates[0]
                 replacements.append(GraphEdgeSpec(uuid.uuid4().hex, source.source_node_id, source.source_port_key,
-                                                   edge.target_node_id, edge.target_port_key))
+                                                   edge.target_node_id, edge.target_port_key,
+                                                   input_order=edge.input_order))
             graph.nodes = [n for n in graph.nodes if n.id != node_id]
             graph.edges = [edge for edge in graph.edges if edge.source_node_id != node_id and edge.target_node_id != node_id] + replacements
         candidate = CVVariantCase.capture(label, case.linear_spec(), graph, runtime_kind="graph",

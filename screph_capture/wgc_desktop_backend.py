@@ -177,7 +177,6 @@ class WgcDesktopCaptureBackend:
             return self._packet
         rect = self._target.rect
         pixels = np.zeros((rect.height, rect.width, 4), dtype=np.uint8)
-        pixels[:, :, 3] = 255
         for item, packet in zip(self._sessions, packets):
             monitor, intersection = item.monitor, item.intersection
             if (packet.width, packet.height) != (monitor.rect.width, monitor.rect.height):
@@ -200,9 +199,8 @@ class WgcDesktopCaptureBackend:
             dx, dy = intersection.left - rect.left, intersection.top - rect.top
             width, height = intersection.width, intersection.height
             pixels[dy:dy + height, dx:dx + width] = data[sy:sy + height, sx:sx + width]
-        # A composed desktop is opaque. WGC may leave transparent pixels where
-        # capture-excluded windows were present; keep their RGB mask, not alpha
-        # that makes Canvas and strip-alpha storage display different results.
+        # Set opacity once after all BGRA copies. Keep monitor gaps black and
+        # preserve the color of excluded-window masks in both Canvas and exports.
         pixels[:, :, 3] = 255
         self._sequence += 1
         self._oldest_captured_at_ns = min(packet.captured_at_ns for packet in packets)

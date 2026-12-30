@@ -115,13 +115,8 @@ class CanvasPresentationController(QObject):
             "default", self._resolve_registered_artifact
         )
         projection_hub = getattr(canvas_controller, "projection_hub", None)
-        claim_display = getattr(
-            projection_hub,
-            "claim_presentation_display_owner",
-            None,
-        )
-        if callable(claim_display):
-            claim_display(self)
+        if projection_hub is not None:
+            projection_hub.claim_presentation_display_owner(self)
         self._install_source_spec()
         pane_attached = getattr(workspace, "pane_attached", None)
         if pane_attached is None:
@@ -631,8 +626,6 @@ class CanvasPresentationController(QObject):
             )
             return CanvasOperationResult.failure(issue)
         return CanvasOperationResult.success(presentation_id)
-
-    try_set_display_transform_for_pane = set_display_transform_for_pane
 
     def _set_display_transform_for_pane(
         self,

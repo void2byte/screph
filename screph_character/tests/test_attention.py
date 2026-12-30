@@ -7,6 +7,7 @@ from PySide6.QtCore import QPointF, QRectF
 from PySide6.QtWidgets import QLineEdit, QWidget
 from shiboken6 import delete
 
+from screph_character.attention import MAX_HEAD_PITCH
 from screph_character.robot_actor import RobotActor
 
 
@@ -116,7 +117,7 @@ def test_gaze_orients_the_whole_head_vertically_and_diagonally(attention_surface
     advance(actor, 1.)
     robot = actor.robot
     assert robot.head_pitch*dy > 0
-    assert 18 < abs(robot.head_pitch) <= actor.attention.MAX_HEAD_PITCH
+    assert 18 < abs(robot.head_pitch) <= MAX_HEAD_PITCH
     if dx:
         assert robot.head_yaw*dx > 0
     else:

@@ -13,6 +13,7 @@ import subprocess
 import sys
 from types import SimpleNamespace
 
+from PySide6.QtCore import QCoreApplication
 from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QWidget
 
@@ -104,6 +105,9 @@ def _cv_owner(commands, qtbot, tmp_path):
     panel.context_ports.input = MainPanelInputPort(window, panel.execution_context)
     commands.runtime.attach("cv", panel)
     commands.runtime.settings = commands.runtime.settings_access.load()
+    # Mount the panel extensions queued during construction before the first
+    # HTTP call starts its deadline for dispatch on the GUI thread.
+    QCoreApplication.processEvents()
     return SimpleNamespace(panel=panel, window=window, manager=manager,
         subject_id=subject_id, source_path=source_path, keep_alive=(workspace, presentations, router))
 
@@ -176,7 +180,7 @@ def test_external_cv_save_code_terminal_and_actual_fixture_execution(commands, q
     monkeypatch.setattr(save_flow, "_rebuild_result_after_save", lambda *_: None)
     monkeypatch.setattr(save_flow, "_update_project_diagnostics_after_save", lambda *_args, **_kwargs: None)
     receiver = FixtureCodeReceiver(tmp_path, monkeypatch)
-    monkeypatch.setattr(code_tool_service, "_resolve_backend", lambda _: receiver)
+    monkeypatch.setattr(code_tool_service, "_resolve_backend", lambda _, *, selection=None: receiver)
     root = tmp_path / "host-output"
     root.mkdir()
     context = replace(commands.context, metadata={"delegated_output_root": str(root)})

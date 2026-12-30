@@ -9,11 +9,11 @@ and the active workspace as the source of truth.
 
 - Inspect `screph_context` before assuming that the saved file matches Monaco.
   Use the open-document and unsaved-buffer views when an editor tab is dirty.
-- Use `screph_workspace` and `screph_search` for workspace discovery. Use
-  `screph_file` for file reads and permitted edits. A read-only turn does not
-  offer it; read matching lines with `screph_search` instead. Use
-  `screph_command` only when the current request explicitly grants full terminal
-  access.
+- Use `screph_workspace` and `screph_search` for workspace discovery. Follow the
+  current tool catalog. When `screph_file` is available in a read-only turn,
+  use only `view`. Otherwise read matching lines with `screph_search`. Edit files
+  only when the current policy permits edits. Use `screph_command` only with
+  explicit approval for full terminal access.
 - Respect dirty-buffer guards and verified handoff write policies. Do not work
   around them through another tool or process.
 - Read `cv_delivery.mode` in the project before integrating image processing. In

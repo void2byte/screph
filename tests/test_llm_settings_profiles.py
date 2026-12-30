@@ -6,15 +6,15 @@ from PySide6.QtWidgets import QApplication
 import gui.llm_settings_tab as llm_settings_tab_module
 from gui.llm_settings_tab import LLMSettingsTab
 from llm.core.access import LLMAccessStatus
-from llm.core.connections import LLMAvailableModel
 from llm.core.usage import LLMUsageEvent, LLMUsageStore
 from settings_core.stores import get_nested, set_nested
+from tests.settings_test_double import SettingsPatchTestDouble
 from vision.auto_tune.config import AutoTuneConfig, TuningMode
 
 _APP = QApplication.instance() or QApplication([])
 
 
-class _FakeSettingsManager:
+class _FakeSettingsManager(SettingsPatchTestDouble):
     def __init__(self, data=None):
         self.data = dict(data or {})
 
@@ -37,7 +37,9 @@ def _build_tab(
     config=None,
     codegen_enabled=False,
 ):
-    monkeypatch.setattr(llm_settings_tab_module, "_SECRETS_AVAILABLE", False)
+    monkeypatch.setattr("llm.core.profiles.read_profile_secret", lambda key, default="": default)
+    monkeypatch.setattr("llm.core.profiles._default_delete_secret", lambda *_: True)
+    monkeypatch.setattr("llm.core.profiles._default_write_secret", lambda *_: True)
     monkeypatch.setattr(
         llm_settings_tab_module,
         "is_codegen_mode_available",
@@ -63,7 +65,7 @@ def _build_tab(
     return tab, saved_configs
 
 
-def test_llm_settings_tab_saves_profile_and_assigns_default_roles(monkeypatch):
+def test_llm_settings_tab_saves_profile_without_assigning_roles(monkeypatch):
     manager = _FakeSettingsManager()
     tab, _saved_configs = _build_tab(monkeypatch, manager=manager)
 
@@ -93,11 +95,10 @@ def test_llm_settings_tab_saves_profile_and_assigns_default_roles(monkeypatch):
             get_nested(manager.data, "llm.profiles.vision-main.api_base")
             == "https://api.example/v1"
         )
-        assert get_nested(manager.data, "llm.roles.cv.profile_id") == "vision-main"
-        assert get_nested(manager.data, "llm.roles.test.profile_id") == "vision-main"
+        assert not manager.data["llm"].get("roles")
         assert tab.profile_combo.currentData() == "vision-main"
-        assert tab.cv_profile_combo.currentData() == "vision-main"
-        assert tab.test_profile_combo.currentData() == "vision-main"
+        assert tab.cv_task_model_combo.currentData()["profile_id"] == ""
+        assert tab.test_task_model_combo.currentData()["profile_id"] == ""
         assert tab.profile_status_label.text() == "Профиль сохранен"
     finally:
         tab.deleteLater()
@@ -134,8 +135,8 @@ def test_llm_settings_tab_loads_existing_profiles_and_roles(monkeypatch):
         assert tab.profile_combo.count() == 2
         assert tab.profile_label_edit.text() == "Alpha"
         assert tab.profile_model_edit.text() == "cv-alpha"
-        assert tab.cv_profile_combo.currentData() == "beta"
-        assert tab.test_profile_combo.currentData() == "alpha"
+        assert tab.cv_task_model_combo.currentData()["profile_id"] == "beta"
+        assert tab.test_task_model_combo.currentData()["profile_id"] == "alpha"
     finally:
         tab.deleteLater()
         _APP.processEvents()
@@ -149,7 +150,7 @@ def test_llm_settings_tab_saves_cv_generation_settings_and_roles(monkeypatch):
                     "shared": {
                         "label": "Shared",
                         "kind": "direct",
-                        "model": "openai/gpt-5-mini",
+                        "model": "ollama/test",
                     }
                 }
             }
@@ -174,9 +175,10 @@ def test_llm_settings_tab_saves_cv_generation_settings_and_roles(monkeypatch):
         tab.global_max_tokens_spin.setValue(3333)
         tab.custom_prompt_edit.setPlainText("Prefer clean UI segmentation.")
 
-        shared_idx = tab.cv_profile_combo.findData("shared")
-        tab.cv_profile_combo.setCurrentIndex(shared_idx)
-        tab.test_profile_combo.setCurrentIndex(shared_idx)
+        for combo in (tab.cv_task_model_combo, tab.test_task_model_combo):
+            index = tab._find_task_model_index(combo, "shared", "")
+            assert index >= 0
+            combo.setCurrentIndex(index)
 
         tab.save_settings()
 
@@ -407,21 +409,8 @@ def test_llm_settings_tab_persists_simple_task_model_selection(monkeypatch):
 
     try:
         monkeypatch.setattr(
-            tab.connection_service,
-            "list_available_models",
-            lambda role, include_advanced=False: [
-                LLMAvailableModel(
-                    role=role,
-                    connection_id="openai",
-                    provider_label="OpenAI",
-                    profile_id="openai_direct",
-                    model_id="openai/gpt-5-mini",
-                    display_label="gpt-5-mini · OpenAI",
-                    source="openai",
-                    authenticated=True,
-                    configured=True,
-                )
-            ],
+            tab.profile_service, "_read_secret",
+            lambda key, default="": "fixture" if key == "LLM_PROFILE_OPENAI_DIRECT_API_KEY" else default,
         )
         tab._refresh_task_model_combos()
 
@@ -432,7 +421,37 @@ def test_llm_settings_tab_persists_simple_task_model_selection(monkeypatch):
         assert get_nested(manager.data, "llm.profiles.openai_direct.label") == "OpenAI"
         assert get_nested(manager.data, "llm.roles.cv.profile_id") == "openai_direct"
         assert get_nested(manager.data, "llm.roles.cv.model_id") == "openai/gpt-5-mini"
-        assert tab.cv_profile_combo.currentData() == "openai_direct"
+        assert tab.cv_task_model_combo.currentData()["profile_id"] == "openai_direct"
     finally:
         tab.deleteLater()
         _APP.processEvents()
+
+
+def test_access_response_after_a_key_change_is_discarded(monkeypatch, qtbot):
+    from threading import Event
+
+    manager = _FakeSettingsManager()
+    tab, _ = _build_tab(monkeypatch, manager=manager)
+    qtbot.addWidget(tab)
+    keys = {"current": "first"}
+    monkeypatch.setattr(tab.profile_service, "get_api_key", lambda _: keys["current"])
+    profile = tab.connection_service.save_connection("openai")
+    release = Event()
+
+    def check(profile):
+        assert release.wait(5)
+        return LLMAccessStatus(
+            configured=True, authenticated=True, profile_id=profile.id, model=profile.model,
+            allowed_models=("stale",),
+        )
+
+    monkeypatch.setattr(tab.access_service, "check_profile", check)
+    try:
+        assert tab._start_access_check(profile, track_profile_form=False)
+        keys["current"] = "second"
+    finally:
+        release.set()
+    qtbot.waitUntil(lambda: not tab._access_jobs.is_running)
+    assert not tab.connection_service.get_state("openai").authenticated
+    assert "stale" not in tab.profile_status_label.text()
+    assert not manager.data["llm"].get("roles")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import io
 import json
 import os
@@ -11,6 +12,7 @@ import sys
 import threading
 import time
 from types import SimpleNamespace
+from weakref import ref
 from zipfile import ZipFile
 
 import pytest
@@ -449,38 +451,59 @@ def test_the_overlay_stays_out_of_screen_copies_and_lets_clicks_through():
 def test_rows_follow_their_frames_and_name_a_failure(tmp_path, monkeypatch):
     from screph_action_recording import folder as module
 
+    class TrackedPicture(wire.Picture):
+        pass
+
     release = threading.Event()
     original = module.save_picture
 
     def slow(item, path, **options):
         if path.name == "frame_000000.png":
-            assert release.wait(5)
+            assert release.wait(30)
         if path.name == "frame_000001.png":
             raise OSError("disk is full")
         original(item, path, **options)
 
     monkeypatch.setattr(module, "save_picture", slow)
     path = create_recording_folder(tmp_path / "new" / "place")
-    recording = RecordingFolder(path)
-    for index in range(3):
-        recording.add_frame(index, picture(index))
-        recording.add_record({"frame_index": index, "phase": "action"})
-    recording.lose_frame(3, "the connection is too slow")
-    recording.add_record({"frame_index": 3, "phase": "action"})
-    recording.add_event({"type": "mouse_click", "action_id": "act_000001"})
-    assert (path / "action_frame_index.jsonl").read_text(encoding="utf-8") == ""
-    release.set()
+    recording = RecordingFolder(path, workers=2, queue_bytes=3 * len(picture().pixels))
+    frames = []
+    try:
+        for index in range(3):
+            frame = TrackedPicture(*wire.pack_picture(picture(index)))
+            frames.append(ref(frame))
+            assert recording.add_frame(index, frame)["status"] == "pending"
+            del frame
+            recording.add_record({"frame_index": index, "phase": "action"})
+        # The first worker is blocked. The other has released both finished jobs by this barrier.
+        recording._pool.submit(lambda: None).result(timeout=10)
+        gc.collect()
+        assert [frame() is not None for frame in frames] == [True, False, False]
+        recording.lose_frame(3, "the connection is too slow")
+        assert recording.add_frame(4, picture(width=24))["status"] == "failed"
+        for index in (3, 4, 2, 1, 4):
+            recording.add_record({"frame_index": index, "phase": "after"})
+        recording.add_event({"type": "mouse_click", "action_id": "act_000001"})
+        assert (path / "action_frame_index.jsonl").read_text(encoding="utf-8") == ""
+    finally:
+        release.set()
+        recording.close()
     recording.close()
+    gc.collect()
+    assert all(frame() is None for frame in frames)
+    assert not recording._saved and not recording._rows and recording._waiting_bytes == 0
     recording.write_manifest({"state": "finished"})
 
     rows = [json.loads(line) for line in (path / "action_frame_index.jsonl").read_text(encoding="utf-8").splitlines()]
     assert [(row["frame_index"], row["disk_save_status"], row.get("disk_save_error", "")) for row in rows] == [
         (0, "written", ""), (1, "failed", "disk is full"), (2, "written", ""),
-        (3, "failed", "the connection is too slow")]
+        (3, "failed", "the connection is too slow"), (4, "failed", "frame queue is full"),
+        (2, "written", ""), (1, "failed", "disk is full"), (4, "failed", "frame queue is full")]
     assert {item.name for item in path.iterdir()} == {
         "frame_000000.png", "frame_000002.png", "action_events.jsonl", "action_frame_index.jsonl", "manifest.json"}
     manifest = json.loads((path / "manifest.json").read_text(encoding="utf-8"))
-    assert (manifest["action_count"], manifest["frame_count"], manifest["failed_frame_count"]) == (1, 4, 2)
+    assert (manifest["action_count"], manifest["frame_count"], manifest["failed_frame_count"]) == (1, 5, 3)
+    assert manifest["written_bytes"] == sum(file.stat().st_size for file in path.glob("*.png"))
 
     from PIL import Image
     with Image.open(path / "frame_000002.png") as saved:
@@ -595,7 +618,10 @@ def test_a_background_recording_is_controlled_from_another_process(machine, tmp_
         assert json.loads(shown.stdout)["folder"] == str(started.folder)
         found = control.find_recording(started.folder)
         assert found.pause()["state"] == "paused"
+        assert control.read_manifest(started.folder)["state"] == "paused"
         assert found.describe("Two menus")["state"] == "paused"
+        manifest = control.read_manifest(started.folder)
+        assert (manifest["state"], manifest["description"]) == ("paused", "Two menus")
         assert found.snapshot(picture(5), note="mine")["frames"] >= 2
     finally:
         assert started.stop()["state"] == "finished"

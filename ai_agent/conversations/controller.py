@@ -25,10 +25,13 @@ def payment(settings, backend_id, profile_id=""):
     """Who pays for the model of a dialogue with this backend: one of ``BackendDescriptor.payments``."""
     from llm.core.errors import LLMNotConfiguredError
     from llm.core.profiles import LLMProfileService
+    from runtime.agent_hosts.codex.settings import selected_source
 
     backend = next((item for item in SCREPH_BACKENDS if item.id == backend_id), None)
     if backend is not None and len(backend.payments) == 1:
         return backend.payments[0]
+    if backend_id == "codex":  # its dialogue keeps the source of the models, not a profile of Screph
+        return profile_id or selected_source(settings)
     profiles = LLMProfileService(settings)
     try:
         profile = profiles.get_profile(profile_id) if profile_id else profiles.resolve_profile(feature="agent")
@@ -52,12 +55,11 @@ class ConversationController:
         self._drafts = {}
         self._beside = ()  # a connected agent's dialogue shown while the window's own one is at work
         self.title, self.payment = "", API_KEY  # of the window's dialogue, as last read from its files
+        self._unnamed = False
         self._returning = ""  # the archived dialogue the person is waiting for
         self._return_job = QtJobController(workspace)
         self._return_job.finished.connect(self._returned)
         controls = workspace.views.conversation_controls
-        workspace.views.history_panel.new_requested.connect(self.new)
-        workspace.views.history_panel.conversation_selected.connect(self.open)
         controls.backend_selected.connect(self.select_backend)
         controls.model_selected.connect(self.select_model)
         controls.source_selected.connect(self.select_codex_source)
@@ -107,10 +109,17 @@ class ConversationController:
             return ""
         return selection.model_id or profile.model
 
+    @property
+    def locked(self):
+        """The work of this window goes on, so its dialogue stays. One of a connected agent opens beside it."""
+        w = self.workspace
+        return (w.conversation_navigation_locked() or w.is_chat_busy() or w._delegated_execution.waiter.active
+                or getattr(w, "_coordination_managed", False))
+
     def new(self, backend_id=None, *, context=None):
         """Another engine goes on about the same subject; the New button starts from the current selection."""
         w = self.workspace
-        if w.conversation_navigation_locked() or w.is_chat_busy() or w._delegated_execution.waiter.active or getattr(w, "_coordination_managed", False):
+        if self.locked:
             return
         store = AgentWorkspaceStore(sessions_root=w.store.sessions_root,
                                        mirror_project_history=w.store.mirror_project_history)
@@ -139,7 +148,7 @@ class ConversationController:
         # Only IDs from this application's index can select a local store.
         selected = next((row for row in self.rows(limit=10_000) if row["session_id"] == session_id), None)
         meta = selected.get("metadata", {}) if selected else {}
-        if w.conversation_navigation_locked() or w.is_chat_busy() or w._delegated_execution.waiter.active or getattr(w, "_coordination_managed", False):
+        if self.locked:
             if with_connected_agent(meta) and not selected.get("archived"):
                 # The agent may wait for an answer, and its page needs nothing of the work in this window.
                 store = AgentWorkspaceStore(sessions_root=w.store.sessions_root, session_id=session_id,
@@ -275,7 +284,7 @@ class ConversationController:
 
     def select_backend(self, backend_id):
         w = self.workspace
-        if w.conversation_navigation_locked() or w.is_chat_busy() or w._delegated_execution.waiter.active or getattr(w, "_coordination_managed", False) or w._readonly_processing_history():
+        if self.locked or w._readonly_processing_history():
             return
         binding = ConversationStore(w.store)
         if binding.read()["backend_id"] == backend_id:
@@ -288,7 +297,7 @@ class ConversationController:
 
     def select_model(self, model_id):
         w = self.workspace
-        if w.conversation_navigation_locked() or w.is_chat_busy() or w._delegated_execution.waiter.active or getattr(w, "_coordination_managed", False) or w._readonly_processing_history():
+        if self.locked or w._readonly_processing_history():
             return
         binding = ConversationStore(w.store)
         row = binding.read()
@@ -302,7 +311,7 @@ class ConversationController:
 
     def select_codex_source(self, source):
         w = self.workspace
-        if w.conversation_navigation_locked() or w.is_chat_busy() or w._delegated_execution.waiter.active or getattr(w, "_coordination_managed", False) or w._readonly_processing_history() or source not in {"chatgpt", "opencodex"}:
+        if self.locked or w._readonly_processing_history() or source not in {"chatgpt", "opencodex"}:
             return
         binding = ConversationStore(w.store)
         row = binding.read()
@@ -316,7 +325,7 @@ class ConversationController:
 
     def select_connection_model(self, profile_id, model_id):
         w = self.workspace
-        if w.conversation_navigation_locked() or w.is_chat_busy() or w._delegated_execution.waiter.active or getattr(w, "_coordination_managed", False) or w._readonly_processing_history():
+        if self.locked or w._readonly_processing_history():
             self.refresh()
             return
         binding = ConversationStore(w.store)
@@ -344,7 +353,7 @@ class ConversationController:
 
     def _switch(self, store, *, read_only=False, context=None, created=False):
         w = self.workspace
-        if w.conversation_navigation_locked() or w.is_chat_busy() or w._delegated_execution.waiter.active or getattr(w, "_coordination_managed", False):
+        if self.locked:
             return
         from .coordination import conversation_coordinator
         coordinator = conversation_coordinator()
@@ -440,11 +449,11 @@ class ConversationController:
         indexed = w.store.list_sessions(limit=10_000, archived=True)
         rows = self.history_rows(indexed)
         self.title = next((row["title"] for row in rows if row["id"] == w.store.session_id), "")
+        self._unnamed = any(row["id"] == shown and not row["named"] for row in rows)
         self.payment = payment(w._agent_settings_manager(), binding["backend_id"], binding["profile_id"])
         w.views.history_panel.present(rows, shown, indexed, w.store.sessions_root, w._session_metadata())
         conversation_coordinator().dialogues_changed.emit()
-        w.views.history_panel.set_busy(w.conversation_navigation_locked() or w.is_chat_busy() or w._delegated_execution.waiter.active
-                                      or getattr(w, "_coordination_managed", False), allow_navigation=True)
+        w.views.history_panel.set_busy(self.locked)
         # A history on screen takes no requests, and the shared selector saves the role's model at once.
         selector = w.views.llm_model_selector
         if binding["backend_id"] == "openhands":
@@ -464,6 +473,12 @@ class ConversationController:
     def _models_changed(self):
         self.show_models()
         self.workspace.views.llm_model_selector.refresh()
+
+    def name_connected(self):
+        """The first message to a connected agent gives the dialogue its name in the history."""
+        if self._unnamed and self.workspace.views.connected_chat.has_messages:
+            self.refresh()
+            self._unnamed = False  # a message without words gives none, and nobody asks again
 
     def history_rows(self, indexed=None):
         """Project existing local conversation records without changing native history."""

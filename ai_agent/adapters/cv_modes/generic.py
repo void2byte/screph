@@ -23,6 +23,8 @@ logger = logging.getLogger(__name__)
 
 
 def _current_generic_mode_aux_draft(cv: object, kind: str) -> object | None:
+    if kind == CV_GUI_AUTOMATION_PREPARE_MARKUP_PROMOTION_PATCH_ACTION:
+        return getattr(cv, "gui_automation_cv_markup_promotion_patch", None)
     for attr in _generic_mode_aux_draft_attrs(kind):
         value = getattr(cv, attr, None)
         if value is not None:
@@ -51,6 +53,7 @@ def _apply_generic_mode_aux_draft(
     *,
     adapter_key: str,
     owner_expected_state: Mapping | None = None,
+    approval_revision: str = "",
 ) -> ActionResult | None:
     payload = dict(getattr(outcome, "payload", {}) or {})
     draft_key = _generic_mode_aux_draft_payload_key(spec.kind)
@@ -62,6 +65,10 @@ def _apply_generic_mode_aux_draft(
             f"CV mode draft action did not return {draft_key}.",
             {"adapter_key": adapter_key},
         )
+    if spec.kind == CV_GUI_AUTOMATION_PREPARE_MARKUP_PROMOTION_PATCH_ACTION:
+        return _write_gui_promotion_draft(spec, cv, dict(draft_payload),
+            outcome={"status": outcome.status, "payload": payload, "diagnostics": list(outcome.diagnostics)},
+            expected_current=owner_expected_state, approval_revision=approval_revision)
     if spec.kind == CV_GENERAL_PREPARE_MARKUP_PROMOTION_PATCH_ACTION:
         from screen_selector.cv.panel.general_image_workspace import set_general_image_cv_agent_promotion_draft
         try:
@@ -74,6 +81,30 @@ def _apply_generic_mode_aux_draft(
                 code="agent.cv.general.owner_draft_rejected", message=str(exc))
         return verify_draft_state(spec, draft_state(draft_payload), _current_generic_mode_aux_draft(cv, spec.kind))
     return _set_generic_mode_aux_draft(cv, spec.kind, dict(draft_payload), spec)
+
+
+def _write_gui_promotion_draft(
+    spec: ActionSpec, cv: object, patch: Mapping | None, *, outcome: Mapping | None,
+    expected_current: Mapping | None, approval_revision: str | None = None,
+) -> ActionResult | None:
+    from screen_selector.cv.panel.gui_automation_workspace import (
+        PromotionDraftWriteError, set_gui_automation_cv_promotion_draft,
+    )
+    try:
+        set_gui_automation_cv_promotion_draft(
+            cv, patch=patch, outcome=outcome, expected_current=expected_current or {},
+            expected_context_revision=approval_revision,
+        )
+    except (ValueError, TypeError) as exc:
+        return ActionResult.blocked(kind=spec.kind, competence=spec.competence,
+            code="agent.cv.gui_automation.owner_draft_rejected", message=str(exc))
+    except PromotionDraftWriteError as exc:
+        return _failed(spec, "agent.cv.mode_draft_postcondition_failed", str(exc),
+                       {"verification": {"reason": "owner_state_mismatch"}})
+    except Exception as exc:
+        logger.exception("GUI automation promotion draft write failed")
+        return _failed(spec, "agent.cv.mode_apply_draft_failed", str(exc), {})
+    return None
 
 
 def _set_generic_mode_aux_draft(
@@ -134,11 +165,6 @@ def _generic_mode_aux_draft_attrs(kind: str) -> tuple[str, ...]:
         return ("general_image_cv_markup_promotion_patch",)
     if kind == CV_GUI_AUTOMATION_CREATE_REVIEW_DRAFT_ACTION:
         return ("gui_automation_cv_review_draft", "gui_automation_review_draft")
-    if kind == CV_GUI_AUTOMATION_PREPARE_MARKUP_PROMOTION_PATCH_ACTION:
-        return (
-            "gui_automation_cv_markup_promotion_patch",
-            "gui_automation_markup_promotion_patch",
-        )
     if kind == CV_GROUND_ROBOTICS_CREATE_REVIEW_DRAFT_ACTION:
         return ("ground_robotics_cv_review_draft", "ground_robotics_review_draft")
     if kind == CV_GROUND_ROBOTICS_PREPARE_MARKUP_PROMOTION_PATCH_ACTION:
@@ -162,11 +188,6 @@ def _generic_mode_aux_draft_getters(kind: str) -> tuple[str, ...]:
         return (
             "get_gui_automation_review_draft",
             "get_current_gui_automation_review_draft",
-        )
-    if kind == CV_GUI_AUTOMATION_PREPARE_MARKUP_PROMOTION_PATCH_ACTION:
-        return (
-            "get_gui_automation_markup_promotion_patch",
-            "get_current_gui_automation_markup_promotion_patch",
         )
     if kind == CV_GROUND_ROBOTICS_CREATE_REVIEW_DRAFT_ACTION:
         return (
@@ -197,11 +218,6 @@ def _generic_mode_aux_draft_setters(kind: str) -> tuple[str, ...]:
         return (
             "set_gui_automation_review_draft",
             "apply_gui_automation_review_draft",
-        )
-    if kind == CV_GUI_AUTOMATION_PREPARE_MARKUP_PROMOTION_PATCH_ACTION:
-        return (
-            "set_gui_automation_markup_promotion_patch",
-            "apply_gui_automation_markup_promotion_patch",
         )
     if kind == CV_GROUND_ROBOTICS_CREATE_REVIEW_DRAFT_ACTION:
         return (

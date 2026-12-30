@@ -314,12 +314,12 @@ class AgentActivityController:
         if index > 0:
             lines.append(f"{self._translate(QT_TRANSLATE_NOOP("CodegenWidget", 'Шаг'))} {index}")
         for key, label in (
-            ("kind", "Тип"),
-            ("tool_name", "Инструмент"),
-            ("summary", "Сводка"),
-            ("status", "Статус"),
-            ("notes", "Заметки"),
-            ("source", "Источник"),
+            ("kind", QT_TRANSLATE_NOOP("CodegenWidget", "Тип")),
+            ("tool_name", QT_TRANSLATE_NOOP("CodegenWidget", "Инструмент")),
+            ("summary", QT_TRANSLATE_NOOP("CodegenWidget", "Сводка")),
+            ("status", QT_TRANSLATE_NOOP("CodegenWidget", "Статус")),
+            ("notes", QT_TRANSLATE_NOOP("CodegenWidget", "Заметки")),
+            ("source", QT_TRANSLATE_NOOP("CodegenWidget", "Источник")),
         ):
             value = str(step.get(key) or "").strip()
             if value:

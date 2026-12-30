@@ -2,6 +2,7 @@
 
 import ctypes
 from ctypes import wintypes
+from functools import lru_cache
 import sys
 from time import sleep
 
@@ -26,15 +27,28 @@ class _LastInputInfo(ctypes.Structure):
     _fields_ = [("size", wintypes.UINT), ("tick", wintypes.DWORD)]
 
 
+@lru_cache(maxsize=1)
+def _user32():
+    """Reuse the Win32 bindings, always sample the live desktop state."""
+    user = ctypes.WinDLL("user32", use_last_error=True)
+    user.GetForegroundWindow.argtypes = []
+    user.GetForegroundWindow.restype = wintypes.HWND
+    user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user.GetWindowThreadProcessId.restype = wintypes.DWORD
+    user.GetLastInputInfo.argtypes = [ctypes.POINTER(_LastInputInfo)]
+    user.GetLastInputInfo.restype = wintypes.BOOL
+    user.GetAsyncKeyState.argtypes = [ctypes.c_int]
+    user.GetAsyncKeyState.restype = ctypes.c_short
+    return user
+
+
 def foreground_identity():
     """Read-only identity used to defer resume while another app is active."""
     if linux := _linux():
         return linux.foreground_identity()
     if sys.platform != "win32":
         return None  # This platform has no qualified automatic-resume observer.
-    user = ctypes.WinDLL("user32", use_last_error=True)
-    user.GetForegroundWindow.restype = wintypes.HWND
-    return window_identity(user.GetForegroundWindow())
+    return window_identity(_user32().GetForegroundWindow())
 
 
 def window_identity(window):
@@ -43,12 +57,9 @@ def window_identity(window):
         return linux.window_identity(window)
     if not window or sys.platform != "win32":
         return None
-    user = ctypes.WinDLL("user32", use_last_error=True)
-    user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
-    user.GetWindowThreadProcessId.restype = wintypes.DWORD
     process = wintypes.DWORD()
-    thread = user.GetWindowThreadProcessId(window, ctypes.byref(process)) if window else 0
-    return (int(window), process.value, thread) if window and thread else None
+    thread = _user32().GetWindowThreadProcessId(window, ctypes.byref(process))
+    return (int(window), process.value, thread) if thread else None
 
 
 def idle_seconds() -> float:
@@ -57,14 +68,11 @@ def idle_seconds() -> float:
         return linux.idle_seconds()
     if sys.platform != "win32":
         return 0.0
-    user = ctypes.WinDLL("user32", use_last_error=True)
-    kernel = ctypes.WinDLL("kernel32")
-    user.GetLastInputInfo.argtypes = [ctypes.POINTER(_LastInputInfo)]
-    user.GetLastInputInfo.restype = wintypes.BOOL
-    kernel.GetTickCount.restype = wintypes.DWORD
     info = _LastInputInfo(ctypes.sizeof(_LastInputInfo), 0)
-    if not user.GetLastInputInfo(ctypes.byref(info)):
+    if not _user32().GetLastInputInfo(ctypes.byref(info)):
         return 0.0
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.GetTickCount.restype = wintypes.DWORD
     return ((kernel.GetTickCount() - info.tick) & 0xFFFFFFFF) / 1000.0
 
 
@@ -74,11 +82,7 @@ def input_activity():
         return linux.input_activity()
     if sys.platform != "win32":
         raise InputEmulationError("Operator pause requires Windows or Linux X11 input observation")
-    user = ctypes.WinDLL("user32", use_last_error=True)
-    user.GetLastInputInfo.argtypes = [ctypes.POINTER(_LastInputInfo)]
-    user.GetLastInputInfo.restype = wintypes.BOOL
-    user.GetAsyncKeyState.argtypes = [ctypes.c_int]
-    user.GetAsyncKeyState.restype = ctypes.c_short
+    user = _user32()
     info = _LastInputInfo(ctypes.sizeof(_LastInputInfo), 0)
     if not user.GetLastInputInfo(ctypes.byref(info)):
         raise InputEmulationError("Cannot observe Windows input idle state")
@@ -102,9 +106,7 @@ def focus_controls_held():
     """Observe held physical buttons and keys before moving for a focus request."""
     if linux := _linux():
         return linux.focus_controls_held()
-    user = ctypes.WinDLL("user32", use_last_error=True)
-    user.GetAsyncKeyState.argtypes = [ctypes.c_int]
-    user.GetAsyncKeyState.restype = ctypes.c_short
+    user = _user32()
     return any(user.GetAsyncKeyState(key) & 0x8000 for key in range(1, 255))
 
 
@@ -113,10 +115,7 @@ def mouse_button_held(button: str) -> bool:
     if linux := _linux():
         return linux.mouse_button_held(button)
     vk = {"left": 0x01, "right": 0x02, "middle": 0x04, "x1": 0x05, "x2": 0x06}[button]
-    user = ctypes.WinDLL("user32", use_last_error=True)
-    user.GetAsyncKeyState.argtypes = [ctypes.c_int]
-    user.GetAsyncKeyState.restype = ctypes.c_short
-    return bool(user.GetAsyncKeyState(vk) & 0x8000)
+    return bool(_user32().GetAsyncKeyState(vk) & 0x8000)
 
 
 def cursor_position() -> tuple[int, int]:

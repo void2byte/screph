@@ -21,12 +21,14 @@ _APP = QApplication.instance() or QApplication([])
 @pytest.fixture(scope="module", autouse=True)
 def translation_owner(tmp_path_factory):
     from settings_modules.settings_manager import SettingsManager
-    from translation_manager import get_translation_manager
+    from i18n.translation_manager import cleanup_translation_manager, get_translation_manager
 
     manager = SettingsManager(
         str(tmp_path_factory.mktemp("settings_translation") / "settings.json")
     )
     get_translation_manager(manager)
+    yield
+    cleanup_translation_manager()
 
 
 class Host(QMainWindow):
@@ -418,6 +420,9 @@ def test_pure_input_projection_preserves_draft_updates_labels_and_rejects_clamps
         QLineEdit,
     )
     from gui.agent_settings_bindings.input import bind_input
+    from automation_runtime.manager_gui.gui_automation.InputEmulationLibrary.gui.input_emulation_tab import (
+        MouseSpeedEdit,
+    )
     from settings_modules.agent_settings import AgentSettingError
     from screph_input import settings as owner
     from automation_runtime.manager_gui.gui_automation.InputEmulationLibrary.gui.typing_settings import (
@@ -441,13 +446,12 @@ def test_pure_input_projection_preserves_draft_updates_labels_and_rejects_clamps
     page.port_combo = QComboBox(page)
     page.port_combo.setEditable(True)
     page.port_combo.setCurrentText("COM7")
-    for attr in ("typing_slider", "mouse_slider"):
-        widget = QSlider(page)
-        widget.setRange(5, 20)
-        widget.setValue(10)
-        setattr(page, attr, widget)
+    page.typing_slider = QSlider(page)
+    page.typing_slider.setRange(5, 20)
+    page.typing_slider.setValue(10)
     page.typing_value_label = QLabel("1.0", page)
-    page.mouse_value_label = QLabel("1.0", page)
+    page.mouse_speed = MouseSpeedEdit(page)
+    page.mouse_speed.set_duration(1.0)
     page.typing_preferences = TypingSettingsWidget(page)
     page._loaded_input_settings = {"typing_speed": 1.0, "mouse_move_duration": 1.0}
     page._get_current_port = page.port_combo.currentText
@@ -469,6 +473,12 @@ def test_pure_input_projection_preserves_draft_updates_labels_and_rejects_clamps
     assert page._loaded_input_settings["typing_speed"] == 1.5
     assert page.tracks_path.text() == "draft"
     assert binding.stored_values()["INPUT_EMULATION.typing_speed"] == 1.5
+    key = "INPUT_EMULATION.mouse_move_duration"
+    binding.validate_projection({key: 1 / 10.4})
+    binding.sync({key: 1 / 10.4})
+    assert page.mouse_speed.text() == "10.4"
+    assert binding.values()[key] == 1 / 10.4
+    assert page._loaded_input_settings["mouse_move_duration"] == 1 / 10.4
     page.close()
 
 

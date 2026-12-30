@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 
 from ai_agent.contracts import (
@@ -20,11 +21,14 @@ def _store(tmp_path) -> AgentHistoryStore:
     )
 
 
-def test_applied_action_writes_redacted_turn_process_files(tmp_path):
+def test_applied_action_preserves_fields_and_records_only_preview_token_digest(tmp_path):
     store = _store(tmp_path)
+    token = "preview-token-must-not-be-written"
+    payload = {"query_ref": "query-1", "mode": "replace", "text": "Login api_key=example"}
     request = ActionRequest(
-        kind="canvas.rename_selected_element",
-        input_payload={"new_name": "Login", "api_key": "secret-value"},
+        kind="canvas.rename_elements",
+        input_payload=payload,
+        preview_token=token,
         context=AgentContextSnapshot(
             source="selector",
             competence="canvas",
@@ -53,7 +57,15 @@ def test_applied_action_writes_redacted_turn_process_files(tmp_path):
     assert (turn_dir / "turn.md").exists()
     assert (turn_dir / "execution_log.jsonl").exists()
     plan = json.loads((turn_dir / "action_plan.json").read_text(encoding="utf-8"))
-    assert plan["request"]["input_payload"]["api_key"] == "[REDACTED_SECRET]"
+    assert plan["request"]["input_payload"] == payload
+    digest = "sha256:" + hashlib.sha256(token.encode("utf-8")).hexdigest()
+    assert plan["request"]["preview_token_digest"] == digest
+    event = json.loads(store.history_path.read_text(encoding="utf-8"))
+    assert event["preview_token_digest"] == digest
+    assert event["input_payload"] == payload
+    for path in tmp_path.rglob("*"):
+        if path.is_file():
+            assert token.encode("utf-8") not in path.read_bytes(), path
     assert plan["result"]["status"] == "applied"
     turn = json.loads((turn_dir / "turn.json").read_text(encoding="utf-8"))
     assert turn["metadata"]["request_id"] == "rename_1"
@@ -63,7 +75,8 @@ def test_applied_action_writes_redacted_turn_process_files(tmp_path):
 def test_preview_does_not_write_completed_action_turn(tmp_path):
     store = _store(tmp_path)
     request = ActionRequest(
-        kind="canvas.rename_selected_element",
+        kind="canvas.rename_elements",
+        input_payload={"query_ref": "query-1", "mode": "replace", "text": "Login"},
         context=AgentContextSnapshot(source="selector", session_id="preview_session"),
         request_id="preview_1",
     )

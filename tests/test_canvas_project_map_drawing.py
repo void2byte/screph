@@ -84,8 +84,8 @@ def _element(name, *box):
 
 def _pictured(layer):
     """Cards of the frames whose pictures are drawn."""
-    return {ref: card for ref, card in layer._cards.items()
-            if ref.kind == "frame" and layer._picture_alpha.get(ref, 0.0) > 0.5}
+    return {ref: card for ref, card in layer.drawing.cards.items()
+            if ref.kind == "frame" and layer.drawing.picture_alpha.get(ref, 0.0) > 0.5}
 
 
 def test_markup_stays_in_the_card_of_its_frame_while_a_crop_is_on_canvas(stand):
@@ -96,9 +96,16 @@ def test_markup_stays_in_the_card_of_its_frame_while_a_crop_is_on_canvas(stand):
     layer = stand.display([stand.current, other, *refs], [
         Link("next_frame", stand.current, other.ref), *(Link("on_frame", ref, other.ref) for ref in refs)],
         elements=items)
+    # Distant links need only the frame. An individual point can still
+    # be requested by a hover without projecting all the other markers.
+    cards, _, points = layer._geometry((18, QPointF(100, 100)))
+    assert not points._points
+    index = layer._ix[refs[0]]
+    assert cards[layer._ix[other.ref]].contains(points[index])
+    assert set(points._points) == {index}
     stand.look(other.ref, 300)
-    card = layer._cards[other.ref]
-    boxes = [layer._marker_box(ref, layer._markers[ref], card, 12.0) for ref in refs]
+    card = layer.drawing.cards[other.ref]
+    boxes = [layer._marker_box(ref, layer.drawing.markers[ref], card, 12.0) for ref in refs]
     assert all(card.contains(box) for box in boxes)
     assert boxes[0].width() == pytest.approx(300 * 1900 / 1920, abs=1)
     # Nothing of a frame can be pointed at beside its card.
@@ -115,8 +122,8 @@ def test_an_observation_stands_at_its_element_or_in_the_corner_of_its_frame(stan
         Link("observed_on", own, frame.ref), Link("observed_on", other, frame.ref),
         Link("confirmed_member", box, own)], elements=[item])
     stand.look(frame.ref, 400)
-    card = layer._cards[frame.ref]
-    marks = {ref: layer._marker_box(ref, layer._markers[ref], card) for ref in (box, own, other)}
+    card = layer.drawing.cards[frame.ref]
+    marks = {ref: layer._marker_box(ref, layer.drawing.markers[ref], card) for ref in (box, own, other)}
     assert all(card.contains(mark) for mark in marks.values())
     assert marks[own].contains(marks[box].topRight()) and not marks[other].intersects(marks[box])
     # The small mark lies inside the large one and still gets the pointer.
@@ -131,7 +138,7 @@ def _cloud(stand, dataset, frames):
 
 def _shown(layer, hub):
     """Cards of the pictures a node shows in its cloud."""
-    return {ref: card for card, ref, _, alpha in layer._chip_cells[layer._ix[hub]][1] if alpha > 0.5}
+    return {ref: card for card, ref, _, alpha in layer.drawing.chip_cells[layer._ix[hub]][1] if alpha > 0.5}
 
 
 def test_a_card_has_the_proportions_of_its_own_frame_and_the_picture_is_not_stretched(stand, monkeypatch):
@@ -139,7 +146,7 @@ def test_a_card_has_the_proportions_of_its_own_frame_and_the_picture_is_not_stre
     layer = stand.display([stand.current, tall, wide, unknown], [
         Link("next_frame", stand.current, node.ref) for node in (tall, wide, unknown)])
     stand.look(stand.current, 100)
-    shapes = {ref: card.height() / card.width() for ref, card in layer._cards.items()}
+    shapes = {ref: card.height() / card.width() for ref, card in layer.drawing.cards.items()}
     assert shapes[tall.ref] == pytest.approx(2.0) and shapes[wide.ref] == pytest.approx(0.25)
     assert shapes[unknown.ref] == pytest.approx(9 / 16)   # nothing to do with the crop on Canvas
     # A preview of other proportions than expected is fitted into the card.
@@ -147,7 +154,7 @@ def test_a_card_has_the_proportions_of_its_own_frame_and_the_picture_is_not_stre
     square.fill(QColor("red"))
     monkeypatch.setitem(layer._thumbs._timeline, wide.ref, square)
     stand.look(wide.ref, 300)
-    shot, card = layer.grab().toImage(), layer._cards[wide.ref]
+    shot, card = layer.grab().toImage(), layer.drawing.cards[wide.ref]
 
     def is_red(x):
         color = shot.pixelColor(QPointF(x, card.center().y()).toPoint())
@@ -167,7 +174,7 @@ def test_what_lies_on_top_of_a_pile_gets_the_click(stand):
     crossed = 0
     for scale in (100, 120, 140):
         stand.look(clip, scale)
-        cards = [(ref, layer._cards[ref]) for ref in layer._draw_refs if ref.kind == "frame"]
+        cards = [(ref, layer.drawing.cards[ref]) for ref in layer.drawing.draw_refs if ref.kind == "frame"]
         for n, (below, card) in enumerate(cards):
             for _, cover in cards[n + 1:]:
                 shared = card.intersected(cover)
@@ -179,18 +186,19 @@ def test_what_lies_on_top_of_a_pile_gets_the_click(stand):
 
 
 def test_pictures_of_a_cloud_leave_half_of_the_pane_and_the_frames_beside_them_free():
+    from screen_selector.selector.ui.canvas.project_map.detail import OccupiedRows
+
     pane = 1500 * 900
     for width in (60, 150, 300, 450, 620):
         cards = [card for card, _, _ in picture_cells(750, 600, width, [0.5625] * 12, 1.0)]
         assert len(cards) == 12 and max(card.bottom() for card in cards) <= 600.001
-        kept = fitting(cards, pane, (), ())
+        kept = fitting(cards, pane, OccupiedRows())
         area = united(cards[k] for k in kept)
         assert 0 in kept   # the picture right above the name
         assert len(kept) == 1 or area.width() * area.height() <= PANE_SHARE * pane
         # A large frame or the picture of a node nearer to the centre keeps its place.
-        assert 0 not in fitting(cards, pane, [cards[0]], ())
-        assert 0 not in fitting(cards, pane, (), [(cards[0], [cards[0]])])
-        assert 3 in fitting(cards, pane, [united(cards)], (), aimed=3)   # the wheel is turned over it
+        assert 0 not in fitting(cards, pane, OccupiedRows([cards[0]]))
+        assert 3 in fitting(cards, pane, OccupiedRows([united(cards)]), aimed=3)   # the wheel is turned over it
 
 
 def test_every_picture_of_a_cloud_has_the_proportions_of_its_frame(stand):
@@ -200,7 +208,7 @@ def test_every_picture_of_a_cloud_has_the_proportions_of_its_frame(stand):
     shapes = {node.ref: node.size[1] / node.size[0] for node in frames}
     for scale in (60, 300):
         stand.look(dataset, scale)
-        cells = layer._chip_cells[layer._ix[dataset]][1]
+        cells = layer.drawing.chip_cells[layer._ix[dataset]][1]
         assert len(cells) >= 4
         assert all(card.height() / card.width() == pytest.approx(shapes[ref], abs=0.01) for card, ref, _, _ in cells)
 
@@ -222,9 +230,31 @@ def test_a_cloud_leaves_the_name_of_its_node_free(stand):
     dataset, frames = Ref("dataset", "named"), [_frame(f"named-{n}") for n in range(3)]
     layer = stand.display([stand.current, dataset, *frames], _cloud(stand, dataset, frames))
     stand.look(dataset, 400)
-    assert layer._chip_cells[layer._ix[dataset]][0] >= 0.5   # the cloud is open
+    assert layer.drawing.chip_cells[layer._ix[dataset]][0] >= 0.5   # the cloud is open
     cards = _shown(layer, dataset).values()
-    assert cards and not any(card.intersects(layer._title_hits[dataset]) for card in cards)
+    assert cards and not any(card.intersects(layer.drawing.title_hits[dataset]) for card in cards)
+
+
+def test_closed_clouds_keep_their_shape_and_recheck_neighbours_after_a_move(stand, monkeypatch):
+    dataset = Ref("dataset", "folded")
+    frames = [_frame(f"fold-{i}") for i in range(6)]
+    layer = stand.display([stand.current, dataset, *frames], _cloud(stand, dataset, frames))
+    monkeypatch.setattr(layer, "_whole", True)
+    _place(layer, {stand.current: (0, 0), dataset: (0.1, 0),
+                   **{node.ref: (n + 5, 3) for n, node in enumerate(frames)}})
+    camera = 20, QPointF(400, 250)
+    layer._geometry(camera)
+    hub = layer._ix[dataset]
+    assert layer._cloud_crowded(hub)
+    cells = layer.drawing.chip_cells[hub][1]
+    assert len(cells) == 4
+    _place(layer, {dataset: (2.1, 0)})
+    layer._geometry(camera)
+    assert not layer._cloud_crowded(hub)
+    moved = layer.drawing.chip_cells[hub][1]
+    for (card, ref, turn, _), (new, image, angle, _) in zip(cells, moved, strict=True):
+        assert (image, angle, new.size()) == (ref, turn, card.size())
+        assert new.center() == card.center() + QPointF(40, 0)
 
 
 def test_a_cloud_counts_the_frames_that_found_no_room(stand):
@@ -239,7 +269,7 @@ def test_a_cloud_counts_the_frames_that_found_no_room(stand):
         for scale in (60, 200, 400, 800):
             counted.clear()
             stand.look(dataset, scale)
-            spread, cells = layer._chip_cells[i]
+            spread, cells = layer.drawing.chip_cells[i]
             cards = [card for card, _, _, alpha in cells if alpha > 0.5]
             area = united(cards)
             assert len(cards) <= 1 or area.width() * area.height() <= PANE_SHARE * layer.width() * layer.height()
@@ -296,13 +326,13 @@ def test_a_name_without_room_becomes_a_dot_that_can_be_pointed_at(stand):
     layer = stand.display([stand.current, *models], [Link("association", stand.current, ref) for ref in models])
     _place(layer, {ref: (3.0, 0.06 * n) for n, ref in enumerate(models)})
     stand.look(models[4], 100)
-    assert set(layer._dots) | set(layer._title_hits) >= set(models)
-    assert layer._dots and not set(layer._dots) & set(layer._title_hits)
-    titles = [layer._title_hits[ref] for ref in models if ref in layer._title_hits]
+    assert set(layer.drawing.dots) | set(layer.drawing.title_hits) >= set(models)
+    assert layer.drawing.dots and not set(layer.drawing.dots) & set(layer.drawing.title_hits)
+    titles = [layer.drawing.title_hits[ref] for ref in models if ref in layer.drawing.title_hits]
     assert not any(a.intersects(b) for n, a in enumerate(titles) for b in titles[n + 1:])
-    for ref, dot in layer._dots.items():
+    for ref, dot in layer.drawing.dots.items():
         assert layer._node_at(dot) == ref
-        path = next(path for path, pair in layer._groups if ref in pair)
+        path = next(path for path, pair, _ in layer.drawing.groups if ref in pair)
         assert min((path.pointAtPercent(t) - dot).manhattanLength() for t in (0, 1)) < 12   # its link ends there
 
 
@@ -315,8 +345,8 @@ def test_a_name_hidden_until_hover_comes_up_under_the_pointer_and_stays(stand, m
     monkeypatch.setattr(layer, "_selected", chosen)
     _place(layer, {model: (3.0, 0.0), chosen: (3.0, apart)})   # the name of the chosen one takes this place too
     stand.look(model, 100)
-    dot, beside = layer._dots[model], layer._title_hits[chosen]
-    assert model not in layer._title_hits
+    dot, beside = layer.drawing.dots[model], layer.drawing.title_hits[chosen]
+    assert model not in layer.drawing.title_hits
     for step in range(30):
         point = dot + QPointF(0.1 * step, 0)
         layer.mouseMoveEvent(QMouseEvent(QEvent.Type.MouseMove, point, QPointF(layer.mapToGlobal(point.toPoint())),
@@ -328,7 +358,7 @@ def test_a_name_hidden_until_hover_comes_up_under_the_pointer_and_stays(stand, m
         if step > 3:
             stand.qtbot.wait(20)
     stand.qtbot.waitUntil(lambda: not layer._moving(), timeout=10000)
-    assert layer._title_hits[model].contains(dot) and layer._title_hits[chosen] == beside
+    assert layer.drawing.title_hits[model].contains(dot) and layer.drawing.title_hits[chosen] == beside
     layer._hover = None
 
 
@@ -340,7 +370,7 @@ def test_a_name_never_lies_on_the_picture_of_another_frame(stand):
         for dy in (0.0, 0.2, 0.35):
             _place(layer, {other.ref: (3.0, 0.0), model: (3.0, dy)})
             stand.look(other.ref, scale)
-            for ref, title in layer._title_hits.items():
+            for ref, title in layer.drawing.title_hits.items():
                 letters = title.adjusted(4, 2, -4, -2)
                 assert not any(letters.intersects(card) for card in _pictured(layer).values()), (scale, dy, ref)
 
@@ -355,7 +385,7 @@ def test_the_list_of_cv_goes_round_a_picture_under_its_frame(stand):
     _place(layer, {below.ref: (x, y + 0.3)})   # its picture covers the places of the whole list
     stand.look(stand.current, 120)
     card = _pictured(layer)[below.ref]
-    rows = [layer._title_hits[node.ref].adjusted(4, 2, -4, -2) for node in own]
+    rows = [layer.drawing.title_hits[node.ref].adjusted(4, 2, -4, -2) for node in own]
     assert not any(row.intersects(card) for row in rows)
     assert not any(a.intersects(b) for n, a in enumerate(rows) for b in rows[n + 1:])
 
@@ -389,7 +419,7 @@ def test_cv_moves_with_its_frame(stand):
     x, y = before[frame.ref]
     assert before[own.ref][0] == before[method.ref][0] == pytest.approx(x)
     assert y < before[own.ref][1] < before[method.ref][1]
-    start = layer._cards[frame.ref].center().toPoint()
+    start = layer.drawing.cards[frame.ref].center().toPoint()
     stand.qtbot.mousePress(layer, Qt.MouseButton.LeftButton, pos=start)
     stand.qtbot.mouseMove(layer, pos=start + QPoint(60, 30))
     stand.qtbot.mouseRelease(layer, Qt.MouseButton.LeftButton, pos=start + QPoint(60, 30))
@@ -446,8 +476,8 @@ def test_a_chosen_method_shows_the_frames_that_use_it(stand):
     assert all(layer.rect().contains(card.toAlignedRect()) for card in pictured.values())
     cards = list(pictured.values())
     assert not any(a.intersects(b) for n, a in enumerate(cards) for b in cards[n + 1:])
-    for ref in pictured.keys() & layer._title_hits.keys():   # further away it would seem to be the name of another one
-        assert 0 <= layer._title_hits[ref].top() - pictured[ref].bottom() < 2 * layer._title_hits[ref].height()
+    for ref in pictured.keys() & layer.drawing.title_hits.keys():   # further away it would seem to be the name of another one
+        assert 0 <= layer.drawing.title_hits[ref].top() - pictured[ref].bottom() < 2 * layer.drawing.title_hits[ref].height()
 
 
 def test_the_whole_map_leaves_room_for_the_bar_and_for_the_list_of_cv_under_the_lowest_frame(stand):
@@ -461,13 +491,13 @@ def test_the_whole_map_leaves_room_for_the_bar_and_for_the_list_of_cv_under_the_
         *(Link("uses", node.ref, method.ref) for node, method in zip(own, methods)),
         Link("in_clip", stand.current, clips[0]), *(Link("next_clip", a, b) for a, b in zip(clips, clips[1:]))])
     stand.look()
-    rows = sorted((layer._title_hits[node.ref] for node in (*own, *methods)), key=lambda row: row.top())
+    rows = sorted((layer.drawing.title_hits[node.ref] for node in (*own, *methods)), key=lambda row: row.top())
     assert all(layer.rect().contains(row.toAlignedRect()) for row in rows)
     assert layer.hud.isVisible()
-    assert min(title.top() for title in layer._title_hits.values()) > layer.hud.geometry().bottom()
+    assert min(title.top() for title in layer.drawing.title_hits.values()) > layer.hud.geometry().bottom()
     assert all(a.bottom() <= b.top() for a, b in zip(rows, rows[1:]))   # one under another, none is hidden
     for node, method in zip(own, methods):   # a method stands right under the processing that runs it
-        assert rows.index(layer._title_hits[method.ref]) == rows.index(layer._title_hits[node.ref]) + 1
+        assert rows.index(layer.drawing.title_hits[method.ref]) == rows.index(layer.drawing.title_hits[node.ref]) + 1
 
 
 def test_the_whole_map_leaves_room_for_the_lists_of_neighbouring_frames(stand):

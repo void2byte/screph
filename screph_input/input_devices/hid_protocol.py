@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import logging
+import sys
 
 from .relative_input import RelativeInputEmulator
 from .errors import InputEmulationError
-from .protocol import FLAG_KEYRELEASE, FLAG_MOUSERELEASE
+from .protocol import FLAG_KEYRELEASE, FLAG_MOUSERELEASE, HID_REPORT_MAX_MOVE_STEP
 from .motion import _clamp_int16
 from .hid_transport import (
     COMMAND_RELEASE_ALL,
@@ -27,6 +28,18 @@ class ArduinoHidInputEmulator(RelativeInputEmulator):
         self.transport: HidCommandTransport | None = None
         self._selector_signature: tuple[int, int, int, int, str, int, int, str] | None = None
         self._release_recovery_only = False
+
+    @property
+    def free_move_max_step(self) -> int:
+        """Only widen free movement on a negotiated, unscaled pointer."""
+        link = self.transport
+        if link is None or not link.is_open or self._pressed_mouse_buttons:
+            return HID_REPORT_MAX_MOVE_STEP
+        if sys.platform == 'win32':
+            tuning = self._windows_mouse_tuning
+            if tuning is None or not tuning.safe_for_direct_relative_arduino:
+                return HID_REPORT_MAX_MOVE_STEP
+        return link.move_limit
 
     def initialize(self) -> bool:
         if self._release_recovery_only:

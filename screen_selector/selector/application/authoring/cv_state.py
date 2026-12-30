@@ -133,6 +133,13 @@ class CanvasCVStateStore:
         self._items[item.element_id] = item
         return item
 
+    def put_back(self, element_id: str, item: CanvasCVState | None) -> None:
+        """Forget a run without an outcome; ``None`` means nothing was known before it."""
+        if item is None:
+            self._items.pop(str(element_id), None)
+        else:
+            self._items[str(element_id)] = item
+
     def snapshots(
         self, *, context_for=None, states: set[CanvasCVLifecycle] | None = None
     ):

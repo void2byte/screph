@@ -99,7 +99,8 @@ class _DummyController(QObject):
         del confirm
         return 0
 
-    def auto_save_recording_before_close(self):
+    def auto_save_recording_before_close(self, *, closing_window):
+        self.closing_window = closing_window
         return True, "C:/tmp/capture_autosave"
 
     def restore_project_timeline_state(self, state):
@@ -175,10 +176,12 @@ class ScreenCaptureTests(unittest.TestCase):
         self.assertFalse(self.widget.is_recording())
 
     def test_auto_save_recording_before_close_delegates_to_controller(self):
+        owner = QLabel()
         self.assertEqual(
-            self.widget.auto_save_recording_before_close(),
+            self.widget.auto_save_recording_before_close(closing_window=owner),
             (True, "C:/tmp/capture_autosave"),
         )
+        self.assertIs(self.widget.controller.closing_window, owner)
 
     def test_restore_project_timeline_state_delegates_to_controller(self):
         state = {"kind": "empty"}

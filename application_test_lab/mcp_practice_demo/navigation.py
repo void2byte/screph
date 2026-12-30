@@ -111,7 +111,7 @@ class McpPracticeNavigation:
 
     @property
     def agents(self):
-        return self.selector.ai_agent_workspace.views.agent_list
+        return self.selector.ai_agent_workspace.views.history_panel.list
 
     def show_selector(self):
         self.selector.showMaximized()

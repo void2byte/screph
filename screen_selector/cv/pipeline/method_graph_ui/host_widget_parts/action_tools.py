@@ -22,13 +22,15 @@ from ..clipboard import (
 )
 from ..comment_frames import remove_comment_frame
 from ..edit_ops import (
-    add_graph_node,
     disconnect_graph_edge,
+    move_graph_edge,
+    ordered_input_edges,
     remove_graph_node,
     update_graph_node,
 )
 from ..lock_state import is_comment_frame_locked, is_graph_node_locked
-from ..models import new_graph_edge
+from ..execution_scope import active_graph_edges
+from ..models import UNIQUE_NODE_TYPES, GraphOutputBinding, resolve_graph_output_binding
 from ..mutation_service import GraphIdentityPolicy, clone_graph_spec
 from ..persistence import save_method_flow_module_settings
 from ..quick_add_dialog import QuickAddNodeDialog
@@ -70,6 +72,14 @@ class MethodFlowActionMethods:
         copy_action = self.selection_menu.addAction(QCoreApplication.translate('MethodFlowActionTools', "Копировать выбранное"))
         copy_action.setEnabled(bool(selected_nodes or selected_frames))
         copy_action.triggered.connect(self._copy_selected_items)
+        if len(selected_nodes) == 1:
+            target = selected_nodes[0]
+        elif len(selected_edges) == 1:
+            target = next((node for node in self._graph_spec.nodes if node.id == selected_edges[0].target_node_id), None)
+        else:
+            target = None
+        if target is not None and not is_graph_node_locked(target):
+            self._add_input_actions(target)
         from ....variant_lab.editor_scope import active_scope
         scope = active_scope(self._panel)
         if scope is not None:
@@ -331,46 +341,74 @@ class MethodFlowActionMethods:
         self.changed.emit()
 
 
+    def _add_input_actions(self, target) -> None:
+        spec = self._graph_spec
+        if target.node_type == "preview_output":
+            action = self.selection_menu.addAction(QCoreApplication.translate('MethodFlowActionTools', "Сделать просмотром"))
+            action.setCheckable(True)
+            action.setChecked(resolve_graph_output_binding(spec).preview_node_id == target.id)
+            action.setEnabled(target.enabled and not action.isChecked())
+            action.triggered.connect(lambda: self._change_input_binding(preview_id=target.id))
+        titles = {node.id: node.title for node in spec.nodes}
+        active = {edge.id for edge in active_graph_edges(spec)}
+        for port in target.inputs:
+            if not port.multi_input:
+                continue
+            group = ordered_input_edges(spec, target.id, port.key)
+            if not group:
+                continue
+            menu = self.selection_menu.addMenu(
+                QCoreApplication.translate('MethodFlowActionTools', "Порядок входов · {port}").format(port=port.key)
+            )
+            for index, edge in enumerate(group):
+                title = titles.get(edge.source_node_id, "").replace("&", "&&")
+                state = "●" if edge.id in active else "○"
+                row = menu.addMenu(f"{index + 1}. {state} {title} [{edge.source_node_id[:8]}] · {edge.source_port_key}")
+                for position, label in (
+                    (index - 1, QCoreApplication.translate('MethodFlowActionTools', "Поднять")),
+                    (index + 1, QCoreApplication.translate('MethodFlowActionTools', "Опустить")),
+                ):
+                    action = row.addAction(label)
+                    action.setEnabled(0 <= position < len(group))
+                    action.triggered.connect(
+                        lambda checked=False, key=edge.id, dest=position: self._change_input_binding(key, dest)
+                    )
+
+    def _change_input_binding(self, edge_id="", position=0, *, preview_id="") -> None:
+        candidate = clone_graph_spec(self._committed_graph_spec)
+        if preview_id:
+            binding = resolve_graph_output_binding(candidate)
+            candidate.output_binding = GraphOutputBinding(binding.result_node_id, preview_id)
+        elif not move_graph_edge(candidate, edge_id, position).ok:
+            return
+        operation = "bind_preview" if preview_id else "move_edge"
+        prepared = self._commit_graph_candidate(
+            candidate, base_spec=self._committed_graph_spec,
+            message="Select preview" if preview_id else "Move input",
+            operation=operation, record_history=True,
+        )
+        if prepared.changed:
+            self.refresh_view()
+            self.changed.emit()
+
     def _duplicate_selected_nodes(self) -> None:
         selected_nodes = self.graph_view.get_selected_nodes()
         if not selected_nodes:
             return
         graph_candidate = clone_graph_spec(self._committed_graph_spec)
-        mapping: dict[str, str] = {}
-        duplicated_nodes = []
-        skipped_nodes = 0
-        for node in selected_nodes:
-            title = f"{str(node.title or node.node_type or 'Node')} Copy"
-            add_result = add_graph_node(
-                graph_candidate,
-                str(node.node_type or ""),
-                title=title,
-                position=(float(node.position[0]) + 48.0, float(node.position[1]) + 48.0),
-            )
-            if not add_result.ok or add_result.node is None:
-                skipped_nodes += 1
-                continue
-            duplicate = add_result.node
-            duplicate.enabled = bool(getattr(node, "enabled", True))
-            duplicate.params = dict(getattr(node, "params", {}) or {})
-            duplicate.metadata = dict(getattr(node, "metadata", {}) or {})
-            mapping[str(node.id or "")] = str(duplicate.id or "")
-            duplicated_nodes.append(duplicate)
-        for edge in list(graph_candidate.edges or []):
-            source_id = str(edge.source_node_id or "")
-            target_id = str(edge.target_node_id or "")
-            if source_id not in mapping or target_id not in mapping:
-                continue
-            graph_candidate.edges.append(
-                new_graph_edge(
-                    source_node_id=mapping[source_id],
-                    source_port_key=str(edge.source_port_key or ""),
-                    target_node_id=mapping[target_id],
-                    target_port_key=str(edge.target_port_key or ""),
-                    enabled=bool(getattr(edge, "enabled", True)),
-                    metadata=dict(getattr(edge, "metadata", {}) or {}),
-                )
-            )
+        ids = [node.id for node in selected_nodes if node.node_type not in UNIQUE_NODE_TYPES]
+        skipped_nodes = len(selected_nodes) - len(ids)
+        package = build_selection_clipboard_package(graph_candidate, node_ids=ids)
+        if package is not None:
+            for node in package.nodes:
+                node.title = f"{node.title} Copy"
+            result = paste_clipboard_package(graph_candidate, package)
+            if not result.ok:
+                self.set_status_message(result.message)
+                return
+            duplicated_nodes = result.nodes
+        else:
+            duplicated_nodes = []
         if not duplicated_nodes:
             self.set_status_message(
                 QCoreApplication.translate('MethodFlowActionTools', "Уникальные/обязательные ноды нельзя дублировать")
@@ -474,6 +512,12 @@ class MethodFlowActionMethods:
             edge_ids=[str(edge.id or "") for edge in (result.edges or [])],
             frame_ids=[str(frame.id or "") for frame in (result.frames or [])],
         )
+        if result.unresolved_inputs:
+            ports = ", ".join(
+                f"{edge.target_node_id[:8]}.{edge.target_port_key}[{edge.input_order + 1}]"
+                for edge in result.unresolved_inputs
+            )
+            status_message = QCoreApplication.translate('MethodFlowActionTools', "Не подключены входы: {ports}").format(ports=ports)
         self.set_status_message(status_message or result.message or QCoreApplication.translate('MethodFlowActionTools', "Содержимое графа вставлено"))
         self.refresh_view()
         self.changed.emit()

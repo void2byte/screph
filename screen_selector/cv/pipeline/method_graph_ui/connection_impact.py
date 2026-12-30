@@ -95,7 +95,6 @@ def preview_graph_connection_impact(
     target_node_id: str,
     target_port_key: str,
 ) -> GraphConnectionImpact:
-    before_report = analyze_graph_spec(spec)
     simulated = _clone_spec(spec)
     result = connect_graph_nodes(
         simulated,
@@ -106,6 +105,7 @@ def preview_graph_connection_impact(
     )
     if not result.ok:
         return GraphConnectionImpact(ok=False, message=str(result.message or "").strip())
+    before_report = analyze_graph_spec(spec)
     after_report = analyze_graph_spec(simulated)
     delta = _collect_report_delta(before_report, after_report)
     return GraphConnectionImpact(
@@ -126,7 +126,6 @@ def preview_graph_reconnect_impact(
     target_node_id: str,
     target_port_key: str,
 ) -> GraphConnectionImpact:
-    before_report = analyze_graph_spec(spec)
     simulated = _clone_spec(spec)
     result = reconnect_graph_edge(
         simulated,
@@ -138,6 +137,7 @@ def preview_graph_reconnect_impact(
     )
     if not result.ok:
         return GraphConnectionImpact(ok=False, message=str(result.message or "").strip())
+    before_report = analyze_graph_spec(spec)
     after_report = analyze_graph_spec(simulated)
     delta = _collect_report_delta(before_report, after_report)
     return GraphConnectionImpact(

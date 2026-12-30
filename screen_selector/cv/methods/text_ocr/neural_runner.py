@@ -13,27 +13,26 @@ from .settings_access import (neural_ocr_command_for_panel, neural_ocr_execution
                               neural_ocr_remote_for_panel)
 
 
-def run_neural_ocr(image, params, panel, *, timeout_sec=30.0, recognizer=None):
+def run_neural_ocr(image, params, panel, *, timeout_sec=30.0, recognizer=None, service_recognizer=None):
     from .runner import _preprocess_for_ocr
 
     height, width = image.shape[:2]
     try:
-        command = neural_ocr_command_for_panel(panel)
-        # Threads and device are machine settings; a recognizer bound to a model
-        # loaded another way must reject them rather than ignore them.
-        execution = neural_ocr_execution_for_panel(panel)
-        local = recognizer or recognize_neural
-        # The operator may send recognition to another PC of the LAN. ``local``
-        # (an application-bound client included) stays this computer's recognizer and is
-        # what the explicit fallback policy runs when the server cannot answer.
-        remote = neural_ocr_remote_for_panel(panel)
         prepared = _preprocess_for_ocr(image, params)
-        if remote is None:
-            report = local(prepared, backend=params.backend, command=command,
-                           timeout_sec=timeout_sec, execution=execution)
+        if service_recognizer is not None:
+            # An isolated server already selected its engine, model runtime and device.
+            report = service_recognizer(prepared, backend=params.backend, timeout_sec=timeout_sec)
         else:
-            report = remote.recognize(prepared, backend=params.backend, command=command,
-                                      timeout_sec=timeout_sec, execution=execution, local=local)
+            command = neural_ocr_command_for_panel(panel)
+            execution = neural_ocr_execution_for_panel(panel)
+            local = recognizer or recognize_neural
+            remote = neural_ocr_remote_for_panel(panel)
+            if remote is None:
+                report = local(prepared, backend=params.backend, command=command,
+                               timeout_sec=timeout_sec, execution=execution)
+            else:
+                report = remote.recognize(prepared, backend=params.backend, command=command,
+                                          timeout_sec=timeout_sec, execution=execution, local=local)
         words, lines, texts = neural_records(report, width=width, height=height,
                                              scale=params.scale, conf_min=params.conf_min)
     except Exception as exc:

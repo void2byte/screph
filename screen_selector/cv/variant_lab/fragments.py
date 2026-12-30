@@ -8,7 +8,7 @@ from dataclasses import asdict
 
 from .contracts import digest
 
-FRAGMENT_SCHEMA = "screph.cv_variant_fragment.v1"
+FRAGMENT_SCHEMA = "screph.cv_variant_fragment.v2"
 
 
 def capture_fragment(workspace, case) -> dict:
@@ -28,6 +28,7 @@ def capture_fragment(workspace, case) -> dict:
         title = step.type
     else:
         from ..pipeline.method_graph_ui.clipboard import build_selection_clipboard_package, serialize_clipboard_package
+        from ..pipeline.method_graph_ui.edit_ops import ordered_input_edges
         graph = case.graph_spec()
         selected = set(workspace.graph_host.graph_view.get_selected_node_ids())
         nodes = [n for n in graph.nodes if n.id in selected]
@@ -37,9 +38,13 @@ def capture_fragment(workspace, case) -> dict:
         ports = []
         for node in nodes:
             for port in node.inputs:
-                connected = [e for e in graph.edges if e.enabled and e.target_node_id == node.id and e.target_port_key == port.key]
-                if any(e.source_node_id not in selected for e in connected) or (not connected and not port.optional):
-                    ports.append({"direction": "input", "node_id": node.id, "port": port.key, "kind": port.kind})
+                connected = ordered_input_edges(graph, node.id, port.key)
+                boundary = {"direction": "input", "node_id": node.id, "port": port.key, "kind": port.kind}
+                for position, edge in enumerate(connected):
+                    if edge.source_node_id not in selected:
+                        ports.append({**boundary, "input_order": position, "enabled": edge.enabled})
+                if not connected and not port.optional:
+                    ports.append({**boundary, "input_order": 0, "enabled": True})
             for port in node.outputs:
                 if any(e.enabled and e.source_node_id == node.id and e.source_port_key == port.key and e.target_node_id not in selected for e in graph.edges):
                     ports.append({"direction": "output", "node_id": node.id, "port": port.key, "kind": port.kind})
@@ -84,7 +89,7 @@ def prepare_graph_fragment(spec, fragment, choose_binding):
     """The caller explicitly chooses every external edge before any mutation."""
     from ..pipeline.method_graph_ui.clipboard import deserialize_clipboard_package, paste_clipboard_package
     from ..pipeline.method_graph_ui.mutation_service import clone_graph_spec
-    from ..pipeline.method_graph_ui.models import new_graph_edge
+    from ..pipeline.method_graph_ui.edit_ops import connect_graph_nodes
     from ..pipeline.method_graph_ui.compiler import compile_graph_spec
     validate_fragment(fragment)
     if fragment["runtime_kind"] != "graph" or fragment["cv_mode"] != spec.cv_mode.value:
@@ -96,7 +101,7 @@ def prepare_graph_fragment(spec, fragment, choose_binding):
     pasted = paste_clipboard_package(candidate, package)
     if not pasted.ok:
         raise ValueError(pasted.message)
-    mapping = {old.id: new.id for old, new in zip(package.nodes, pasted.nodes, strict=True)}
+    mapping = pasted.node_id_map
     original_ids = {n.id for n in spec.nodes}
     for boundary in fragment["boundary_ports"]:
         direction, kind = boundary["direction"], boundary["kind"]
@@ -106,7 +111,7 @@ def prepare_graph_fragment(spec, fragment, choose_binding):
                 continue
             for port in node.outputs if direction == "input" else node.inputs:
                 if port.kind == kind:
-                    choices.append((node.id, port.key, f"{node.title} · {port.key}"))
+                    choices.append((node.id, port.key, f"{node.title} [{node.id[:8]}] · {port.key}"))
         if not choices:
             raise ValueError(f"No compatible binding for {boundary['port']} ({kind}).")
         selected = choose_binding(boundary, tuple(choices))
@@ -119,8 +124,18 @@ def prepare_graph_fragment(spec, fragment, choose_binding):
             source, source_port, target, target_port = external_node, external_port, mapping[boundary["node_id"]], boundary["port"]
         else:
             source, source_port, target, target_port = mapping[boundary["node_id"]], boundary["port"], external_node, external_port
-            candidate.edges = [edge for edge in candidate.edges if not (edge.target_node_id == target and edge.target_port_key == target_port)]
-        candidate.edges.append(new_graph_edge(source, source_port, target, target_port))
+            destination = next(n for n in candidate.nodes if n.id == target)
+            if not next(p for p in destination.inputs if p.key == target_port).multi_input:
+                candidate.edges = [edge for edge in candidate.edges if not (
+                    edge.enabled and edge.target_node_id == target and edge.target_port_key == target_port
+                )]
+        result = connect_graph_nodes(
+            candidate, source_node_id=source, source_port_key=source_port,
+            target_node_id=target, target_port_key=target_port,
+            input_order=boundary.get("input_order"), enabled=boundary.get("enabled", True), switch_input=False,
+        )
+        if not result.ok:
+            raise ValueError(result.message)
     compiled = compile_graph_spec(candidate)
     if not compiled.compatible:
         raise ValueError("Fragment connections are not executable: " + "; ".join(compiled.issues))
@@ -143,7 +158,10 @@ def insert_fragment(workspace, fragment):
     base, expectation = host._capture_graph_mutation_base()
     def choose(boundary, choices):
         labels = [label for _node, _port, label in choices]
-        title = QCoreApplication.translate("VariantLabWidget", "Внешний порт фрагмента: {port} ({kind})").format(port=boundary["port"], kind=boundary["kind"])
+        port = boundary["port"]
+        if "input_order" in boundary:
+            port += f" [{boundary['input_order'] + 1}]"
+        title = QCoreApplication.translate("VariantLabWidget", "Внешний порт фрагмента: {port} ({kind})").format(port=port, kind=boundary["kind"])
         text, ok = QInputDialog.getItem(workspace, QCoreApplication.translate("VariantLabWidget", "Привязка фрагмента"), title, labels, 0, False)
         return choices[labels.index(text)][:2] if ok else None
     candidate = prepare_graph_fragment(base, fragment, choose)

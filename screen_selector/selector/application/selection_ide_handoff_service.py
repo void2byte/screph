@@ -20,7 +20,12 @@ from PySide6.QtWidgets import QMessageBox, QStatusBar, QToolButton
 from ide_interaction.codex_vscode.codex_vscode_launcher import (
     CODEX_BRIDGE_STARTUP_GRACE_MS,
 )
-from ide_interaction.settings_access import IdeInteractionSettingsPayload
+from ide_interaction.launcher_settings import (
+    CodeToolLauncherRuntimeSettings,
+    load_codex_vscode_launcher_settings,
+    load_pearai_launcher_settings,
+)
+from ide_interaction.settings_access import IDE_SETTINGS
 from runtime.agent_hosts.general_stop import CODE as ALL_STOPPED, stopped_text
 from ide_interaction.agent_handoff_v2.adapters import DeliveryResource
 from ide_interaction.agent_handoff_v2.ids import new_opaque_id
@@ -50,6 +55,25 @@ _SAFE_UNMATERIALIZED_RETAIN_CODES = frozenset(
 
 class _SelectionSnapshotConfigurationError(ValueError):
     """User-actionable selection handoff configuration error."""
+
+
+@dataclass(frozen=True)
+class _SelectionSettings:
+    selected_ide: str
+    projection_strategy: str
+    launcher: CodeToolLauncherRuntimeSettings | None
+    readiness: tuple[str, ...]
+
+    def fingerprint(self, project_workspace: str) -> tuple[str, ...]:
+        if self.launcher is None:
+            return self.selected_ide, project_workspace, self.projection_strategy
+        return (
+            self.launcher.executable_path,
+            str(self.launcher.workspace),
+            self.launcher.extra_args_raw,
+            *self.readiness,
+            self.projection_strategy,
+        )
 
 
 @dataclass(frozen=True)
@@ -112,8 +136,7 @@ class SelectionIdeHandoffService(QObject):
 
         if self._project_transition_suspended:
             return
-        settings = self._load_settings()
-        if not bool(settings.send_to_ide_enabled):
+        if not self._handoff_enabled():
             return
         normalized_id = str(element_id or "").strip()
         if not normalized_id or self._element_for_id(normalized_id) is None:
@@ -266,7 +289,7 @@ class SelectionIdeHandoffService(QObject):
     ) -> bool:
         capture = self._captures.pop(element_id, None)
         settings = self._load_settings()
-        if not bool(settings.send_to_ide_enabled):
+        if settings is None:
             return False
         try:
             snapshot = self._snapshot_for_element(element_id, settings)
@@ -314,11 +337,53 @@ class SelectionIdeHandoffService(QObject):
                           current=lambda: not self._project_transition_suspended and self._snapshot_is_current(snapshot))
         return False
 
-    def _load_settings(self) -> IdeInteractionSettingsPayload:
-        return IdeInteractionSettingsPayload.load(
+    def _read_setting(self, key: str) -> Any:
+        return IDE_SETTINGS.load(
             getattr(self.main_window, "settings_manager", None),
+            key=key,
             context="SelectionIdeHandoffService",
+            raise_on_error=True,
         )
+
+    def _handoff_enabled(self) -> bool:
+        try:
+            return self._read_setting("ide.send_to_ide_enabled") is True
+        except Exception:
+            logger.exception("Cannot determine whether selection handoff is enabled")
+            return False
+
+    def _load_settings(self) -> _SelectionSettings | None:
+        if not self._handoff_enabled():
+            return None
+        manager = self.main_window.settings_manager
+        try:
+            selected = str(self._read_setting("ide.selected_ide") or "").strip().lower()
+            launcher = None
+            readiness = ()
+            if selected == "codex_vscode":
+                launcher = load_codex_vscode_launcher_settings(
+                    manager, context="SelectionIdeHandoffService", raise_on_error=True
+                )
+                readiness = (
+                    str(self._read_setting("codex_vscode.readiness_strategy")),
+                    str(self._read_setting("codex_vscode.readiness_fixed_delay_ms")),
+                )
+            elif selected == "pearai":
+                launcher = load_pearai_launcher_settings(
+                    manager, context="SelectionIdeHandoffService", raise_on_error=True
+                )
+            return _SelectionSettings(
+                selected_ide=selected,
+                projection_strategy=str(self._read_setting("agent_handoff.default_projection_strategy")),
+                launcher=launcher,
+                readiness=readiness,
+            )
+        except Exception:
+            logger.exception("Cannot determine the selection handoff target")
+            self._show_status(QCoreApplication.translate(
+                "ApplicationMessages", "Не удалось прочитать настройку."
+            ))
+            return None
 
     def _element_for_id(self, element_id: object) -> Any | None:
         normalized = str(element_id or "").strip()
@@ -403,12 +468,12 @@ class SelectionIdeHandoffService(QObject):
     def _snapshot_for_element(
         self,
         element_id: object,
-        settings: IdeInteractionSettingsPayload,
+        settings: _SelectionSettings,
     ) -> SelectionSnapshot | None:
         element = self._element_for_id(element_id)
         if element is None:
             return None
-        selected_ide = str(settings.selected_ide or "").strip().lower()
+        selected_ide = settings.selected_ide
         try:
             target = get_agent_ide_target(selected_ide)
         except Exception as exc:
@@ -426,39 +491,22 @@ class SelectionIdeHandoffService(QObject):
                     "typed selection handoff."
                 )
             )
-        target_workspace = ""
-        settings_fingerprint: tuple[str, ...] = ()
-        if selected_ide == "codex_vscode":
-            from ide_interaction.launcher_settings import (
-                load_codex_vscode_launcher_settings,
-            )
-
-            launcher_settings = load_codex_vscode_launcher_settings(
-                getattr(self.main_window, "settings_manager", None),
-                context="SelectionIdeHandoffService.snapshot",
-            )
-            target_workspace = str(launcher_settings.workspace)
-            if (
-                not launcher_settings.workspace_text
-                or not launcher_settings.workspace.is_absolute()
-            ):
-                logger.warning(
-                    "Codex selection handoff requires an absolute workspace: %r",
-                    launcher_settings.workspace_text,
-                )
+        launcher = settings.launcher
+        if launcher is not None and (
+            not launcher.workspace_text or not launcher.workspace.is_absolute()
+        ):
+            if selected_ide == "codex_vscode":
                 raise _SelectionSnapshotConfigurationError(
                     QCoreApplication.translate('SelectionIdeHandoffService',
                         "Новая область не передана: укажите абсолютный workspace "
                         "Codex VS Code в настройках IDE."
                     )
                 )
-            settings_fingerprint = (
-                str(launcher_settings.executable_path),
-                target_workspace,
-                str(launcher_settings.extra_args_raw),
-                str(settings.codex_vscode_readiness_strategy),
-                str(settings.codex_vscode_readiness_fixed_delay_ms),
-                str(settings.default_projection_strategy),
+            raise _SelectionSnapshotConfigurationError(
+                QCoreApplication.translate('SelectionIdeHandoffService',
+                    "Новая область не передана: укажите абсолютный "
+                    "workspace PearAI в настройках IDE."
+                )
             )
         canvas = getattr(self.main_window, "canvas_controller", None)
         canonical_project_path = Path(
@@ -482,39 +530,8 @@ class SelectionIdeHandoffService(QObject):
             canonical_project_path = location.canonical_path
         except (ValueError, OSError) as exc:
             raise _SelectionSnapshotConfigurationError(str(exc)) from exc
-        if selected_ide == "pearai":
-            from ide_interaction.launcher_settings import (
-                load_pearai_launcher_settings,
-            )
-
-            launcher_settings = load_pearai_launcher_settings(
-                getattr(self.main_window, "settings_manager", None),
-                context="SelectionIdeHandoffService.snapshot",
-            )
-            target_workspace = str(launcher_settings.workspace)
-            if (
-                not launcher_settings.workspace_text
-                or not launcher_settings.workspace.is_absolute()
-            ):
-                raise _SelectionSnapshotConfigurationError(
-                    QCoreApplication.translate('SelectionIdeHandoffService',
-                        "Новая область не передана: укажите абсолютный "
-                        "workspace PearAI в настройках IDE."
-                    )
-                )
-            settings_fingerprint = (
-                str(launcher_settings.executable_path),
-                target_workspace,
-                str(launcher_settings.extra_args_raw),
-                str(settings.default_projection_strategy),
-            )
-        elif selected_ide in {"trae", "codegen", "generic_manual", "codex_cli"}:
-            target_workspace = str(location.workspace_root)
-            settings_fingerprint = (
-                selected_ide,
-                target_workspace,
-                str(settings.default_projection_strategy),
-            )
+        target_workspace = str(launcher.workspace if launcher is not None else location.workspace_root)
+        settings_fingerprint = settings.fingerprint(target_workspace)
         payload = self._element_payload(
             element,
         )
@@ -777,37 +794,14 @@ class SelectionIdeHandoffService(QObject):
 
     def _snapshot_is_current(self, expected: SelectionSnapshot) -> bool:
         settings = self._load_settings()
-        if not bool(settings.send_to_ide_enabled):
+        if settings is None:
             return False
         element = self._element_for_id(expected.element_id)
         if element is None:
             return False
-        selected_ide = str(settings.selected_ide or "").strip().lower()
-        if selected_ide != expected.selected_ide:
+        if settings.selected_ide != expected.selected_ide:
             return False
-        if selected_ide == "codex_vscode":
-            from ide_interaction.launcher_settings import (
-                load_codex_vscode_launcher_settings,
-            )
-
-            launcher_settings = load_codex_vscode_launcher_settings(
-                getattr(self.main_window, "settings_manager", None),
-                context="SelectionIdeHandoffService.freshness",
-            )
-            settings_fingerprint = (
-                str(launcher_settings.executable_path),
-                str(launcher_settings.workspace),
-                str(launcher_settings.extra_args_raw),
-                str(settings.codex_vscode_readiness_strategy),
-                str(settings.codex_vscode_readiness_fixed_delay_ms),
-                str(settings.default_projection_strategy),
-            )
-        else:
-            settings_fingerprint = (
-                selected_ide,
-                expected.target_workspace,
-                str(settings.default_projection_strategy),
-            )
+        settings_fingerprint = settings.fingerprint(expected.target_workspace)
         return expected.freshness_fingerprint == self._freshness_fingerprint(
             element=element,
             settings_fingerprint=settings_fingerprint,

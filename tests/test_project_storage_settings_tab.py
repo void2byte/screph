@@ -8,7 +8,7 @@ from gui.project_storage_settings_tab import ProjectStorageSettingsTab
 import settings_modules.settings_manager as settings_manager_module
 from settings_modules.settings_manager import SettingsManager
 from screph_storage.policy import load_settings
-from translation_manager import cleanup_translation_manager, get_translation_manager
+from i18n.translation_manager import cleanup_translation_manager, get_translation_manager
 
 pytestmark = pytest.mark.usefixtures("qt_application")
 

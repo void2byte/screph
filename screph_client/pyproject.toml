@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "screph-client"
-version = "0.1.0"
+version = "0.2.0"
 description = "Client of Screph's LAN recognition server: saved markup bindings, explicit CV methods, template matching and text on pixels captured without Screph"
 requires-python = ">=3.11"
 license = "AGPL-3.0-only"

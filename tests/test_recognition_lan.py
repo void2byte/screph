@@ -4,7 +4,7 @@ project executor and a real saved Template-Match binding on the loopback address
 No game, no second PC and no text model: the text route runs against a stub
 of the text method.
 """
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 import hashlib
 import io
 import json
@@ -20,11 +20,11 @@ from automation_runtime.recognition_service import EXPLICIT_MODES, ProjectRecogn
 from automation_runtime.recognition_zenoh import recognition_listener
 from schemas.project_validation import validate_canonical_project_schema
 from screph_client import framing
-from screph_client.contracts import (ProjectChanged, RecognitionConfigurationError, RecognitionError,
-                                     RecognitionUnavailable)
+from screph_client.contracts import (RECOGNITION_SCHEMA, ProjectChanged, RecognitionConfigurationError,
+                                     RecognitionError, RecognitionUnavailable)
 from screph_client.recognition import RETRY_AFTER_S, RecognitionClient
 from vision.ocr_lan_contracts import parse_projects
-from vision.ocr_lan_server import LanOCRServer
+from vision.ocr_lan_server import LanOCRServer, RouteRefusal
 from vision.ocr_neural import NeuralOCRExecution
 
 KEY = b"k" * 48
@@ -125,11 +125,22 @@ def served(tmp_path, request):
         yield result
 
 
+@pytest.fixture
+def verified_client(served):
+    with closing(RecognitionClient("127.0.0.1", served.port, KEY, frame_mode="verified")) as client:
+        yield client
+
+
+@pytest.fixture(params=["fast", "verified"])
+def frame_client(served, verified_client, request):
+    return served.client if request.param == "fast" else verified_client
+
+
 @contextmanager
-def _serving(project, tmp_path):
-    recognition = ProjectRecognition(parse_projects(f"demo={project}"), tmp_path / "snapshots",
-                                     text_recognizer=lambda image, **kwargs: {"lines": []},
-                                     text_backends=(BACKEND,))
+def _serving(project, tmp_path, *, pins=None, reader=None, reuse=None):
+    recognition = ProjectRecognition(parse_projects(f"demo={project}"), tmp_path / "snapshots" if pins is None else None,
+                                     pinned_projects=pins, text_recognizer=reader or (lambda image, **kwargs: {"lines": []}),
+                                     text_backends=(BACKEND,), reuse=reuse)
     port = _free_port()
     server = LanOCRServer("127.0.0.1", port, "127.0.0.1", KEY, _TextEngine(),
                           routes=recognition.routes(), status_extra=recognition.status,
@@ -137,10 +148,14 @@ def _serving(project, tmp_path):
     thread = threading.Thread(target=server.serve_forever)
     thread.start()
     client = RecognitionClient("127.0.0.1", port, KEY)
-    yield SimpleServed(project, recognition, server, client, port, tmp_path)
-    client.close()
-    server.shutdown(); server.server_close(); thread.join(3)
-    recognition.close()
+    try:
+        yield SimpleServed(project, recognition, server, client, port, tmp_path)
+    finally:
+        client.close()
+        server.shutdown()
+        server.server_close()
+        thread.join(3)
+        recognition.close()
 
 
 class SimpleServed:
@@ -203,6 +218,50 @@ def test_status_names_projects_without_paths(served):
     assert str(served.tmp_path) not in json.dumps(status) and "published" not in json.dumps(status)
 
 
+def test_immutable_release_no_snapshot_or_disk_cache(tmp_path, monkeypatch):
+    from automation_runtime import project_cv
+
+    source = _project(tmp_path)
+    pins = {"demo": hashlib.sha256(source.read_bytes()).hexdigest()}
+    monkeypatch.setattr(project_cv, "_validated_file", lambda: pytest.fail("disk cache touched"))
+    before = {p: p.stat().st_mtime_ns for p in tmp_path.rglob("*")}
+    with _serving(source, tmp_path, pins=pins) as session:
+        snapshot = session.client.project("demo", prepare=[SUBJECT])
+        row, = session.client.evaluate("demo", snapshot.sha256, _frame(), [{"subject_id": SUBJECT}])
+        assert _boxes(row) == [(60, 40, 76, 52)]
+        assert snapshot.sha256 == pins["demo"]
+    assert before == {p: p.stat().st_mtime_ns for p in tmp_path.rglob("*")}
+    with _serving(source, tmp_path, pins=pins) as session:
+        session.client.project("demo")
+        source.write_bytes(source.read_bytes() + b" ")
+        with pytest.raises(RecognitionError, match="project_revision_not_held"):
+            session.client.project("demo", prepare=[SUBJECT])
+    assert source.is_file()
+
+
+def test_immutable_release_requires_complete_pins(tmp_path):
+    for pins in (None, {}, {"demo": "unknown"}, {"other": "a" * 64}):
+        with pytest.raises(ValueError):
+            ProjectRecognition({"demo": tmp_path / "project.json"}, None, pinned_projects=pins)
+
+
+def test_immutable_service_ocr_uses_only_its_bound_engine(tmp_path, monkeypatch):
+    from screen_selector.cv.methods.text_ocr import neural_runner
+
+    monkeypatch.setattr(neural_runner, "neural_ocr_command_for_panel", lambda *_: pytest.fail("desktop settings"))
+    source = _project(tmp_path)
+    pins = {"demo": hashlib.sha256(source.read_bytes()).hexdigest()}
+
+    def recognize(image, *, backend, timeout_sec):
+        assert backend == BACKEND and timeout_sec == 12
+        return dict(lines=[], rapidocr_version="test", onnxruntime_version="test", device="cpu",
+                    elapsed_ms=1, inference_ms=1, model_assets=[dict(sha256="a"*64), dict(sha256="b"*64)])
+
+    with _serving(source, tmp_path, pins=pins, reader=recognize) as session:
+        result = session.client.read_text(_frame(), backend=BACKEND, timeout_sec=12)
+        assert result["ocr_device"] == "cpu" and result["ocr_backend"] == BACKEND
+
+
 def test_project_document_is_the_exact_revision_and_can_prepare(served):
     snapshot = served.client.project("demo")
     assert snapshot.document == served.project.read_bytes()
@@ -219,20 +278,25 @@ def test_project_document_is_the_exact_revision_and_can_prepare(served):
 
 
 @pytest.mark.parametrize("encoding", ["raw", "zstd"])
-def test_evaluate_equals_the_local_executor(served, encoding):
+@pytest.mark.parametrize("frame_mode", ["fast", "verified"])
+def test_evaluate_equals_the_local_executor(served, encoding, frame_mode):
     from automation_runtime.project_cv import prepare_project_cv
 
     if encoding not in framing.encodings():
         pytest.skip("zstandard is not installed")
     frame = _frame()
-    client = RecognitionClient("127.0.0.1", served.port, KEY, frame_encoding=encoding)
+    client = RecognitionClient("127.0.0.1", served.port, KEY, frame_encoding=encoding, frame_mode=frame_mode)
     try:
         revision = client.project("demo").sha256
         row, = client.evaluate("demo", revision, frame, [{"subject_id": SUBJECT}])
         local = prepare_project_cv(served.project, (SUBJECT,)).evaluate(SUBJECT, frame).to_dict()
         assert row["status"] == local["status"] == "ok"
         assert _boxes(row) == _boxes(local) == [(60, 40, 76, 52)]
-        assert row["frame_sha256"] == local["frame_sha256"] == hashlib.sha256(frame.tobytes()).hexdigest()
+        assert local["frame_sha256"] == hashlib.sha256(frame.tobytes()).hexdigest()
+        if frame_mode == "verified":
+            assert row["frame_sha256"] == local["frame_sha256"]
+        else:
+            assert row["frame_id"] and "frame_sha256" not in row
         assert row["project_sha256"] == revision and row["binding_sha256"] == local["binding_sha256"]
         # The client learns the published name, never a path of the server.
         assert row["project_path"] == "demo" and str(served.tmp_path) not in json.dumps(row)
@@ -249,10 +313,11 @@ def test_a_project_named_in_any_language_is_recognized_over_lan(tmp_path):
         assert row["status"] == "ok" and _boxes(row) == [(60, 40, 76, 52)]
 
 
-def test_one_frame_serves_several_jobs_with_crops_hints_and_per_job_errors(served):
+def test_one_frame_serves_several_jobs_with_crops_hints_and_per_job_errors(verified_client):
+    client = verified_client
     frame = _frame(at=(100, 70))
-    revision = served.client.project("demo").sha256
-    rows = served.client.evaluate("demo", revision, frame, [
+    revision = client.project("demo").sha256
+    rows = client.evaluate("demo", revision, frame, [
         {"subject_id": SUBJECT},
         {"subject_id": SUBJECT, "crop": [90, 60, 140, 100]},
         {"subject_id": SUBJECT, "crop": [0, 0, 80, 50]},
@@ -269,41 +334,213 @@ def test_one_frame_serves_several_jobs_with_crops_hints_and_per_job_errors(serve
     assert rows[4] == {"error": "subject_missing_or_ambiguous"}
     for bad in ([{"subject_id": SUBJECT, "crop": [0, 0, 500, 10]}], [{"subject_id": ""}], [{}]):
         with pytest.raises(RecognitionError) as refused:
-            served.client.evaluate("demo", revision, frame, bad)
+            client.evaluate("demo", revision, frame, bad)
         assert refused.value.status == 400
 
 
-def test_further_elements_of_one_frame_name_it_instead_of_sending_it_again(served):
+def test_further_elements_of_one_frame_name_it_instead_of_sending_it_again(served, verified_client):
+    client = verified_client
     frame = _frame(at=(100, 70))
     frame.flags.writeable = False  # frozen, as a client freezes a captured frame
-    revision = served.client.project("demo").sha256
-    first, = served.client.evaluate("demo", revision, frame, [{"subject_id": SUBJECT}])
-    assert served.client.last_timing["request_bytes"] > frame.nbytes
-    second, = served.client.evaluate("demo", revision, frame,
-                                     [{"subject_id": SUBJECT, "crop": [90, 60, 140, 100]}])
-    assert served.client.last_timing["request_bytes"] < 2000  # the digest travels, not the pixels
+    revision = client.project("demo").sha256
+    first, = client.evaluate("demo", revision, frame, [{"subject_id": SUBJECT}])
+    assert client.last_timing["request_bytes"] > frame.nbytes
+    second, = client.evaluate("demo", revision, frame,
+                              [{"subject_id": SUBJECT, "crop": [90, 60, 140, 100]}])
+    assert client.last_timing["request_bytes"] < 2000  # the digest travels, not the pixels
     assert _boxes(first) == [(100, 70, 116, 82)] and _boxes(second) == [(10, 10, 26, 22)]
     assert first["frame_sha256"] == hashlib.sha256(frame.tobytes()).hexdigest()
     # The server forgot the frame (restart, eviction): the client sends it again; nothing runs twice.
     served.recognition._frames.clear()
-    third, = served.client.evaluate("demo", revision, frame, [{"subject_id": SUBJECT}])
-    assert _boxes(third) == _boxes(first) and served.client.last_timing["request_bytes"] > frame.nbytes
+    third, = client.evaluate("demo", revision, frame, [{"subject_id": SUBJECT}])
+    assert _boxes(third) == _boxes(first) and client.last_timing["request_bytes"] > frame.nbytes
     # A writable array with the same bytes is hashed again and still named.
-    served.client.evaluate("demo", revision, np.array(frame), [{"subject_id": SUBJECT}])
-    assert served.client.last_timing["request_bytes"] < 2000
+    client.evaluate("demo", revision, np.array(frame), [{"subject_id": SUBJECT}])
+    assert client.last_timing["request_bytes"] < 2000
     jobs = [{"subject_id": SUBJECT}]
+    head = dict(project="demo", project_sha256=revision, jobs=jobs, frame_mode="verified", frame_shape=frame.shape)
     with pytest.raises(RecognitionError, match="frame_sha256_mismatch"):
-        served.client._ask("/evaluate", dict(project="demo", project_sha256=revision, jobs=jobs, frame=0,
-                                             frame_sha256="0" * 64), [_frame(at=(10, 10))], timeout=10)
+        client._ask("/evaluate", dict(head, frame=0, frame_sha256="0" * 64), [_frame(at=(10, 10))], timeout=10)
     with pytest.raises(RecognitionError, match="frame_not_held") as refused:
-        served.client._ask("/evaluate", dict(project="demo", project_sha256=revision, jobs=jobs,
-                                             frame_sha256="1" * 64), (), timeout=10)
+        client._ask("/evaluate", dict(head, frame_sha256="1" * 64), (), timeout=10)
     assert refused.value.status == 410
-    assert served.client.status()["recognition"]["frame_hold_s"] == 30.0
+    assert client.status()["recognition"]["frame_hold_s"] == 30.0
+
+
+@pytest.mark.parametrize("expire_during_cv", [False, True])
+def test_expired_server_frame_retries_only_before_cv(served, frame_client, monkeypatch, expire_during_cv):
+    from automation_runtime.project_cv import PreparedProjectCV
+
+    client = frame_client
+    revision = client.project("demo", prepare=[SUBJECT]).sha256
+    original = framing.freeze_frame(_frame())
+    jobs = [{"subject_id": SUBJECT}]
+    client.evaluate("demo", revision, original, jobs)
+    (held, _), = served.recognition._frames.values()
+    assert held is not original
+    expired = not expire_during_cv
+    monkeypatch.setattr(framing, "frame_valid", lambda pixels: pixels is not held or not expired)
+    evaluate = PreparedProjectCV.evaluate
+
+    def expire_after_computation(self, subject, pixels, **kwargs):
+        nonlocal expired
+        result = evaluate(self, subject, pixels, **kwargs)
+        if pixels is held:
+            expired = True
+        return result
+
+    monkeypatch.setattr(PreparedProjectCV, "evaluate", expire_after_computation)
+    uploads = []
+    request = client._channel.request
+
+    def record(path, body, **kwargs):
+        head, _ = framing.unpack(body)
+        uploads.append("frame" in head)
+        try:
+            return request(path, body, **kwargs)
+        except RecognitionError as error:
+            if not expire_during_cv:
+                assert (error.status, error.code) == (410, "frame_not_held")
+                assert not served.recognition._frames
+            raise
+
+    monkeypatch.setattr(client._channel, "request", record)
+    if expire_during_cv:
+        with pytest.raises(RecognitionError) as refused:
+            client.evaluate("demo", revision, original, jobs)
+        assert (refused.value.status, refused.value.code) == (422, "frame_expired")
+        assert uploads == [False]
+    else:
+        row, = client.evaluate("demo", revision, original, jobs)
+        assert _boxes(row) == [(60, 40, 76, 52)]
+        assert uploads == [False, True]
+    assert framing.frame_valid(original) and not framing.frame_valid(held)
+
+
+@pytest.mark.parametrize("transport,encoding", [("http", "raw"), ("http", "zstd"), ("zenoh", "raw")])
+def test_same_bytes_different_geometry_and_sessions(served, verified_client, transport, encoding):
+    from automation_runtime.project_cv import prepare_project_cv
+    from runtime.program.recognition import service_client
+
+    if encoding not in framing.encodings():
+        pytest.skip("zstandard is not installed")
+    original = framing.freeze_frame(_frame())
+    reshaped = original.reshape(200, 120, 3)
+    digest = framing.frame_digest(original)
+    assert framing.frame_digest(reshaped) == digest
+    local = prepare_project_cv(served.project, (SUBJECT,))
+    expected = _boxes(local.evaluate(SUBJECT, reshaped).to_dict())
+    assert expected == []
+    jobs = [{"subject_id": SUBJECT}]
+    other = verified_client
+    revision = other.project("demo", prepare=[SUBJECT]).sha256
+    client = (service_client("127.0.0.1", served.port, KEY, frame_mode="verified") if transport == "zenoh" else
+              RecognitionClient("127.0.0.1", served.port, KEY, frame_encoding=encoding, frame_mode="verified"))
+    with closing(client):
+        first, = client.evaluate("demo", revision, original, jobs)
+        assert _boxes(first) == [(60, 40, 76, 52)]
+        with pytest.raises(RecognitionError, match="frame_not_held") as refused:
+            other._ask("/evaluate", dict(project="demo", project_sha256=revision, jobs=jobs,
+                                         frame_mode="verified", frame_shape=original.shape,
+                                         frame_sha256=digest), timeout=10)
+        assert refused.value.status == 410
+        second, = client.evaluate("demo", revision, reshaped, jobs)
+        full_size = client.last_timing["request_bytes"]
+        fresh, = other.evaluate("demo", revision, reshaped, jobs)
+        repeated, = client.evaluate("demo", revision, reshaped, jobs)
+        assert client.last_timing["request_bytes"] < full_size
+        assert _boxes(second) == _boxes(fresh) == _boxes(repeated) == expected
+        again, = client.evaluate("demo", revision, original, jobs)
+        assert client.last_timing["request_bytes"] < full_size
+        assert _boxes(again) == _boxes(first)
+        assert all(row["frame_sha256"] == digest for row in (first, second, repeated, again, fresh))
+
+
+def test_evaluate_rejects_incomplete_or_inconsistent_frame_before_publication(served):
+    frame = _frame()
+    arrays, payload = framing.encode_arrays([frame])
+    route = served.recognition.routes()["/evaluate"]
+    head = dict(schema=RECOGNITION_SCHEMA, timeout_s=10, project="demo",
+                project_sha256=served.client.project("demo").sha256, jobs=[{"subject_id": SUBJECT}],
+                cv_session="a" * 32, frame_mode="verified", frame_sha256=framing.frame_digest(frame),
+                frame_shape=frame.shape)
+
+    def reject(fields, code, *, upload=False):
+        if upload:
+            fields = dict(fields, arrays=arrays, frame=0)
+        with pytest.raises(RouteRefusal, match=code) as refused:
+            route(framing.pack(fields, payload if upload else b""), "127.0.0.1")
+        assert refused.value.status == 400
+
+    for schema in ("screph.recognition-lan.v1", "screph.recognition-lan.v2"):
+        reject(dict(head, schema=schema), "schema_unsupported")
+    for upload in (True, False):
+        for field in ("frame_mode", "frame_shape", "cv_session", "frame_sha256"):
+            reject({k: v for k, v in head.items() if k != field}, field + "_invalid", upload=upload)
+        for shape in ([], [120], [True, 200], [0, 1], [1, 2, 1], [1, 2, 4], [1, 2, 3.0], [4097, 4096]):
+            reject(dict(head, frame_shape=shape), "frame_shape_invalid", upload=upload)
+        reject(dict(head, cv_session="z" * 32), "cv_session_invalid", upload=upload)
+    reject(dict(head, frame_shape=[200, 120, 3]), "frame_shape_mismatch", upload=True)
+    reject(dict(head, frame_sha256="1" * 64), "frame_sha256_mismatch", upload=True)
+    reject(dict(head, source_frame_ref={}), "source_frame_ref_excludes_pixels")
+    assert not served.recognition._frames
+
+
+def test_invalid_array_cannot_reuse_a_confirmed_frame(frame_client):
+    frame = framing.freeze_frame(_frame())
+    revision = frame_client.project("demo").sha256
+    jobs = [{"subject_id": SUBJECT}]
+    frame_client.evaluate("demo", revision, frame, jobs)
+    for invalid in (frame.view(np.int8), frame.reshape(-1), frame.reshape(120, 150, 4)):
+        with pytest.raises(ValueError, match="frame_requires_bgr_or_gray_uint8"):
+            frame_client.evaluate("demo", revision, invalid, jobs)
+
+
+def test_client_sends_new_geometry_immediately_and_expires_confirmations(monkeypatch):
+    now = 0.
+    uploads = []
+    client = RecognitionClient("127.0.0.1", 47631, KEY, frame_mode="verified", clock=lambda: now)
+
+    def confirm(path, body, *, timeout):
+        head, payload = framing.unpack(body)
+        uploads.append((head["frame_shape"], bool(payload)))
+        return dict(schema=RECOGNITION_SCHEMA, results=[{"frame_sha256": head["frame_sha256"]}], frame_held=True), b""
+
+    monkeypatch.setattr(client._channel, "request", confirm)
+    pixels = _frame()
+    alternate = pixels.reshape(200, 120, 3)
+    for now, frame in [(0, pixels), (1, alternate), (19, pixels), (21, alternate)]:
+        client.evaluate("demo", "a" * 64, frame, [{"subject_id": SUBJECT}])
+    # No speculative miss for a new geometry. Its own confirmation expires at 20 s.
+    assert uploads == [([120, 200, 3], True), ([200, 120, 3], True),
+                       ([120, 200, 3], False), ([200, 120, 3], True)]
+
+
+def test_client_discards_result_when_input_expires_while_using_a_reference(monkeypatch):
+    client = RecognitionClient("127.0.0.1", 47631, KEY, frame_mode="verified")
+    image = _frame()
+    uploads = []
+    valid = True
+
+    def respond(path, body, **kwargs):
+        nonlocal valid
+        head, _ = framing.unpack(body)
+        uploads.append("frame" in head)
+        valid = len(uploads) == 1
+        return dict(schema=RECOGNITION_SCHEMA, results=[{"frame_sha256": head["frame_sha256"]}], frame_held=True), b""
+
+    monkeypatch.setattr(framing, "frame_valid", lambda pixels: valid)
+    monkeypatch.setattr(client._channel, "request", respond)
+    with closing(client):
+        client.evaluate("demo", "a" * 64, image, [{"subject_id": SUBJECT}])
+        for _ in range(2):  # Lost during the reference call, then already invalid before lookup.
+            with pytest.raises(RecognitionError, match="frame_expired"):
+                client.evaluate("demo", "a" * 64, image, [{"subject_id": SUBJECT}])
+    assert uploads == [True, False]
 
 
 def test_a_running_client_keeps_its_revision_after_a_publication(served):
-    frame = _frame()
+    frame = framing.freeze_frame(_frame())
     first = served.client.project("demo")
     document = json.loads(served.project.read_text(encoding="utf-8"))
     document["gui_elements"][0]["name"] = "renamed.button"
@@ -330,7 +567,7 @@ def test_a_running_client_keeps_its_revision_after_a_publication(served):
 
 
 def test_a_restarted_server_serves_the_pinned_revision_while_the_file_is_unchanged(served):
-    frame = _frame()
+    frame = framing.freeze_frame(_frame())
     revision = served.client.project("demo", prepare=[SUBJECT]).sha256
     served.client.evaluate("demo", revision, frame, [{"subject_id": SUBJECT}])
 
@@ -621,18 +858,69 @@ def test_one_clients_preparation_does_not_hold_another_clients_evaluation(served
     assert outcome and outcome[0].status == 400 and "subject_missing_or_ambiguous" in str(outcome[0])
 
 
-def test_each_client_keeps_its_own_held_frames(served):
-    recognition = served.recognition
-    mine = _frame(at=(10, 10))
-    digest = recognition._hold_frame("192.168.1.43", mine, None)
-    busy = [_frame(at=(20 + index, 30)) for index in range(12)]
-    held = [recognition._hold_frame("172.18.78.230", frame, None) for frame in busy]
-    # The busy client keeps its last eight; the other client's frame stays.
-    assert recognition._held_frame("192.168.1.43", digest) is mine
-    for name in held[:4]:
-        with pytest.raises(Exception, match="frame_not_held"):
-            recognition._held_frame("172.18.78.230", name)
-    assert all(recognition._held_frame("172.18.78.230", name) is not None for name in held[4:])
+def test_frame_eviction_by_address_global_lru_and_idle_time(served, monkeypatch):
+    now = 0.
+    monkeypatch.setattr(served.recognition, "_clock", lambda: now)
+    route = served.recognition.routes()["/evaluate"]
+    frame = np.zeros((32, 40), dtype=np.uint8)
+    arrays, payload = framing.encode_arrays([frame])
+    head = dict(schema=RECOGNITION_SCHEMA, timeout_s=10, project="demo",
+                project_sha256=served.client.project("demo").sha256, jobs=[{"subject_id": SUBJECT}],
+                frame_mode="verified", frame_sha256=framing.frame_digest(frame), frame_shape=frame.shape)
+
+    def evaluate(address, session, *, upload=False):
+        fields = dict(head, cv_session=f"{session:032x}")
+        if upload:
+            fields.update(frame=0, arrays=arrays)
+        result, _ = route(framing.pack(fields, payload if upload else b""), address)
+        assert result["frame_held"]
+
+    def evicted(address, session):
+        with pytest.raises(RouteRefusal, match="frame_not_held") as refused:
+            evaluate(address, session)
+        assert refused.value.status == 410
+
+    a, b, c = "192.168.1.1", "192.168.1.2", "192.168.1.3"
+    evaluate(a, 0, upload=True)
+    evicted(b, 0)
+    for session in range(9):
+        evaluate(b, session, upload=True)
+    evicted(b, 0)  # Eight frames per IP across all sessions.
+    evaluate(a, 0)
+    for session in range(8):
+        evaluate(c, session, upload=True)
+    evicted(b, 1)  # Seventeenth frame evicts the oldest globally.
+    evaluate(b, 2)
+    now = 29.
+    evaluate(a, 0)
+    now = 30.
+    evicted(b, 2)
+    evaluate(a, 0)  # Last access refreshed this entry.
+
+
+@pytest.mark.parametrize("failure,expected_uploads", [
+    (RecognitionError("missing", status=410, payload={"error": "frame_not_held"}), [False, True]),
+    (RecognitionError("different status", status=503, payload={"error": "frame_not_held"}), [False]),
+    (RecognitionError("different code", status=410, payload={"error": "other"}), [False]),
+    (RecognitionUnavailable("delivery interrupted"), [False]),
+])
+def test_only_confirmed_reference_miss_allows_one_upload(frame_client, monkeypatch, failure, expected_uploads):
+    client = frame_client
+    revision = client.project("demo").sha256
+    frame = framing.freeze_frame(_frame())
+    jobs = [{"subject_id": SUBJECT}]
+    client.evaluate("demo", revision, frame, jobs)
+    uploads = []
+
+    def refuse(path, body, *, timeout):
+        head, _ = framing.unpack(body)
+        uploads.append("frame" in head)
+        raise failure
+
+    monkeypatch.setattr(client._channel, "request", refuse)
+    with pytest.raises(RecognitionError) as refused:
+        client.evaluate("demo", revision, frame, jobs)
+    assert refused.value is failure and uploads == expected_uploads
 
 
 @pytest.mark.parametrize("encoding", ["raw", "zstd"])
@@ -771,13 +1059,14 @@ def test_runtime_data_ports_belong_to_listener(served):
 
 
 @pytest.mark.parametrize("native_buffer", [False, True])
-def test_runtime_recognition_private_peer_and_frame_identity(served, native_buffer):
+@pytest.mark.parametrize("frame_mode", ["fast", "verified"])
+def test_runtime_recognition_private_peer_and_frame_identity(served, native_buffer, frame_mode):
     from runtime.transport import zenoh_link
     from runtime.program.recognition import service_client
 
     with pytest.raises(RecognitionError):
         service_client("127.0.0.1", served.port, b"x" * 48)
-    c = service_client("127.0.0.1", served.port, KEY)
+    c = service_client("127.0.0.1", served.port, KEY, frame_mode=frame_mode)
     try:
         assert c.status()["recognition"]["lifecycle"] == "standalone"
         rev = c.project("demo").sha256
@@ -789,7 +1078,11 @@ def test_runtime_recognition_private_peer_and_frame_identity(served, native_buff
         else:
             frame.setflags(write=False)
         row, = c.evaluate("demo", rev, frame, [{"subject_id": SUBJECT}])
-        assert row["project_sha256"] == rev and row["frame_sha256"] == hashlib.sha256(frame).hexdigest()
+        assert row["project_sha256"] == rev
+        if frame_mode == "verified":
+            assert row["frame_sha256"] == hashlib.sha256(frame).hexdigest()
+        else:
+            assert row["frame_id"] and "frame_sha256" not in row
         assert _boxes(row) == [(60, 40, 76, 52)]
         with pytest.raises(RecognitionError):
             c.project("unpublished")

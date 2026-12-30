@@ -54,14 +54,9 @@ def settings_from_mapping(data: Mapping[str, Any] | None) -> TimelineModuleSetti
     if not data:
         return TimelineModuleSettings()
     settings = TimelineModuleSettings()
-    implementation = (
-        str(data.get("implementation") or settings.implementation).strip().lower()
-    )
-    # The old opt-in flag saved the legacy timeline as the implicit default.
-    # After inversion, that stale saved default should not pin the UI to legacy.
-    if data.get("advanced_enabled") is False and implementation == "legacy":
-        implementation = "advanced"
-    settings.implementation = "legacy" if implementation == "legacy" else "advanced"
+    implementation = str(data.get("implementation", "")).strip().lower()
+    if implementation in TIMELINE_IMPLEMENTATIONS:
+        settings.implementation = implementation
     settings.show_filmstrip = bool(
         data.get("show_filmstrip", settings.show_filmstrip)
     )
@@ -132,8 +127,14 @@ PRESENTATION_FIELDS = (
     "track_profiles", "active_track_profile",
     "live_hover_preview", "hover_popup_preview", "thumbnail_markup",
 )
+TIMELINE_IMPLEMENTATIONS = ("advanced", "legacy")
 PRESENTATION_MODES = ("compact", "on_hover", "expanded")
 INTERACTION_TOOLS = ("selection", "navigation")
+
+
+def _validate_implementation(value) -> None:
+    if type(value) is not str or value not in TIMELINE_IMPLEMENTATIONS:
+        raise TimelineSettingsError("timeline.settings.invalid_implementation")
 
 
 def _validate_track_ids(value) -> None:
@@ -173,8 +174,7 @@ def validate_timeline_settings(data: Mapping[str, Any]) -> TimelineModuleSetting
     if not isinstance(data, dict) or set(data) - set(defaults):
         raise TimelineSettingsError("timeline.settings.invalid_fields")
     values = {**defaults, **data}
-    if type(values["implementation"]) is not str or values["implementation"] not in {"legacy", "advanced"}:
-        raise TimelineSettingsError("timeline.settings.invalid_implementation")
+    _validate_implementation(values["implementation"])
     for key, default in defaults.items():
         value = values[key]
         if type(default) is bool and type(value) is not bool:
@@ -276,8 +276,7 @@ def save_timeline_settings_draft(implementation, baseline: TimelineModuleSetting
     Only fields changed against ``baseline`` are written. A field changed
     elsewhere since the page read ``baseline`` is a conflict, not overwritten.
     """
-    if type(implementation) is not str or implementation not in {"advanced", "legacy"}:
-        raise TimelineSettingsError("timeline.settings.invalid_implementation")
+    _validate_implementation(implementation)
     if thumbnail_markup is not None and type(thumbnail_markup) is not bool:
         raise TimelineSettingsError("timeline.settings.invalid_boolean")
     edited = {"implementation": implementation}

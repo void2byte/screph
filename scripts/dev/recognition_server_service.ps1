@@ -8,7 +8,8 @@ release of the repository, not from a working checkout, so edits and branch swit
 never change a running server. A Windows scheduled task starts it at logon and the task body
 restarts it after a crash. Its data directory (settings, private revision snapshots) is its own;
 read-only resources (OCR models, runtime dependencies, the shared key store) are junctions to the
-Screph data directory. Keep cv.ocr.server.autostart off in Screph while this task runs: both would
+Screph data directory. The server reads only the recognition reuse controls from the desktop's
+settings_modules\settings.json under -ScrephData at startup. Keep cv.ocr.server.autostart off in Screph while this task runs: both would
 bind the same port.
 
 Actions:
@@ -16,7 +17,9 @@ Actions:
   update   Export -Revision, switch to it and restart the server (about 15 s without answers;
            a running client keeps its pinned markup revision while the published file is unchanged).
   start    Start the task.        stop    Stop the server and the task.
-  restart  Stop the server and start it again from the same release (about 15 s without answers).
+           -NoRestart stages only the code for the next task start.
+  restart  -Diagnostics enables optional monitoring for this task instance.
+           Stop the server and start it again from the same release (about 15 s without answers).
   status   Task state, release, server process, last log events.
   run      Task body: run the server from the current release, restart it after an exit.
   allow-vm Once, from an elevated PowerShell: the firewall admits Hyper-V virtual machines behind
@@ -60,6 +63,7 @@ param(
     [int]$Repeats = 0,
     [string]$Policy = '',
     [switch]$NoRestart,
+    [switch]$Diagnostics,
     [ValidateRange(1024, 65535)]
     [int[]]$RuntimePorts = @(),
     [switch]$RuntimeLoopback,
@@ -86,8 +90,13 @@ $ServerPort = 47631
 
 $ServiceFile = Join-Path $Base 'service.json'
 $CurrentFile = Join-Path $Base 'current.txt'
+$PendingFile = Join-Path $Base 'pending.txt'
 $PidFile = Join-Path $Base 'server.pid'
 $StopFlag = Join-Path $Base 'stop.flag'
+$DiagnosticFlag = Join-Path $Base 'diagnostics.once'
+if ($Diagnostics -and ($Action -ne 'restart' -or $NoRestart)) {
+    throw 'Use -Diagnostics with -Action restart only.'
+}
 $LogDir = Join-Path $Base 'logs'
 $ConfigDir = Join-Path $Base 'config'
 
@@ -242,6 +251,8 @@ function Restart-Server([string]$Stored) {
     Stop-Server
     Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $StopFlag -Force
+    if ($Diagnostics) { New-Item -ItemType File -Force $DiagnosticFlag | Out-Null }
+    else { Remove-Item -LiteralPath $DiagnosticFlag -Force -ErrorAction SilentlyContinue }
     Start-ScheduledTask -TaskName $TaskName
     Write-Output "$Stored; the server restarts with it (about 15 s without answers)"
 }
@@ -259,8 +270,10 @@ switch ($Action) {
         if (-not (Test-Path $python)) { throw "Python not found: $python (pass -Python)" }
         Initialize-Config
         $release = New-Release $repo $Revision
+        Remove-Item -LiteralPath $PendingFile -Force -ErrorAction SilentlyContinue
         Set-Content $CurrentFile $release -Encoding UTF8
         @{ python = $python; repo = $repo; revision = $Revision; runtimePorts = $RuntimePorts
+           reuseSettings = (Join-Path $ScrephData 'settings_modules\settings.json')
            runtimeLoopback = [bool]$RuntimeLoopback; runtimePackages = $RuntimePackages } |
             ConvertTo-Json | Set-Content $ServiceFile -Encoding UTF8
         Copy-Item $PSCommandPath (Join-Path $Base 'service.ps1') -Force
@@ -273,7 +286,23 @@ switch ($Action) {
         $service = Read-Service
         $repo = Get-RepoRoot
         $release = New-Release $repo $Revision
+        if ($PSBoundParameters.ContainsKey('ScrephData') -or -not $service.reuseSettings) {
+            $service | Add-Member -NotePropertyName reuseSettings -Force -NotePropertyValue (
+                Join-Path $ScrephData 'settings_modules\settings.json')
+        }
+        if ($NoRestart) {
+            if ($PSBoundParameters.ContainsKey('RuntimePackages') -or $PSBoundParameters.ContainsKey('RuntimeLoopback') -or $RuntimePorts) {
+                throw 'Deferred updates only change the release, not the listener or packages.'
+            }
+            $commit = (Get-Content (Join-Path $release 'RELEASE.txt') -First 1).Trim()
+            $service | ConvertTo-Json | Set-Content $ServiceFile -Encoding UTF8
+            Copy-Item $PSCommandPath (Join-Path $Base 'service.ps1') -Force
+            Set-Content -LiteralPath $PendingFile -Value $commit -Encoding ASCII
+            Write-Output "Staged $commit for the next task start"
+            return
+        }
         Register-Task  # the task definition follows this script (its priority)
+        Remove-Item -LiteralPath $PendingFile -Force -ErrorAction SilentlyContinue
         if ($PSBoundParameters.ContainsKey('RuntimePorts')) {
             $service | Add-Member -NotePropertyName runtimePorts -NotePropertyValue $RuntimePorts -Force
         }
@@ -310,6 +339,7 @@ switch ($Action) {
         $info = if ($task) { Get-ScheduledTaskInfo -TaskName $TaskName } else { $null }
         Write-Output ("task: " + $(if ($task) { "$($task.State), last run $($info.LastRunTime), result $($info.LastTaskResult)" } else { 'not registered' }))
         if (Test-Path $CurrentFile) { Write-Output "release: $((Get-Content $CurrentFile -Raw).Trim())" }
+        if (Test-Path $PendingFile) { Write-Output "next start: $(Get-Content $PendingFile)" }
         $serverPid = if (Test-Path $PidFile) { (Get-Content $PidFile -Raw).Trim() } else { '' }
         $alive = $serverPid -and (Get-Process -Id $serverPid -ErrorAction SilentlyContinue)
         Write-Output ("server pid: " + $(if ($alive) { $serverPid } else { 'none' }))
@@ -349,7 +379,27 @@ switch ($Action) {
     }
     'run' {
         $service = Read-Service
+        if (Test-Path -LiteralPath $PendingFile) {
+            $commit = (Get-Content -LiteralPath $PendingFile -Raw).Trim()
+            if ($commit -notmatch '^[0-9a-f]{40}$') { throw 'Invalid pending release' }
+            $release = Join-Path $Base ('releases\' + $commit.Substring(0, 12))
+            if ((Get-Content (Join-Path $release 'RELEASE.txt') -First 1).Trim() -ne $commit -or
+                -not (Test-Path (Join-Path $release 'automation_runtime\recognition_lan_server.py'))) {
+                throw 'Pending release mismatch'
+            }
+            $service.revision = $commit
+            $service | ConvertTo-Json | Set-Content $ServiceFile -Encoding UTF8
+            Set-Content $CurrentFile $release -Encoding UTF8
+            Remove-Item -LiteralPath $PendingFile -Force
+        }
         $serverArguments = @('-X', 'utf8', '-u', '-m', 'automation_runtime.recognition_lan_server')
+        # Only the reuse controls come from the desktop. Listener and project settings stay private.
+        $serverArguments += @('--reuse-settings-from', ('"{0}"' -f $service.reuseSettings))
+        # Opt in for this task instance only. An ordinary restart stays quiet.
+        if (Test-Path -LiteralPath $DiagnosticFlag) {
+            Remove-Item -LiteralPath $DiagnosticFlag -Force
+            $serverArguments += '--diagnostics'
+        }
         if ($service.runtimeLoopback) { $serverArguments += '--runtime-loopback' }
         if ($service.runtimePackages) {
             $env:PYTHONPATH = (Resolve-Path -LiteralPath $service.runtimePackages -ErrorAction Stop).ProviderPath

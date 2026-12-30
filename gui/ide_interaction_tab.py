@@ -45,6 +45,7 @@ from gui.ide_interaction_view_model import (
 )
 from gui.settings_injection import require_settings_manager
 from ide_interaction.agent_handoff_v2.targets import agent_ide_targets
+from ide_interaction.settings_access import IDE_SETTINGS
 from optional_features.codegen import is_codegen_mode_available
 from llm.core.adapters.codegen import get_codegen_status
 from llm.ui.codegen_connection import CodegenConnectionDialog, codegen_connection_help
@@ -595,9 +596,14 @@ class IdeInteractionTab(BaseTab):
             return combo_text.strip().lower()
         return self.code_mode
 
-    def _build_view_model_from_widgets(self) -> IdeInteractionSettingsViewModel:
-        # A handoff dialog can remember a choice while this tab is already open.
-        current_preferences = IdeInteractionSettingsViewModel.load(self.settings_manager)
+    def _build_view_model_from_widgets(
+        self, *, refresh_preferences: bool = True
+    ) -> IdeInteractionSettingsViewModel:
+        # Export and agent projections need the latest choice from the handoff dialog.
+        current_preferences = (
+            self._view_model.with_current_project_preferences(self.settings_manager)
+            if refresh_preferences else self._view_model
+        )
         return self._view_model.from_widget_values(
             selected_ide=self.ide_combo.currentData() or self.selected_ide,
             send_to_ide_enabled=self.send_to_ide_checkbox.isChecked(),
@@ -640,13 +646,15 @@ class IdeInteractionTab(BaseTab):
             codegen_output_dir=self.codegen_output_edit.text(),
         )
 
-    def _persist_view_model_from_widgets(self) -> None:
-        self._view_model = self._build_view_model_from_widgets()
-        self._view_model.persist(self.settings_manager)
+    def _persist_view_model_from_widgets(self, *, refresh_preferences: bool = False) -> bool:
+        previous = self._view_model
+        self._view_model = self._build_view_model_from_widgets(
+            refresh_preferences=refresh_preferences
+        )
         self._sync_public_state_from_view_model()
+        return self._view_model.persist(self.settings_manager, previous=previous)
 
     def _apply_view_model_to_widgets(self) -> None:
-        original_code_mode = self._view_model.code_mode
         blockers = [
             QSignalBlocker(self.ide_combo),
             QSignalBlocker(self.send_to_ide_checkbox),
@@ -716,9 +724,9 @@ class IdeInteractionTab(BaseTab):
         self.codegen_output_edit.setText(self._view_model.codegen_output_dir)
 
         del blockers
+        # Use the displayed values as the baseline, including any widget normalization.
+        self._view_model = self._build_view_model_from_widgets(refresh_preferences=False)
         self._sync_public_state_from_view_model()
-        if self._view_model.code_mode != original_code_mode:
-            self._view_model.persist(self.settings_manager)
         self._update_editor_settings_visibility()
         self._update_codex_vscode_readiness_visibility()
 
@@ -1474,8 +1482,7 @@ class IdeInteractionTab(BaseTab):
                 if interaction.open():
                     logger.info("Codex VS Code started to receive selection prompts")
                 else:
-                    message = "Не удалось открыть Codex VS Code для workspace Screph"
-                    logger.warning(message)
+                    logger.warning("Could not open Codex VS Code for the Screph workspace")
                     notifications.critical(
                         self,
                         self.tr("Ошибка Codex VS Code"),
@@ -1763,19 +1770,25 @@ class IdeInteractionTab(BaseTab):
 
     @user_settings_action
     def _on_project_file_policy_changed(self, *_args):
-        from ide_interaction.settings_access import _persist_value
-        _persist_value(self.settings_manager, key="agent_handoff.project_file_policy",
-                       value=self.project_file_policy_editor.policy(), context="IdeInteractionTab")
+        IDE_SETTINGS.save(
+            self.settings_manager,
+            key="agent_handoff.project_file_policy",
+            value=self.project_file_policy_editor.policy(),
+            context="IdeInteractionTab",
+        )
 
     @user_settings_action
     def _on_ask_project_file_policy_changed(self, checked):
-        from ide_interaction.settings_access import _persist_value
-        _persist_value(self.settings_manager, key="agent_handoff.ask_project_file_policy",
-                       value=checked, context="IdeInteractionTab")
+        IDE_SETTINGS.save(
+            self.settings_manager,
+            key="agent_handoff.ask_project_file_policy",
+            value=checked,
+            context="IdeInteractionTab",
+        )
         self._refresh_project_file_preferences()
 
     def _refresh_project_file_preferences(self):
-        preferences = IdeInteractionSettingsViewModel.load(self.settings_manager)
+        preferences = self._view_model.with_current_project_preferences(self.settings_manager)
         blockers = (QSignalBlocker(self.project_file_policy_editor), QSignalBlocker(self.ask_project_file_policy_checkbox))
         self.project_file_policy_editor.set_policy(preferences.project_file_policy)
         self.ask_project_file_policy_checkbox.setChecked(preferences.ask_project_file_policy)
@@ -1837,7 +1850,7 @@ class IdeInteractionTab(BaseTab):
 
     def _sync_code_mode_to_manager(self):
         try:
-            self._persist_view_model_from_widgets()
+            saved = self._persist_view_model_from_widgets()
             logger.info(
                 "IdeInteractionTab: Syncing code mode '%s' to settings (combo_index=%s)",
                 self._view_model.code_mode,
@@ -1847,7 +1860,7 @@ class IdeInteractionTab(BaseTab):
             )
             logger.info(
                 "IdeInteractionTab: code.mode saved=%s current='%s'",
-                True,
+                saved,
                 self._view_model.code_mode,
             )
         except Exception as e:
@@ -1865,7 +1878,6 @@ class IdeInteractionTab(BaseTab):
             self._sync_public_state_from_view_model()
             self._apply_view_model_to_widgets()
             logger.debug("The \"Code and IDE\" section loaded from the configuration")
-            self._persist_view_model_from_widgets()
         except Exception as e:
             logger.error(f"Error while loading IDE settings: {str(e)}", exc_info=True)
 
@@ -1875,5 +1887,5 @@ class IdeInteractionTab(BaseTab):
         Returns:
             dict: Dictionary with settings
         """
-        self._persist_view_model_from_widgets()
+        self._persist_view_model_from_widgets(refresh_preferences=True)
         return self._view_model.to_legacy_config_dict()

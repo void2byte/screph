@@ -631,10 +631,9 @@ class CVSettingsTab(BaseTab):
         self.cv_tuning_mode_warning_label.setVisible(False)
         layout.addRow("", self.cv_tuning_mode_warning_label)
 
-        self.cv_llm_provider_label = QLabel(self.tr("Подключение ИИ для обработки:"))
+        self.cv_llm_provider_label = QLabel(self.tr("Подключение VLM:"))
         self.cv_llm_provider_combo = QComboBox()
         self.cv_llm_provider_combo.setMinimumContentsLength(28)
-        self._populate_cv_llm_profiles()
         layout.addRow(self.cv_llm_provider_label, self.cv_llm_provider_combo)
 
         self.cv_llm_model_label = QLabel(self.tr("Модель профиля:"))
@@ -1077,17 +1076,7 @@ class CVSettingsTab(BaseTab):
         self.ocr_execution.set_values(
             view_model.ocr_neural_threads, view_model.ocr_neural_device
         )
-        self.ocr_server.set_values(
-            remote_enabled=view_model.ocr_remote_enabled,
-            remote_host=view_model.ocr_remote_host,
-            remote_port=view_model.ocr_remote_port,
-            remote_fallback=view_model.ocr_remote_fallback,
-            server_bind_address=view_model.ocr_server_bind_address,
-            server_port=view_model.ocr_server_port,
-            server_allowed_clients=view_model.ocr_server_allowed_clients,
-            server_projects=view_model.ocr_server_projects,
-            server_autostart=view_model.ocr_server_autostart,
-        )
+        self.ocr_server.set_values(**view_model.ocr_server_values())
         geometry_index = self.cv_geometry_policy_combo.findData(
             view_model.geometry_commit_policy
         )
@@ -1209,10 +1198,7 @@ class CVSettingsTab(BaseTab):
         if mode_idx >= 0:
             self.cv_tuning_mode_combo.setCurrentIndex(mode_idx)
 
-        self._populate_cv_llm_profiles(
-            view_model.profile_id,
-            view_model.model_id,
-        )
+        self._populate_cv_llm_profiles(view_model.profile_id)
 
         self.cv_delegate_algo_chk.blockSignals(True)
         self.cv_delegate_algo_chk.setChecked(
@@ -1259,167 +1245,24 @@ class CVSettingsTab(BaseTab):
             self.cv_llm_model_status_label.setStyleSheet("color: #c62828;")
             raise
 
-    def _list_cv_available_models(
-        self,
-        *,
-        selected_profile_id: str = "",
-        selected_model_id: str = "",
-    ) -> list[LLMAvailableModel]:
-        rows: list[LLMAvailableModel] = []
-        seen: set[tuple[str, str]] = set()
-
+    def _populate_cv_llm_profiles(self, selected_profile_id: str = "") -> None:
+        current = str(selected_profile_id or "").strip()
         try:
-            rows = list(self._connection_service().list_available_models(role="cv"))
-        except Exception as exc:
-            logger.debug("Could not load available CV LLM models: %s", exc)
-            rows = []
-
-        for row in rows:
-            seen.add((row.profile_id, row.model_id))
-
-        selected_profile_id = str(selected_profile_id or "").strip()
-        selected_model_id = str(selected_model_id or "").strip()
-        current_role_profile_id = ""
-        try:
-            current_role_profile_id = self._profile_service().get_role_profile_id("cv")
+            self._cv_available_models = self._connection_service().list_available_models(role="cv")
         except Exception:
-            current_role_profile_id = ""
-        try:
-            profiles = self._profile_service().list_profiles()
-        except Exception as exc:
-            logger.debug("Could not load saved CV LLM profiles: %s", exc)
-            profiles = []
-
-        for profile in profiles:
-            fallback_model = str(profile.model or "").strip()
-            if not fallback_model:
-                continue
-            if (profile.id, fallback_model) in seen:
-                continue
-            if profile.kind == "chatgpt":
-                # ChatGPT models are account-catalogued only; a saved profile
-                # model must not become an available choice by fallback.
-                continue
-            if not profile.enabled:
-                continue
-            if rows and profile.id not in {
-                selected_profile_id,
-                current_role_profile_id,
-            }:
-                continue
-            warning = (
-                self.tr("Профиль отключен.")
-                if not profile.enabled
-                else self.tr("Доступ к модели ещё не проверен.")
-            )
-            rows.append(
-                LLMAvailableModel(
-                    role="cv",
-                    connection_id="saved_profile",
-                    provider_label=str(profile.label or profile.id or self.tr("Без имени")),
-                    profile_id=profile.id,
-                    model_id=fallback_model,
-                    display_label=fallback_model,
-                    source="saved_profile",
-                    authenticated=False,
-                    configured=True,
-                    warning=warning,
-                )
-            )
-            seen.add((profile.id, fallback_model))
-
-        if (
-            selected_profile_id
-            and selected_model_id
-            and (selected_profile_id, selected_model_id) not in seen
-        ):
-            try:
-                profile = self._profile_service().get_profile(selected_profile_id)
-            except Exception:
-                profile = None
-            rows.append(
-                LLMAvailableModel(
-                    role="cv",
-                    connection_id="selected_profile",
-                    provider_label=str(
-                        profile.label if profile is not None else selected_profile_id
-                    ),
-                    profile_id=selected_profile_id,
-                    model_id=selected_model_id,
-                    display_label=selected_model_id,
-                    source="selected_role",
-                    authenticated=False,
-                    configured=True,
-                    warning=self.tr("Сохранённая модель сейчас недоступна в каталоге."),
-                )
-            )
-
-        return rows
-
-    def _populate_cv_llm_profiles(
-        self,
-        selected_profile_id: str = "",
-        selected_model_id: str = "",
-    ) -> None:
-        selected_profile_id = str(selected_profile_id or "").strip()
-        current = selected_profile_id
+            logger.exception("Could not load CV model choices")
+            self._cv_available_models = []
+        available = {row.profile_id: row.provider_label for row in self._cv_available_models}
+        ordered_profile_ids = list(available)
         self.cv_llm_provider_combo.blockSignals(True)
         clear_standard_combo_items(self.cv_llm_provider_combo)
-        self._cv_available_models = self._list_cv_available_models(
-            selected_profile_id=selected_profile_id,
-            selected_model_id=selected_model_id,
-        )
-
-        try:
-            profiles = self._profile_service().list_profiles()
-        except Exception as exc:
-            logger.debug("Could not load LLM profiles for CV settings: %s", exc)
-            profiles = []
-
-        profile_by_id = {profile.id: profile for profile in profiles}
-        ordered_profile_ids: list[str] = []
-        for row in self._cv_available_models:
-            if row.profile_id and row.profile_id not in ordered_profile_ids:
-                ordered_profile_ids.append(row.profile_id)
-        for profile in profiles:
-            if not profile.enabled and profile.id != current:
-                continue
-            if profile.id not in ordered_profile_ids:
-                ordered_profile_ids.append(profile.id)
-
         if current and current not in ordered_profile_ids:
             ordered_profile_ids.insert(0, current)
 
-        self.cv_llm_provider_combo.addItem(self.tr("LLM не настроен"), "")
+        self.cv_llm_provider_combo.addItem(self.tr("VLM не настроен"), "")
         for profile_id in ordered_profile_ids:
-            profile = profile_by_id.get(profile_id)
-            if profile is not None:
-                label = str(profile.label or profile.id)
-                if profile.kind == "proxy":
-                    suffix = self.tr("Proxy")
-                elif profile.kind == "chatgpt":
-                    suffix = self.tr("ChatGPT")
-                else:
-                    suffix = self.tr("Direct")
-                self.cv_llm_provider_combo.addItem(
-                    f"{label} ({suffix})",
-                    profile.id,
-                )
-            else:
-                matching = next(
-                    (row for row in self._cv_available_models if row.profile_id == profile_id),
-                    None,
-                )
-                label = (
-                    str(matching.provider_label)
-                    if matching is not None
-                    else str(profile_id or self.tr("Без имени"))
-                )
-                self.cv_llm_provider_combo.addItem(label, profile_id)
-            if (profile is not None and not profile.enabled) or (
-                profile is None and not any(row.profile_id == profile_id and row.source != "selected_role"
-                                           for row in self._cv_available_models)
-            ):
+            self.cv_llm_provider_combo.addItem(available.get(profile_id, profile_id), profile_id)
+            if profile_id not in available:
                 index = self.cv_llm_provider_combo.count() - 1
                 self.cv_llm_provider_combo.setItemText(
                     index, self.tr("{profile} · недоступен").format(profile=profile_id)
@@ -1463,28 +1306,7 @@ class CVSettingsTab(BaseTab):
             if profile_id and row.profile_id == profile_id
         ]
 
-        if not matching_rows and profile_id:
-            if (
-                profile is not None
-                and profile.enabled
-                and profile.model
-                and profile.kind != "chatgpt"
-            ):
-                matching_rows = [
-                    LLMAvailableModel(
-                        role="cv",
-                        connection_id="saved_profile",
-                        provider_label=str(profile.label or profile.id),
-                        profile_id=profile.id,
-                        model_id=str(profile.model),
-                        display_label=str(profile.model),
-                        source="saved_profile",
-                        authenticated=False,
-                        configured=True,
-                        warning=self.tr("Доступ к модели ещё не проверен."),
-                    )
-                ]
-
+        self.cv_llm_model_combo.setEnabled(bool(matching_rows))
         if matching_rows:
             # A new connection chosen by the user can start with its catalog
             # model. Merely loading a saved role must preserve an empty choice.
@@ -1513,9 +1335,6 @@ class CVSettingsTab(BaseTab):
                     row.warning or None,
                     Qt.ItemDataRole.ToolTipRole,
                 )
-            for index, row in enumerate(matching_rows):
-                if row.source == "selected_role":
-                    set_combo_item_enabled(self.cv_llm_model_combo, index, False)
             if not current_model_id:
                 self.cv_llm_model_combo.addItem(self.tr("Модель не выбрана"), "")
                 empty_index = self.cv_llm_model_combo.count() - 1
@@ -1659,7 +1478,7 @@ class CVSettingsTab(BaseTab):
         profile_id = str(self.cv_llm_provider_combo.currentData() or "")
         self._populate_cv_llm_models(profile_id, select_initial_model=True)
         self._update_cv_llm_model_status_label()
-        self._save_cv_settings()
+        self._save_cv_settings(save_role=True)
 
     @user_settings_action
     def _on_cv_llm_model_changed(self, _index=None):
@@ -1673,7 +1492,7 @@ class CVSettingsTab(BaseTab):
         self._update_cv_llm_model_status_label()
         if self._loading_autotune_settings:
             return
-        self._save_cv_settings()
+        self._save_cv_settings(save_role=True)
 
     def _load_prompts(self):
         """Loading prompts into the editors."""
@@ -1865,7 +1684,7 @@ class CVSettingsTab(BaseTab):
             self.ocr_status_label.setStyleSheet("color: red; font-size: 10pt;")
 
     @user_settings_action
-    def _save_cv_settings(self, *args):
+    def _save_cv_settings(self, *args, save_role: bool = False):
         """Saving CV settings."""
         try:
             if self._loading_cv_settings:
@@ -1889,19 +1708,9 @@ class CVSettingsTab(BaseTab):
 
             if not self._loading_autotune_settings:
                 autotune_view_model = self._current_autotune_view_model()
-                service = self._profile_service()
-                stored = service.get_role_selection("cv")
-                stored_model = stored.model_id
-                if stored.profile_id and not stored_model:
-                    try:
-                        stored_model = service.get_profile(stored.profile_id).model
-                    except Exception:
-                        pass
-                role_changed = (autotune_view_model.profile_id, autotune_view_model.model_id) != (
-                    stored.profile_id, stored_model
-                )
-                if role_changed:
+                if save_role:
                     self._ensure_cv_llm_profile_materialized(autotune_view_model.profile_id)
+                    autotune_view_model.persist_role(self.settings_manager)
                 if _CONFIG_AVAILABLE:
                     config = _load_autotune_config(self.settings_manager)
                     mode_map = {
@@ -1914,8 +1723,6 @@ class CVSettingsTab(BaseTab):
                     )
                     _persist_autotune_config(config, self.settings_manager)
                 if self.settings_manager:
-                    if role_changed:
-                        autotune_view_model.persist_role(self.settings_manager)
                     self._update_cv_llm_model_status_label()
 
             self.settings_changed.emit()
@@ -2097,7 +1904,7 @@ class CVSettingsTab(BaseTab):
         )
         self._populate_cv_tuning_mode_combo()
         self._update_autotune_mode_visibility()
-        self.cv_llm_provider_label.setText(self.tr("Подключение ИИ для обработки:"))
+        self.cv_llm_provider_label.setText(self.tr("Подключение VLM:"))
         self.cv_include_full_context_chk.setText(self.tr(
             "Передавать исходное изображение вместе с областью обработки"
         ))

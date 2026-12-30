@@ -32,9 +32,9 @@ def test_managed_ml_cache_environment_routes_common_ml_caches_to_screph_data(
 
 
 def test_main_configures_managed_ml_cache_before_runtime_dependency_bridge():
-    main_text = Path("main.py").read_text(encoding="utf-8")
+    modes = Path("runtime/startup/modes.py").read_text(encoding="utf-8")
 
-    cache_index = main_text.index("configure_managed_ml_cache_environment()")
-    bridge_index = main_text.index('getattr(args, "runtime_dependencies", None)')
+    cache_index = modes.index("configure_managed_ml_cache_environment()")
+    bridge_index = modes.index('_requested(args, "runtime_dependencies")')
 
     assert cache_index < bridge_index

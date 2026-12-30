@@ -126,8 +126,7 @@ class ArduinoInputEmulator(RelativeInputEmulator):
         key: int = 0,
         modifier: int = 0,
     ) -> None:
-        if flag not in (FLAG_KEYRELEASE, FLAG_MOUSERELEASE):
-            self._check_cancelled()
+        self._check_transport_command(flag)
         if self.serial is None or not self.serial.is_open:
             raise InputEmulationError("Arduino serial port is not open")
         packet = struct.pack(

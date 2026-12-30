@@ -595,20 +595,32 @@ class TimelineCanvas(QWidget):
             self._pan_origin = (self._visible_start_frame, self._visible_end_frame)
             self.set_interaction_mode(self.INTERACTION_IDLE)
             self.setFocus(Qt.FocusReason.MouseFocusReason)
-            if self._should_scrub_on_press(event):
-                self._pending_left_press = False
-                self._scrub_boundaries = self._scrubs_boundaries(event)
-                self.set_interaction_mode(self.INTERACTION_SCRUB)
-                self._pressed = True
-                self.scrubber_pressed.emit()
-                self._emit_scrub_target(event.position().x())
+            self._scrub_boundaries = self._on_ruler(event.position())
+            if self._scrub_boundaries or event.modifiers() & Qt.KeyboardModifier.AltModifier:
+                self._start_scrub(event.position())
+            else:
+                # Over a thumbnail only a drag may take the visible line.
+                # Keep a stationary click available to the frame or mark.
+                self._scrub_boundaries = (
+                    event.modifiers() == Qt.KeyboardModifier.NoModifier
+                    and self._on_insertion_cursor(event.position())
+                )
             event.accept()
             return
         super().mousePressEvent(event)
 
-    def _scrubs_boundaries(self, event: QMouseEvent) -> bool:
-        """Whether this scrub moves the insertion cursor rather than names a frame."""
+    def _on_ruler(self, position: QPointF) -> bool:
         return False
+
+    def _on_insertion_cursor(self, position: QPointF) -> bool:
+        return False
+
+    def _start_scrub(self, position: QPointF) -> None:
+        self._pending_left_press = False
+        self.set_interaction_mode(self.INTERACTION_SCRUB)
+        self._pressed = True
+        self.scrubber_pressed.emit()
+        self._emit_scrub_target(position.x())
 
     def _emit_scrub_target(self, x_value: float) -> int:
         if self._scrub_boundaries:
@@ -620,21 +632,24 @@ class TimelineCanvas(QWidget):
         self.go_to_frame_requested.emit(frame_index)
         return frame_index
 
-    def _should_scrub_on_press(self, event: QMouseEvent) -> bool:
-        return bool(event.modifiers() & Qt.KeyboardModifier.AltModifier)
-
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         if not self._frame_projection.display_count:
             event.ignore()
             return
         frame_index = self._frame_from_x(event.position().x())
-        self._emit_hover(frame_index)
+        # Live hover can seek. A pending click or a boundary drag owns this move.
+        if not self._pending_left_press and not self._scrub_boundaries:
+            self._emit_hover(frame_index)
         if self._interaction_mode == self.INTERACTION_PAN:
             self._pan_from_position(event.position())
             event.accept()
             return
         if self._pending_left_press:
             if not self._left_press_moved_far_enough(event.position()):
+                event.accept()
+                return
+            if self._scrub_boundaries:
+                self._start_scrub(event.position())
                 event.accept()
                 return
             anchor_frame = self._press_frame if self._press_frame is not None else frame_index

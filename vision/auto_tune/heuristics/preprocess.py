@@ -17,7 +17,7 @@ def _small_image_scale(analysis: ImageAnalysis) -> float:
 
 class GrayscalePreprocessHeuristic(BaseHeuristic):
     algorithm = "_PreprocessGrayscale"
-    description = "Настройка grayscale preprocessing"
+    description = "Configure grayscale conversion"
 
     def analyze(self, image: np.ndarray, analysis: ImageAnalysis) -> HeuristicResult:
         return HeuristicResult(
@@ -33,7 +33,7 @@ class GrayscalePreprocessHeuristic(BaseHeuristic):
 
 class BrightnessContrastPreprocessHeuristic(BaseHeuristic):
     algorithm = "_PreprocessBrightnessContrast"
-    description = "Настройка яркости и контраста"
+    description = "Adjust brightness and contrast"
 
     def analyze(self, image: np.ndarray, analysis: ImageAnalysis) -> HeuristicResult:
         alpha = 1.0
@@ -69,7 +69,7 @@ class BrightnessContrastPreprocessHeuristic(BaseHeuristic):
 
 class GammaPreprocessHeuristic(BaseHeuristic):
     algorithm = "_PreprocessGamma"
-    description = "Настройка gamma correction"
+    description = "Adjust gamma correction"
 
     def analyze(self, image: np.ndarray, analysis: ImageAnalysis) -> HeuristicResult:
         gamma = 1.0
@@ -98,7 +98,7 @@ class GammaPreprocessHeuristic(BaseHeuristic):
 
 class GaussianBlurPreprocessHeuristic(BaseHeuristic):
     algorithm = "_PreprocessGaussianBlur"
-    description = "Настройка Gaussian blur"
+    description = "Tune Gaussian blur"
 
     def analyze(self, image: np.ndarray, analysis: ImageAnalysis) -> HeuristicResult:
         if analysis.is_noisy:
@@ -131,7 +131,7 @@ class GaussianBlurPreprocessHeuristic(BaseHeuristic):
 
 class MedianBlurPreprocessHeuristic(BaseHeuristic):
     algorithm = "_PreprocessMedianBlur"
-    description = "Настройка Median blur"
+    description = "Tune median blur"
 
     def analyze(self, image: np.ndarray, analysis: ImageAnalysis) -> HeuristicResult:
         kernel = 5 if analysis.is_noisy and analysis.edge_density < 0.08 else 3
@@ -147,7 +147,7 @@ class MedianBlurPreprocessHeuristic(BaseHeuristic):
 
 class ClahePreprocessHeuristic(BaseHeuristic):
     algorithm = "_PreprocessClahe"
-    description = "Настройка локального контраста CLAHE"
+    description = "Adjust local contrast with CLAHE"
 
     def analyze(self, image: np.ndarray, analysis: ImageAnalysis) -> HeuristicResult:
         clip_limit = 2.0
@@ -184,7 +184,7 @@ class ClahePreprocessHeuristic(BaseHeuristic):
 
 class ResizePreprocessHeuristic(BaseHeuristic):
     algorithm = "_PreprocessResize"
-    description = "Настройка resize/upscale preprocessing"
+    description = "Configure resizing and upscaling"
 
     def analyze(self, image: np.ndarray, analysis: ImageAnalysis) -> HeuristicResult:
         scale = _small_image_scale(analysis)
@@ -207,7 +207,7 @@ class ResizePreprocessHeuristic(BaseHeuristic):
 
 class CropPadPreprocessHeuristic(BaseHeuristic):
     algorithm = "_PreprocessCropPad"
-    description = "Настройка crop/pad preprocessing"
+    description = "Configure cropping and padding"
 
     def analyze(self, image: np.ndarray, analysis: ImageAnalysis) -> HeuristicResult:
         return HeuristicResult(
@@ -229,7 +229,7 @@ class CropPadPreprocessHeuristic(BaseHeuristic):
 
 class RotatePreprocessHeuristic(BaseHeuristic):
     algorithm = "_PreprocessRotate"
-    description = "Настройка manual rotate preprocessing"
+    description = "Configure manual rotation"
 
     def analyze(self, image: np.ndarray, analysis: ImageAnalysis) -> HeuristicResult:
         return HeuristicResult(
@@ -250,7 +250,7 @@ class RotatePreprocessHeuristic(BaseHeuristic):
 
 class DeskewPreprocessHeuristic(BaseHeuristic):
     algorithm = "_PreprocessDeskew"
-    description = "Настройка deskew preprocessing"
+    description = "Configure deskewing"
 
     def analyze(self, image: np.ndarray, analysis: ImageAnalysis) -> HeuristicResult:
         algorithm = "hough_lines" if analysis.edge_density > 0.12 else "projection_profile"

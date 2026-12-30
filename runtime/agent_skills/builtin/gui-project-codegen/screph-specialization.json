@@ -4,7 +4,7 @@
   "name": "gui-project-codegen",
   "title": "Code from a saved GUI project",
   "description": "Build a GUI program from saved Canvas markup and selected Handoff files; implement dependent areas, a verifiable geometry cache and fresh values through typed automation_runtime.",
-  "version": "0.4.9",
+  "version": "0.4.13",
   "skill_entry": "SKILL.md",
   "modes": [
     "gui_automation"
@@ -17,7 +17,7 @@
   ],
   "files": {
     "references/dynamic-region-runtime.md": "b767c939fed7b16abc31b7d519e807d42e01f3df9449d585f3d886879965dbc6",
-    "references/runtime-contracts.md": "af6d99d73464b45bdbf56df69b434371c917663e60ef49c060f84eff9665f0ab",
+    "references/runtime-contracts.md": "748195fada62de873d55f4be2c332d90431f28ecb8d62cf52074422fea07eccf",
     "SKILL.md": "44dada79cf301d6786c04cad8c12a235b2bfbdeef2c855886dd5ed3d8d1951f2"
   }
 }

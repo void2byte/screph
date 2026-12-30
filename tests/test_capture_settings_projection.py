@@ -21,7 +21,7 @@ from settings_modules.settings_projections import SettingsProjectionRegistry
 def manager(tmp_path, monkeypatch):
     from screen_selector.capture.domain import capture_settings
     from screen_selector.cv.timeline import settings as timeline
-    from translation_manager import get_translation_manager
+    from i18n.translation_manager import get_translation_manager
 
     monkeypatch.setattr(
         capture_settings, "get_runtime_file", lambda *parts: tmp_path.joinpath(*parts)

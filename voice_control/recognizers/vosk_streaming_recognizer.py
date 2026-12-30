@@ -51,9 +51,6 @@ class VoskStreamingRecognizer(BaseStreamingRecognizer):
     """
     Vosk streaming recognizer for real-time recognition.
 
-    Implements the BaseStreamingRecognizer interface for compatibility
-    with VoiceStreamingController and other system components.
-
     Features:
     - Local recognition (no network)
     - Automatic end-of-utterance (EOU) detection through pause analysis

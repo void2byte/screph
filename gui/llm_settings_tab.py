@@ -8,7 +8,7 @@ import hashlib
 import json
 import re
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 from PySide6.QtCore import QEvent, QSignalBlocker, Qt, Signal, Slot
 from PySide6.QtWidgets import (
@@ -31,16 +31,10 @@ from PySide6.QtWidgets import (
 )
 
 from llm.core.access import LLMAccessService, LLMAccessStatus
-from llm.core.catalog import LLMModelCatalogService
 from llm.core.connections import LLMConnectionDefinition, LLMConnectionService
-from llm.core.chatgpt import CHATGPT_ROLES
 from llm.core.contracts import LLMProfile
 from llm.ui.codex_connection import CodexConnectionCard
-from llm.core.profiles import (
-    LLMProfileService,
-    choose_first_profile,
-    profile_secret_key,
-)
+from llm.core.profiles import LLMProfileService
 from llm.core.usage import LLMUsageStore
 from llm.ui.usage import UsageSnapshot, format_usage_lines
 from optional_features.codegen import is_codegen_mode_available
@@ -59,14 +53,6 @@ try:
     _CONFIG_AVAILABLE = True
 except ImportError:
     _CONFIG_AVAILABLE = False
-
-try:
-    from secrets_config import get_secret
-
-    _SECRETS_AVAILABLE = True
-except ImportError:
-    _SECRETS_AVAILABLE = False
-
 
 logger = logging.getLogger(__name__)
 
@@ -96,7 +82,7 @@ class _ConnectionRow:
 
 
 class LLMSettingsTab(QWidget):
-    """LiteLLM profile settings for CV, Codegen, tests and voice responses."""
+    """Provider connections and model assignments for Screph tasks."""
 
     settings_changed = Signal()
 
@@ -105,15 +91,8 @@ class LLMSettingsTab(QWidget):
         super().__init__(parent)
         self.settings_manager = settings_manager
         self.profile_service = profile_service
-        self.catalog_service = LLMModelCatalogService(self.profile_service)
-        self.access_service = LLMAccessService(
-            self.profile_service, self.catalog_service
-        )
-        self.connection_service = LLMConnectionService(
-            self.profile_service,
-            self.catalog_service,
-            self.access_service,
-        )
+        self.access_service = LLMAccessService(self.profile_service)
+        self.connection_service = LLMConnectionService(self.profile_service)
         self.usage_store = LLMUsageStore()
         self._access_jobs = QtJobController(
             self,
@@ -126,8 +105,6 @@ class LLMSettingsTab(QWidget):
         self._connection_rows: dict[str, _ConnectionRow] = {}
         self._task_model_combos: dict[str, QComboBox] = {}
         self._task_model_labels: dict[str, QLabel] = {}
-        self._role_profile_combos: dict[str, QComboBox] = {}
-        self._role_profile_labels: dict[str, QLabel] = {}
         self._pending_common_model: dict[str, str] | None = None
         self._common_role_selections: set[tuple[str, str]] = set()
         self._common_catalog_keys: set[tuple[str, str]] = set()
@@ -424,42 +401,6 @@ class LLMSettingsTab(QWidget):
         usage_layout.addWidget(self.usage_details_edit)
         layout.addWidget(self.usage_group)
 
-        self.roles_group = QGroupBox(
-            self.tr("Профили подключения по назначению модели")
-        )
-        roles_layout = QFormLayout(self.roles_group)
-        self.cv_profile_combo = QComboBox()
-        self.test_profile_combo = QComboBox()
-        self.semantic_selection_profile_combo = QComboBox()
-        self.agent_profile_combo = QComboBox()
-        self.model_training_profile_combo = QComboBox()
-        self.codegen_profile_combo = QComboBox()
-        self._role_profile_combos = {
-            "agent": self.agent_profile_combo,
-            "cv": self.cv_profile_combo,
-            "codegen": self.codegen_profile_combo,
-            "test": self.test_profile_combo,
-            "semantic_selection": self.semantic_selection_profile_combo,
-            "model_training": self.model_training_profile_combo,
-        }
-        self.codegen_group = QWidget(self.roles_group)
-        codegen_group_layout = QHBoxLayout(self.codegen_group)
-        codegen_group_layout.setContentsMargins(0, 0, 0, 0)
-        codegen_group_layout.addWidget(self.codegen_profile_combo)
-        self.codegen_group.setVisible(self._codegen_enabled)
-        for role, text in self._model_role_labels().items():
-            combo = self._role_profile_combos[role]
-            self._configure_combo(combo)
-            combo.setObjectName(f"llmRoleProfile_{role}")
-            combo.setAccessibleName(text)
-            combo.currentIndexChanged.connect(self._save_roles_if_ready)
-            if role == "codegen" and not self._codegen_enabled:
-                continue
-            label = QLabel(text)
-            label.setBuddy(combo)
-            self._role_profile_labels[role] = label
-            roles_layout.addRow(label, self.codegen_group if role == "codegen" else combo)
-
         self.advanced_group = QGroupBox(self.tr("Расширенные настройки LiteLLM"))
         self.advanced_group.setCheckable(True)
         self.advanced_group.setChecked(False)
@@ -471,12 +412,11 @@ class LLMSettingsTab(QWidget):
         advanced_content_layout.setContentsMargins(0, 0, 0, 0)
         advanced_content_layout.setSpacing(10)
         advanced_content_layout.addWidget(self.profile_group)
-        advanced_content_layout.addWidget(self.roles_group)
         advanced_content_layout.addWidget(self.mode_group)
         advanced_content_layout.addWidget(self.global_generation_group)
         self.advanced_content.setVisible(False)
         advanced_layout.addWidget(self.advanced_content)
-        self.advanced_group.toggled.connect(self._toggle_advanced_mode)
+        self.advanced_group.toggled.connect(self.advanced_content.setVisible)
         layout.addWidget(self.advanced_group)
 
         self.prompt_group = QGroupBox(self.tr("Кастомный CV-промпт"))
@@ -500,11 +440,6 @@ class LLMSettingsTab(QWidget):
         actions.addStretch()
         layout.addLayout(actions)
         layout.addStretch()
-
-        # Backward-compatible aliases for callers that only need a generic combo.
-        self.cv_provider_combo = self.cv_profile_combo
-        self.cv_model_combo = self.cv_task_model_combo
-        self.model_select_combo = self.cv_task_model_combo
 
     def focus_agent_section(self, section: str, *, role: str = "agent") -> bool:
         """Focus a stable LLM settings section for agent navigation."""
@@ -637,11 +572,6 @@ class LLMSettingsTab(QWidget):
         self._task_model_combos[role] = combo
         return combo
 
-    def _toggle_advanced_mode(self, checked: bool) -> None:
-        self.advanced_content.setVisible(bool(checked))
-        if not self._loading:
-            self._refresh_task_model_combos()
-
     def _model_role_labels(self) -> dict[str, str]:
         return {
             "agent": self.tr("Агент:"),
@@ -762,64 +692,57 @@ class LLMSettingsTab(QWidget):
         self._refresh_usage_summary()
         self.settings_changed.emit()
 
-    def _refresh_task_model_combos(self) -> None:
-        current_selections = {
-            role: self.profile_service.get_role_selection(role)
-            for role in self._task_model_combos
-        }
-        available_by_role = {
-            role: self.connection_service.list_available_models(
-                role=role,
-                include_advanced=self.advanced_group.isChecked(),
-            )
-            for role in self._task_model_combos
-        }
+    def _refresh_task_model_combos(self, roles: set[str] | None = None) -> None:
+        available = self.connection_service.models_by_role(self._task_model_combos)
+        profiles = {p.id: p for p in self.profile_service.list_profiles()}
         for role, combo in self._task_model_combos.items():
-            combo.blockSignals(True)
-            clear_standard_combo_items(combo)
-            combo.addItem(self.tr("Не настроено"), {"profile_id": "", "model_id": ""})
-            for row in available_by_role[role]:
-                combo.addItem(
-                    row.display_label,
-                    {
-                        "profile_id": row.profile_id,
-                        "model_id": row.model_id,
+            if roles is not None and role not in roles:
+                continue
+            target = self.profile_service.get_role_selection(role)
+            with QSignalBlocker(combo):
+                clear_standard_combo_items(combo)
+                combo.addItem(self.tr("Не настроено"), {"profile_id": "", "model_id": ""})
+                defaults = []
+                for row in available[role]:
+                    combo.addItem(row.display_label, {
+                        "profile_id": row.profile_id, "model_id": row.model_id,
                         "connection_id": row.connection_id,
-                    },
-                )
-                combo.setItemData(
-                    combo.count() - 1,
-                    self.tr("Доступ к модели ещё не проверен.") if row.warning else "",
-                    Qt.ItemDataRole.ToolTipRole,
-                )
-            target = current_selections[role]
-            model_id = target.model_id
-            if target.profile_id and not model_id:
-                try:
-                    model_id = self.profile_service.get_profile(target.profile_id).model
-                except Exception:
-                    pass
-            idx = self._find_task_model_index(combo, target.profile_id, model_id)
-            if idx < 0 and target.profile_id:
-                combo.addItem(
-                    self.tr("{model} · {profile} · сохранённый выбор (проверьте доступ)").format(
-                        model=model_id or self.tr("Модель профиля не задана"),
-                        profile=target.profile_id,
-                    ),
-                    {"profile_id": target.profile_id, "model_id": model_id},
-                )
-                idx = combo.count() - 1
-                set_combo_item_enabled(combo, idx, False)
-            if idx >= 0:
-                combo.setCurrentIndex(idx)
-            combo.blockSignals(False)
-        self._refresh_common_model_combo(available_by_role)
+                    })
+                    if row.warning:
+                        combo.setItemData(combo.count() - 1, self.tr("Доступ к модели ещё не проверен."),
+                                          Qt.ItemDataRole.ToolTipRole)
+                    profile = profiles.get(row.profile_id)
+                    if profile and profile.kind != "chatgpt" and profile.model == row.model_id:
+                        defaults.append(profile)
+                # Following a profile remains distinct from pinning its current model.
+                if defaults:
+                    combo.insertSeparator(combo.count())
+                for profile in defaults:
+                    combo.addItem(
+                        self.tr("Как в профиле «{profile}» · {model}").format(
+                            profile=profile.label, model=profile.model),
+                        {"profile_id": profile.id, "model_id": "", "profile_model": profile.model},
+                    )
+                idx = self._find_task_model_index(combo, target.profile_id, target.model_id)
+                if idx < 0 and target.profile_id:
+                    profile = profiles.get(target.profile_id)
+                    model = target.model_id or (profile.model if profile else "")
+                    combo.addItem(
+                        self.tr("{model} · {profile} · сохранённый выбор (проверьте доступ)").format(
+                            model=model or self.tr("Модель профиля не задана"), profile=target.profile_id,
+                        ),
+                        {"profile_id": target.profile_id, "model_id": target.model_id, "profile_model": model},
+                    )
+                    idx = combo.count() - 1
+                    set_combo_item_enabled(combo, idx, False)
+                combo.setCurrentIndex(max(0, idx))
+        self._refresh_common_model_combo(available)
 
     def _refresh_common_model_combo(self, available_by_role) -> None:
         selections = {
             (
                 str((combo.currentData() or {}).get("profile_id") or ""),
-                str((combo.currentData() or {}).get("model_id") or ""),
+                str((combo.currentData() or {}).get("model_id") or (combo.currentData() or {}).get("profile_model") or ""),
             )
             for combo in self._task_model_combos.values()
         }
@@ -832,8 +755,7 @@ class LLMSettingsTab(QWidget):
         self._common_catalog_keys = common_keys
         self._common_has_any_models = any(available_keys)
         combo = self.common_model_combo
-        combo.blockSignals(True)
-        try:
+        with QSignalBlocker(combo):
             clear_standard_combo_items(combo)
             combo.addItem(
                 self.tr("Настроены разные модели")
@@ -874,8 +796,6 @@ class LLMSettingsTab(QWidget):
                     index = combo.count() - 1
                     set_combo_item_enabled(combo, index, False)
                 combo.setCurrentIndex(max(0, index))
-        finally:
-            combo.blockSignals(False)
         self._update_common_model_apply_enabled()
 
     def _on_common_model_selected(self, *_args) -> None:
@@ -940,11 +860,7 @@ class LLMSettingsTab(QWidget):
         try:
             # Recheck the role catalogs at the moment of applying the choice.
             # A provider/account refresh may have invalidated the displayed row.
-            for role in roles:
-                available = self.connection_service.list_available_models(
-                    role=role,
-                    include_advanced=self.advanced_group.isChecked(),
-                )
+            for available in self.connection_service.models_by_role(roles).values():
                 if not any(
                     (row.profile_id, row.model_id) == (profile_id, model_id)
                     for row in available
@@ -1012,14 +928,11 @@ class LLMSettingsTab(QWidget):
                     if row.endpoint_edit is not None
                     else None
                 ),
-                refresh_models=False,
             )
             row.loaded_values.clear()
             self._refresh_connection_rows()
             self._refresh_profile_combos()
             self._refresh_task_model_combos()
-            self._refresh_usage_profile_combo()
-            self._ensure_default_roles(profile.id)
             self.profile_status_label.setText(
                 self.tr("Подключение обновлено: {label}").format(label=profile.label)
             )
@@ -1038,6 +951,7 @@ class LLMSettingsTab(QWidget):
         self.connection_service.delete_api_key(connection_id)
         row.loaded_values.pop(row.api_key_edit, None)
         row.api_key_edit.clear()
+        self._refresh_profile_combos()
         self._refresh_connection_rows()
         self._refresh_task_model_combos()
         self._refresh_usage_summary()
@@ -1051,8 +965,8 @@ class LLMSettingsTab(QWidget):
         if combo is None:
             return
         payload = combo.currentData()
-        if not isinstance(payload, dict):
-            payload = {}
+        if not isinstance(payload, dict) or not combo_item_enabled(combo, combo.currentIndex()):
+            return
         profile_id = str(payload.get("profile_id") or "").strip()
         model_id = str(payload.get("model_id") or "").strip()
         try:
@@ -1090,7 +1004,6 @@ class LLMSettingsTab(QWidget):
             for role in self._task_model_combos
         ):
             self.task_models_group.setChecked(True)
-        self._refresh_usage_profile_combo()
         if _CONFIG_AVAILABLE:
             config = get_config(self.settings_manager)
             mode_value = getattr(getattr(config, "mode", None), "value", None)
@@ -1143,26 +1056,6 @@ class LLMSettingsTab(QWidget):
             self.profile_combo.setCurrentIndex(-1)
         self.profile_combo.blockSignals(False)
 
-        for role, combo in self._role_profile_combos.items():
-            selected = self.profile_service.get_role_profile_id(role)
-            combo.blockSignals(True)
-            clear_standard_combo_items(combo)
-            combo.addItem(self.tr("Не назначен"), "")
-            for profile in profiles:
-                if not profile.enabled:
-                    continue
-                if profile.kind == "chatgpt" and role not in CHATGPT_ROLES:
-                    continue
-                combo.addItem(f"{profile.label} ({profile.model})", profile.id)
-            idx = combo.findData(selected)
-            if selected and idx < 0:
-                combo.addItem(self.tr("{profile} · недоступен").format(profile=selected), selected)
-                idx = combo.count() - 1
-                set_combo_item_enabled(combo, idx, False)
-            if idx >= 0:
-                combo.setCurrentIndex(idx)
-            combo.blockSignals(False)
-
         if profiles and self.profile_combo.currentIndex() < 0 and not preserve_new_draft:
             self.profile_combo.setCurrentIndex(0)
         if not preserve_new_draft:
@@ -1174,9 +1067,8 @@ class LLMSettingsTab(QWidget):
         if not profile_id:
             self._new_profile()
             return
-        try:
-            profile = self.profile_service.get_profile(profile_id)
-        except Exception:
+        profile = self.profile_service.find_profile(profile_id)
+        if profile is None:
             return
         values = {
             self.profile_label_edit: profile.label,
@@ -1187,10 +1079,7 @@ class LLMSettingsTab(QWidget):
             self.profile_timeout_spin: int(profile.timeout_seconds),
             self.profile_retry_spin: int(profile.retry_count),
             self.profile_enabled_checkbox: profile.enabled,
-            self.profile_api_key_edit: (
-                get_secret(profile_secret_key(profile.id), "") or ""
-                if _SECRETS_AVAILABLE else ""
-            ),
+            self.profile_api_key_edit: self.profile_service.get_api_key(profile.id),
         }
         preserve_dirty = preserve_dirty and profile.id == self._profile_editor_profile_id
         for widget, value in values.items():
@@ -1294,7 +1183,7 @@ class LLMSettingsTab(QWidget):
         )
 
     @user_settings_action
-    def _save_profile(self) -> None:
+    def _save_profile(self) -> LLMProfile | None:
         try:
             profile = self._current_profile()
             if not profile.id or not profile.model:
@@ -1308,20 +1197,22 @@ class LLMSettingsTab(QWidget):
                 profile,
                 api_key=self.profile_api_key_edit.text().strip(),
             )
+            self.connection_service.forget_access(profile.id)
             self._accept_profile_editor_values(profile.id)
             self._refresh_profile_combos()
             idx = self.profile_combo.findData(profile.id)
             if idx >= 0:
                 self.profile_combo.setCurrentIndex(idx)
-            self._ensure_default_roles(profile.id)
             self._refresh_connection_rows()
             self._refresh_task_model_combos()
             self.profile_status_label.setText(self.tr("Профиль сохранен"))
             self.profile_status_label.setStyleSheet("color: #2e7d32;")
             self._refresh_usage_summary()
             self.settings_changed.emit()
+            return profile
         except Exception as exc:
             notifications.critical(self, self.tr("Ошибка"), str(exc))
+            return None
 
     @user_settings_action
     def _delete_profile(self) -> None:
@@ -1331,6 +1222,7 @@ class LLMSettingsTab(QWidget):
         if not profile_id:
             return
         self.profile_service.delete_profile(profile_id)
+        self.connection_service.forget_access(profile_id)
         self._refresh_connection_rows()
         self._refresh_profile_combos()
         self._refresh_task_model_combos()
@@ -1348,6 +1240,7 @@ class LLMSettingsTab(QWidget):
             self.profile_status_label.setStyleSheet("color: #2e7d32;")
             return
         self.profile_service.delete_api_key(profile_id)
+        self.connection_service.forget_access(profile_id)
         self.profile_api_key_edit.clear()
         self._refresh_connection_rows()
         self._refresh_task_model_combos()
@@ -1359,13 +1252,10 @@ class LLMSettingsTab(QWidget):
         self.settings_changed.emit()
 
     def _check_current_profile(self) -> None:
+        profile = self._save_profile()
+        if profile is None:
+            return
         try:
-            profile = self._current_profile()
-            self.profile_service.save_profile(
-                profile,
-                api_key=self.profile_api_key_edit.text().strip(),
-            )
-            self._accept_profile_editor_values(profile.id)
             self._start_access_check(profile)
         except Exception as exc:
             self.profile_status_label.setText(str(exc))
@@ -1390,7 +1280,7 @@ class LLMSettingsTab(QWidget):
             )
             self.usage_details_edit.clear()
             return
-        profile = self._profile_for_usage(profile_id)
+        profile = self.profile_service.find_profile(profile_id)
         if access_status is None and fetch_access and profile is not None:
             self._start_access_check(profile, track_profile_form=False)
         summary = self.usage_store.summarize(profile_id=profile_id, limit=1000)
@@ -1492,11 +1382,13 @@ class LLMSettingsTab(QWidget):
             else ""
         )
 
+        stored_revision = self._stored_access_revision(profile.id)
+
         def execute(_request, cancellation_token):
             cancellation_token.checkpoint()
             access_status = self.access_service.check_profile(profile)
             cancellation_token.checkpoint()
-            return profile, access_status
+            return profile, access_status, stored_revision
 
         self._access_jobs.start(
             "llm_access_check",
@@ -1533,13 +1425,13 @@ class LLMSettingsTab(QWidget):
             self._refresh_usage_summary()
             return
         value = job_result.value
-        if not isinstance(value, tuple) or len(value) != 2:
+        if not isinstance(value, tuple) or len(value) != 3:
             self.profile_status_label.setText(
                 self.tr("Некорректный результат фоновой задачи.")
             )
             self.profile_status_label.setStyleSheet("color: #c62828;")
             return
-        profile, access_status = value
+        profile, access_status, stored_revision = value
         if not isinstance(profile, LLMProfile) or not isinstance(
             access_status, LLMAccessStatus
         ):
@@ -1547,6 +1439,10 @@ class LLMSettingsTab(QWidget):
                 self.tr("Некорректный результат фоновой задачи.")
             )
             self.profile_status_label.setStyleSheet("color: #c62828;")
+            return
+        if not stored_revision or stored_revision != self._stored_access_revision(profile.id):
+            self.profile_status_label.setText(self.tr("Подключение изменилось. Повторите проверку."))
+            self.profile_status_label.setStyleSheet("")
             return
         self.connection_service.record_access_status(profile, access_status)
         self._refresh_connection_rows()
@@ -1560,21 +1456,19 @@ class LLMSettingsTab(QWidget):
             self.profile_status_label.setText(access_status.details)
             self.profile_status_label.setStyleSheet("color: #c62828;")
         self._refresh_usage_summary(access_status=access_status)
+        self.settings_changed.emit()
 
     @Slot(object)
     def _on_access_job_idle(self, _request) -> None:
         self.check_profile_btn.setEnabled(True)
         self.refresh_usage_btn.setEnabled(True)
 
-    def _profile_for_usage(self, profile_id: str) -> Optional[LLMProfile]:
-        for profile in self.profile_service.list_profiles():
-            if profile.id == profile_id:
-                return profile
-        try:
-            profile = self._current_profile()
-        except Exception:
-            return None
-        return profile if profile.id == profile_id else None
+    def _stored_access_revision(self, profile_id: str) -> str:
+        profile = self.profile_service.find_profile(profile_id)
+        if profile is None:
+            return ""
+        key = "" if profile.kind == "chatgpt" else self.profile_service.get_api_key(profile_id)
+        return _access_context_revision(profile, key)
 
     def _access_status_lines(self, status) -> list[str]:
         lines = ["", self.tr("Статус доступа LiteLLM:")]
@@ -1603,35 +1497,6 @@ class LLMSettingsTab(QWidget):
             for key, value in sorted(status.rate_limits.items()):
                 lines.append(f"{key}: {_format_resource_value(value)}")
         return lines
-
-    def _ensure_default_roles(self, profile_id: str) -> None:
-        profiles = self.profile_service.list_profiles()
-        fallback = profile_id or choose_first_profile(profiles)
-        for role in ("cv", "test", "semantic_selection"):
-            if not self.profile_service.get_role_profile_id(role) and fallback:
-                self.profile_service.set_role_profile_id(role, fallback)
-        if (
-            self._codegen_enabled
-            and not self.profile_service.get_role_profile_id("codegen")
-            and fallback
-        ):
-            self.profile_service.set_role_profile_id("codegen", fallback)
-        self._refresh_profile_combos()
-        self._refresh_task_model_combos()
-
-    @user_settings_action
-    def _save_roles_if_ready(self, *_args) -> None:
-        if self._loading:
-            return
-        for role, combo in self._role_profile_combos.items():
-            if role == "codegen" and not self._codegen_enabled:
-                continue
-            value = str(combo.currentData() or "").strip()
-            if value != self.profile_service.get_role_profile_id(role):
-                self.profile_service.set_role_profile_id(role, value)
-                self._pending_common_model = None
-        self._refresh_task_model_combos()
-        self.settings_changed.emit()
 
     @user_settings_action
     def _save_if_ready(self, *_args) -> None:
@@ -1693,7 +1558,7 @@ class LLMSettingsTab(QWidget):
                 self.custom_prompt_edit.toPlainText().strip() or None
             )
             set_config(config, settings_manager=self.settings_manager)
-        self._save_roles_if_ready()
+            self.settings_changed.emit()
 
     def refresh_from_external_config(self) -> None:
         was_loading = self._loading
@@ -1740,18 +1605,13 @@ class LLMSettingsTab(QWidget):
         self.task_models_group.setTitle(self.tr("Отдельные модели по задачам"))
         self.profile_group.setTitle(self.tr("Профили подключения LiteLLM"))
         self.usage_group.setTitle(self.tr("Потребление и лимиты"))
-        self.roles_group.setTitle(
-            self.tr("Профили подключения по назначению модели")
-        )
         self.advanced_group.setTitle(self.tr("Расширенные настройки LiteLLM"))
         self.prompt_group.setTitle(self.tr("Кастомный CV-промпт"))
         self.task_models_hint_label.setText(self._task_models_hint())
         for role, text in self._model_role_labels().items():
-            for labels, combos in ((self._task_model_labels, self._task_model_combos),
-                                   (self._role_profile_labels, self._role_profile_combos)):
-                if role in labels:
-                    labels[role].setText(text)
-                    combos[role].setAccessibleName(text)
+            if role in self._task_model_labels:
+                self._task_model_labels[role].setText(text)
+                self._task_model_combos[role].setAccessibleName(text)
         self._refresh_task_model_combos()
         self.refresh_usage_btn.setText(self.tr("Обновить"))
         self.usage_details_edit.setPlaceholderText(

@@ -81,8 +81,7 @@ class UinputInputEmulator(RelativeInputEmulator):
         return True
 
     def _send_command(self, flag, x=0, y=0, key=0, modifier=0):
-        if flag not in (FLAG_KEYRELEASE, FLAG_MOUSERELEASE):
-            self._check_cancelled()
+        self._check_transport_command(flag)
         if not self.transport.is_open:
             raise InputEmulationError("Linux uinput is not open")
         if flag == FLAG_MOVE:

@@ -8,6 +8,8 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
+from ui_common.widget_events import watch_widget_events
+
 from .constants import GROUP_LABEL_ROLE, GROUP_ROLE, HEADER_ROLE, MODE_KEY_ROLE, UI_MODE_NO_PROCESSING
 
 
@@ -94,7 +96,10 @@ class MethodPicker(QComboBox):
         self._leave_timer.setSingleShot(True)
         self._leave_timer.timeout.connect(self._close_if_pointer_left)
         self._popup_keys = _PopupKeys(self)
-        QApplication.instance().installEventFilter(self._popup_keys)
+        watch_widget_events(
+            QApplication.instance(), self._popup_keys,
+            QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress, QEvent.Type.KeyRelease,
+        )
         self.retranslate_ui()
 
     def retranslate_ui(self):

@@ -121,9 +121,9 @@ def test_server_refusals_follow_the_operator_policy(served, monkeypatch, fault):
 
 def test_a_private_client_network_admits_a_virtual_machine_whose_address_changes(served):
     # Hyper-V's Default Switch gives its VMs a new 172.16/12 address when it picks a new subnet.
-    assert allowed_clients("192.168.1.43, 172.16.0.0/12") == ("192.168.1.43", "172.16.0.0/12")
-    clients = allowed_clients("192.168.1.43,172.16.0.0/12")
-    assert client_admitted("172.20.10.30", clients) and client_admitted("192.168.1.43", clients)
+    assert allowed_clients("192.168.1.20, 172.16.0.0/12") == ("192.168.1.20", "172.16.0.0/12")
+    clients = allowed_clients("192.168.1.20,172.16.0.0/12")
+    assert client_admitted("172.20.10.30", clients) and client_admitted("192.168.1.20", clients)
     assert not client_admitted("192.168.1.44", clients) and not client_admitted("not-an-ip", clients)
     for wide_or_public in ("10.0.0.0/7", "8.8.8.0/24", "172.20.10.30/20", "0.0.0.0/0"):
         with pytest.raises(RecognitionConfigurationError):
@@ -140,12 +140,12 @@ def test_a_private_client_network_admits_a_virtual_machine_whose_address_changes
 def test_a_virtual_machine_reaches_the_server_by_name_at_the_switch_address(served, monkeypatch):
     # The switch's NAT does not pass VM packets to the LAN address: the server also listens on its
     # own address inside an allowed client network, and the VM finds it by the switch's host name.
-    local = ["192.168.1.40", "172.20.0.1", "192.168.250.1", "127.0.0.1", "bogus"]
-    assert listen_addresses("192.168.1.40", "192.168.1.43,172.16.0.0/12", local) == ("192.168.1.40", "172.20.0.1")
-    assert listen_addresses("192.168.1.40", "192.168.1.43", local) == ("192.168.1.40",)
-    assert listen_addresses("192.168.1.40", "192.168.1.0/24", local) == ("192.168.1.40",)
+    local = ["192.168.1.10", "172.20.0.1", "192.168.200.1", "127.0.0.1", "bogus"]
+    assert listen_addresses("192.168.1.10", "192.168.1.20,172.16.0.0/12", local) == ("192.168.1.10", "172.20.0.1")
+    assert listen_addresses("192.168.1.10", "192.168.1.20", local) == ("192.168.1.10",)
+    assert listen_addresses("192.168.1.10", "192.168.1.0/24", local) == ("192.168.1.10",)
     assert server_host(" Desktop-AB1CD2E.mshome.net. ") == "desktop-ab1cd2e.mshome.net"
-    assert server_host("192.168.1.40") == "192.168.1.40"
+    assert server_host("192.168.1.10") == "192.168.1.10"
     for wrong in ("", "0.0.0.0", "bad_name", "-x.net", "a..b", "10.0.0.256", "http://x"):
         with pytest.raises(RecognitionConfigurationError):
             server_host(wrong)
@@ -197,8 +197,8 @@ def test_listener_needs_exact_addresses_clients_and_a_key():
                                ("127.0.0.1", "127.0.0.1", b"short"), ("not-an-ip", "127.0.0.1", KEY)):
         with pytest.raises(RecognitionConfigurationError):
             LanOCRServer(bind, _free_port(), clients, key, engine)
-    assert allowed_clients(" 192.168.1.43 ,192.168.1.50,192.168.1.43") == ("192.168.1.43", "192.168.1.50")
-    assert lan_address(" 192.168.1.40 ") == "192.168.1.40"
+    assert allowed_clients(" 192.168.1.20 ,192.168.1.50,192.168.1.20") == ("192.168.1.20", "192.168.1.50")
+    assert lan_address(" 192.168.1.10 ") == "192.168.1.10"
     with pytest.raises(RecognitionConfigurationError):
         key_bytes("too short")
     # A line that was still in the clipboard is not taken for the key.
@@ -231,12 +231,12 @@ def _panel(**remote):
 def test_remote_selection_is_read_from_settings_on_every_call(monkeypatch):
     monkeypatch.setattr("vision.ocr_lan_contracts.read_shared_key", lambda: KEY)
     assert settings_access.neural_ocr_remote_for_panel(_panel()) is None
-    assert settings_access.neural_ocr_remote_for_panel(_panel(enabled=False, host="192.168.1.40")) is None
+    assert settings_access.neural_ocr_remote_for_panel(_panel(enabled=False, host="192.168.1.10")) is None
     chosen = settings_access.neural_ocr_remote_for_panel(
-        _panel(enabled=True, host="192.168.1.40", port=47700, fallback="error"))
-    assert (chosen.host, chosen.port, chosen.fallback) == ("192.168.1.40", 47700, "error")
+        _panel(enabled=True, host="192.168.1.10", port=47700, fallback="error"))
+    assert (chosen.host, chosen.port, chosen.fallback) == ("192.168.1.10", 47700, "error")
     same = settings_access.neural_ocr_remote_for_panel(
-        _panel(enabled=True, host="192.168.1.40", port=47700, fallback="error"))
+        _panel(enabled=True, host="192.168.1.10", port=47700, fallback="error"))
     assert same is chosen  # The connection and its backoff survive between recognitions.
 
 
@@ -248,10 +248,10 @@ def test_unconfigured_connection_follows_the_same_policy(monkeypatch):
     monkeypatch.setattr(settings_access, "BOUNDARY", SimpleNamespace(
         report_missing_backend_once=lambda **kwargs: reported.append(kwargs["key"])))
     assert settings_access.neural_ocr_remote_for_panel(
-        _panel(enabled=True, host="192.168.1.40", fallback="local")) is None
+        _panel(enabled=True, host="192.168.1.10", fallback="local")) is None
     assert reported == ["text_ocr.remote_not_configured"]
     with pytest.raises(NeuralOCRConfigurationError, match="not configured"):
-        settings_access.neural_ocr_remote_for_panel(_panel(enabled=True, host="192.168.1.40", fallback="error"))
+        settings_access.neural_ocr_remote_for_panel(_panel(enabled=True, host="192.168.1.10", fallback="error"))
 
 
 def _report(**extra):
@@ -269,7 +269,7 @@ def test_runner_sends_the_explicit_recognizer_as_the_local_path(monkeypatch, qap
         def recognize(self, image, *, local, **kwargs):
             calls.append(("remote", kwargs["backend"]))
             if fallback is None:
-                return _report(recognition_host="192.168.1.40:47631")
+                return _report(recognition_host="192.168.1.10:47631")
             return {**local(image, **kwargs), "recognition_host": "local", "remote_fallback": fallback}
 
     def game_bound(image, **kwargs):
@@ -284,29 +284,44 @@ def test_runner_sends_the_explicit_recognizer_as_the_local_path(monkeypatch, qap
         np.zeros((40, 60, 3), np.uint8), TextOCRParams(backend=BACKEND), None, recognizer=game_bound)
     if fallback is None:
         assert calls == [("remote", BACKEND)]
-        assert metrics["ocr_recognition_host"] == "192.168.1.40:47631" and "ocr_remote_fallback" not in metrics
+        assert metrics["ocr_recognition_host"] == "192.168.1.10:47631" and "ocr_remote_fallback" not in metrics
     else:
         assert calls == [("remote", BACKEND), ("game-bound", NeuralOCRExecution())]
         assert metrics["ocr_recognition_host"] == "local" and metrics["ocr_remote_fallback"] == "server down"
 
 
 def test_registry_contract_and_agent_access():
+    from vision.recognition_options import is_valid_reuse_value
+
     registry = build_settings_registry()
     defaults = {"cv.ocr.remote.enabled": False, "cv.ocr.remote.host": "", "cv.ocr.remote.port": 47631,
                 "cv.ocr.remote.fallback": "local", "cv.ocr.server.bind_address": "",
                 "cv.ocr.server.port": 47631, "cv.ocr.server.allowed_clients": "",
-                "cv.ocr.server.projects": "", "cv.ocr.server.autostart": False}
+                "cv.ocr.server.projects": "", "cv.ocr.server.autostart": False,
+                "cv.ocr.server.reuse_position": True, "cv.ocr.server.reuse_misses": True,
+                "cv.ocr.server.reuse_text": True, "cv.ocr.server.send_tracked_crop": True,
+                "cv.ocr.server.tracked_crop_percent": 25, "cv.ocr.server.reuse_ttl_s": 30,
+                "cv.ocr.server.reuse_entries": 1024, "cv.ocr.server.reuse_mib": 8}
     for key, default in defaults.items():
         spec = registry.get(key)
         assert spec.default == default and 0 < len(spec.description) <= 256, key
-    assert registry.get("cv.ocr.remote.host").validate("192.168.1.40") == "192.168.1.40"
+    for name, upper in (("tracked_crop_percent", 100), ("reuse_ttl_s", 600),
+                        ("reuse_entries", 16384), ("reuse_mib", 128)):
+        spec = registry.get(f"cv.ocr.server.{name}")
+        assert spec.validate(1) == 1 and spec.validate(upper) == upper
+        for invalid in (0, upper + 1):
+            with pytest.raises(ValueError, match="cv.ocr.server"):
+                spec.validate(invalid)
+        assert not is_valid_reuse_value(name, True)
+    assert not is_valid_reuse_value("reuse_text", 1)
+    assert registry.get("cv.ocr.remote.host").validate("192.168.1.10") == "192.168.1.10"
     # A virtual machine names the computer behind its virtual switch.
     assert registry.get("cv.ocr.remote.host").validate("laptop.mshome.net") == "laptop.mshome.net"
-    assert registry.get("cv.ocr.server.allowed_clients").validate("192.168.1.43, 192.168.1.50")
+    assert registry.get("cv.ocr.server.allowed_clients").validate("192.168.1.20, 192.168.1.50")
     for key, invalid in (("cv.ocr.remote.host", "laptop_pc"), ("cv.ocr.remote.host", "0.0.0.0"),
                          ("cv.ocr.remote.port", 80), ("cv.ocr.remote.fallback", "cloud"),
                          ("cv.ocr.server.bind_address", "0.0.0.0"), ("cv.ocr.server.port", 70000),
-                         ("cv.ocr.server.allowed_clients", "192.168.1.43;192.168.1.50"),
+                         ("cv.ocr.server.allowed_clients", "192.168.1.20;192.168.1.50"),
                          ("cv.ocr.server.projects", "relative/project.json"),
                          ("cv.ocr.server.projects", "bad name=C:/markup/project.json")):
         with pytest.raises(Exception, match="cv.ocr"):

@@ -1,6 +1,6 @@
 """Shared translation entrypoints for screen_selector packages."""
 
-from translation_manager import (
+from i18n.translation_manager import (
     TranslationManager,
     cleanup_translation_manager,
     get_translation_manager,

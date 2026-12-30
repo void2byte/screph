@@ -9,7 +9,7 @@ class CodegenChatHistoryPopup(QMenu):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("codegenChatHistoryPopup")
-        self.panel = ChatHistoryPanel(self, collapsible=False)
+        self.panel = ChatHistoryPanel(self)
         self.panel.setObjectName("codegenChatHistoryPanel")
         metrics = self.panel.fontMetrics()
         self.panel.setMinimumSize(metrics.horizontalAdvance("M" * 32),

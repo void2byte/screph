@@ -4,6 +4,8 @@ from PySide6.QtCore import QCoreApplication, QTimer
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import QApplication
 
+from .quick_commands import VIEW_COMMANDS, add_command_row
+
 
 def can_switch_tool(controller, *, pointer_menu=False, report=True):
     session = controller.interaction_session
@@ -55,7 +57,7 @@ def show_tool_palette(controller, global_pos=None, *, pointer_menu=False):
         position = QCursor.pos()
         if not view.rect().contains(view.mapFromGlobal(position)):
             position = view.mapToGlobal(view.rect().center())
-    panel.show_canvas_tool_palette(position, parent=view)
+    add_command_row(panel.show_canvas_tool_palette(position, parent=view), controller, VIEW_COMMANDS)
     return True
 
 
@@ -88,6 +90,7 @@ def handle_key(controller, event):
 def add_quick_tool_action(menu, controller):
     if getattr(controller.main_window_logic, "tools_panel", None) is None:
         return
+    add_command_row(menu, controller, before=next(iter(menu.actions()), None))
     action = menu.addAction(
         QCoreApplication.translate("CanvasQuickTools", "Быстрый выбор инструмента")
         + "\t" + controller.main_window_logic.tools_panel.shortcut_service.display("canvas.palette.open")

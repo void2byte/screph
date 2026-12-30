@@ -2,20 +2,15 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
-from copy import deepcopy
+from dataclasses import dataclass, field, fields, replace
 from typing import Any
 
 from ide_interaction.launcher_settings import save_bridge_extension_consent
 from ide_interaction.agent_handoff_v2.targets import selection_target_ids
-from ide_interaction.settings_access import IdeInteractionSettingsPayload
-from ide_interaction.settings_schema import IDE_INTERACTION_USER_DEFAULTS
-from settings_core.stores import get_nested
+from ide_interaction.settings_access import IDE_SETTINGS, IdeInteractionSettingsPayload, save_ide_changes
+from ide_interaction.settings_io import ide_default
 
 _SELECTION_TARGET_IDS = set(selection_target_ids())
-
-def _default(key: str) -> Any:
-    return get_nested(IDE_INTERACTION_USER_DEFAULTS, key)
 
 
 def _normalize_text(value: Any) -> str:
@@ -26,12 +21,12 @@ def _normalize_choice(value: Any, *, default_key: str, allowed: set[str]) -> str
     text = _normalize_text(value)
     if text in allowed:
         return text
-    return str(_default(default_key))
+    return str(ide_default(default_key))
 
 
 def _normalize_code_mode(value: Any) -> str:
     text = _normalize_text(value)
-    return text or str(_default("code.mode"))
+    return text or str(ide_default("code.mode"))
 
 
 def _normalize_int_range(
@@ -44,52 +39,52 @@ def _normalize_int_range(
     try:
         parsed = int(value)
     except Exception:
-        parsed = int(_default(default_key))
+        parsed = int(ide_default(default_key))
     return max(minimum, min(parsed, maximum))
 
 
 @dataclass(frozen=True)
 class IdeInteractionSettingsViewModel:
-    project_file_policy: dict = field(default_factory=lambda: deepcopy(_default("agent_handoff.project_file_policy")))
-    ask_project_file_policy: bool = bool(_default("agent_handoff.ask_project_file_policy"))
-    selected_ide: str = str(_default("ide.selected_ide"))
-    send_to_ide_enabled: bool = bool(_default("ide.send_to_ide_enabled"))
+    project_file_policy: dict = field(default_factory=lambda: ide_default("agent_handoff.project_file_policy"))
+    ask_project_file_policy: bool = bool(ide_default("agent_handoff.ask_project_file_policy"))
+    selected_ide: str = str(ide_default("ide.selected_ide"))
+    send_to_ide_enabled: bool = bool(ide_default("ide.send_to_ide_enabled"))
     default_projection_strategy: str = str(
-        _default("agent_handoff.default_projection_strategy")
+        ide_default("agent_handoff.default_projection_strategy")
     )
     retention_settled_age_days: int = int(
-        _default("agent_handoff.retention_settled_age_days")
+        ide_default("agent_handoff.retention_settled_age_days")
     )
     retention_max_deliveries_per_workspace: int = int(
-        _default("agent_handoff.retention_max_deliveries_per_workspace")
+        ide_default("agent_handoff.retention_max_deliveries_per_workspace")
     )
     retention_max_workspace_mib: int = int(
-        _default("agent_handoff.retention_max_workspace_mib")
+        ide_default("agent_handoff.retention_max_workspace_mib")
     )
     retention_generation_age_days: int = int(
-        _default("agent_handoff.retention_generation_age_days")
+        ide_default("agent_handoff.retention_generation_age_days")
     )
     retention_max_generations_per_project: int = int(
-        _default("agent_handoff.retention_max_generations_per_project")
+        ide_default("agent_handoff.retention_max_generations_per_project")
     )
     retention_background_enabled: bool = bool(
-        _default("agent_handoff.retention_background_enabled")
+        ide_default("agent_handoff.retention_background_enabled")
     )
-    code_mode: str = str(_default("code.mode"))
-    pearai_executable_path: str = str(_default("pearai.executable_path"))
-    pearai_workspace: str = str(_default("pearai.workspace"))
-    pearai_extra_args: str = str(_default("pearai.extra_args"))
-    codex_vscode_executable_path: str = str(_default("codex_vscode.executable_path"))
-    codex_vscode_workspace: str = str(_default("codex_vscode.workspace"))
-    codex_vscode_extra_args: str = str(_default("codex_vscode.extra_args"))
+    code_mode: str = str(ide_default("code.mode"))
+    pearai_executable_path: str = str(ide_default("pearai.executable_path"))
+    pearai_workspace: str = str(ide_default("pearai.workspace"))
+    pearai_extra_args: str = str(ide_default("pearai.extra_args"))
+    codex_vscode_executable_path: str = str(ide_default("codex_vscode.executable_path"))
+    codex_vscode_workspace: str = str(ide_default("codex_vscode.workspace"))
+    codex_vscode_extra_args: str = str(ide_default("codex_vscode.extra_args"))
     codex_vscode_readiness_strategy: str = str(
-        _default("codex_vscode.readiness_strategy")
+        ide_default("codex_vscode.readiness_strategy")
     )
     codex_vscode_readiness_fixed_delay_ms: int = int(
-        _default("codex_vscode.readiness_fixed_delay_ms")
+        ide_default("codex_vscode.readiness_fixed_delay_ms")
     )
-    codegen_project_dir: str = str(_default("codegen.project_dir"))
-    codegen_output_dir: str = str(_default("codegen.output_dir"))
+    codegen_project_dir: str = str(ide_default("codegen.project_dir"))
+    codegen_output_dir: str = str(ide_default("codegen.output_dir"))
 
     @classmethod
     def load(cls, settings_manager) -> "IdeInteractionSettingsViewModel":
@@ -178,8 +173,17 @@ class IdeInteractionSettingsViewModel:
             codegen_output_dir=_normalize_text(payload.codegen_output_dir),
         )
 
-    def with_code_mode(self, code_mode: str) -> "IdeInteractionSettingsViewModel":
-        return replace(self, code_mode=_normalize_code_mode(code_mode))
+    def with_current_project_preferences(self, settings_manager) -> "IdeInteractionSettingsViewModel":
+        context = "IdeInteractionSettingsViewModel.preferences"
+        return replace(
+            self,
+            project_file_policy=IDE_SETTINGS.load(
+                settings_manager, key="agent_handoff.project_file_policy", context=context,
+            ),
+            ask_project_file_policy=IDE_SETTINGS.load(
+                settings_manager, key="agent_handoff.ask_project_file_policy", context=context,
+            ),
+        )
 
     def from_widget_values(
         self,
@@ -363,39 +367,18 @@ class IdeInteractionSettingsViewModel:
             }
         }
 
-    def persist(self, settings_manager) -> None:
-        IdeInteractionSettingsPayload(
-            project_file_policy=self.project_file_policy,
-            ask_project_file_policy=self.ask_project_file_policy,
-            selected_ide=self.selected_ide,
-            send_to_ide_enabled=self.send_to_ide_enabled,
-            default_projection_strategy=self.default_projection_strategy,
-            retention_settled_age_days=self.retention_settled_age_days,
-            retention_max_deliveries_per_workspace=(
-                self.retention_max_deliveries_per_workspace
-            ),
-            retention_max_workspace_mib=self.retention_max_workspace_mib,
-            retention_generation_age_days=self.retention_generation_age_days,
-            retention_max_generations_per_project=(
-                self.retention_max_generations_per_project
-            ),
-            retention_background_enabled=self.retention_background_enabled,
-            code_mode=self.code_mode,
-            pearai_executable_path=self.pearai_executable_path,
-            pearai_workspace=self.pearai_workspace,
-            pearai_extra_args=self.pearai_extra_args,
-            codex_vscode_executable_path=self.codex_vscode_executable_path,
-            codex_vscode_workspace=self.codex_vscode_workspace,
-            codex_vscode_extra_args=self.codex_vscode_extra_args,
-            codex_vscode_readiness_strategy=self.codex_vscode_readiness_strategy,
-            codex_vscode_readiness_fixed_delay_ms=(
-                self.codex_vscode_readiness_fixed_delay_ms
-            ),
-            codegen_project_dir=self.codegen_project_dir,
-            codegen_output_dir=self.codegen_output_dir,
-        ).persist(
-            settings_manager,
-            context="IdeInteractionSettingsViewModel.persist",
+    def persist(
+        self, settings_manager, *, previous: "IdeInteractionSettingsViewModel"
+    ) -> bool:
+        # Handoff preferences have their own handlers and can change in a dialog.
+        changes = {
+            item.name: getattr(self, item.name)
+            for item in fields(self)
+            if item.name not in {"project_file_policy", "ask_project_file_policy"}
+            and getattr(self, item.name) != getattr(previous, item.name)
+        }
+        return save_ide_changes(
+            settings_manager, changes, context="IdeInteractionSettingsViewModel.persist",
         )
 
 

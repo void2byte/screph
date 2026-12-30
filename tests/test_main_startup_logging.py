@@ -1,7 +1,7 @@
 import logging
 from types import SimpleNamespace
 
-import main
+from runtime.startup import diagnostics
 from settings_modules.logging_settings_service import StartupLoggingResult
 
 
@@ -40,7 +40,7 @@ def test_configure_startup_logging_uses_logging_settings_service(
         FakeLoggingSettingsService,
     )
 
-    settings_manager, log_file = main._configure_startup_logging(
+    settings_manager, log_file = diagnostics.configure_startup_logging(
         SimpleNamespace(mode="prod", verbose=True, log_file="app.log")
     )
 
@@ -73,13 +73,13 @@ def test_configure_startup_logging_fallback_reports_issue(monkeypatch):
         BrokenSettingsManager,
     )
     monkeypatch.setattr(
-        main,
+        diagnostics,
         "report_settings_default_fallback",
         lambda **kwargs: captured_report.append(kwargs),
     )
     monkeypatch.setattr("logging_config.setup_logging", fake_setup_logging)
 
-    settings_manager, log_file = main._configure_startup_logging(
+    settings_manager, log_file = diagnostics.configure_startup_logging(
         SimpleNamespace(mode="prod", verbose=False, log_file=None)
     )
 
@@ -102,9 +102,9 @@ def test_record_critical_startup_exception_reports_handled_exception(monkeypatch
         captured["error"] = error
         captured["context"] = dict(context or {})
 
-    monkeypatch.setattr(main, "report_handled_exception", fake_report_handled_exception)
+    monkeypatch.setattr(diagnostics, "report_handled_exception", fake_report_handled_exception)
 
-    main._record_critical_startup_exception("main.critical_exception", exc)
+    diagnostics.record_critical_startup_exception("main.critical_exception", exc)
 
     assert captured["kind"] == "main.critical_exception"
     assert captured["error"] is exc

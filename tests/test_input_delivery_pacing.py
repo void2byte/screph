@@ -97,7 +97,9 @@ def test_consecutive_moves_reuse_the_confirmed_mailbox_only_inside_the_stream(cl
     assert exchange(FLAG_MOVE, x=1) == ["GET"]           # Old knowledge is read again.
     sequences = [report[3] for report in device.writes]
     assert sequences == list(range(sequences[0], sequences[0] + 5))
-    assert link.exchange_totals["snapshots_reused"] == 2
+    assert link.move_totals["snapshots_reused"] == 2
+    assert link.move_totals["exchanges"] == 4
+    assert link.control_totals["exchanges"] == 1
 
 
 def test_failed_exchange_forgets_the_mailbox(clock):
@@ -272,14 +274,77 @@ def test_track_set_is_parsed_once_and_then_read_from_the_cache(cache, tmp_path, 
         motion._load_tracks(path)
 
 
-def test_track_cache_rejects_non_numeric_data_even_with_matching_checksum(cache):
+def test_replay_copy_contains_only_path_and_elapsed_time(cache, tmp_path, monkeypatch):
+    original = MouseTrack(((700, -40), (675, 30), (680, -44)), (123456789, 123456790, 123516789),
+                          (321, 654, 100, 40))
+    path = save_mouse_tracks(tmp_path / "personal.xml", [original])
+    xml = path.read_bytes()
+    expected = MouseTrack(((0, 0), (-25, 70), (-20, -4)), (0, 1, 60000))
+    assert motion._load_tracks(path) == [expected]
+    binary, = cache.directory.glob("*.tracks")
+    payload = binary.read_bytes()[len(track_cache._FORMAT) + 32:]
+    assert payload == struct.pack("<IH6i4H", 1, 3, 0, 0, -25, 70, -20, -4, 0, 1, 60000, 0)
+    monkeypatch.setattr(track_cache, "_parsed", {})
+    assert motion._load_tracks(path) == [expected] and len(cache.parsed) == 1
+    assert path.read_bytes() == xml
+    assert motion._transform_track_points(original, (111, 73)) == motion._transform_track_points(expected, (111, 73))
+
+
+def test_measured_clock_survives_xml_binary_and_preparation(cache, tmp_path, monkeypatch):
+    monkeypatch.setattr(motion, '_PREPARED_CACHE_MIN_POINTS', 0)
+    original = MouseTrack(tuple((3 * i, 0) for i in range(101)), tuple(range(0, 606, 6)),
+                          recorded_clock=((20, 118), (80, 223), (100, 430)))
+    path = save_mouse_tracks(tmp_path / "clock.xml", [original])
+    source = tuple(motion._load_tracks(path))
+    assert source == (original,)
+    fresh = motion._prepare_track_database(source, .1)
+    monkeypatch.setattr(track_cache, '_parsed', {})
+    restored = tuple(motion._load_tracks(path))
+    assert restored == source and len(cache.parsed) == 1
+    monkeypatch.setattr(motion, '_prepare_track', lambda *_: pytest.fail('unexpected clock rebuild'))
+    assert motion._prepare_track_database(restored, .1).tracks == fresh.tracks
+
+
+@pytest.mark.parametrize("anchors", [((1, 20),), ((2, 0),), ((1, 10), (2, 10)), ((2, 60001),)])
+def test_invalid_measured_clock_is_rejected(anchors):
+    from screph_input.mouse_tracks import MouseTrackError
+    with pytest.raises(MouseTrackError):
+        MouseTrack(((0, 0), (1, 0), (2, 0)), (0, 3, 6), recorded_clock=anchors).validate()
+
+
+@pytest.mark.parametrize("kind, data", [
+    ("tracks", b'[{"value": 3}]'),
+    ("tracks", struct.pack("<IH", 1, 65535)),
+    ("tracks", struct.pack("<IH4i2H", 1, 2, 0, 0, 1, 1, 0, 60001)),
+    ("tracks", struct.pack("<IH4i2H", 1, 2, 0, 0, 0, 0, 0, 5)),
+    ("tracks", struct.pack("<IH4i2H", 1, 2, 0, 0, 1, 1, 0, 5) + b"unexpected"),
+    ("tracks", struct.pack("<IH6i3H", 1, 3, 0, 0, 1, 1, 2, 2, 0, 10, 5)),
+    ("prepared", struct.pack("<IIIIddBB", 1, 0, 1, 0, 3., 0., 1, 1)),  # Missing timing.
+    ("prepared", struct.pack("<IIIIddBBdId", 1, 0, 1, 0, 3., 0., 1, 1, 3., 1, math.nan)),
+    ("prepared", struct.pack("<IIIIddBBdId", 1, 0, 1, 0, 3., math.inf, 1, 1, 3., 1, 3.)),
+    ("prepared", struct.pack("<IIIIddBBdId", 1, 0, 1, 0, 3., 0., 1, 2, 3., 1, 3.)),  # Invalid ordinary flag.
+    ("prepared", struct.pack("<IIIIddBBdIdbbd", 1, 0, 1, 1, 3., 0., 1, 1, 3., 1, 3., 6, 0, 3.)),
+])
+def test_binary_track_cache_rejects_invalid_data_even_with_matching_checksum(cache, kind, data):
     import hashlib
 
-    track_cache.write_entry("tracks", "test", ((1, 2),))
-    path = track_cache._entry("tracks", "test")
-    for data in (b'[{"value": 3}]', b'[NaN]', b'[1e1000]', b'["wrong"]'):
-        path.write_bytes(track_cache._FORMAT + hashlib.sha256(data).digest() + data)
-        assert track_cache.read_entry("tracks", "test") is None
+    cache.directory.mkdir()
+    path = track_cache._entry(kind, "test")
+    path.write_bytes(track_cache._FORMAT + hashlib.sha256(data).digest() + data)
+    assert track_cache.read_entry(kind, "test") is None
+
+
+def test_binary_prepared_clock_reuses_source_points_and_preserves_duplicate_ticks(cache, monkeypatch):
+    monkeypatch.setattr(motion, "_PREPARED_CACHE_MIN_POINTS", 0)
+    source = (MouseTrack(((0, 0), (3, 0), (5, 2), (6, 3), (12, 5)), (0, 0, 6, 6, 12)),
+              MouseTrack(((0, 0), (1_000_000, 0)), (0, 50)), _recording(60))
+    fresh = motion._prepare_track_database(source, .4)
+    monkeypatch.setattr(motion, "_prepare_track", lambda *_: pytest.fail("unexpected rebuild"))
+    restored = motion._prepare_track_database(source, .4)
+    assert restored.tracks == fresh.tracks
+    assert restored.tracks[0].points == ((0, 0), (6, 3), (12, 5))
+    assert restored.tracks[1].points is source[2].points
+    assert restored.tracks[2].reference_commands is None
 
 
 def test_prepared_clock_of_a_large_set_is_restored_exactly(cache, monkeypatch):

@@ -34,6 +34,25 @@ class GuiAutomationCleanupError(GuiAutomationSessionError):
         super().__init__("GUI automation cleanup is incomplete")
 
 
+def close_gui_resource(owner, primary: BaseException | None) -> None:
+    """Keep the primary failure and every unfinished GUI owner in unwind order."""
+    try:
+        owner.close()
+    except Exception as error:
+        if primary is None:
+            raise
+        failure = (error if isinstance(error, GuiAutomationCleanupError) and error.owner is owner
+                   else GuiAutomationCleanupError(owner, (error,)))
+        pending = getattr(primary, "gui_cleanup_errors", ())
+        if not pending:
+            primary.add_note("GUI cleanup incomplete. Retry owner.close() for each gui_cleanup_errors entry.")
+        primary.gui_cleanup_errors = (*pending, failure)
+        # A nested controller or input backend may already own this failure.
+        if getattr(primary, "cleanup_owner", None) is None:
+            primary.cleanup_owner = owner
+            primary.cleanup_error = failure
+
+
 @dataclass(frozen=True, slots=True)
 class GuiFramePacket:
     """One immutable observation acquired by a GUI automation session."""
@@ -285,12 +304,5 @@ class GuiAutomationSession:
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        try:
-            self.close()
-        except Exception as cleanup_error:
-            if exc_val is None:
-                raise
-            exc_val.add_note("GUI automation cleanup remains incomplete; retry cleanup_owner.close().")
-            exc_val.cleanup_owner = self
-            exc_val.cleanup_error = cleanup_error
+        close_gui_resource(self, exc_val)
         return False

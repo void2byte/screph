@@ -1,9 +1,8 @@
 """A task follows the frame its own timeline edit left under the playhead.
 
 Appending, removing or reordering clips commits the timeline at once, while
-Capture publishes the frame under the playhead on Canvas later. A turn that
-starts in between binds its tools to a revision which this publication makes
-stale: every later call answers ``agent.canvas.turn_stale``.
+Capture publishes the frame under the playhead on Canvas later. The task goes on
+when this frame is shown: what works on the shown frame needs its pixels.
 """
 
 from dataclasses import replace
@@ -73,7 +72,6 @@ def test_the_next_turn_waits_for_the_frame_the_edit_is_still_publishing(
     window, manager, pending = apply_edit(commands, timeline, tmp_path, qtbot, publication_pending=True)
     execution = window._delegated_execution
     assert execution._source_transition is not None
-    # A turn started now would be bound to the state before the publication.
     early = commands.runtime.create_tool_session(
         AgentChatRequest("early-turn", window.store.session_id, "Inspect"), commands.context)
     resumed = []
@@ -94,7 +92,7 @@ def test_the_next_turn_waits_for_the_frame_the_edit_is_still_publishing(
         qtbot.waitUntil(lambda: bool(resumed))
         assert resumed == ["applied"]
         assert execution._source_transition is None and not execution.grant.revoked_reason
-        assert early.invoke("canvas.inspect_objects", {}).payload["error_code"] == "agent.canvas.turn_stale"
+        assert early.invoke("canvas.inspect_objects", {}).payload["status"] == "applied"  # the project is the same
     finally:
         window.close()
 
@@ -197,7 +195,8 @@ def test_the_selector_reports_the_publication_a_timeline_edit_leaves_pending(qtb
             assert service.consume_source_frame_transition(transition) is None  # not on Canvas yet
             qtbot.waitUntil(lambda: shown(manager.current_frame), timeout=10000)
             settled = service.consume_source_frame_transition(transition)
-            assert settled is not None and not before.matches(settled)
+            assert settled is not None and before.matches(settled)
+            assert before.source_revision != settled.source_revision
             service.require_turn_revision(settled)
             assert window.capture_bridge.pending_frame_publication() is None
 

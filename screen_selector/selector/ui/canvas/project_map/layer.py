@@ -14,9 +14,9 @@ from __future__ import annotations
 import logging
 from bisect import bisect_left, bisect_right
 from collections import OrderedDict, defaultdict
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from functools import partial
-from math import cos, exp, log, pi, sin
+from math import ceil, cos, exp, floor, log, pi, sin
 from zlib import crc32
 from time import perf_counter
 
@@ -41,18 +41,20 @@ from ui_common.agent_ui_hooks import add_message_action
 from ui_common.compact_icons import set_compact_icon
 from ui_common.icons import themed_icon
 
-from screen_selector.selector.ui.zoom.smooth_wheel import SmoothWheelZoom
+from screen_selector.selector.ui.zoom.smooth_wheel import SmoothWheelZoom, is_notch
 
 from .appearance import MapAppearance
 from .clouds import TURNS, fitting, picture_cells, united
 from .deck_view import DeckView
-from .detail import LIST_ROWS, TITLE_ROWS, DetailTransitions, title_line, title_row
+from .detail import LIST_ROWS, TITLE_ROWS, DetailTransitions, OccupiedRows, title_line
 from .hud import AgentBanner, MapHud, MiniMap
 from .layout import CHIP, Item, Request, columns
 from .layout_jobs import LayoutJobs
 from .names import MethodTitles, state_label, tracking_state_label
+from .overview_links import OverviewLinks
 from .settings_panel import MapSettingsPanel
 from .presets import PRESETS, active_preset, preset_view
+from .sheets import AccentLinks, MapDrawing, MarkerPoints, SheetJob, Silhouettes, ZoomNeighbours, finish, sheet_pixmap
 from .stacks import FrameStack
 from .style import (
     CATEGORY, SPLIT_MARK, Palette, arrow, arrow_polygon, covering_rect, depth_factor, depth_opacity,
@@ -77,14 +79,65 @@ _CONTENTS = frozenset({
 _CLOUD_PICTURES = 12
 
 
+@dataclass(frozen=True, slots=True)
+class _Entry:
+    frame: Ref | None
+    started: float
+    source: tuple
+    index: int | None
+    drawn: QRectF | None
+    scale: float
+    centre: QPointF
+    chip: tuple[Ref, Ref] | None
+    edit: bool
+
+
+@dataclass(frozen=True, slots=True)
+class _PictureAnchor:
+    frame: Ref
+    chip: tuple[Ref, Ref] | None
+    point: QPointF
+    fraction: QPointF
+    gap: float
+
+
+def _rotate(offset: QPointF, degrees: float) -> QPointF:
+    if not degrees:
+        return offset
+    radians = degrees * pi / 180
+    c, s = cos(radians), sin(radians)
+    return QPointF(c * offset.x() - s * offset.y(), s * offset.x() + c * offset.y())
+
+
+def _inside_picture(point, rect, angle):
+    if not angle:
+        return rect.contains(point)
+    # Most cards in a distant cloud are nowhere near the pointer. Reject
+    # their bounding squares before rotating a point for each one.
+    x, y, w, h = rect.getRect()
+    reach = (w + h) * 0.5
+    if abs(point.x() - x - w / 2) > reach or abs(point.y() - y - h / 2) > reach:
+        return False
+    centre = rect.center()
+    return rect.contains(centre + _rotate(point - centre, -angle))
+
+
 def _ease(t: float) -> float:
     return 1 - (1 - t) ** 3
 
 
-def _gaps(points, rows=slice(None)):
+def _gaps(x, y, rows=slice(None)):
     """How far each of ``rows`` (all by default) is from every point: 0.75 of the Manhattan length."""
-    places = np.array([(point.x(), point.y()) for point in points], dtype=float).reshape(-1, 2)
-    return np.abs(places[rows][:, None] - places[None]).sum(axis=-1) * 0.75
+    return (np.abs(x[rows, None] - x) + np.abs(y[rows, None] - y)) * 0.75
+
+
+def _edges(boxes):
+    return np.array([box.getCoords() for box in boxes]).reshape(-1, 4).T.copy()
+
+
+def _overlap(edges, rect):
+    left, top, right, bottom = edges
+    return (left < rect.right()) & (right > rect.left()) & (top < rect.bottom()) & (bottom > rect.top())
 
 
 class _Overlay(QWidget):
@@ -132,12 +185,11 @@ class CanvasMapLayer(QWidget):
         self._placed: set[Ref] = set()   # nodes the user has dragged to the place in ``_memory``
         self._centres: dict[Ref, tuple[float, float]] = {}   # CV -> its place as the centre of the map
         self._anew = False   # places are being computed afresh, nothing on screen is kept
+        self.drawing = MapDrawing()
         self._whole = False  # the scene on screen is the whole project, not a neighbourhood
         self._scene = None   # that scene; None when it has to be applied again even if it is the same
         self._late = False   # it is out of date and nobody sees it: brought up to date when the map shows
         self._wanted: dict | None = None   # pictures to ask for when the map shows
-        self._arranged: tuple | None = None   # names and link ends of the whole map at one zoom
-        self._drawn: tuple | None = None      # places of nodes and links in the last picture of the whole map
         self._pile_frames: dict[int, list[int]] = {}   # hub -> the frames that hang on it, the open one too
         self._target: dict[Ref, tuple[float, float]] = {}
         # Spring physics: current position, velocity, wake and birth time per node index.
@@ -150,41 +202,58 @@ class CanvasMapLayer(QWidget):
         self._rows: dict = {}
         self._links: tuple = ()
         self._link_rows: list = []
+        self._overview_rows: list[int] = []
+        self._links_by_pair: dict = {}
+        self._incident: dict = {}
         self._clouds: dict = {}
         self._piles: dict = {}
         self._pile_of: dict = {}
-        self._pile_spread: dict = {}
-        self._crowded: set = set()   # hubs whose neighbours, not the zoom, keep their pictures folded
-        self._draw_refs: list = []
-        self._pile_turn: dict = {}
         self._chip_images: dict = {}
+        self._folded_cells = {}
+        self._folded_key = None
+        self._cloud_distances = None
         self._chip_rest: dict = {}   # node -> how many frames it has past those pictures
         self._aimed: tuple | None = None   # (node, picture) in whose cloud the wheel is turned
-        self._large: set = set()     # frames at a size one works with
+        self._picture_anchor: _PictureAnchor | None = None
+        self._approach_revision: str | None = None
         self._clip_covers: dict[Ref, Ref] = {}
         self._frame_clips: dict = {}
-        self._chip_cells: dict = {}
         self._clip_colors: dict[Ref, QColor] = {}
-        self._details = DetailTransitions()
+        self._clip_tints: dict[int, QPixmap] = {}
         self._titles: list[tuple[str, QSizeF]] = []
         self._title_width = 0
-        self._title_hits: dict[Ref, QRectF] = {}
-        self._dots: dict[Ref, QPointF] = {}   # nodes left without a name and a picture
-        self._plates: set[Ref] = set()   # names that must be shown and found no free place
         self._method_title = MethodTitles()
         self._implied: frozenset = frozenset()   # link rows that repeat the link of their frame
         self._inner: frozenset = frozenset()     # link rows between boxes of one frame
-        self._picture_alpha: dict[Ref, float] = {}
         self._node_order: list = []
-        self._pictures: OrderedDict = OrderedDict()   # (Ref, image cache key, w, h) -> scaled pixmap
-        self._marker_titles: list = []
+        self._pictures: OrderedDict = OrderedDict()   # scaled images and small folded cards
         self._seen: dict = {}   # Ref -> when last on screen, read from the Canvas image history
         self._picture_pixels = 0
         self._cache = None        # (content key, scale, origin, pixmap) of the last full drawing
         self._last_camera = None
+        self._pan_sample = None
+        self._pan_lead = QPointF()
+        self._zoom_pivot = None
+        self._sheet_job: SheetJob | None = None
+        self._sheet_timer = QTimer(self)
+        self._sheet_timer.setSingleShot(True)
+        self._sheet_timer.timeout.connect(self._advance_sheet)
+        self._neighbours = ZoomNeighbours(self)
+        self._accent_links: AccentLinks | None = None
+        self._accent_timer = QTimer(self)
+        self._accent_timer.setSingleShot(True)
+        self._accent_timer.timeout.connect(self._advance_accents)
+        self._silhouettes = None
+        self._previous_sheet = None
+        self._reveal = QTimer(self)
+        self._reveal.setTimerType(Qt.TimerType.PreciseTimer)
+        self._reveal.setInterval(16)
+        self._reveal.timeout.connect(self._reveal_step)
+        self._refine = False
+        self._fresh_pictures = False
+        self._picture_epoch = 0
+        self._pending_open = None
         self._last_visible_state = None
-        self._overlay_paths = None
-        self._overlay_camera = None
         self._overlay_last = QRectF()
         self._shown_epoch = 0
         self.render_ms = 0.0
@@ -196,7 +265,6 @@ class CanvasMapLayer(QWidget):
         self._ix: dict = {}
         self._node_kind, self._node_depth, self._node_size, self._node_host = [], [], [], []
         self._target_list: list = []
-        self._geometry_cache = None
         self._geometry_epoch = 0
         self._cur = None
         self._sizes: dict[Ref, tuple[float, float]] = {}
@@ -205,6 +273,7 @@ class CanvasMapLayer(QWidget):
         self._shown_clip: dict[Ref, Ref] = {}   # frame -> the clip of one image it stands for
         self._decks = DeckView(self, FREE_SHARE)
         self._inside: dict[int, list[int]] = {}   # frame -> its markup, the largest box first
+        self._marker_positions: list[tuple[int, float, float] | None] = []
         self._columns: dict[int, list[int]] = {}  # frame -> its CV, which stands and moves with it
         self._extent: dict[Ref, tuple[float, float]] = {}
         self._indices: dict[Ref, tuple[int, ...]] = {}
@@ -221,11 +290,8 @@ class CanvasMapLayer(QWidget):
         self._centre = QPointF()
         self._slide = QPointF()
         self._driving = False
-        # A frame opened from the free map: (ref, start time, its card as drawn then,
-        # free scale and centre then, (hub, k) if it was a picture in another node's cloud).
-        # See _begin_entering and _arrive.
-        # The last item: open it for markup, fitted to the pane, instead of at its card.
-        self._entering: tuple | None = None
+        # A seek may publish its image before navigate returns, or seconds later.
+        self._entering: _Entry | None = None
         # Canvas zoom and image position last seen: only a change of these is a camera command.
         self._canvas_seen = None
         self._bound_rect: QRectF | None = None   # the current frame's place while its scene is being built
@@ -236,6 +302,7 @@ class CanvasMapLayer(QWidget):
         self._chosen: tuple[Ref, ...] = ()   # the set of Ctrl and Shift, for the chat with an agent
         self._press = None   # (point, node, map centre, hub of the cloud whose picture was hit)
         self._drag = None
+        self._dropped = ()
         self._clicked: tuple | None = None   # (node or None,) of the last click, for a double click
         self._paint_errors: set = set()
         self._pointer = QPointF()
@@ -243,17 +310,13 @@ class CanvasMapLayer(QWidget):
         self.strategy = "clouds"
         self.layout_ms = 0.0
         self.paint_ms = 0.0
-        self._cards: dict[Ref, QRectF] = {}
-        self._markers: dict[Ref, QPointF] = {}
-        self._lines: list = []
-        self._groups: list = []
-        self._accent_groups: list = []   # the same for the links that only what is chosen brings out
         self._revision = ""
         self._palette = Palette(self.palette())
         # collaborators
         self.hud = MapHud(self.parentWidget())
         self.banner = AgentBanner(self.parentWidget())
         self.minimap = MiniMap(self.parentWidget())
+        self._minimap_stamp = None
         for widget in (self.hud, self.banner, self.minimap):
             widget.hide()
         self._overlay = _Overlay(self)
@@ -279,9 +342,11 @@ class CanvasMapLayer(QWidget):
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self.refresh)
         self._free_wheel = SmoothWheelZoom(self)
+        self._notch_base = None
+        self._continued_turn = False
+        self._zoom_finished_at = None
         self._bounds_cache = None
         self.signals_enabled = True
-        self._signals: list = []
         self._signal_timer = QTimer(self)
         self._signal_timer.setInterval(33)
         self._signal_timer.timeout.connect(self._tick_signals)
@@ -289,9 +354,12 @@ class CanvasMapLayer(QWidget):
         self._rerender.setSingleShot(True)
         self._rerender.setInterval(150)
         self._rerender.timeout.connect(self._redraw)
+        self._zoom_rest = QTimer(self)
+        self._zoom_rest.setSingleShot(True)
+        self._zoom_rest.setInterval(50)
+        self._zoom_rest.timeout.connect(self.update)
         self._arrivals = QTimer(self)   # pictures of a whole project arrive by hundreds
         self._arrivals.setSingleShot(True)
-        self._arrivals.setInterval(700)
         self._arrivals.timeout.connect(self._show_pictures)
         self._detail_timer = QTimer(self)
         self._detail_timer.setInterval(16)
@@ -324,7 +392,7 @@ class CanvasMapLayer(QWidget):
             self._free_wheel.turn_finished.connect(self._wheel_settled),
             self._view_transform.smooth_wheel.turn_finished.connect(self._wheel_settled),
             self.workspace.active_pane_changed.connect(self.schedule),
-            self.owner.capture.timeline_presentation_host_changed.connect(self.schedule),
+            self.owner.capture.timeline_presentation_host_changed.connect(self._bind_timeline),
             self.canvas.source_image_changed.connect(self._image_changed),
             self.hud.back.connect(self.go_back),
             self.hud.home.connect(self.go_home),
@@ -394,12 +462,19 @@ class CanvasMapLayer(QWidget):
         views.aboutToShow.connect(partial(self._fill_views, views))
         self.hud.view_button.setMenu(views)
         self._translate()
+        self._timeline_connection = None
+        self._bind_timeline(self.owner.capture.get_timeline_presentation_host())
         self._thumbs.remember_current()
-        self.schedule()
 
     # --- lifecycle --------------------------------------------------------
 
     def cleanup(self):
+        self._release_picture()
+        self._entering = None
+        self._reset_sheets()
+        if self._timeline_connection is not None:
+            QObject.disconnect(self._timeline_connection)
+            self._timeline_connection = None
         for connection in self._connections:
             QObject.disconnect(connection)
         self._connections.clear()
@@ -414,6 +489,7 @@ class CanvasMapLayer(QWidget):
         self._physics.stop()
         self._detail_timer.stop()
         self._rerender.stop()
+        self._zoom_rest.stop()
         self._arrivals.stop()
         self._signal_timer.stop()
         for animation in (self._flight, self._slider):
@@ -562,7 +638,10 @@ class CanvasMapLayer(QWidget):
 
     def refresh(self):
         project = (self.canvas._project_generation, str(self.canvas.current_project_file_path or ""))
+        if self._entering is not None:
+            self._opening()   # discard a request invalidated by a source change, even without a new image
         if project != self._project:
+            self._release_picture()
             self._project = project
             self._bound_rect = None
             self._forget_places()
@@ -574,6 +653,7 @@ class CanvasMapLayer(QWidget):
         frames = self.owner.frames
         source = (frames.timeline_id, frames.external_source_generation)
         if source != self._timeline_source:
+            self._release_picture()
             # A seek or capture append keeps the coordinates. Reordering source
             # clips invalidates the temporal directions used by the cloud layout.
             # Decks compare the order itself: another image in a clip leaves them in place.
@@ -618,6 +698,7 @@ class CanvasMapLayer(QWidget):
             return
         revision = self.owner.revision
         if self._revision != revision:
+            self._release_picture()
             if self._press is not None and self._press[1] is not None:
                 self._press = self._drag = None   # panning holds no node and goes on
             self._hover_links = ()
@@ -654,22 +735,10 @@ class CanvasMapLayer(QWidget):
     def _apply_scene(self, scene, *, whole=False):
         # A tooltip or a release can arrive between publication and the next paint.
         # Every hit region and every cached path belongs to the old node indices.
-        self._cards.clear()
-        self._title_hits.clear()
-        self._dots.clear()
+        self._reset_sheets()
+        self.drawing = MapDrawing()
         self._titles.clear()
-        self._picture_alpha.clear()
-        self._markers.clear()
-        self._draw_refs.clear()
-        self._lines.clear()
-        self._groups.clear()
-        self._accent_groups = []
-        self._signals.clear()
-        self._chip_cells.clear()
-        self._pile_spread.clear()
-        self._crowded.clear()
-        self._overlay_paths = None
-        self._overlay_camera = None
+        self._hover_links = ()
         self._cache = None
         rows = {row.node.ref: row for row in scene.nodes}
         if self._press is not None and self._press[1] is not None and rows.keys() != self._rows.keys():
@@ -682,7 +751,6 @@ class CanvasMapLayer(QWidget):
             self._forget_places()
         # The whole map only starts its layout from the focus of the scene, nobody has chosen it.
         self._rows, self._links, self._focus = rows, scene.links, None if self._whole else scene.focus
-        self._arranged = None
         self._hover = self._hover if self._hover in rows else None
         self._selected = self._selected if self._selected in rows else None
         self._chosen = tuple(ref for ref in self._chosen if ref in rows)
@@ -753,6 +821,8 @@ class CanvasMapLayer(QWidget):
         for ref in sorted(self._hosts, key=lambda ref: -extent[ref][0] * extent[ref][1]):
             inside[index[self._hosts[ref]]].append(index[ref])
         self._inside = dict(inside)
+        self._marker_positions = [(host, *anchors[refs[i]]) if host >= 0 else None
+                                  for i, host in enumerate(self._node_host)]
         self._node_order = [indices[ref][0] if indices.get(ref) else None for ref in refs]
         self._target_list = [shown.get(ref) or self._memory.get(ref) for ref in refs]
         self._target = {ref: p for ref, p in zip(refs, self._target_list) if p is not None}
@@ -765,8 +835,12 @@ class CanvasMapLayer(QWidget):
                       if link.source in index and link.target in index and (not self._whole or gathers(link)))
         centre = index.get(scene.focus, index.get(current, -1))
         memory = dict(self._memory)
+        uses = ()
+        if self._whole and not in_decks and self.strategy == "clouds":
+            uses = tuple((index[link.source], index[link.target]) for link in scene.links
+                         if link.kind == "uses" and link.source in index and link.target in index)
         request = Request(tuple(items), edges, centre, memory, self.strategy, spread=self.appearance.spread,
-                          placed=frozenset(self._placed), parts=self._whole, page=in_decks)
+                          placed=frozenset(self._placed), parts=self._whole, page=in_decks, uses=uses)
         self._columns = columns(request) if items else {}
         for frame, nodes in self._columns.items():
             for i in nodes:   # in perspective a column stays right under its frame
@@ -1004,8 +1078,10 @@ class CanvasMapLayer(QWidget):
             self._fit_pending = False
             self._settle()
             self.fit_all(remember=False)
-        elif self._whole:
-            self._settle()   # nothing travels over a map that is to stay as it is
+        elif self._whole or self._free and self.owner.widening:
+            # Widening at the limit is a continuation of the wheel gesture.
+            # Don't run spring physics and redraw every single new neighbour.
+            self._settle()
         else:
             self._start_physics()
         self._sync_visibility()
@@ -1180,7 +1256,7 @@ class CanvasMapLayer(QWidget):
         pos = self._pos(ref)
         if pos is None:
             return None
-        w, h = self._sizes.get(ref, (1.0, self._aspect(ref)))
+        w, h = self._sizes.get(ref) or (1.0, self._aspect(ref))
         return QRectF(pos[0] - w / 2, pos[1] - h / 2, w, h)
 
     def _origin(self, centre: QPointF, scale: float) -> QPointF:
@@ -1188,6 +1264,8 @@ class CanvasMapLayer(QWidget):
         return QPointF(self.width() / 2, self.height() / 2) - centre * scale
 
     def _camera(self) -> tuple[float, QPointF]:
+        if self.drawing.camera is not None:
+            return self.drawing.camera
         if self._free:
             return self._scale, self._origin(self._centre, self._scale)
         image = self.view.geometry()
@@ -1247,7 +1325,15 @@ class CanvasMapLayer(QWidget):
 
     def _opening(self) -> bool:
         """A frame opened from the map is still loading into Canvas."""
-        return self._entering is not None and perf_counter() - self._entering[1] < self.ENTER_TIMEOUT
+        entry = self._entering
+        if entry is not None and (perf_counter() - entry.started >= self.ENTER_TIMEOUT
+                                  or entry.source != self.owner.entry_source):
+            self._entering = self._decks.landing = None
+        return self._entering is not None
+
+    def _arrived(self, current) -> bool:
+        return (self._opening() and self._entering.frame == current and current is not None
+                and (self._entering.index is None or self.owner.at_placement(self._entering.index)))
 
     def _canvas_place(self) -> tuple:
         return self.view.scale_factor, self.view.pos()
@@ -1311,6 +1397,27 @@ class CanvasMapLayer(QWidget):
             if not region.isNull():
                 self._overlay.update(region.toAlignedRect().adjusted(-6, -6, 6, 6))
 
+    def _bind_timeline(self, host):
+        if self._timeline_connection is not None:
+            QObject.disconnect(self._timeline_connection)
+        self._timeline_connection = (host.frame_activated.connect(self._timeline_activated)
+                                     if host is not None else None)
+        self.schedule()
+
+    def _timeline_activated(self, index):
+        if not (self._free or self.isVisible() or self._opening()):
+            return
+        # The timeline owns the seek. Fit the requested image on publication,
+        # not the differently sized one still on Canvas. A repeated pick of
+        # the current frame may publish no image at all.
+        frame = self.owner.timeline_frame(index)
+        self._close_overview()
+        self._entering = None
+        if frame == self.owner.current and self.owner.at_placement(index):
+            self._fit_canvas()
+        else:
+            self._entering = self._begin_entering(frame, edit=True, index=index)
+
     def _image_changed(self, *_):
         previous = getattr(self, "_last_current", None)
         self._thumbs.remember_current()
@@ -1324,11 +1431,11 @@ class CanvasMapLayer(QWidget):
                 self._slide = QPointF(self._slide_from)
                 self._slider.stop()
                 self._slider.start()
-        if self._opening() and self._entering[0] == current:
+        if self._arrived(current):
             self._arrive(current)
         elif self._free and self._playing() and self.owner.view.display != "show":
             # Playback is watched on Canvas, and a map rebuilt for every frame would starve it.
-            # A single step along the timeline keeps the overview.
+            # Explicit choices on the timeline are handled by _timeline_activated.
             self._leave_free()
         self.schedule()
 
@@ -1403,8 +1510,10 @@ class CanvasMapLayer(QWidget):
             widget.hide()
 
     def _stop_details(self):
+        self._release_picture()
+        self._reset_sheets()
         self._detail_timer.stop()
-        self._details = DetailTransitions()
+        self.drawing.details = DetailTransitions()
         self._cache = None
 
     def _place_hud(self):
@@ -1445,15 +1554,22 @@ class CanvasMapLayer(QWidget):
 
     def _show_pictures(self):
         """The pictures that have arrived in a while, all at once."""
-        if not all(map(self._keeps_shape, [ref for ref in self._sizes if ref.kind == "frame"])):
+        self._picture_epoch += 1
+        self._neighbours.pictures_changed()
+        if any(not self._keeps_shape(ref) for ref in self._sizes if ref.kind == "frame"):
             self._rebuild()
-        self._geometry_epoch += 1
+        # New pixels alone do not move cards, link endpoints or labels.
+        if self._free:
+            self._fresh_pictures = True
+        else:
+            self._cache = None
+        self._decks.invalidate_picture()
         self._repaint()
 
     def _pictures_changed(self):
-        if self._whole:
+        if self._whole or self._free:
             if not self._arrivals.isActive():
-                self._arrivals.start()
+                self._arrivals.start(350 if self._whole else 120)
             return
         current = self.owner.current
         if any(ref.kind == "frame" and ref != current and abs(self._aspect(ref) / size[1] - 1) > 0.02
@@ -1486,7 +1602,13 @@ class CanvasMapLayer(QWidget):
         self._centre = (QPointF(self.width() / 2, self.height() / 2) - origin) / self._scale
         self._view_transform.smooth_wheel.stop()  # the Canvas zoom must not keep moving under the map
         self._entering = None   # a frame clicked beside the image does not end the overview opened since
+        self._rerender.stop()
         self._free = True
+        # The overview fills the entire pane. Repainting the image and all its
+        # editable markup behind every step of the camera is unnecessary.
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
+        if self._navigator is not None:
+            self._navigator.set_covered_view(self.view)
         self._decks.hold(self.owner.current)
         self._canvas_seen = self._canvas_place()
         self._update_shown()
@@ -1505,7 +1627,12 @@ class CanvasMapLayer(QWidget):
         if not self._free:
             return
         self._free_wheel.stop()
+        self._zoom_rest.stop()
+        self._reset_sheets()
         self._free = False
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, False)
+        if self._navigator is not None:
+            self._navigator.set_covered_view(None)
         self._decks.leave()
         try:
             self.owner.widen(0, self.owner.revision)   # only the overview was wider
@@ -1513,7 +1640,8 @@ class CanvasMapLayer(QWidget):
             pass
         self._update_shown()
         self._free_by_display = False
-        self._entering = self._aimed = None
+        self._entering = None
+        self._release_picture()
         self._flight.stop()
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         if self.hasFocus():
@@ -1552,13 +1680,14 @@ class CanvasMapLayer(QWidget):
         self._fit_canvas()
 
     def _begin_entering(self, ref, drawn: QRectF | None = None, chip: tuple | None = None,
-                        edit: bool = False) -> tuple:
+                        edit: bool = False, *, index: int | None = None) -> _Entry:
         """Remember the card (or cloud picture) as the user sees it when the frame starts to load."""
         if drawn is None and not edit:
             rects = self._geometry()[0]
             i = self._ix.get(ref, -1)
             drawn = QRectF(rects[i]) if 0 <= i < len(rects) and rects[i] is not None else None
-        return ref, perf_counter(), drawn, self._scale, QPointF(self._centre), chip, edit
+        return _Entry(ref, perf_counter(), self.owner.entry_source, index, drawn, self._scale,
+                      QPointF(self._centre), chip, edit)
 
     def _arrival_rect(self, entry) -> QRectF | None:
         """The card as drawn now; else the one drawn at the start of loading, moved with the camera.
@@ -1567,16 +1696,18 @@ class CanvasMapLayer(QWidget):
         current it would be drawn at full size. The user zoomed on the drawn card, so the
         image takes that card's place and size.
         """
-        ref, _, drawn, scale, centre, chip, _ = entry
+        ref, drawn, scale, centre, chip = entry.frame, entry.drawn, entry.scale, entry.centre, entry.chip
         # Best: where the card is drawn now, at the camera the user ended on (exact also in
         # perspective, where moving a remembered rect with the camera is off by tens of px).
         rects = self._geometry()[0]
         if chip is not None:
             # Zoomed on a picture in another node's cloud: the image replaces that picture,
             # not the frame's own card elsewhere on the map.
-            cloud = self._chip_cells.get(self._ix.get(chip[0], -1))
-            if cloud is not None and chip[1] < len(cloud[1]) and cloud[1][chip[1]][1] == ref:
-                return QRectF(cloud[1][chip[1]][0])
+            cloud = self.drawing.chip_cells.get(self._ix.get(chip[0], -1))
+            if cloud is not None and self._clip_covers.get(chip[1], chip[1]) == ref:
+                for card, key, _, alpha in cloud[1]:
+                    if key == chip[1] and alpha > 0.5:
+                        return QRectF(card)
         else:
             i = self._ix.get(ref, -1)
             if i >= 0 and rects[i] is not None:
@@ -1599,10 +1730,10 @@ class CanvasMapLayer(QWidget):
             self._decks.arrived(ref)
             return
         entry, self._entering = self._entering, None
-        if entry is not None and entry[0] == ref and entry[-1]:
+        if entry is not None and entry.frame == ref and entry.edit:
             self._show_for_markup()
             return
-        rect = self._arrival_rect(entry) if entry is not None and entry[0] == ref else self._screen_rect(ref)
+        rect = self._arrival_rect(entry) if entry is not None and entry.frame == ref else self._screen_rect(ref)
         if rect is not None and self._free:
             self._hand_back(rect.translated(self._nudge(rect)))
 
@@ -1636,6 +1767,7 @@ class CanvasMapLayer(QWidget):
         if self._decks.active:
             self._decks.turn(factor, anchor)
             return
+        self._aim_picture(anchor, factor - 1.0)
         self._scale_free(self._clamp_free(self._scale * factor), anchor)
         if factor > 1.0:
             self._open_zoomed_frame(anchor)
@@ -1643,19 +1775,128 @@ class CanvasMapLayer(QWidget):
     def _scale_free(self, scale: float, anchor: QPointF):
         if not self._free:
             return
+        self._refine = True
+        if not self._free_wheel.running:
+            # Fine wheel deltas apply immediately. As with animated notches, keep
+            # stretching the sheet until the stream stops, then draw it sharply.
+            self._zoom_rest.start()
         if self._decks.active:
             self._decks.zoom(scale, anchor)
             return
-        anchor_world = self._centre + (anchor - QPointF(self.width() / 2, self.height() / 2)) / self._scale
+        self._centre = self._zoom_centre(scale, anchor)
         self._scale = scale
-        self._centre = self._bounded_centre(anchor_world - (anchor - QPointF(self.width() / 2, self.height() / 2)) / scale)
         self._repaint()
+
+    def _release_picture(self):
+        self._aimed = self._picture_anchor = self._pending_open = self._approach_revision = None
+
+    def _displayed_picture(self, anchor):
+        point = self._hit_point(anchor)
+        for ref in reversed(self.drawing.draw_refs):
+            rect = self.drawing.cards.get(ref)
+            if rect is not None:
+                found = self._picture_at(point, self._ix[ref], rect, self.drawing)
+                if found is not None:
+                    return found
+
+    def _aim_picture(self, anchor, delta):
+        self._pending_open = None
+        if delta <= 0:
+            self._release_picture()
+            self._entering = None
+            return
+        aim = self._picture_anchor
+        if aim is not None and aim.point == anchor and self._approach_revision == self._revision:
+            return
+        self._release_picture()
+        self._approach_revision = self._revision
+        found = self._displayed_picture(anchor)
+        if self._opening() and (found is None or (found[0], found[2]) != (self._entering.frame, self._entering.chip)):
+            self._entering = None
+        if found is None:
+            return
+        frame, rect, chip, angle = found
+        local = _rotate(self._hit_point(anchor) - rect.center(), -angle)
+        fraction = QPointF(local.x() / rect.width(), local.y() / rect.height())
+        gap = float("inf")
+        if chip is not None and self.drawing.geometry_cache is not None:
+            stamp, (rects, _, _) = self.drawing.geometry_cache
+            centre = rects[self._ix[chip[0]]].center()
+            gaps = ((other.center() - centre).manhattanLength() * 0.75 for other in rects if other is not None)
+            gap = min((d for d in gaps if d >= 1e-6), default=float("inf")) / stamp[0]
+        elif self._ix.get(frame) in self._pile_of:
+            hub = self._pile_of[self._ix[frame]]
+            centre = self._zoom_position(hub)[0]
+            gap = min(((self._zoom_position(h)[0] - centre).manhattanLength() * 0.75 for h in self._piles
+                       if h != hub and self._p[h] is not None and self._shown_node[h]), default=float("inf"))
+        self._aimed = chip
+        self._picture_anchor = _PictureAnchor(frame, chip, QPointF(anchor), fraction, gap)
+
+    def _zoom_position(self, i):
+        """A single node in the free projection used by _projection_steps."""
+        position = QPointF(*self._p[i])
+        current = self._ix.get(self._cur, -1)
+        if self._whole or i == current or i in self._columns.get(current, ()):
+            return position, 1.0
+        factor = depth_factor(self._node_depth[i], self.depth_mode)
+        if self.depth_mode == "perspective" and self._node_depth[i] > 0:
+            pivot = self._p[current] if current >= 0 else None
+            origin = QPointF(*pivot) if pivot else QPointF()
+            position = origin + (position - origin) * (0.55 + 0.45 * factor)
+        return position, factor
+
+    def _zoom_centre(self, scale, anchor):
+        """Only the aimed cloud needs laying out during a turn. Its title has a fixed pixel height."""
+        middle = QPointF(self.width() / 2, self.height() / 2)
+        aim = self._picture_anchor
+        if aim is not None and aim.chip is not None:
+            hub, key = aim.chip
+            i = self._ix.get(hub)
+            if i in self._chip_images and self._p[i] is not None:
+                nominal = 0.42 * scale * self.appearance.thumb_scale
+                width, spread, _ = self._cloud_extent(i, nominal, aim.gap * scale)
+                images, cells = self._cloud_cells(i, 0, -self._title_sizes[i][1] / 2 - 8, width, spread)
+                if key in images[:len(cells)]:
+                    rect, angle, _ = cells[images.index(key)]
+                    offset = self._anchor_offset(aim, rect, angle)
+                    return self._bounded_centre(self._zoom_position(i)[0] + (middle + offset - anchor) / scale)
+        centre = self._bounded_centre(self._centre + (anchor - middle) * (1 / self._scale - 1 / scale))
+        if aim is not None and aim.chip is None and self._ix.get(aim.frame) in self._pile_of:
+            i = self._ix[aim.frame]
+            hub = self._pile_of[i]
+            # Only this pile, with no markup, collision matrix or other clouds.
+            rects = defaultdict(lambda: None)
+            for m in (hub, *self._piles[hub]):
+                if self._p[m] is None or not self._shown_node[m]:
+                    continue
+                position, factor = self._zoom_position(m)
+                width, height = self._node_size[m]
+                rects[m] = QRectF(0, 0, width * scale * factor, height * scale * factor)
+                rects[m].moveCenter(middle + (position - centre) * scale)
+            if rects[hub] is not None and rects[i] is not None:
+                drawing = MapDrawing()
+                self._fold_piles(rects, {hub: self._piles[hub]}, {hub: aim.gap * scale}, drawing)
+                angle = drawing.pile_turn.get(i, (0.0, 1.0))[0]
+                offset = self._anchor_offset(aim, rects[i], angle)
+                return self._bounded_centre(centre + (offset - anchor) / scale)
+        return centre
+
+    @staticmethod
+    def _anchor_offset(aim, rect, angle):
+        local = QPointF(aim.fraction.x() * rect.width(), aim.fraction.y() * rect.height())
+        return rect.center() + _rotate(local, angle)
 
     # One notch is x2: like web maps, stretch through the whole notch and redraw at rest.
     WHEEL_STRETCH = (0.5, 2.0)
 
     def _wheel_settled(self, *_):
         """The turn has ended: draw the map crisp at its final scale."""
+        self._notch_base = None
+        self._continued_turn = False
+        self._zoom_finished_at = perf_counter()
+        if self._sheet_job is not None and self._sheet_job.ready:
+            # Let _advance_sheet discard the draft if the window was hidden.
+            self._sheet_timer.start(0)
         if self.isVisible():
             self.update()
 
@@ -1663,12 +1904,26 @@ class CanvasMapLayer(QWidget):
         if self._decks.active:
             if self._free and delta > 0:
                 self._decks.settle(anchor)
-        elif self._free and delta > 0:
-            self._open_zoomed_frame(anchor)
+        elif self._free and delta > 0 and self._approach_revision == self._revision:
+            # A touchpad delivers dozens of tiny turns. Test the finished geometry
+            # once, without forcing a complete projection from inside each event.
+            if self._cache is not None and (abs(self._cache[1] / self._scale - 1) > 1e-9
+                                            or self._cache[0] != self._content_key()):
+                self._pending_open = QPointF(anchor)
+            else:
+                self._open_zoomed_frame(anchor)
         elif self._free and delta < 0:
             self._widen_at_limit()
 
-    OPEN_AT_LIMIT = 96.0   # px: a picture this wide opens at the closest zoom of the map
+    def _finish_approach(self, drawing=None):
+        if self._pending_open is not None and self._free and not self._free_wheel.running:
+            if drawing is not None and drawing.camera[0] != self._scale:
+                return
+            anchor, self._pending_open = self._pending_open, None
+            if self._approach_revision == self._revision:
+                self._open_zoomed_frame(anchor, drawing)
+
+    OPEN_AT_LIMIT = 96.0   # px along the longer side at the closest zoom of the map
 
     def _widen_at_limit(self):
         """Zooming out past the whole scene shows more of the project, never just a branch.
@@ -1689,50 +1944,84 @@ class CanvasMapLayer(QWidget):
         self._status(self.tr("Карта расширена: {hops} шагов от центра, до {limit} объектов")
                      .format(hops=owner.view.hops, limit=owner.view.limit))
 
-    def _open_zoomed_frame(self, anchor):
-        if not self._available():
+    def _open_zoomed_frame(self, anchor, drawing=None):
+        if not self._available() or self._revision != self.owner.revision:
             return
         current = self.owner.current
-        rect = self._screen_rect(current)
-        threshold = self.view.base_image.width() * self._handoff_scale()
-        if rect is not None and rect.contains(anchor) and rect.width() >= threshold - 0.5:
-            self._hand_back(rect)
-            return
         # By geometry at the current camera: the last drawn hit regions may belong to the
         # picture stretched during the wheel, and markup, titles or a pile may lie over the card.
-        target, card, chip = self._frame_under(anchor)
+        if drawing is None:
+            target, card, chip = self._frame_under(anchor)
+        else:
+            # A prepared zoom level may have a different pivot from this turn.
+            shift = self._camera()[1] - drawing.camera[1]
+            target, card, chip = self._projected_frame(anchor - shift, drawing)
+            if card is not None:
+                card = card.translated(shift)
+        aim = self._picture_anchor
+        if target is None or aim is not None and (target, chip) != (aim.frame, aim.chip):
+            self._release_picture()
+            return
+        if target == current and chip is None:
+            if card.width() >= self.view.base_image.width() * self._handoff_scale() - 0.5:
+                self._hand_back(card)
+            return
         # In perspective a far node and its cloud stay smaller than the pane allows even at the
         # closest zoom (a picture of 372 px against 399 px live): at that limit the next notch
         # over a picture opens it.
         at_limit = self._scale >= self._clamp_free(float("inf")) * 0.999
-        if target is not None and target != current and (
-                card.width() >= 0.42 * self.width() or (at_limit and card.width() >= self.OPEN_AT_LIMIT)):
-            if self._opening() and self._entering[0] == target:
+        if (card.width() >= 0.42 * self.width() or card.height() >= 0.86 * self.height()
+                or (at_limit and max(card.width(), card.height()) >= self.OPEN_AT_LIMIT)):
+            key = chip[1] if chip else target
+            index = self._picture_index(chip)
+            if target == current and (index is None or self.owner.at_placement(index)):
+                self._hand_back(card)
+                return
+            if self._opening() and (self._entering.frame, self._entering.chip) == (target, chip):
                 return   # already loading: asking again would only restart its preparation
-            self._open(target, edit=False, nearest=True, drawn=card, chip=chip)
+            self._open(key, edit=False, nearest=index is None, index=index, drawn=card, chip=chip)
+
+    def _picture_index(self, chip):
+        if chip is None or chip[0].kind != "clip":
+            return None
+        hub, key = chip
+        if key.kind == "clip":
+            return self._rows[key].node.entry
+        # _group_links keeps the first occurrence of each picture in a clip.
+        return min((link.index for r in self._links_by_pair.get(frozenset(chip), ())
+                    if (link := self._link_rows[r][1]).kind == "in_clip"
+                    and link.target == hub and link.index >= 0), default=None)
 
     def _frame_under(self, point: QPointF):
-        """The largest frame picture drawn under ``point`` at the current camera.
+        """Return the uppermost picture at the current camera, including folded clouds."""
+        self._geometry()
+        return self._projected_frame(point, self.drawing)
 
-        Returns (frame, its rect, (hub, k) for a picture in another node's cloud or None).
-        Pictures in a cloud are frames of the scene too: the user zooms on what they see.
-        """
-        rects = self._geometry()[0]
-        best = (None, None, None)
-        for i, ref in enumerate(self._refs):
-            rect = rects[i] if ref.kind == "frame" else None
-            if rect is not None and rect.contains(point) and (best[1] is None or rect.width() > best[1].width()):
-                best = (ref, rect, None)
-        for hub, (_, cells) in self._chip_cells.items():
-            # The first picture of a cloud is drawn on top: the one the user sees there.
-            k, cell = next(((k, cell) for k, cell in enumerate(cells)
-                            if cell[3] >= 0.5 and cell[0].contains(point)), (None, None))
-            if cell is None or cell[1].kind != "frame":
-                continue
-            card, image = cell[0], cell[1]
-            if best[1] is None or card.width() > best[1].width():
-                best = (image, card, (self._refs[hub], k))
-        return best
+    def _projected_frame(self, point, drawing):
+        # Use the same collision pass as the raster. A direct, synchronous
+        # zoom can reach this point before any painting has run.
+        rects, depths, _ = drawing.geometry_cache[1]
+        indices = drawing.picture_indices
+        if indices is None:
+            order = self._picture_order([i for i, rect in enumerate(rects) if rect is not None], depths)
+            pictures, _ = self._picture_targets(order, rects, drawing)
+            indices = [i for i in order if i in pictures]
+        for i in reversed(indices):
+            found = self._picture_at(point, i, rects[i], drawing)
+            if found is not None:
+                return found[:3]
+        return None, None, None
+
+    def _picture_at(self, point, i, rect, drawing):
+        ref = self._refs[i]
+        if ref.kind == "frame":
+            angle, alpha = drawing.pile_turn.get(i, (0.0, 1.0))
+            if alpha > 0.5 and _inside_picture(point, rect, angle):
+                return ref, rect, None, angle
+        elif i in drawing.chip_cells:
+            for card, key, angle, alpha in drawing.chip_cells[i][1]:
+                if alpha > 0.5 and _inside_picture(point, card, angle):
+                    return self._clip_covers.get(key, key), card, (ref, key), angle
 
     def _scene_bounds(self) -> QRectF:
         """Extremes of the shown layout in world coordinates, independent of pan and parallax."""
@@ -1772,20 +2061,67 @@ class CanvasMapLayer(QWidget):
         lowest = min(self._min_free_scale(), self._scale)
         return min(max(scale, lowest), max(1.0, float(self.width())) * 1.6)
 
+    def _reverse_notch(self, scale):
+        """The first reversed step returns to the boundary we just crossed."""
+        if abs(self._scale / self._notch_base - 1) < 1e-9:
+            # Opposite detents can arrive together before Qt presents even
+            # one animation frame. Cancel just those pending detents.
+            return self._clamp_free(self._free_wheel.target * (scale / self._scale))
+        factor = CANVAS_ZOOM.wheel_factor
+        # The wheel has already applied the delta to the visible scale.
+        # Round towards that scale so reversing early cannot skip a level.
+        step = log(scale / self._notch_base, factor)
+        level = ceil(step - 1e-9) if scale < self._scale else floor(step + 1e-9)
+        return self._clamp_free(self._notch_base * factor ** level)
+
     def _wheel_free(self, event, anchor: QPointF):
         """Map-like wheel in the free camera: a notch is one eased zoom level."""
+        pixel = event.pixelDelta().y()
+        delta = event.angleDelta().y() or pixel
+        if not delta:
+            return
+        self._pending_open = None
+        self._zoom_finished_at = None
+        self._previous_sheet = None
+        self._reveal.stop()
+        wheel = self._free_wheel
+        if (self._whole and not self._decks.active and wheel.running and self._sheet_job is not None
+                and self._neighbours.pause(self._sheet_job)):
+            self._sheet_timer.stop()
+            self._sheet_job = None
+        else:
+            self._cancel_sheet()
         if self._decks.active:
+            if delta < 0:
+                self._entering = None
             self._decks.wheel(event, anchor)
             return
         self._flight.stop()
-        delta = event.angleDelta().y()
-        pixel = event.pixelDelta().y()
-        # The picture the wheel is turned over stays while it grows, whatever it comes to cover.
-        picture, _, cloud = self._frame_under(anchor)
-        self._aimed = (cloud[0], picture) if cloud is not None else None
-        self._free_wheel.turn(self._scale, delta, anchor, self._scale_free, pixel_delta=pixel, clamp=self._clamp_free)
+        self._aim_picture(anchor, delta)
+        clamp = self._clamp_free
+        self._zoom_pivot = QPointF(anchor)
+        notch = is_notch(delta, pixel)
+        self._continued_turn = wheel.running and self._whole and notch
+        if notch:
+            self._zoom_rest.stop()
+        if self._whole and notch:
+            if not wheel.running:
+                self._notch_base = self._scale
+            elif self._notch_base is not None and (wheel.target - self._scale) * delta < 0:
+                # Start at the visible scale, never at the queued destination.
+                # Only the end of a reversed notch can land on a nearby level.
+                clamp = self._reverse_notch
+        wheel.turn(self._scale, delta, anchor, self._scale_free, pixel_delta=pixel, clamp=clamp)
+        # Start on the input event, without waiting for the first animation repaint.
+        if self._whole and wheel.running and self._cache is not None and not self._physics.isActive():
+            key = self._content_key()
+            if self._positions_changed(key) or self._cache[0] == key and wheel.target != self._cache[1]:
+                self._start_wheel_sheet(key, self._scale)
 
     def _fly(self, centre: QPointF, scale: float | None = None):
+        self._release_picture()
+        if not self._decks.active:
+            self._entering = None
         if not self._free:
             self._enter_free()
         self._free_wheel.stop()
@@ -1812,11 +2148,15 @@ class CanvasMapLayer(QWidget):
             self.go_home()
 
     def fit_all(self, *_, remember=True):
-        rects = [None if i in self._decks.deck_of else self._world_rect(ref) for i, ref in enumerate(self._refs)]
-        bounds = QRectF()
-        for rect in rects:
-            if rect is not None:
-                bounds = bounds.united(rect)
+        rects = []
+        if self._whole:
+            bounds = self._scene_bounds()
+        else:
+            rects = [self._world_rect(ref) for ref in self._refs]
+            bounds = QRectF()
+            for rect in rects:
+                if rect is not None:
+                    bounds = bounds.united(rect)
         if bounds.isEmpty():
             self._fit_pending = self._free   # the first layout is still being computed
             return
@@ -1829,12 +2169,15 @@ class CanvasMapLayer(QWidget):
         more = 0.0
         while True:
             low = [(bounds.bottom(), 2 * line)]
-            low += [(rects[frame].bottom(), min((len(nodes) + 2) * line + more, room / 2))
-                    for frame, nodes in self._columns.items() if rects[frame] is not None and not self._whole]
+            if not self._whole:
+                low += [(rects[frame].bottom(), min((len(nodes) + 2) * line + more, room / 2))
+                        for frame, nodes in self._columns.items() if rects[frame] is not None]
             scale = max(self._least_scale(), min(self.width() / bounds.width(),
                                                  *((room - names) / (y - bounds.top()) for y, names in low)))
             view = QRectF(bounds.left(), bounds.top() - top / scale, bounds.width(), 0.0)
             view.setBottom(max(y + names / scale for y, names in low))
+            if self._whole:
+                break
             # The lists of neighbouring frames that meet go one under another, the farther the smaller the scene.
             seen = self._geometry((scale, self._origin(view.center(), scale)))[0]
             lowest = max((seen[i].bottom() for nodes in self._columns.values() for i in nodes if seen[i] is not None),
@@ -2013,21 +2356,22 @@ class CanvasMapLayer(QWidget):
         self._update_hud()
 
     def _feed_minimap(self):
-        points = []
-        for ref in self._rows:
-            if ref in self._hosts or self._ix[ref] in self._decks.deck_of:
-                continue
-            pos = self._pos(ref)
-            if pos is not None:
-                points.append((QPointF(*pos), ref.kind))
+        stamp = self._geometry_epoch, self._tick, self._shown_epoch
+        if stamp != self._minimap_stamp:
+            self._minimap_stamp = stamp
+            self.minimap.set_points((QPointF(*pos), self._node_kind[i]) for i, pos in enumerate(self._p)
+                                    if pos is not None and self._node_host[i] < 0 and i not in self._decks.deck_of)
         scale, origin = self._camera()
         view = QRectF((QPointF(0, 0) - origin) / scale, QSizeF(self.width() / scale, self.height() / scale))
-        self.minimap.set_content(points, view)
+        self.minimap.set_view(view)
 
     def _minimap_jump(self, world):
         if self._free:
+            self._release_picture()
+            self._entering = None
             self._free_wheel.stop()
             self._flight.stop()
+            self._decks.release_aim()
             self._centre = self._bounded_centre(world)
             self._repaint()
 
@@ -2061,33 +2405,44 @@ class CanvasMapLayer(QWidget):
 
         Computed once per camera and animation step; the overlay reuses it.
         """
+        return finish(self._projection_steps(camera))
+
+    def _projection_steps(self, camera=None):
         scale, origin = camera or self._camera()
         stamp = (scale, origin.x(), origin.y(), self._tick, self.depth_mode, self.width(), self.height(),
                  self._geometry_epoch, self._shown_epoch, self._aimed, self._decks.stamp())
-        if self._geometry_cache is not None and self._geometry_cache[0] == stamp:
-            return self._geometry_cache[1]
+        if self.drawing.geometry_cache is not None and self.drawing.geometry_cache[0] == stamp:
+            return self.drawing.geometry_cache[1]
         ox, oy = origin.x(), origin.y()
-        vx, vy = self.width() / 2, self.height() / 2
+        # A world-space vanishing point makes the perspective translate
+        # exactly like the cached crop, including on the next small zoom.
         current = self._ix.get(self._cur, -1)
+        if self._free and not self._whole and self.depth_mode == "perspective":
+            pivot = self._p[current] if current >= 0 else None
+            vx, vy = (ox + pivot[0] * scale, oy + pivot[1] * scale) if pivot else (ox, oy)
+        else:
+            vx, vy = self.width() / 2, self.height() / 2
         near = {current, *self._columns.get(current, ())}   # the open frame and the CV under it
         mode = self.depth_mode
-        positions = self._positions()
+        positions = self._p
         count = len(self._refs)
         if not self._titles or self._title_width != self.width():
             self._title_width = self.width()
             metrics = self.fontMetrics()
             self._titles = [title_line(metrics, self._label(ref), self.width()) for ref in self._refs]
+            self._title_sizes = [(size.width(), size.height()) for _, size in self._titles]
         rects = [None] * count
         depths = [0.0] * count
-        points = [None] * count
         hosts, sizes, kinds, node_depth = self._node_host, self._node_size, self._node_kind, self._node_depth
         for i in range(count):
+            if i % 256 == 0:
+                yield
             pos = positions[i]
             if pos is None or hosts[i] >= 0 or not self._shown_node[i]:
                 continue
             w, h = sizes[i]
             x, y = ox + pos[0] * scale, oy + pos[1] * scale
-            if i in near:
+            if self._whole or i in near:
                 depth, factor = 0.0, 1.0
             else:
                 depth = node_depth[i]
@@ -2097,8 +2452,7 @@ class CanvasMapLayer(QWidget):
                     x, y = vx + (x - vx) * pull, vy + (y - vy) * pull
             width, height = w * scale * factor, h * scale * factor
             if kinds[i] != "frame":
-                size = self._titles[i][1]
-                width, height = size.width(), size.height()
+                width, height = self._title_sizes[i]
             rects[i] = QRectF(x - width / 2, y - height / 2, width, height)
             depths[i] = depth
         if self._decks.active:
@@ -2106,18 +2460,15 @@ class CanvasMapLayer(QWidget):
         else:
             self._part_columns(rects, positions)
             self._compress_piles(rects)
-            self._spread_chip_clouds(rects, scale)
-        for i in range(count):
-            host = hosts[i]
-            if host < 0 or rects[host] is None or positions[i] is None or positions[host] is None:
-                continue
-            rect = rects[host]
-            hw, hh = sizes[host]
-            fx = (positions[i][0] - positions[host][0]) / hw + 0.5
-            fy = (positions[i][1] - positions[host][1]) / hh + 0.5
-            points[i] = QPointF(rect.left() + fx * rect.width(), rect.top() + fy * rect.height())
+            yield from self._spread_chip_clouds(rects, scale)
+        # Markup is rooted in the displayed card, including while a deck fans out.
+        # A folded deck routes all links to its cover and has no individual handles.
+        folded = {host for host, deck in self._decks.deck_of.items() if not self.drawing.pile_spread.get(deck)}
+        points = MarkerPoints(rects, self._marker_positions, folded)
         result = (rects, depths, points)
-        self._geometry_cache = (stamp, result)
+        self.drawing.aimed = self._aimed
+        self.drawing.geometry_cache = (stamp, result)
+        self.drawing.picture_indices = None
         return result
 
     def _part_columns(self, rects, positions):
@@ -2170,19 +2521,23 @@ class CanvasMapLayer(QWidget):
         Room is the size of the pictures (zoom) and the distance to the nearest
         other pile: a crowded cloud stays a stack, a free one spreads out.
         """
-        self._pile_spread, self._pile_turn = {}, {}
-        self._crowded = set()
+        self.drawing.pile_spread, self.drawing.pile_turn = {}, {}
+        self.drawing.crowded = set()
         centres = {hub: rects[hub].center() for hub in self._piles if rects[hub] is not None}
-        gaps = _gaps(centres.values())
+        coords = np.array([point.toTuple() for point in centres.values()]).reshape(-1, 2)
+        gaps = _gaps(*coords.T)
         np.fill_diagonal(gaps, np.inf)
         nearest_pile = dict(zip(centres, gaps.min(axis=1, initial=np.inf).tolist()))
-        for hub, members in self._piles.items():
-            if hub not in centres:
+        self._fold_piles(rects, self._piles, nearest_pile, self.drawing)
+
+    def _fold_piles(self, rects, piles, nearest_pile, drawing):
+        for hub, members in piles.items():
+            if hub not in nearest_pile:
                 continue
             shown = [m for m in members if rects[m] is not None]
             if not shown:
                 continue
-            centre = centres[hub]
+            centre = rects[hub].center()
             reach = max(((rects[m].center() - centre).manhattanLength() * 0.75 + rects[m].width() / 2) for m in shown)
             card = sum(rects[m].width() for m in shown) / len(shown)
             closed, opened = self.PILE_CLOSED, self.PILE_OPEN
@@ -2191,10 +2546,10 @@ class CanvasMapLayer(QWidget):
                 closed, opened, room = self.CENTRE_CLOSED, self.CENTRE_OPEN, 1.0
             spread = min(1.0, max(0.0, (card - closed) / (opened - closed)))
             if room <= spread:
-                self._crowded.add(hub)
+                drawing.crowded.add(hub)
             spread = min(spread, room)
             spread = spread * spread * (3 - 2 * spread)  # smoothstep: settles at both ends
-            self._pile_spread[hub] = spread
+            drawing.pile_spread[hub] = spread
             if spread >= 0.999:
                 continue
             hub_rect = rects[hub]
@@ -2222,7 +2577,7 @@ class CanvasMapLayer(QWidget):
                     stacked.top() + (full.top() - stacked.top()) * spread,
                     stacked.width() + (full.width() - stacked.width()) * spread,
                     stacked.height() + (full.height() - stacked.height()) * spread)
-                self._pile_turn[member] = (TURNS[k % len(TURNS)] * (1 - spread), 1.0 if k < 5 else spread)
+                drawing.pile_turn[member] = (TURNS[k % len(TURNS)] * (1 - spread), 1.0 if k < 5 else spread)
                 for i in self._columns.get(member, ()):   # its CV goes along and is put away with the pile
                     if rects[i] is not None:
                         rects[i] = (rects[i].translated(rects[member].center() - full.center())
@@ -2241,70 +2596,157 @@ class CanvasMapLayer(QWidget):
     WHOLE_PICTURES = 8.0   # the overview of the whole map is made of small pictures, not of dots
     WHOLE_DETAILS = 60.0   # and from this one the names of CV and the links inside a part of the project
 
+    def _nearest_clouds(self, rects, hubs, scale):
+        """Keep only the minima. The temporary matrix is at most 32 rows.
+
+        On the rigid whole map distances scale with the camera. Piles,
+        deck fans and neighbourhood columns instead need projected centres.
+        """
+        rigid = self._whole and not self._piles and not self._decks.active
+        key = self._geometry_epoch, self._shown_epoch, self._tick, tuple(hubs)
+        if rigid and self._cloud_distances is not None and self._cloud_distances[0] == key:
+            return dict(zip(hubs, (self._cloud_distances[1] * scale).tolist()))
+        indices = [i for i, rect in enumerate(rects) if rect is not None]
+        place = {i: n for n, i in enumerate(indices)}
+        centres = [self._p[i] if rigid else rects[i].center().toTuple() for i in indices]
+        x, y = np.asarray(centres).T
+        nearest = np.empty(len(hubs))
+        reusable = rigid
+        for start in range(0, len(hubs), 32):
+            yield
+            rows = [place[i] for i in hubs[start:start + 32]]
+            gaps = _gaps(x, y, rows)
+            # A nonzero world gap smaller than the screen tolerance can
+            # cross the threshold on another turn. Do not cache that case.
+            if rigid and ((gaps > 0) & (gaps < 1e-6)).any():
+                reusable = False
+            gaps[gaps < (1e-6 / scale if rigid else 1e-6)] = np.inf
+            nearest[start:start + len(rows)] = gaps.min(axis=1)
+        if reusable:
+            self._cloud_distances = key, nearest
+        return dict(zip(hubs, (nearest * scale if rigid else nearest).tolist()))
+
     def _spread_chip_clouds(self, rects, scale):
         """Pictures of a node above its name: a pile far away, a cloud closer, readable pictures near.
 
         The cloud opens with the zoom and as far as the neighbours leave room. Pictures that would
         still cover a frame at work size or those of a node nearer to the centre stay out (alpha 0).
         """
-        self._chip_cells = {}
+        self.drawing.chip_cells = {}
         current, least = self._ix.get(self._cur, -1), self.PILE_OPEN if self._free or self._whole else 60.0
-        self._large = {i for i, kind in enumerate(self._node_kind) if kind == "frame" and rects[i] is not None
+        self.drawing.large = {i for i, kind in enumerate(self._node_kind) if kind == "frame" and rects[i] is not None
                        and (rects[i].width() >= least or i == current and not self._free)}
         hubs = [i for i in self._chip_images if rects[i] is not None and i not in self._piles]
         if not hubs:
             return
-        # One table for all clouds: this runs on every frame of a flight or a moving layout.
-        centres = [rect.center() for rect in rects if rect is not None]
-        place = {i: n for n, i in enumerate(i for i, rect in enumerate(rects) if rect is not None)}
-        gaps = _gaps(centres, [place[i] for i in hubs])
-        gaps[gaps < 1e-6] = 1e9   # the node itself and whatever lies exactly on it
-        clouds = {}
-        for i, nearest in zip(hubs, gaps.min(axis=1).tolist()):
-            images = [ref for ref in self._chip_images[i] if self._shown_node[self._ix[ref]]]
-            if not images:
-                continue
-            factor = depth_factor(self._node_depth[i], self.depth_mode)
-            # A picture is 0.42 frame widths in the world, times the size chosen in the gear.
-            thumb = 0.42 * scale * factor * self.appearance.thumb_scale
-            spread = min(1.0, max(0.0, (thumb - self.CLOUD_CLOSED) / (self.CLOUD_OPEN - self.CLOUD_CLOSED)))
-            room = max(0.0, min(1.0, nearest / max(1.0, 2.4 * thumb) - 0.2))
-            if room <= spread:
-                self._crowded.add(i)
-            spread = min(spread, room)
-            spread = spread * spread * (3 - 2 * spread)
-            # Far away the folded pile shrinks with the map (26..46 px) instead of a fixed size.
-            folded = min(46.0, max(26.0, thumb * 1.6)) * self.appearance.thumb_scale
-            width = folded + (max(folded, thumb) - folded) * spread
-            aspects = [self._preview_aspect(self._clip_covers.get(ref, ref)) for ref in images]
-            name = rects[i]
-            clouds[i] = spread, images, picture_cells(name.center().x(), name.top() - 8, width, aspects, spread)
-        large = [rects[i] for i in self._large]
+        # A closed cloud cannot spread however much space it has. Its only
+        # distance query is for the hub actually clicked (see _cloud_crowded).
+        thumb_scale = self.appearance.thumb_scale
+        nominal = 0.42 * scale * thumb_scale
+        closed = self._whole and nominal <= self.CLOUD_CLOSED
+        if closed:
+            width = min(46.0, max(26.0, nominal * 1.6)) * thumb_scale
+            key = width, self._shown_epoch, self._picture_epoch
+            if self._folded_key != key:
+                self._folded_key = key
+                self._folded_cells.clear()
+        else:
+            distances = yield from self._nearest_clouds(rects, hubs, scale)
+        obstacles = OccupiedRows(rects[i] for i in self.drawing.large)
         aimed_hub, aimed = self._aimed or (None, None)
-        taken = []
-        for i in sorted(clouds, key=lambda i: (self._node_depth[i], i)):
-            spread, images, cells = clouds[i]
+        pane_area = self.width() * self.height()
+        for n, i in enumerate(sorted(hubs, key=lambda i: (self._node_depth[i], i))):
+            if n % 24 == 0:
+                yield
+            name = rects[i]
+            x, y = name.center().x(), name.top() - 8
+            if closed:
+                spread = 0.0
+                if i not in self._folded_cells:
+                    self._folded_cells[i] = self._cloud_cells(i, 0, 0, width, spread)
+                images, template = self._folded_cells[i]
+                cells = [(card.translated(x, y), turn, alpha) for card, turn, alpha in template]
+            else:
+                width, spread, crowded = self._cloud_extent(i, nominal, distances[i])
+                if crowded:
+                    self.drawing.crowded.add(i)
+                images, cells = self._cloud_cells(i, x, y, width, spread)
+            if not cells:
+                continue
             under = images.index(aimed) if self._refs[i] == aimed_hub and aimed in images[:len(cells)] else -1
-            kept = fitting([card for card, _, _ in cells], self.width() * self.height(), large, taken, under)
-            self._chip_cells[i] = spread, [(card, images[k], turn, alpha if k in kept else 0.0)
+            if len(cells) == 1:
+                card, turn, alpha = cells[0]
+                if under == 0 or not obstacles.overlaps(*card.getCoords()):
+                    obstacles.add(card)
+                else:
+                    alpha = 0.0
+                self.drawing.chip_cells[i] = spread, [(card, images[0], turn, alpha)]
+                continue
+            cards = [card for card, _, _ in cells]
+            kept = fitting(cards, pane_area, obstacles, under)
+            self.drawing.chip_cells[i] = spread, [(card, images[k], turn, alpha if k in kept else 0.0)
                                            for k, (card, turn, alpha) in enumerate(cells)]
-            if kept:
-                cards = [cells[k][0] for k in kept]
-                taken.append((united(cards), cards))
+            for k in kept:
+                obstacles.add(cards[k])
+
+    def _cloud_extent(self, i, nominal, distance):
+        thumb = nominal * depth_factor(self._node_depth[i], self.depth_mode)
+        spread = min(1.0, max(0.0, (thumb - self.CLOUD_CLOSED) / (self.CLOUD_OPEN - self.CLOUD_CLOSED)))
+        room = max(0.0, min(1.0, distance / max(1.0, 2.4 * thumb) - 0.2))
+        crowded = room <= spread
+        spread = min(spread, room)
+        spread = spread * spread * (3 - 2 * spread)
+        folded = min(46.0, max(26.0, thumb * 1.6)) * self.appearance.thumb_scale
+        return folded + (max(folded, thumb) - folded) * spread, spread, crowded
+
+    def _cloud_cells(self, i, x, y, width, spread):
+        images = [ref for ref in self._chip_images[i] if self._shown_node[self._ix[ref]]]
+        if not spread:
+            images = images[:4]
+        aspects = [self._preview_aspect(self._clip_covers.get(ref, ref)) for ref in images]
+        return images, picture_cells(x, y, width, aspects, spread)
+
+    def _cloud_crowded(self, i):
+        if i in self.drawing.crowded:
+            return True
+        if not self._whole or self.drawing.geometry_cache is None:
+            return False
+        stamp, (rects, _, _) = self.drawing.geometry_cache
+        nominal = 0.42 * stamp[0] * self.appearance.thumb_scale
+        if nominal > self.CLOUD_CLOSED or self._node_depth[i]:
+            return False
+        centre = rects[i].center()
+        limit = max(1.0, 2.4 * nominal) * 0.2
+        return any(1e-6 <= (rect.center() - centre).manhattanLength() * 0.75 <= limit
+                   for rect in rects if rect is not None)
 
     def _content_key(self):
         """Everything except the camera that changes the picture of the map."""
-        # On the whole map what is pointed at, selected or dragged comes over the picture.
-        over = None if self._whole else (self._accents(), self._drag is not None and self._drag[0] != "pan")
+        # In free view a hover never invalidates the raster under the pointer.
+        # A neighbourhood updates its highlights in the back buffer.
+        over = None if self._whole else (self._selected, self._chosen,
+                                        None if self._free else (self._hover, self._hover_links),
+                                        self._drag is not None and self._drag[0] != "pan")
         return (self._geometry_epoch, self._tick, self._shown_epoch, self.depth_mode, over,
                 self._focus, self._cur, self._free, self.owner.presenting, self.owner.proposals,
-                self.owner.pending_source, self.width(), self.height(), id(self._palette))
+                self.owner.pending_source, self.width(), self.height(), self.devicePixelRatioF(),
+                self.appearance, id(self._palette))
 
     def _accents(self) -> tuple:
         return self._hover, self._selected, self._hover_links, self._chosen
 
+    def _positions_changed(self, key):
+        """Only coordinates changed. The old frame and its hits still describe the same nodes."""
+        if not (self._whole and self._free and not self._decks.active and self._cache is not None
+                and not self._physics.isActive()):
+            return False
+        old = self._cache[0]
+        return old[0] != key[0] and old[1:] == key[1:]
+
     def _moving(self) -> bool:
-        return self._detail_timer.isActive() or self._camera_or_nodes_moving()
+        return (self._detail_timer.isActive() or self._camera_or_nodes_moving()
+                or self._sheet_job is not None or self._reveal.isActive() or self._zoom_rest.isActive()
+                or self._accent_links is not None and self._accent_links.steps is not None)
 
     def _camera_or_nodes_moving(self) -> bool:
         """Motion itself, without the detail fades it causes (those would feed back into it)."""
@@ -2345,7 +2787,7 @@ class CanvasMapLayer(QWidget):
         try:
             if sheet is not None:
                 painter.translate(-sheet.topLeft())
-            self._render(painter, sheet)
+            finish(self._render_steps(painter, sheet))
         except Exception as error:
             self.paint_failed(error)
             return False
@@ -2364,15 +2806,14 @@ class CanvasMapLayer(QWidget):
             # A shifted or shrunk picture leaves margins, and the Canvas image lies under this widget.
             painter.fillRect(self.rect(), self.palette().mid())
         painter.setOpacity(self._alpha())
-        if self._whole:
+        if self._whole or self._free:
             self._paint_sheet(painter, key, scale, origin)
             return
         cache = self._cache
         offset = QPointF()
         moving = self._moving()
         # A wheel gesture over a still scene: stretch the last picture between redraws.
-        wheel = (self._free_wheel.running or (not self._free and self._view_transform.smooth_wheel.running)) \
-            and not self._physics.isActive()
+        wheel = self._view_transform.smooth_wheel.running and not self._physics.isActive()
         ratio = scale / cache[1] if cache is not None and cache[1] else 0.0
         if (cache is not None and not moving and cache[0] == key and cache[1] == scale
                 and (origin - cache[2]).manhattanLength() <= max(self.width(), self.height()) / 6):
@@ -2391,7 +2832,7 @@ class CanvasMapLayer(QWidget):
             return
         elif moving and not wheel and painter.opacity() == 1.0:
             self._cache = None
-            self._render(painter)
+            finish(self._render_steps(painter))
         else:
             # Apply the bound map's opacity to the composited layer, including during zoom.
             ratio = self.devicePixelRatioF()
@@ -2406,68 +2847,378 @@ class CanvasMapLayer(QWidget):
         self._paint_drag(painter)
 
     SHEET_MARGIN = 0.5   # of the pane, drawn past each of its edges
+    ZOOM_MARGIN = 0.025   # first sharp picture when there is no prepared level
     SHEET_BORDER = 200   # px around the outermost cards for names and lists of CV
 
-    def _sheet(self, scale: float, origin: QPointF, margin: float) -> QRectF:
+    def _sheet(self, scale: float, origin: QPointF, margin: float, lead=QPointF()) -> QRectF:
         """The area to draw on the pane: ``margin`` past its edges, as far as there is a map."""
-        pane = QRectF(self.rect())
+        pane = QRectF(self.rect()).translated(lead)
         bounds, border = self._scene_bounds(), self.SHEET_BORDER
         there = QRectF(origin + bounds.topLeft() * scale, bounds.size() * scale).adjusted(-border, -border, border, border)
         dx, dy = margin * pane.width(), margin * pane.height()
         return QRectF((there & pane.adjusted(-dx, -dy, dx, dy)).toAlignedRect())
 
-    def _paint_sheet(self, painter, key, scale: float, origin: QPointF):
-        """The whole map is one picture larger than the pane, and the camera only moves it.
+    def _cancel_sheet(self):
+        self._sheet_timer.stop()
+        if self._sheet_job is not None:
+            self._sheet_job.close()
+            self._sheet_job = None
 
-        Nothing in it depends on what is in sight. It is drawn again when the map changes, when the
-        zoom rests, and at once when the pane would reach past its edge.
-        """
+    REVEAL_SECONDS = 0.14
+    REFINE_SECONDS = 0.04
+    REFINE_DEADLINE = 0.06   # measured from the last animated wheel frame
+    PREPARE_REMAINING_MS = 145
+
+    def _reveal_step(self):
+        # A hidden or minimised window may not receive paint events.
+        if self._previous_sheet is None or perf_counter() - self._previous_sheet[1] >= self._previous_sheet[2]:
+            self._previous_sheet = None
+            self._reveal.stop()
+        self.update()
+
+    def _reset_sheets(self, *, keep_key=None):
+        self._cancel_sheet()
+        self._clear_accents()
+        self._dropped = ()
+        self._neighbours.clear(keep_key=keep_key)
+        self._reveal.stop()
+        self._zoom_finished_at = None
+        self._previous_sheet = self._silhouettes = None
+        self._refine = self._fresh_pictures = False
+
+    def _remember_level(self, key):
+        if (self._whole and self._free and not self._decks.active and self._cache is not None
+                and self._cache[0] == key and self.drawing.picture_epoch == self._picture_epoch):
+            self._neighbours.remember(self._cache, self.drawing)
+
+    def _start_wheel_sheet(self, key, scale):
+        wheel = self._free_wheel
+        # A distant target is usually superseded within 50–70 ms. The two
+        # adjacent levels can make progress even across a run of reversals.
+        if (self._continued_turn and wheel.remaining_ms > self.PREPARE_REMAINING_MS
+                and wheel.target not in self._neighbours.adjacent(self._cache[1])):
+            return
+        if self._decks.active:
+            pivot = wheel.anchor - QPointF(self.width() / 2, self.height() / 2)
+            centre = self._bounded_centre(self._centre + pivot * (1 / scale - 1 / wheel.target))
+        else:
+            centre = self._zoom_centre(wheel.target, wheel.anchor)
+        self._start_sheet(key, wheel.target, self._origin(centre, wheel.target))
+
+    def _neighbour_origin(self, scale):
+        """Bias idle prefetch towards the last wheel position, retaining the centre."""
+        origin = self._origin(self._centre, scale)
+        if self._zoom_pivot is None:
+            return origin
+        pivot = self._zoom_pivot - QPointF(self.width() / 2, self.height() / 2)
+        shift = pivot * (1 - scale / self._scale)
+        x, y = self.width() * 0.24, self.height() * 0.24
+        return origin + QPointF(max(-x, min(shift.x(), x)), max(-y, min(shift.y(), y)))
+
+    def _start_sheet(self, key, scale, origin):
+        """Start ahead of the edge. A continuing pan can use this work at a different origin."""
+        if self._sheet_job is not None:
+            return
+        changed = self._cache[0] != key
+        zoom = self._whole and not self._decks.active and (changed or self._cache[1] != scale)
+        if changed:
+            # The front image can lag behind several turns. Jobs already
+            # started for the requested revision still belong to that revision.
+            self._neighbours.clear(keep_key=key)
+        if zoom:
+            self._sheet_job = self._neighbours.take(key, scale, origin)
+            if self._sheet_job is not None:
+                self._sheet_timer.start(0)
+                return
+        # Bias the spare space in the direction of travel, retaining enough
+        # on the trailing side for a reversal. The raster never grows.
+        lead = self._pan_lead if self._drag == ("pan",) and not zoom else QPointF()
+        # Do not make a new zoom wait for four panes of ink. Titles and
+        # endpoints are still arranged globally. A pan restores the full lead.
+        margin = self.ZOOM_MARGIN if zoom else self.SHEET_MARGIN
+        if not zoom and self._cache[1] != scale:
+            # Leave extra room for deck centring and for partial-map panning.
+            margin = self.SHEET_MARGIN / 2
+        sheet = self._sheet(scale, origin, margin, lead)
+        if sheet.isEmpty():
+            return
+        # At the same zoom the whole map translates rigidly. Keep the original
+        # coordinate system and move the crop instead of projecting every node.
         cache = self._cache
-        dragged = self._drag is not None and self._drag[0] == "move"
+        pan = not changed and cache[1] == scale and self.drawing.geometry_cache is not None
+        if pan:
+            sheet.translate(cache[2] - origin)
+            origin = cache[2]
+        self._sheet_job = SheetJob.start(self, key, scale, origin, sheet, placement=self.drawing if pan else None,
+                                         reveal=not pan or self._fresh_pictures)
+        if pan:
+            self._sheet_job.drawing.viewport = QRectF(self.rect()).translated(origin - self._origin(self._centre, scale))
+        self._fresh_pictures = False
+        self._sheet_timer.start(0)
+
+    def _paint_batch(self, job, budget=0.005):
+        """Between batches the displayed picture owns all input and overlay geometry."""
+        previous, accents = self.drawing, self._accents()
+        self.drawing = job.drawing
+        self._decks.still = True
+        if self._whole:
+            self._hover, self._selected, self._hover_links, self._chosen = None, None, (), ()
+        else:
+            self._hover, self._hover_links = job.drawing.hover
+        try:
+            return job.advance(budget)
+        finally:
+            self.drawing = previous
+            self._hover, self._selected, self._hover_links, self._chosen = accents
+            self._decks.still = False
+
+    def _advance_sheet(self):
+        job = self._sheet_job
+        if job is None:
+            return
+        wheel = self._free_wheel
+        if (not self.isVisible() or not self._free or job.key != self._content_key()
+                or job.scale != (wheel.target if wheel.running else self._scale) or self._physics.isActive()):
+            self._cancel_sheet()
+            self.update()
+            return
+        try:
+            # Reserve half a frame for input and the animation. A cold
+            # foreground zoom can use the other half rather than queueing
+            # dozens of short timers behind every application repaint.
+            zoom = (self._whole and (wheel.running or self._refine)
+                    and (not self._continued_turn or wheel.remaining_ms <= self.PREPARE_REMAINING_MS))
+            complete = self._paint_batch(job, 0.007 if zoom else 0.005)
+        except Exception as error:
+            self.paint_failed(error)
+            self._cancel_sheet()
+            return
+        if job.drawing.picture_indices is not None and self._pending_open is not None:
+            # Enter an image as soon as its projection is known. There is no
+            # reason to wait for labels and links on a map we are leaving.
+            self._finish_approach(job.drawing)
+            if self._sheet_job is not job:
+                return
+        if not complete:
+            self._sheet_timer.start(0)
+            return
+        if wheel.running:
+            # Keep the old hit regions through the last animated frame.
+            # The wheel's finished signal schedules publication.
+            return
+        self._cancel_sheet()
+        # Never replace a useful image by a crop that has already scrolled away.
+        origin = self._camera()[1]
+        offset = job.origin - origin
+        view = QRectF(self.rect()).translated(offset)
+        if not job.sheet.intersects(view):
+            self.update()
+            return
+        # The same zoom usually adds only off-screen pixels. Avoid blending
+        # two screenfuls when everything in the pane is already sharp.
+        old = self._cache
+        old_target = self._sheet_target(old, job.scale, job.origin)
+        if (old[:2] == (job.key, job.scale) and self.drawing.picture_epoch == job.drawing.picture_epoch
+                and (self._whole or self.drawing.hover == job.drawing.hover)):
+            # An old pan may finish after a reversal. Never trade away useful
+            # pixels for fewer of the same version. The next paint retries
+            # only if the current viewport still needs more coverage.
+            needed = self._sheet(job.scale, origin, 0).translated(offset)
+            before, after = needed & old_target, needed & job.sheet
+            if before.width() * before.height() > after.width() * after.height() + 1:
+                self.update()
+                return
+        # Empty margins beyond the map do not need fading on every hover.
+        uncovered = not old_target.adjusted(-1, -1, 1, 1).contains(view.intersected(job.sheet))
+        reveal = job.reveal or uncovered
+        refine = old[:2] != (job.key, job.scale)
+        duration = self.REFINE_SECONDS if refine else self.REVEAL_SECONDS
+        if refine and self._zoom_finished_at is not None:
+            # Count the transition from the final wheel frame. A late raster
+            # should not spend another full fade behind the stretched one.
+            duration = min(duration, self.REFINE_DEADLINE - (perf_counter() - self._zoom_finished_at))
+            reveal = reveal and duration >= self._reveal.interval() / 1000
+            self._zoom_finished_at = None
+        self._previous_sheet = (old, perf_counter(), duration) if reveal else None
+        if old[1] != job.scale:
+            self._remember_level(job.key)
+        self._cache = job.key, job.scale, job.origin, job.pixmap, job.sheet
+        self.drawing = job.drawing
+        self._last_camera = job.scale, origin.x(), origin.y()
+        self.renders += 1
+        self.render_ms = job.work * 1000
+        self._refine = False
+        if reveal:
+            self._reveal.start()
+        else:
+            self._reveal.stop()
+        self._publish_viewport(view)
+        self._repaint()
+
+    @staticmethod
+    def _sheet_target(cache, scale, origin):
+        ratio = scale / cache[1]
+        sheet = cache[4]
+        return QRectF(origin + (sheet.topLeft() - cache[2]) * ratio, sheet.size() * ratio)
+
+    def _paint_sheet(self, painter, key, scale: float, origin: QPointF):
+        """Keep the old raster under the pointer until its sharper replacement is ready."""
+        cache = self._cache
+        dragged = self._whole and self._drag is not None and self._drag[0] == "move"
         if dragged and cache is not None:
-            key = cache[0]   # the picture waits for the drop, what is dragged goes over it
-        turning = (self._free_wheel.running or not self._free and self._view_transform.smooth_wheel.running
+            key = cache[0]
+        turning = (self._free_wheel.running or self._zoom_rest.isActive()
+                   or not self._free and self._view_transform.smooth_wheel.running
                    or self._flight.state() == QVariantAnimation.State.Running)
-        ratio = scale / cache[1] if cache is not None and cache[0] == key else 0.0
-        still = abs(ratio - 1.0) < 1e-9
-        target = QRectF()
-        if still or turning and self.WHEEL_STRETCH[0] <= ratio <= self.WHEEL_STRETCH[1]:
-            sheet = cache[4]
-            target = QRectF(origin + (sheet.topLeft() - cache[2]) * ratio, sheet.size() * ratio)
-        within = self._sheet(scale, origin, 0.0)
-        if target.isEmpty() or not (within.isEmpty() or target.adjusted(-1, -1, 1, 1).contains(within)):
-            still, target = True, self._draw_sheet(key, scale, origin)
-            cache = self._cache
+        changed = self._positions_changed(key)
+        valid = cache is not None and (cache[0] == key or changed)
+        still = valid and not changed and abs(scale / cache[1] - 1) < 1e-9
+        target = self._sheet_target(cache, scale, origin) if valid else QRectF()
+        # Live scene edits and animated neighbourhood details must be immediately
+        # visible. A pan, wheel or thumbnail refresh can prepare a replacement.
+        manual_scale = not still and not turning and not changed and not (self._free and self._refine)
+        uncovered_canvas = not self._free and not target.adjusted(-1, -1, 1, 1).contains(self._sheet(scale, origin, 0))
+        if not valid or self._detail_timer.isActive() or manual_scale or uncovered_canvas:
+            self._cancel_sheet()
+            self._neighbours.clear(keep_key=key)
+            if manual_scale and valid and self._whole and not self._decks.active and self._free:
+                self._remember_level(key)
+                self.drawing = MapDrawing()
+            self._previous_sheet = None
+            self._reveal.stop()
+            target = self._draw_sheet(key, scale, origin)
+            cache, still = self._cache, True
+            if self._pending_open is not None:
+                QTimer.singleShot(0, self, self._finish_approach)
+        if cache is None:
+            return
+        wheel = self._free_wheel
+        if self._sheet_job is not None and self._sheet_job.scale != (wheel.target if wheel.running else scale):
+            self._cancel_sheet()
+        if (self._free and wheel.running and self._sheet_job is None and not self._physics.isActive()
+                and (changed or wheel.target != cache[1]) and (self._whole or wheel.remaining_ms <= 115)):
+            # Work towards the end of the notch while the cached picture moves.
+            # Deck centring can shift the final crop inside the padded raster.
+            self._start_wheel_sheet(key, scale)
+        elif self._free and not turning and not dragged:
+            stationary = self._last_camera == (scale, origin.x(), origin.y())
+            margin = 0 if stationary else self.SHEET_MARGIN / 2
+            reach = self._sheet(scale, origin, margin)
+            hover_changed = (not self._whole and self._drag is None
+                             and self.drawing.hover != (self._hover, self._hover_links))
+            if not still or self._fresh_pictures or hover_changed or (
+                    not reach.isEmpty() and not target.adjusted(-1, -1, 1, 1).contains(reach)):
+                self._start_sheet(key, scale, origin)
+            elif self._sheet_job is None:
+                self._refine = False
+                if (self._whole and not self._decks.active and self._drag is None
+                        and (self._previous_sheet is None or self._previous_sheet[0][1] == scale)):
+                    self._neighbours.schedule()
+        self._last_camera = scale, origin.x(), origin.y()
         opened = max((t for _, t in self._decks.open()), default=0.0)
-        if cache is not None:
-            strength = painter.opacity()
-            painter.setOpacity(strength * (1 - self._decks.FADED * opened))   # an open deck is what one looks at
-            painter.drawPixmap(target, cache[3], QRectF(cache[3].rect()))
-            painter.setOpacity(strength)
+        strength = painter.opacity()
+        background = strength * (1 - self._decks.FADED * opened)
+        painter.setOpacity(background)
+        part = 1.0
+        if self._previous_sheet is not None and not turning:
+            old, since, duration = self._previous_sheet
+            part = min(1.0, (perf_counter() - since) / duration)
+        if self._free:
+            uncovered = QRegion(self.rect()) - QRegion(target.toRect())
+            if part < 1:
+                uncovered |= QRegion(self.rect()) - QRegion(self._sheet_target(old, scale, origin).toRect())
+            if not uncovered.isEmpty() and uncovered.intersects(self._sheet(scale, origin, 0).toRect()):
+                stamp = self._geometry_epoch, self._tick, self._shown_epoch, cache[1], cache[2]
+                if self._silhouettes is None or self._silhouettes[0] != stamp:
+                    self._silhouettes = stamp, Silhouettes(self)
+                self._silhouettes[1].paint(painter, uncovered, origin, scale, self._palette)
+        if part < 1:
+            painter.drawPixmap(self._sheet_target(old, scale, origin), old[3], QRectF(old[3].rect()))
+            painter.setOpacity(background * _ease(part))
+        painter.drawPixmap(target, cache[3], QRectF(cache[3].rect()))
+        painter.setOpacity(strength)
         if opened and not dragged:
             self._decks.paint_open(painter)
-        if not still:
+        if changed and self._dropped and not turning and self._drag is None:
+            # Keep the drop visible while the links and labels catch up.
+            painter.save()
+            self._paint_dragged(painter, self._dropped)
+            painter.restore()
+        if not still or turning or self._drag is not None:
+            self._clear_accents()
+        if not still or turning:
             return
-        if (scale, origin.x(), origin.y()) != self._last_camera:
-            self._last_camera = (scale, origin.x(), origin.y())
-            if not target.adjusted(-1, -1, 1, 1).contains(self._sheet(scale, origin, self.SHEET_MARGIN / 2)):
-                self._rerender.start()   # the next move finds a full margin again
-        if cache is not None:
-            shift = origin - cache[2]
+        shift = origin - cache[2]
+        if self._drag is None and part == 1 and self._sheet_job is None:
             self._paint_signals(painter, shift)
+        if self._whole and self._drag != ("pan",):
             painter.save()
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
             if dragged:
-                self._paint_dragged(painter)
+                self._paint_dragged(painter, self._drag[1])
             else:
                 painter.translate(shift)
                 self._paint_accents(painter, QRectF(self.rect()).translated(-shift))
             painter.restore()
-            self._paint_drag(painter, shift)
+        self._paint_drag(painter, shift)
+
+    def _clear_accents(self):
+        self._accent_timer.stop()
+        entry, self._accent_links = self._accent_links, None
+        if entry is not None and entry.steps is not None:
+            entry.steps.close()
+        self.drawing.accent_groups = []
+
+    def _accent_key(self, area):
+        return (self.drawing, self._cache[3].cacheKey(), self._accents(),
+                self._decks.stamp(), self._decks.lying_open(), area)
+
+    def _advance_accents(self):
+        entry = self._accent_links
+        if entry is None:
+            return
+        if (self._cache is None or self._drag or not self.isVisible() or self._camera_or_nodes_moving()
+                or self._zoom_rest.isActive() or self._cache[0] != self._content_key()
+                or entry.key != self._accent_key(QRectF(self.rect()).translated(self._cache[2] - self._camera()[1]))):
+            self._clear_accents()
+            return
+        try:
+            entry.advance()
+        except Exception as error:
+            self._clear_accents()
+            self.paint_failed(error)
+            return
+        # A full window repaint per handful of strokes can cost more than
+        # all the paths. Let input through between batches, coalesce paints.
+        if entry.steps is not None:
+            self._accent_timer.start(0)
+        if entry.steps is None or perf_counter() - entry.presented >= 0.032:
+            self.update()
+
+    def _accent_paths(self, painter, area, focus, rows):
+        _, points, anchors, visible = self.drawing.drawn
+        args = dict(overlay=True, only=focus, also=self._hover_links, area=area,
+                    chosen=rows, tucked=self._decks.tucked)
+        if len(rows) < 16:
+            self._clear_accents()
+            self.drawing.accent_groups = self._paint_links(painter, anchors, points, visible, **args)
+            return
+        key = self._accent_key(area)
+        entry = self._accent_links
+        if entry is None or entry.key != key:
+            self._clear_accents()
+            entry = self._accent_links = AccentLinks(key, area, self.devicePixelRatioF())
+            entry.steps = self._stroke_links(entry.painter, anchors, points, visible, hits=entry.hits, **args)
+            entry.advance()
+            if entry.steps is not None:
+                self._accent_timer.start(0)
+        painter.drawPixmap(area.topLeft(), entry.image)
+        entry.presented = perf_counter()
+        if len(self.drawing.accent_groups) != len(entry.hits):
+            self.drawing.accent_groups = entry.hits.copy()
 
     def _paint_accents(self, painter, area: QRectF):
         """What is pointed at and what is selected, with its links, over the picture of the whole map."""
-        self._accent_groups = []
         self._paint_chosen(painter)
         opened = self._cur if self._free else None   # around the image Canvas shows it
         # An open deck is drawn with its own accents. The open frame has its border in a folded one.
@@ -2476,35 +3227,41 @@ class CanvasMapLayer(QWidget):
                   and self._ix[ref] not in away and not (ref == opened and self._ix[ref] in self._decks.deck_of
                                                          and ref != self._hover)]
         if not (chosen or self._hover_links):
+            self._clear_accents()
             return
-        rects, points, anchors, endpoints, visible = self._drawn
+        rects, points, _, visible = self.drawing.drawn
         focus = self._ix.get(self._hover or self._selected, -2)   # -1 stands for markup without a frame
-        chosen_rows = None if not away else [r for r, (*_, a, b) in enumerate(self._link_rows)
-                                             if a not in away and b not in away]
-        self._accent_groups = self._paint_links(painter, anchors, endpoints, visible, overlay=True, only=focus,
-                                                also=self._hover_links, area=area, chosen=chosen_rows,
-                                                tucked=self._decks.tucked)
+        if focus >= 0 or self._hover_links:
+            rows = self._incident.get(focus, ())
+            if self._hover_links:
+                pairs = (frozenset((link.source, link.target)) for link in self._hover_links)
+                rows = sorted(set(rows).union(*(self._links_by_pair[pair] for pair in pairs)))
+            if away:
+                rows = [r for r in rows if not away.intersection(self._link_rows[r][-2:])]
+            self._accent_paths(painter, area, focus, rows)
+        else:
+            self._clear_accents()
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        for _, cells in self._chip_cells.values():
+        for _, cells in self.drawing.chip_cells.values() if self._selected or self._hover else ():
             for card, ref, turn, alpha in cells:
                 if alpha > 0.5 and ref in (self._selected, self._hover):
                     self._outline(painter, card, turn, self._palette.highlight, 2.0)
         for ref in chosen:
             i = self._ix[ref]
             host = self._node_host[i]
-            if ref in self._markers:
+            if ref in self.drawing.markers:
                 self._paint_marker(painter, ref, points[i], rects[host], float(rects[host].width() >= 220))
             card = rects[i]
             if host >= 0 or card is None or not visible[i]:
                 continue
-            pictured = self._picture_alpha.get(ref, 0.0) > 0.5
+            pictured = self.drawing.picture_alpha.get(ref, 0.0) > 0.5
             if i in self._decks.deck_of:
                 if not pictured:
                     continue
                 self._decks.paint_raised(painter, i, card)
             elif pictured and ref.kind == "frame":
-                self._outline(painter, card, self._pile_turn.get(i, (0.0, 1.0))[0], *self._frame_border(ref))
-            title = self._title_hits.get(ref)
+                self._outline(painter, card, self.drawing.pile_turn.get(i, (0.0, 1.0))[0], *self._frame_border(ref))
+            title = self.drawing.title_hits.get(ref)
             if title is None:   # it had no room for its name
                 text, size = self._titles[i]
                 title = QRectF(QPointF(), size)
@@ -2523,18 +3280,18 @@ class CanvasMapLayer(QWidget):
         for ref in self._chosen:
             if self._ix.get(ref) in away:
                 continue
-            card, host = self._cards.get(ref), self._cards.get(self._hosts.get(ref))
-            if ref in self._markers and host is not None:
-                self._outline_chosen(painter, self._marker_box(ref, self._markers[ref], host, 5.0))
-            elif ref.kind == "frame" and card is not None and self._picture_alpha.get(ref, 0.0) > 0.5:
-                self._outline_chosen(painter, card, 3.0, self._pile_turn.get(self._ix[ref], (0.0, 1.0))[0])
-            elif ref in self._title_hits:
-                self._outline_chosen(painter, self._title_hits[ref])
-            elif ref in self._dots:
+            card, host = self.drawing.cards.get(ref), self.drawing.cards.get(self._hosts.get(ref))
+            if ref in self.drawing.markers and host is not None:
+                self._outline_chosen(painter, self._marker_box(ref, self.drawing.markers[ref], host, 5.0))
+            elif ref.kind == "frame" and card is not None and self.drawing.picture_alpha.get(ref, 0.0) > 0.5:
+                self._outline_chosen(painter, card, 3.0, self.drawing.pile_turn.get(self._ix[ref], (0.0, 1.0))[0])
+            elif ref in self.drawing.title_hits:
+                self._outline_chosen(painter, self.drawing.title_hits[ref])
+            elif ref in self.drawing.dots:
                 dot = QRectF(0, 0, 4 * self.DOT, 4 * self.DOT)
-                dot.moveCenter(self._dots[ref])
+                dot.moveCenter(self.drawing.dots[ref])
                 self._outline_chosen(painter, dot)
-        for _, cells in self._chip_cells.values() if self._chosen else ():
+        for _, cells in self.drawing.chip_cells.values() if self._chosen else ():
             for card, ref, turn, alpha in cells:
                 if alpha > 0.5 and ref in self._chosen:
                     self._outline_chosen(painter, card, 2.0, turn)
@@ -2555,12 +3312,22 @@ class CanvasMapLayer(QWidget):
         painter.drawRoundedRect(card.translated(-card.center()), min(4.0, card.height() / 6), min(4.0, card.height() / 6))
         painter.restore()
 
-    def _paint_dragged(self, painter):
+    def _paint_dragged(self, painter, moved):
         """The nodes under the pointer. The rest of the map is drawn anew when they are dropped."""
-        rects, _, points = self._geometry()
-        for ref in self._drag[1]:
+        if self._decks.active:
+            rects, _, points = self._geometry()
+        for ref in moved:
             i = self._ix[ref]
-            card = rects[i]
+            if self._decks.active:
+                card = rects[i]
+            else:
+                # A drag translates the displayed node. Reprojecting the
+                # entire map here would also overwrite the front hit regions.
+                card = self._screen_rect(ref) if self._node_host[i] < 0 else None
+                if card is not None and ref.kind != "frame":
+                    centre = card.center()
+                    card.setSize(self._titles[i][1])
+                    card.moveCenter(centre)
             if card is None or i in self._decks.deck_of:
                 continue
             if i in self._decks.members:
@@ -2578,19 +3345,18 @@ class CanvasMapLayer(QWidget):
         sheet = self._sheet(scale, origin, self.SHEET_MARGIN)
         if sheet.isEmpty():
             sheet = QRectF(self.rect())
-        ratio = self.devicePixelRatioF()
-        pixmap = QPixmap(round(sheet.width() * ratio), round(sheet.height() * ratio))
-        pixmap.setDevicePixelRatio(ratio)
-        pixmap.fill(Qt.GlobalColor.transparent)
+        pixmap = sheet_pixmap(sheet, self.devicePixelRatioF())
         accents = self._accents()
-        self._hover, self._selected, self._hover_links, self._chosen = None, None, (), ()
-        self._decks.still = self._free   # an open deck goes over the picture, as the camera has it
+        if self._whole:
+            self._hover, self._selected, self._hover_links, self._chosen = None, None, (), ()
+        self._decks.still = self._free
         try:
             complete = self._render_on(pixmap, sheet)
         finally:
             self._hover, self._selected, self._hover_links, self._chosen = accents
             self._decks.still = False
         self._cache = (key, scale, QPointF(origin), pixmap, sheet) if complete else None
+        self._refine = self._fresh_pictures = False
         return sheet
 
     # Direction signals as chosen for the site's map: thin chevrons travelling
@@ -2598,7 +3364,7 @@ class CanvasMapLayer(QWidget):
     SIGNAL_SPEED, SIGNAL_DENSITY, SIGNAL_INTENSITY, SIGNAL_WIDTH = 0.25, 0.9, 0.25, 3.0
 
     def _paint_signals(self, painter, offset):
-        if not self.signals_enabled or not self._signals or self._alpha() <= 0:
+        if not self.signals_enabled or not self.drawing.signals or self._alpha() <= 0:
             return
         spacing = 115.0 / self.SIGNAL_DENSITY
         phase = perf_counter() * 80.0 * self.SIGNAL_SPEED
@@ -2608,7 +3374,7 @@ class CanvasMapLayer(QWidget):
         width = 0.8 * self.SIGNAL_WIDTH
         drawn = 0
         visible = QRectF(self.rect()).adjusted(-10, -10, 10, 10).translated(-offset)
-        for row in self._signals:
+        for row in self.drawing.signals:
             path, color, seed, length = row
             if not path.controlPointRect().intersects(visible):
                 continue
@@ -2619,9 +3385,11 @@ class CanvasMapLayer(QWidget):
             head = (phase + seed * spacing) % spacing
             while head < length and drawn < 2048:
                 fade = min(1.0, min(head, length - head) / 10.0)
-                if fade > 0:
-                    t = path.percentAtLength(head)
-                    tip = path.pointAtPercent(t)
+                # Approximate spacing along shallow curves without walking the
+                # entire path for each chevron, including those off screen.
+                t = head / length
+                tip = path.pointAtPercent(t)
+                if fade > 0 and visible.contains(tip):
                     angle = path.angleAtPercent(t) * pi / 180.0
                     ux, uy = cos(angle), -sin(angle)
                     tint = QColor(color)
@@ -2637,7 +3405,9 @@ class CanvasMapLayer(QWidget):
 
     def _tick_signals(self):
         """Repaint for the moving signals only outside the image: the Canvas above keeps still."""
-        if not (self.isVisible() and self.signals_enabled and self._signals):
+        if self._drag == ("pan",) or self._sheet_job is not None or self._free_wheel.running:
+            return
+        if not (self.isVisible() and self.signals_enabled and self.drawing.signals):
             self._signal_timer.stop()
             return
         region = QRegion(self.rect())
@@ -2647,16 +3417,16 @@ class CanvasMapLayer(QWidget):
 
     def _overlay_bounds(self) -> QRectF:
         """Where the links over the image are now, through the picture's transform."""
-        if self._overlay_camera is None:
+        if self.drawing.overlay_camera is None:
             return QRectF(self.rect())
-        if not self._overlay_paths:
+        if not self.drawing.overlay_paths:
             return QRectF()
         scale, origin = self._camera()
-        _, old_scale, old_origin = self._overlay_camera
+        _, old_scale, old_origin = self.drawing.overlay_camera
         factor = scale / old_scale
         shift = origin - old_origin * factor
         bounds = QRectF()
-        for path, _, _ in self._overlay_paths:
+        for path, _, _ in self.drawing.overlay_paths:
             rect = path.controlPointRect()
             bounds = bounds.united(QRectF(rect.topLeft() * factor + shift, rect.size() * factor))
         return bounds
@@ -2669,10 +3439,32 @@ class CanvasMapLayer(QWidget):
             self.owner.current is not None and self.view.isVisible()
 
     def _redraw(self):
+        # A repaint at another camera invalidates the front crop. Only a
+        # content change invalidates other completed scales of the same scene.
+        key = self._content_key()
+        if self._positions_changed(key):
+            # Keep the old crop as a temporary backdrop. The next wheel
+            # event can retarget the pending work before a single batch runs.
+            self._reset_sheets(keep_key=key)
+            self.update()
+            return
+        if self._whole and self._free and not self._decks.active:
+            self._remember_level(key)
+            self.drawing = MapDrawing()
+        self._reset_sheets(keep_key=key)
         self._cache = None
         self.update()
 
-    def _picture_targets(self, order, rects, current):
+    def _picture_order(self, order, depths):
+        if self._decks.active:
+            return self._decks.order(order)
+        if not self._whole or self._piles:
+            rank = {member: len(members) - k for members in self._piles.values() for k, member in enumerate(members)}
+            pile_of = self._pile_of
+            order.sort(key=lambda i: (-depths[pile_of.get(i, i)], i in rank, rank.get(i, 0)))
+        return order
+
+    def _picture_targets(self, order, rects, drawing):
         """Resolve photo/preview collisions from this projection, never from visited frames.
 
         A work-size frame wins over a preview. Further out, keep the stack and
@@ -2681,16 +3473,17 @@ class CanvasMapLayer(QWidget):
         scale = self._camera()[0]
         least = self.WHOLE_PICTURES if self._whole else self.CHIP_PICTURES
         frames = [i for i in order if self._node_kind[i] == "frame"]
-        targets = self._large.intersection(frames)
+        targets = drawing.large.intersection(frames)
         occupied = []
         for i in order:
-            if i not in self._chip_cells or scale * depth_factor(self._node_depth[i], self.depth_mode) < least:
+            if i not in drawing.chip_cells or scale * depth_factor(self._node_depth[i], self.depth_mode) < least:
                 continue
-            spread, cells = self._chip_cells[i]
+            spread, cells = drawing.chip_cells[i]
             cards = [card for card, _, _, alpha in cells if alpha > 0.5]
             if cards:
-                occupied.extend(cards if spread >= 0.5 else [united(cards)])
+                occupied.extend(cards if spread >= 0.5 or len(cards) == 1 else [united(cards)])
                 targets.add(i)
+        clouds = OccupiedRows(occupied)
         for i in frames:
             if i in targets:
                 continue
@@ -2702,11 +3495,22 @@ class CanvasMapLayer(QWidget):
                     for clip in self._frame_clips[i]):
                 # The clip is already a title. Do not leave a larger visited frame floating above it.
                 continue
-            elif rects[i].width() >= least and not any(rects[i].intersects(box) for box in occupied):
+            elif rects[i].width() >= least and not clouds.overlaps(*rects[i].getCoords()):
                 targets.add(i)
         return targets, occupied
 
-    def _render(self, painter, sheet: QRectF | None = None):
+    def _picture_placements(self, rects):
+        drawing = self.drawing
+        for ref in drawing.draw_refs:
+            i = self._ix[ref]
+            if ref.kind == "frame":
+                yield ref, rects[i]
+            elif i in drawing.chip_cells:
+                for box, picture, _, alpha in drawing.chip_cells[i][1]:
+                    if alpha > 0.5:
+                        yield self._clip_covers.get(picture, picture), box
+
+    def _render_steps(self, painter, sheet: QRectF | None = None):
         """``sheet``: the area to draw, when it is not the pane.
 
         A neighbourhood is arranged from the nodes in sight. On the whole map names and pictures
@@ -2714,54 +3518,73 @@ class CanvasMapLayer(QWidget):
         """
         started = perf_counter()
         whole = self._whole
-        self._details.begin(started, still=whole)
-        self.renders += 1
+        self.drawing.hover = self._hover, self._hover_links
+        self.drawing.details.begin(started, still=whole or self.drawing.camera is not None)
+        field = QRectF(self.rect()) if sheet is None else sheet
+        rects, depths, points = yield from self._projection_steps()
+        yield
+        if not whole:
+            area = field.adjusted(-60, -60, 60, 60)
+        refs = self._refs
+        shown_node = self._shown_node
+        visible = [rect is not None and shown_node[i] and (whole or rect.intersects(area)) for i, rect in enumerate(rects)]
+        for host, members in self._inside.items():
+            if visible[host] and host not in points.folded:
+                for i in members:
+                    visible[i] = True
+        decks = self._decks
+        self.drawing.cards = {refs[i]: rects[i] for i in range(len(refs)) if visible[i] and rects[i] is not None
+                       and (i not in decks.deck_of or self.drawing.pile_turn[i][1] > 0.5)}
+        self.drawing.markers.clear()
+        current = self._ix.get(self._cur, -1)
+        order = self._picture_order([i for i in range(len(refs)) if visible[i] and rects[i] is not None], depths)
+        yield
+        opacity, pictures, titles, anchors = yield from self._arrange(
+            rects, depths, points, visible, order, current, started)
+        yield
+        self.drawing.draw_refs = [refs[i] for i in order if self.drawing.picture_alpha.get(refs[i], 0.0) > 0.5]
+        if self._thumbs.waiting and (self.drawing.camera is None or
+                                    self._sheet_job is not None and self._sheet_job.drawing is self.drawing):
+            viewport = self.drawing.viewport or QRectF(self.rect())
+            self._thumbs.prioritize(self._picture_placements(rects), viewport, field)
+        if whole:
+            self.drawing.drawn = rects, points, anchors, visible
+            padding = 10 if not decks.active and self._camera()[0] < self.WHOLE_DETAILS else 60
+            area = field.adjusted(-padding, -padding, padding, padding)
+            order = [i for i in order if (decks.active or i in pictures or i == current and not self._free)
+                     and self._spans(i, rects[i]).intersects(area)]
+            titles = [title for title in titles if title[1].intersects(area)]
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         palette = self._palette
-        field = QRectF(self.rect()) if sheet is None else sheet
         if self._free:
             painter.fillRect(field, self.palette().mid())
-        rects, depths, points = self._geometry()
-        area = field.adjusted(-60, -60, 60, 60)
-        refs, hosts = self._refs, self._node_host
-        shown_node = self._shown_node
-        visible = [rect is not None and shown_node[i] and (whole or rect.intersects(area)) for i, rect in enumerate(rects)]
-        for i, point in enumerate(points):
-            if point is not None and visible[hosts[i]]:
-                visible[i] = True
-        decks = self._decks
-        self._cards = {refs[i]: rects[i] for i in range(len(refs)) if visible[i] and rects[i] is not None
-                       and (i not in decks.deck_of or self._pile_turn[i][1] > 0.5)}
-        self._markers.clear()
-        current = self._ix.get(self._cur, -1)
-        piles = self._piles
-        rank = {member: (len(members) - k) for members in piles.values() for k, member in enumerate(members)}
-        pile_of = self._pile_of
-        order = [i for i in range(len(refs)) if visible[i] and rects[i] is not None]
-        if decks.active:
-            order = decks.order(order)
-        else:
-            order.sort(key=lambda i: (-depths[pile_of.get(i, i)], i in rank, rank.get(i, 0)))
-        self._draw_refs = [refs[i] for i in order]
-        opacity, pictures, titles, anchors, endpoints = self._arrange(
-            rects, depths, points, visible, order, current, started)
-        if whole:
-            self._drawn = rects, points, anchors, endpoints, visible
-            order = [i for i in order if self._spans(i, rects[i]).intersects(area)]
-            titles = [title for title in titles if title[1].intersects(area)]
+        yield
         # Halos are background tint and the costliest fill of a frame (gradients over large
         # ellipses): skipped while the camera or nodes move, back in the clean frame at rest.
         # No fade: a fade would keep the map "moving" and defeat the cached pan.
         if decks.active:
-            decks.paint_lights(painter, order, rects)
-        elif self.appearance.halos and not self._camera_or_nodes_moving():
-            self._paint_clouds(painter, rects, visible, opacity, area)
+            yield from decks.paint_lights(painter, order, rects)
+        elif self.appearance.halos and (self.drawing.camera is not None or not self._camera_or_nodes_moving()):
+            yield from self._paint_clouds(painter, rects, visible, opacity, area)
         opened = decks.lying_open()   # its links go between the tray and the cards
-        self._paint_links(painter, anchors, endpoints, visible, overlay=False, area=area,
-                          chosen=None if not opened else [r for r, (*_, a, b) in enumerate(self._link_rows)
-                                                          if a not in opened and b not in opened])
-        for i in order:
+        rows = self._overview_rows if whole and self._free else range(len(self._link_rows))
+        if opened:
+            rows = [r for r in rows if not opened.intersection(self._link_rows[r][-2:])]
+        yield
+        if whole and self._free and not opened and self._camera()[0] < self.WHOLE_DETAILS:
+            yield from self._overview_links.paint(painter, self.drawing, anchors, area, self.appearance,
+                                                  field=None if decks.active else field)
+        else:
+            if whole and self._free and not decks.active and len(rows) >= 96:
+                rows = yield from self._overview_links.candidates(self.drawing, anchors, points, visible, area)
+            yield from self._stroke_links(painter, anchors, points, visible, overlay=False, area=area, chosen=rows)
+        self.drawing.picture_epoch = self._picture_epoch
+        if whole and self._camera()[0] < self.WHOLE_DETAILS:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        for n, i in enumerate(order):
+            if n % 6 == 0:
+                yield
             ref, rect = refs[i], rects[i]
             if i in decks.deck_of:
                 continue   # drawn with its deck
@@ -2771,14 +3594,14 @@ class CanvasMapLayer(QWidget):
             if i == current and not self._free:
                 self._paint_current_outline(painter, rect)
                 # Canvas draws the markup itself. The map only leads links to it.
-                self._markers.update((refs[m], points[m]) for m in self._inside.get(i, ()) if visible[m])
+                self.drawing.markers.update((refs[m], points[m]) for m in self._inside.get(i, ()) if visible[m])
                 continue
-            picture = self._picture_alpha.get(ref, 0.0)
+            picture = self.drawing.picture_alpha.get(ref, 0.0)
             if picture <= 0.0:
                 continue
             painter.save()
             painter.setOpacity(opacity[i] * picture)
-            angle = self._pile_turn.get(i, (0.0, 1.0))[0]
+            angle = self.drawing.pile_turn.get(i, (0.0, 1.0))[0]
             if angle:
                 centre = rect.center()
                 painter.translate(centre)
@@ -2792,10 +3615,11 @@ class CanvasMapLayer(QWidget):
             else:
                 self._paint_chip_cloud(painter, i)
             painter.restore()
-        self._paint_titles(painter, titles)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        yield from self._paint_titles(painter, titles, area)
         self._paint_chosen(painter)
         self._paint_agent(painter)
-        if self._details.active:
+        if self.drawing.details.active:
             if not self._detail_timer.isActive():
                 self._detail_timer.start()
         else:
@@ -2804,20 +3628,27 @@ class CanvasMapLayer(QWidget):
             painter.setPen(QPen(palette.category("agent"), 3))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRect(QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5))
-        frame = QRectF(self.rect())
-        shown = {ref for ref, rect in self._cards.items() if rect.intersects(frame)}   # dots included
-        shown.update(ref for ref, rect in self._title_hits.items() if rect.intersects(frame))
-        shown |= {ref for ref in self._markers if self._hosts[ref] in shown}
+        if self.drawing.camera is None:
+            self.renders += 1
+            self.render_ms = (perf_counter() - started) * 1000
+            self._publish_viewport(QRectF(self.rect()))
+
+    def _publish_viewport(self, frame):
+        self._dropped = ()
+        if self.drawing.signals and self.signals_enabled and self.isVisible() and not self._signal_timer.isActive():
+            self._signal_timer.start()
+        shown = {ref for ref, rect in self.drawing.cards.items() if rect.intersects(frame)}   # dots included
+        shown.update(ref for ref, rect in self.drawing.title_hits.items() if rect.intersects(frame))
+        shown |= {ref for ref in self.drawing.markers if self._hosts[ref] in shown}
         shown = frozenset(shown) | self._stacked_refs()
         if self.owner.viewport != shown and self._revision == self.owner.revision:
             self.owner.viewport = shown
-        self.render_ms = (perf_counter() - started) * 1000
 
     def _spans(self, i: int, rect: QRectF) -> QRectF:
         """Everything drawn of a node besides its name: its card or the cloud of its pictures."""
         if i in self._decks.members:
             return self._decks.plate(i, {i: rect}).adjusted(-0.3 * rect.height(), 0, 0.3 * rect.height(), 0)
-        cloud = self._chip_cells.get(i)
+        cloud = self.drawing.chip_cells.get(i)
         return rect if cloud is None else united([rect, *(card for card, _, _, _ in cloud[1])])
 
     def _arrange(self, rects, depths, points, visible, order, current, started) -> tuple:
@@ -2828,54 +3659,66 @@ class CanvasMapLayer(QWidget):
         """
         scale, origin = self._camera()
         key = self._content_key(), scale
-        if self._whole and self._arranged is not None and self._arranged[0] == key:
-            _, known, opacity, pictures, titles, anchors, hidden = self._arranged
+        if self._whole and self.drawing.arranged is not None and self.drawing.arranged[0] == key:
+            _, known, opacity, pictures, titles, anchors = self.drawing.arranged
             by = origin - known
-            self._title_hits = {ref: title.translated(by) for ref, title in self._title_hits.items()}
-            self._dots = {ref: dot + by for ref, dot in self._dots.items()}
-            titles = [(ref, title.translated(by), text, alpha) for ref, title, text, alpha in titles]
-            anchors = [None if box is None else box.translated(by) for box in anchors]
-            endpoints = [None if i in hidden else point for i, point in enumerate(points)]
-            self._arranged = key, QPointF(origin), opacity, pictures, titles, anchors, hidden
-            return opacity, pictures, titles, anchors, endpoints
-        refs, hosts = self._refs, self._node_host
-        self._picture_alpha.clear()
-        self._title_hits.clear()
+            if not by.isNull():
+                self.drawing.link_centres = None
+                self.drawing.title_hits = {ref: title.translated(by) for ref, title in self.drawing.title_hits.items()}
+                self.drawing.dots = {ref: dot + by for ref, dot in self.drawing.dots.items()}
+                titles = [(ref, title.translated(by), text, alpha) for ref, title, text, alpha in titles]
+                anchors = [None if box is None else box.translated(by) for box in anchors]
+            if self.drawing.picture_indices is None:
+                self.drawing.picture_indices = [i for i in order if i in pictures]
+            self.drawing.arranged = key, QPointF(origin), opacity, pictures, titles, anchors
+            return opacity, pictures, titles, anchors
+        refs = self._refs
+        self.drawing.link_centres = None
+        self.drawing.picture_alpha.clear()
+        self.drawing.title_hits.clear()
         opacity = {}
         if self._decks.active:
             pictures, occupied = self._decks.pictured(order, rects)
         else:
-            pictures, occupied = self._picture_targets(order, rects, current)
+            pictures, occupied = self._picture_targets(order, rects, self.drawing)
+        self.drawing.picture_indices = [i for i in order if i in pictures]
         for i in order:
             if i == current and not self._free:
                 continue
-            opacity[i] = depth_opacity(depths[i], self.depth_mode) * self._spawn_alpha(i, started)
-            if self._node_kind[i] == "frame" or i in self._chip_cells or i in self._decks.members:
-                alpha = self._pile_turn.get(i, (0.0, 1.0))[1]
-                self._picture_alpha[refs[i]] = self._details.blend((refs[i], "picture"), float(i in pictures)) * alpha
-        titles, anchors = self._layout_titles(rects, depths, opacity, occupied, pictures)
+            opacity[i] = (1.0 if self._whole and not self._born[i] else
+                          depth_opacity(depths[i], self.depth_mode) * self._spawn_alpha(i, started))
+            if self._node_kind[i] == "frame" or i in self.drawing.chip_cells or i in self._decks.members:
+                alpha = self.drawing.pile_turn.get(i, (0.0, 1.0))[1]
+                target = float(i in pictures)
+                if not self._whole:
+                    target = self.drawing.details.blend((refs[i], "picture"), target)
+                self.drawing.picture_alpha[refs[i]] = target * alpha
+        yield
+        titles, anchors = yield from self._layout_titles(rects, depths, opacity, occupied, pictures)
         # A link to hosted markup contracts to the visible title along with its image.
-        endpoints, hidden = list(points), set()
-        for i, point in enumerate(points):
-            if point is None or not visible[i]:
+        for host, members in self._inside.items():
+            if not visible[host] or host in points.folded:
                 continue
-            host = hosts[i]
-            fraction = self._picture_alpha.get(refs[host], 1.0)
-            if fraction < 1:
+            fraction = self.drawing.picture_alpha.get(refs[host], 1.0)
+            if not fraction:
+                for i in members:
+                    anchors[i] = anchors[host]
+            elif fraction < 1:
                 box = anchors[host]
-                anchors[i] = QRectF(box.topLeft() + (point - box.topLeft()) * fraction, box.size() * (1 - fraction))
-                endpoints[i] = None
-                hidden.add(i)
-        self._arranged = (key, QPointF(origin), opacity, pictures, titles, anchors, hidden) if self._whole else None
-        return opacity, pictures, titles, anchors, endpoints
+                for i in members:
+                    point = points[i]
+                    anchors[i] = QRectF(box.topLeft() + (point - box.topLeft()) * fraction, box.size() * (1 - fraction))
+        self.drawing.arranged = (key, QPointF(origin), opacity, pictures, titles, anchors) if self._whole else None
+        return opacity, pictures, titles, anchors
 
     def _paint_clouds(self, painter, rects, visible, opacity, field: QRectF):
         """A soft halo of the centre's colour under each cloud of nodes."""
         painter.save()
         painter.setPen(Qt.PenStyle.NoPen)
         target, soft = painter, None
-        if self._whole:
-            # Hundreds of gradients. They have no edges to lose, a quarter of the size shows the same.
+        if self._whole or self._free:
+            # The padded sheet covers up to four panes even for a neighbourhood.
+            # Soft gradients have no sharp detail to lose at a quarter of the size.
             soft = QPixmap((field.size() / 4).toSize())
             soft.fill(Qt.GlobalColor.transparent)
             painter = QPainter(soft)
@@ -2883,36 +3726,50 @@ class CanvasMapLayer(QWidget):
             painter.scale(soft.width() / field.width(), soft.height() / field.height())
             painter.translate(-field.topLeft())
         try:
-            self._fill_clouds(painter, rects, visible, opacity, field)
-        finally:
+            try:
+                yield from self._fill_clouds(painter, rects, visible, opacity, field)
+            finally:
+                if soft is not None:
+                    painter.end()
             if soft is not None:
-                painter.end()
-        if soft is not None:
-            target.setOpacity(1.0)
-            target.drawPixmap(field, soft, QRectF(soft.rect()))
-        target.restore()
+                target.setOpacity(1.0)
+                target.drawPixmap(field, soft, QRectF(soft.rect()))
+        finally:
+            target.restore()
 
     def _fill_clouds(self, painter, rects, visible, opacity, field: QRectF):
-        for ref, color in self._clip_colors.items():
+        initial = painter.opacity()
+        for n, (ref, color) in enumerate(self._clip_colors.items()):
+            if n % 24 == 0:
+                yield
             hub = self._ix[ref]
             if not visible[hub]:
                 continue
-            area = QRectF(rects[hub])
+            area = rects[hub]
             # Only include the clip's actual pictures, not arbitrary graph neighbours.
             for member in self._piles.get(hub, ()):
                 if visible[member]:
                     area = area.united(rects[member])
-            cloud = self._chip_cells.get(hub)
+            cloud = self.drawing.chip_cells.get(hub)
             if cloud:
-                area = united([area, *(card for card, _, _, alpha in cloud[1] if alpha > 0.0)])
-            title = self._title_hits.get(ref, rects[hub])
-            fraction = self._picture_alpha.get(ref, 1.0)
-            centre = title.center() + (area.center() - title.center()) * fraction
-            width = title.width() + (area.width() - title.width()) * fraction
-            height = title.height() + (area.height() - title.height()) * fraction
-            if area.adjusted(-120, -80, 120, 80).intersects(field):
-                self._clip_glow(painter, centre, width, height, color, opacity[hub])
-        for hub, leaves in self._clouds.items():
+                for card, _, _, alpha in cloud[1]:
+                    if alpha > 0.0:
+                        area = area.united(card)
+            if not area.adjusted(-120, -80, 120, 80).intersects(field):
+                continue
+            fraction = self.drawing.picture_alpha.get(ref, 1.0)
+            if fraction < 1:
+                title = self.drawing.title_hits.get(ref, rects[hub])
+                if not fraction:
+                    area = title
+                else:
+                    area = QRectF(title.topLeft() + (area.topLeft() - title.topLeft()) * fraction,
+                                  title.size() + (area.size() - title.size()) * fraction)
+            self._clip_glow(painter, area, color, opacity[hub])
+        painter.setOpacity(initial)
+        for n, (hub, leaves) in enumerate(self._clouds.items()):
+            if n % 24 == 0:
+                yield
             if rects[hub] is None or not visible[hub] or self._refs[hub] in self._clip_colors:
                 continue
             centre = rects[hub].center()
@@ -2936,21 +3793,26 @@ class CanvasMapLayer(QWidget):
             painter.drawEllipse(centre, radius, radius)
             painter.drawEllipse(centre, radius * 0.72, radius * 0.72)
 
-    @staticmethod
-    def _clip_glow(painter, centre, width, height, color, opacity):
-        painter.save()
-        painter.translate(centre)
-        painter.scale(min(210, width * 0.62 + 18), min(140, height * 0.64 + 12))
+    def _clip_glow(self, painter, area, color, opacity):
+        # The soft layer is already at quarter resolution. Rasterise the
+        # same gradient just once per timeline hue, independently of layout.
+        key = color.rgb()
+        glow = self._clip_tints.get(key)
+        if glow is None:
+            glow = QPixmap(64, 64)
+            glow.fill(Qt.GlobalColor.transparent)
+            gradient = QRadialGradient(32, 32, 32)
+            tint = QColor(color)
+            for stop, alpha in ((0.0, 0.30), (0.5, 0.16), (1.0, 0.0)):
+                tint.setAlphaF(alpha)
+                gradient.setColorAt(stop, tint)
+            with QPainter(glow) as brush:
+                brush.fillRect(glow.rect(), gradient)
+            self._clip_tints[key] = glow
+        target = QRectF(0, 0, min(420, area.width() * 1.24 + 36), min(280, area.height() * 1.28 + 24))
+        target.moveCenter(area.center())
         painter.setOpacity(opacity)
-        gradient = QRadialGradient(0, 0, 1)
-        tint = QColor(color)
-        # Strong stops made overlapping clips read as coloured smudges over the map.
-        for stop, alpha in ((0.0, 0.30), (0.5, 0.16), (1.0, 0.0)):
-            tint.setAlphaF(alpha)
-            gradient.setColorAt(stop, tint)
-        painter.setBrush(gradient)
-        painter.drawEllipse(QRectF(-1, -1, 2, 2))
-        painter.restore()
+        painter.drawPixmap(target, glow, QRectF(0, 0, 64, 64))
 
     def paint_overlay(self, painter: QPainter):
         """Over the image (bound camera): the part of links that starts on its markup."""
@@ -2958,11 +3820,11 @@ class CanvasMapLayer(QWidget):
             return
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setOpacity(self._alpha())
-        cache = self._overlay_camera
+        cache = self.drawing.overlay_camera
         scale, origin = self._camera()
         if cache is not None and cache[1] == scale and cache[0] == (self._content_key(), self._accents()):
             painter.translate(origin - cache[2])
-            for path, pen, head in self._overlay_paths:
+            for path, pen, head in self.drawing.overlay_paths:
                 painter.setPen(pen)
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawPath(path)
@@ -3012,6 +3874,13 @@ class CanvasMapLayer(QWidget):
                 rows.append((pair, link, (k - (len(links) - 1) / 2) * 9.0, side,
                              palette.link(link.kind, link.reason), ix[link.source], ix[link.target]))
         self._link_rows = rows
+        # Hover and hit testing only need the rows touching the pointed node or pair.
+        self._links_by_pair, self._incident = {}, {}
+        for r, (pair, _, _, _, _, a, b) in enumerate(rows):
+            self._links_by_pair.setdefault(pair, []).append(r)
+            for node in {a, b, self._node_host[a], self._node_host[b],
+                         self._decks.tucked.get(a, -1), self._decks.tucked.get(b, -1)} - {-1}:
+                self._incident.setdefault(node, []).append(r)
         # A frame leads to its CV, class or dataset once. The same from each of its boxes would
         # cover the card with lines, so those come up at the box or at the node they lead to.
         direct = {(link.kind, link.source, link.target) for _, link, *_ in rows if link.source.kind == "frame"}
@@ -3020,6 +3889,9 @@ class CanvasMapLayer(QWidget):
         # Between boxes of one frame: its card covers such a line and only an arc sticks out below.
         self._inner = frozenset(r for r, (_, link, *_) in enumerate(rows)
                                 if link.source in hosted and hosted.get(link.source) == hosted.get(link.target))
+        self._overview_rows = [r for r in range(len(rows)) if r not in self._inner and r not in self._implied]
+        self._overview_links = (OverviewLinks(rows, self._overview_rows, self._node_host, self._decks.tucked)
+                                if self._whole else None)
         # Clouds: a node that is the only neighbour of several others is their centre.
         # CV under a frame is a part of it.
         partners = defaultdict(set)
@@ -3054,8 +3926,8 @@ class CanvasMapLayer(QWidget):
                 self._pile_frames[hub] = frames
         self._form_piles()
         if self._decks.active:   # every frame lies on the map itself, no other node shows its picture
-            self._clouds, self._chip_images, self._chip_rest, self._chip_cells = {}, {}, {}, {}
-            self._frame_clips, self._large = {}, set()
+            self._clouds, self._chip_images, self._chip_rest, self.drawing.chip_cells = {}, {}, {}, {}
+            self._frame_clips, self.drawing.large = {}, set()
             return
         # Nodes that are not pictures show the frames they consist of or are used on.
         around = defaultdict(set)
@@ -3074,6 +3946,7 @@ class CanvasMapLayer(QWidget):
                 around[i].add(host)
                 around[host].add(i)
         self._chip_images, self._chip_rest = {}, {}
+        self._folded_cells.clear()
         for i, kind in enumerate(kinds):
             # CV has no pictures of its own: the frames it belongs to stand on the map beside it.
             if kind == "frame" or self._node_host[i] >= 0 or CATEGORY[kind] == "cv":
@@ -3121,8 +3994,11 @@ class CanvasMapLayer(QWidget):
             frontier = following
         return found
 
-    def _paint_links(self, painter, rects, points, visible, *, overlay, only=-1, also=(),
-                     area: QRectF | None = None, chosen=None, chosen_only=False, tucked=None) -> list:
+    def _paint_links(self, painter, rects, points, visible, **options):
+        return finish(self._stroke_links(painter, rects, points, visible, **options))
+
+    def _stroke_links(self, painter, rects, points, visible, *, overlay, only=-1, also=(),
+                     area: QRectF | None = None, chosen=None, chosen_only=False, tucked=None, hits=None) -> list:
         """``only``: draw just the links touching this node or markup inside it, and those in ``also`` (overlay).
 
         ``chosen``: rows of the links to look at, all by default. ``chosen_only``: draw them without
@@ -3132,28 +4008,39 @@ class CanvasMapLayer(QWidget):
         rows = self._link_rows
         tucked = self._decks.folded_ends() if tucked is None else tucked
         known = set()   # from one deck to one node a relation is drawn once
-        dense = len(rows) > 320
-        # Close to the frames of a whole project what belongs together is joined. Lines between
-        # its parts would cross everything, they come up at the node one points at.
-        near = self._whole and self._camera()[0] >= self.WHOLE_DETAILS
+        scale = self._camera()[0]
+        # At overview size a box is smaller than a pixel. Show one connection per
+        # visible pair and kind, retaining the individual relations on hover.
+        compact = scale < self.WHOLE_DETAILS and not overlay
+        background = self._whole and self._free and not overlay
         focus = self._ix.get(self._hover or self._selected, -1)
         hosts = self._node_host
         hover_links = self._hover_links
-        lines, hits, signals = [], [], []
+        hits = [] if hits is None else hits
+        signals = []
         over_image = []
         current_index = self._ix.get(self._cur, -1)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        scale = self._camera()[0]
-        spos = self._spos if len(self._spos) == len(rows) else ()
+        spos = self._spos if not self._whole and len(self._spos) == len(rows) else ()
         world = self._positions() if spos else ()
-        for r in range(len(rows)) if chosen is None else chosen:
+        dense = overlay and scale < self.WHOLE_DETAILS and chosen is not None and len(chosen) >= 32
+        batch = 4 if overlay else 16
+        for n, r in enumerate(range(len(rows)) if chosen is None else chosen):
+            if n and n % batch == 0:
+                yield
             pair, link, offset, side, style, a, b = rows[r]
             pointed = link in also
             if overlay and not (pointed or chosen_only) and only not in (a, b, hosts[a], hosts[b]):
                 if only not in (tucked.get(a), tucked.get(b)):
                     continue
             incident = focus >= 0 and focus in (a, b, hosts[a], hosts[b], tucked.get(a), tucked.get(b))
-            if a in tucked or b in tucked:
+            if not background and focus not in (a, b) and (r in self._implied or self._free and r in self._inner):
+                continue
+            simplify = compact and not (incident or pointed)
+            if simplify:
+                a = hosts[a] if hosts[a] >= 0 else a
+                b = hosts[b] if hosts[b] >= 0 else b
+            if simplify or a in tucked or b in tucked:
                 a, b = tucked.get(a, a), tucked.get(b, b)
                 if a == b or (a, b, link.kind, link.reason) in known:
                     continue
@@ -3161,23 +4048,12 @@ class CanvasMapLayer(QWidget):
                 offset = side = 0
             if not (visible[a] and visible[b]):
                 continue
-            if dense and not style.strong and not incident and not pointed and not (near and gathers(link)):
-                continue
-            if focus not in (a, b) and (r in self._implied or self._free and r in self._inner):
-                continue
-            if points[a] is not None:
-                start, start_rect = points[a], None
-            elif rects[a] is not None:
-                start_rect = rects[a]
-                start = start_rect.center()
-            else:
-                continue
-            if points[b] is not None:
-                end, end_rect = points[b], None
-            elif rects[b] is not None:
-                end_rect = rects[b]
-                end = end_rect.center()
-            else:
+            # A contracted marker has an explicit title or dot as its
+            # anchor. Only links to open pictures need the point inside.
+            start_rect, end_rect = rects[a], rects[b]
+            start = start_rect.center() if start_rect is not None else points[a]
+            end = end_rect.center() if end_rect is not None else points[b]
+            if start is None or end is None:
                 continue
             if area is not None and not QRectF(start, end).normalized().adjusted(-90, -90, 90, 90).intersects(area):
                 continue   # both ends lie past the same edge
@@ -3191,8 +4067,19 @@ class CanvasMapLayer(QWidget):
                 lag = QPointF(spos[r][0] - (world[a][0] + world[b][0]) / 2,
                               spos[r][1] - (world[a][1] + world[b][1]) / 2) * scale
             path, tip, direction = self._curve(start, end, start_rect, end_rect, offset, bend, lag)
+            if (area is not None and not area.contains(start) and not area.contains(end)
+                    and not path.intersects(area)):
+                continue
             color = QColor(style.color)
-            width = style.width * self.appearance.link_width
+            width = style.width
+            if simplify:
+                color.setAlphaF(max(0.58, color.alphaF()))
+                width = 1.8 if style.strong else 1.0
+            elif background and not style.strong:
+                # A one-pixel dashed pen uses Qt's fast raster path even for a
+                # curve that spans the project. Hover retains the full stroke.
+                width = 1.0
+            width *= self.appearance.link_width
             if focus >= 0:
                 if incident:
                     width += 1.2
@@ -3201,33 +4088,36 @@ class CanvasMapLayer(QWidget):
                     color.setAlphaF(color.alphaF() * 0.28)
             if hover_links and link in hover_links:
                 width += 1.5
-            # One stroke per link: a merged path costs more to stroke with antialiasing.
-            pen = QPen(color, width, style.pattern)
-            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            # Keep long fan-outs legible between small cards. At this scale
+            # high contrast preserves the direction better than a wide bundle.
+            fine = dense and not pointed and not style.strong
+            if fine:
+                color.setAlphaF(max(0.86, color.alphaF()))
+                width = self.appearance.link_width
+            pen = QPen(color, width, Qt.PenStyle.SolidLine if simplify else style.pattern)
+            pen.setCapStyle(Qt.PenCapStyle.FlatCap if fine else Qt.PenCapStyle.RoundCap)
             painter.setPen(pen)
             painter.drawPath(path)
-            head = None
-            if style.arrow and tip is not None:
+            directed = style.arrow and not simplify and tip is not None
+            if directed:
                 arrow(painter, tip, direction, 5 + width * 1.5, color)
-                head = arrow_polygon(tip, direction, 5 + width * 1.5)
             # Without the current frame in the scene -1 would match every node that has no host.
             if not overlay and current_index >= 0 and current_index in (a, b, hosts[a], hosts[b]):
+                head = arrow_polygon(tip, direction, 5 + width * 1.5) if directed else None
                 over_image.append((path, pen, head))
             mark = SPLIT_MARK.get(link.kind)
-            middle = path.pointAtPercent(0.5)
             if mark:
+                middle = path.pointAtPercent(0.5)
                 painter.setPen(color)
                 painter.drawText(QRectF(middle.x() - 12, middle.y() - 16, 24, 14), Qt.AlignmentFlag.AlignCenter, mark)
-            lines.append((start, end, link, middle))
-            hits.append((path, pair))
-            if not overlay and style.arrow:
+            hits.append((path, pair, link))
+            if not overlay and style.arrow and not simplify:
                 signals.append([path, QColor(style.color), crc32(f"{a}:{b}:{link.kind}".encode()) / 0xFFFFFFFF, None])
         if not overlay:
-            self._lines, self._groups, self._signals = lines, hits, signals
-            self._overlay_paths = over_image
-            self._overlay_camera = ((self._content_key(), self._accents()), *self._camera())
-            if signals and self.signals_enabled and self.isVisible() and not self._signal_timer.isActive():
-                self._signal_timer.start()
+            self.drawing.groups, self.drawing.signals = hits, signals
+            self.drawing.group_bounds = None
+            self.drawing.overlay_paths = over_image
+            self.drawing.overlay_camera = ((self._content_key(), self._accents()), *self._camera())
         return hits
 
     @staticmethod
@@ -3313,9 +4203,10 @@ class CanvasMapLayer(QWidget):
     def _paint_frame(self, painter, ref, rect, depth, edge: QColor | None = None):
         """``edge``: the border of a card in a deck, whose picture fills it."""
         # The cards of an opening deck are drawn anew on every step: square corners cost a third of the time.
-        square = rect.width() < 48 or self._decks.active and self._moving()
+        tiny = self._whole and rect.width() < self.WHOLE_DETAILS
+        square = tiny or rect.width() < 48 or self._decks.active and self._moving()
         radius = 0.0 if square else min(4.0, rect.height() / 6)
-        if self.depth_mode != "flat":
+        if not tiny and self.depth_mode != "flat":
             shadow = QColor(0, 0, 0, int(70 * depth_opacity(depth, self.depth_mode)))
             lift = 2 + 4 / (1 + depth)
             fall = rect.translated(lift * 0.6, lift)
@@ -3335,10 +4226,13 @@ class CanvasMapLayer(QWidget):
             painter.setClipPath(path)
             self._paint_picture(painter, ref, rect, cover=edge is not None)
             painter.restore()
-        color, line = self._frame_border(ref) if edge is None else (edge, 1.4)
+        color, line = self._frame_border(ref) if edge is None else (edge, 1.0 if tiny else 1.4)
         painter.setPen(QPen(color, line))
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawRoundedRect(rect, radius, radius)
+        if square:
+            painter.drawRect(rect)
+        else:
+            painter.drawRoundedRect(rect, radius, radius)
 
     def _paint_picture(self, painter, ref, card: QRectF, cover: bool = False):
         """The picture in its card, never stretched. Until it arrives the card is empty.
@@ -3377,48 +4271,78 @@ class CanvasMapLayer(QWidget):
         w, h = max(1, round(size.width())), max(1, round(size.height()))
         # Very large cards can be drawn directly by QPainter. Do not retain a
         # full-size copy for every zoom level or pin an evicted source thumbnail.
-        if w * h > _PICTURE_PIXELS:
+        if w * h > _PICTURE_PIXELS or self._whole and w < self.WHOLE_DETAILS:
             return None
         key = (ref, image.cacheKey(), w, h)
         cached = self._pictures.get(key)
         if cached is not None:
             self._pictures.move_to_end(key)
             return cached
-        if self._moving():
+        if self.drawing.camera is not None or self._moving():
             return None
         pixmap = QPixmap.fromImage(image.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio,
                                                 Qt.TransformationMode.SmoothTransformation))
+        return self._cache_picture(key, pixmap)
+
+    def _cache_picture(self, key, pixmap):
         self._pictures[key] = pixmap
-        self._picture_pixels += w * h
-        while len(self._pictures) > 400 or self._picture_pixels > _PICTURE_PIXELS:
+        self._picture_pixels += pixmap.width() * pixmap.height()
+        while len(self._pictures) > 1200 or self._picture_pixels > _PICTURE_PIXELS:
             _, expired = self._pictures.popitem(last=False)
             self._picture_pixels -= expired.width() * expired.height()
         return pixmap
 
+    def _paint_chip(self, painter, card, ref, turn):
+        if turn:
+            centre = card.center()
+            painter.translate(centre)
+            painter.rotate(turn)
+            painter.translate(-centre)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(0, 0, 0, 55))
+        painter.drawRect(card.translated(1.5, 2.0))
+        self._paint_picture(painter, self._clip_covers.get(ref, ref), card)
+        border = QColor(self._palette.text)
+        border.setAlphaF(0.4)
+        selected = ref in (self._hover, self._selected)
+        painter.setPen(QPen(self._palette.highlight if selected else border, 2 if selected else 1))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawRect(card)
+
+    def _paint_folded_chip(self, painter, card, ref, turn):
+        # At overview scale the same small card, turn and border recur
+        # across many levels. Only its position changes during a relayout.
+        image = self._thumbs.image(self._clip_covers.get(ref, ref))
+        ratio = self.devicePixelRatioF()
+        w, h = card.width(), card.height()
+        key = (ref, image.cacheKey() if image is not None else None, w, h, turn, ratio, self._palette.text.rgba(),
+               self._palette.base.rgba())
+        chip = self._pictures.get(key)
+        pad = 8  # rotation up to six degrees and the offset of the shadow
+        if chip is None:
+            chip = sheet_pixmap(QRectF(0, 0, w + 2 * pad, h + 2 * pad), ratio)
+            with QPainter(chip) as brush:
+                brush.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+                self._paint_chip(brush, QRectF(pad, pad, w, h), ref, turn)
+            self._cache_picture(key, chip)
+        else:
+            self._pictures.move_to_end(key)
+        painter.drawPixmap(QPointF(card.x() - pad, card.y() - pad), chip)
+
     def _paint_chip_cloud(self, painter, hub: int):
         """The pictures of a node that found room, the first one on top."""
-        spread, cells = self._chip_cells[hub]
+        spread, cells = self.drawing.chip_cells[hub]
         for card, ref, turn, alpha in reversed(cells):
-            fade = self._details.blend((self._refs[hub], ref, "picture"), float(alpha > 0.0)) * (alpha or 1.0)
+            fade = self.drawing.details.blend((self._refs[hub], ref, "picture"), float(alpha > 0.0)) * (alpha or 1.0)
             if fade <= 0.02:
+                continue
+            if (self._whole and not spread and fade == 1 and card.width() < self.WHOLE_DETAILS
+                    and card.height() <= 96 and ref not in (self._hover, self._selected)):
+                self._paint_folded_chip(painter, card, ref, turn)
                 continue
             painter.save()
             painter.setOpacity(painter.opacity() * fade)
-            if turn:
-                centre = card.center()
-                painter.translate(centre)
-                painter.rotate(turn)
-                painter.translate(-centre)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(0, 0, 0, 55))
-            painter.drawRect(card.translated(1.5, 2.0))
-            self._paint_picture(painter, self._clip_covers.get(ref, ref), card)
-            border = QColor(self._palette.text)
-            border.setAlphaF(0.4)
-            selected = ref in (self._hover, self._selected)
-            painter.setPen(QPen(self._palette.highlight if selected else border, 2 if selected else 1))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRect(card)
+            self._paint_chip(painter, card, ref, turn)
             painter.restore()
         shown = [card for card, _, _, alpha in cells if alpha > 0.5]
         rest = len(self._chip_images[hub]) + self._chip_rest[hub] - len(shown)
@@ -3436,23 +4360,11 @@ class CanvasMapLayer(QWidget):
         painter.setPen(self.palette().highlightedText().color())
         painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, text)
 
-    def _title_wanted(self, ref, card) -> bool:
-        """The gear's Titles choice: by zoom (all that fit) or only large nodes, the rest on hover."""
-        mode = self.appearance.titles
-        if ref in self._prominent():
-            return True
-        if self._whole and CATEGORY[ref.kind] == "cv" and self._camera()[0] < self.WHOLE_DETAILS:
-            return False
-        if mode == "auto":
-            return True
-        return mode == "near" and card.width() >= 90
-
     def _prominent(self) -> set:
         """Nodes whose names choose their place first. On the whole map no name gives way to them:
         the name of the open frame is there or comes over the picture (``_paint_accents``)."""
         return {self._selected, self._focus} if self._whole else {self._selected, self._focus, self._cur}
 
-    AWAY = 1e7   # px: where no name looks for a dot
     DOT = 3.5   # px: the radius of a node that has neither a name nor a picture on the map
     MARKUP_FROM = 160.0   # px: in a narrower picture a click means the frame, not a box a few pixels wide
 
@@ -3463,24 +4375,24 @@ class CanvasMapLayer(QWidget):
         or a dot: links lead there and it can be pointed at.
         """
         titles, anchors = [], list(rects)
-        self._dots.clear()
-        self._plates.clear()
+        self.drawing.dots.clear()
+        self.drawing.plates.clear()
         prominent = self._prominent()
+        compact = self._whole and self._camera()[0] < self.WHOLE_DETAILS
+        mode = self.appearance.titles
+
+        def wanted(ref, card):
+            if ref in prominent:
+                return True
+            if compact and CATEGORY[ref.kind] == "cv":
+                return False
+            return mode == "auto" or mode == "near" and card.width() >= 90
+
         # The CV of these frames is named right after them.
         listed = {i for ref in prominent for i in self._columns.get(self._ix.get(ref), ())}
-        cards = [i for i in pictures if self._node_kind[i] == "frame"]
-        left, top, right, bottom = np.array([(card.left(), card.top(), card.right(), card.bottom()) for card in (
-            rects[i] for i in cards)], dtype=float).reshape(-1, 4).T
-
-        def covering(reach, own=None):
-            """Pictures of frames in the way of a name. There can be hundreds, and a name meets a few."""
-            met = (left < reach.right()) & (right > reach.left()) & (top < reach.bottom()) & (bottom > reach.top())
-            return [rects[i] for i in (cards[k] for k in np.flatnonzero(met))
-                    if own is None or self._pile_of.get(i) != own]
-
         # A hidden name comes up right under the pointer and last: nothing else moves for it.
         pointed = self._ix.get(self._hover)
-        if pointed not in opacity or self._title_wanted(self._hover, rects[pointed]):
+        if pointed not in opacity or wanted(self._hover, rects[pointed]):
             pointed = None
 
         def urgency(i):
@@ -3490,69 +4402,101 @@ class CanvasMapLayer(QWidget):
                     2 if CATEGORY[kind] == "cv" else int(kind == "frame"), rects[i].top() if i in listed else 0.0)
 
         # On the whole map a name does not cover the dot of another node. A named node has no dot.
-        bare = [i for i in opacity if i not in pictures and i not in self._decks.deck_of] if self._whole else []
-        slot = {i: k for k, i in enumerate(bare)}
-        dot_x, dot_y = np.array([(rects[i].center().x(), rects[i].center().y()) for i in bare],
-                                dtype=float).reshape(-1, 2).T
+        space, dots = OccupiedRows(), {}
+        dot = self.DOT
+        fixed = self._whole and not self._decks.active
+        for i in pictures:
+            if self._node_kind[i] == "frame":
+                space.add(rects[i], self._pile_of.get(i, -1))
+        for n, box in enumerate(occupied):
+            if n % 96 == 0:
+                yield
+            space.add(box)
+        if self._whole:
+            for n, i in enumerate(opacity):
+                if n % 96 == 0:
+                    yield
+                if i not in pictures and i not in self._decks.deck_of:
+                    centre = rects[i].center()
+                    x, y = centre.x(), centre.y()
+                    dots[i] = space.add_box(x - dot, y - dot, x + dot, y + dot)
 
-        def over_dots(reach):
-            met = np.flatnonzero((np.abs(dot_x - reach.center().x()) < reach.width() / 2 + self.DOT)
-                                 & (np.abs(dot_y - reach.center().y()) < reach.height() / 2 + self.DOT))
-            return [QRectF(dot_x[k] - self.DOT, dot_y[k] - self.DOT, 2 * self.DOT, 2 * self.DOT) for k in met]
-
-        for i in sorted(opacity, key=urgency):
+        for n, i in enumerate(sorted(opacity, key=urgency)):
+            if n % 12 == 0:
+                yield
             ref, card = self._refs[i], rects[i]
-            if i in self._decks.deck_of or i in self._decks.members and self._pile_spread.get(i):
+            if i in self._decks.deck_of or i in self._decks.members and self.drawing.pile_spread.get(i):
                 continue   # an open deck names its cards itself
-            text, size = self._titles[i]
-            title = QRectF(QPointF(), size)
-            title.moveCenter(card.center())
+            text = self._titles[i][0]
+            centre = card.center()
+            w, h = self._title_sizes[i]
+            x, y = centre.x() - w / 2, centre.y() - h / 2
             hub = self._pile_of.get(i)
             # A pile whose centre is not on screen (its branch is folded, its place unknown) is not folded.
-            folded = hub is not None and self._pile_spread.get(hub, 1.0) < self.PILE_NAMED
+            folded = hub is not None and self.drawing.pile_spread.get(hub, 1.0) < self.PILE_NAMED
             # The name of a folded pile lies under it and may touch the lowest picture.
-            own = i if self._pile_spread.get(i, 1.0) < self.PILE_NAMED else None
+            own = i if self.drawing.pile_spread.get(i, 1.0) < self.PILE_NAMED else None
             # The name of a frame lies under its picture, or in its place when there is none.
             carded = ref.kind == "frame" or i in self._decks.members
-            under = (card.height() + size.height()) / 2 + 5 if carded else 0.0
+            under = (card.height() + h) / 2 + 5 if carded else 0.0
             row = None
-            if not folded and (i == pointed or self._title_wanted(ref, card)):
+            top = y + under if i in pictures else y
+            if not folded and (i == pointed or wanted(ref, card)):
                 # The place is chosen for the picture at rest, so a fade does not change it halfway.
-                place = title.translated(0, under * (i in pictures))
                 # Two lines from its picture a name would seem to belong to another one. A list goes
                 # round the pictures under its frame.
                 rows = ((0,) if i == pointed else LIST_ROWS if i in listed
                         else TITLE_ROWS[:2] if i in pictures else TITLE_ROWS)
-                if i in slot:
-                    dot_x[slot[i]] += self.AWAY
-                row = title_row(place, occupied, lambda reach: [*covering(reach, own=own), *over_dots(reach)], rows)
-                if row is None and i in slot:
-                    dot_x[slot[i]] -= self.AWAY
+                row = space.place(x, top, x + w, top + h, rows, own, dots.get(i))
                 if row is None and (i == pointed or ref in prominent):
                     row = 0
-                    occupied.append(place)
-                    self._plates.add(ref)
-            alpha = self._details.blend((ref, "title"), float(row is not None))
-            shift = self._details.blend((ref, "row"), float(row or 0))
+                    self.drawing.plates.add(ref)
+                if row is not None:
+                    top += row * h
+                    space.add_box(x, top, x + w, top + h)
+            # Whole-map names do not fade or slide. Most have no room at
+            # overview scale: allocate a label rectangle only if it is used.
+            if fixed and i not in self.drawing.pile_turn:
+                if row is None:
+                    if i not in pictures and not folded:
+                        self.drawing.dots[ref] = centre
+                        anchors[i] = QRectF(centre.x() - dot, centre.y() - dot, 2 * dot, 2 * dot)
+                    elif not carded and i in pictures:
+                        anchors[i] = next(cell[0] for cell in self.drawing.chip_cells[i][1] if cell[3] > 0.5)
+                    continue
+                title = QRectF(x, top, w, h)
+                if not carded or i not in pictures:
+                    anchors[i] = title
+                if opacity[i] > 0:
+                    self.drawing.title_hits[ref] = title
+                    titles.append((ref, title, text, opacity[i]))
+                continue
+            alpha = self.drawing.details.blend((ref, "title"), float(row is not None))
+            shift = self.drawing.details.blend((ref, "row"), float(row or 0))
             # Slide into the picture's place as the last traces of the thumbnail fade.
-            title.translate(0, under * self._picture_alpha.get(ref, 0.0) + shift * size.height())
+            title = QRectF(x, y + under * self.drawing.picture_alpha.get(ref, 0.0) + shift * h, w, h)
             # Links lead to what is visible of the node. The dot stays until its name can be pointed at.
             if (row is None or alpha <= 0.5) and i not in pictures and not folded:
-                self._dots[ref] = title.center()
+                self.drawing.dots[ref] = title.center()
                 seen = QRectF(title.center(), QSizeF()).adjusted(-self.DOT, -self.DOT, self.DOT, self.DOT)
                 share = 1 - alpha
             elif carded:
-                seen, share = card, self._picture_alpha[ref] if alpha > 0.0 else 1.0
+                seen, share = card, self.drawing.picture_alpha[ref] if alpha > 0.0 else 1.0
             elif i in pictures:
-                seen, share = next(cell[0] for cell in self._chip_cells[i][1] if cell[3] > 0.5), 1 - alpha
+                seen, share = next(cell[0] for cell in self.drawing.chip_cells[i][1] if cell[3] > 0.5), 1 - alpha
             else:
                 seen, share = title, 1.0
-            anchors[i] = QRectF(title.topLeft() + (seen.topLeft() - title.topLeft()) * share,
-                                title.size() + (seen.size() - title.size()) * share)
+            if share == 1.0:
+                anchors[i] = seen
+            elif share == 0.0:
+                anchors[i] = title
+            else:
+                anchors[i] = QRectF(title.topLeft() + (seen.topLeft() - title.topLeft()) * share,
+                                    title.size() + (seen.size() - title.size()) * share)
             if alpha <= 0.0 or opacity[i] <= 0.0:
                 continue
             if alpha > 0.5:
-                self._title_hits[ref] = title
+                self.drawing.title_hits[ref] = title
             titles.append((ref, title, text, alpha * opacity[i]))
         return titles, anchors
 
@@ -3564,23 +4508,56 @@ class CanvasMapLayer(QWidget):
             return palette.text
         return palette.kind(ref.kind).lighter(145) if palette.dark else palette.kind(ref.kind).darker(175)
 
-    def _paint_titles(self, painter, titles):
+    def _paint_titles(self, painter, titles, area):
         palette = self._palette
-        for ref, point in self._dots.items():
-            accent = ref in (self._selected, self._focus, self._cur, self._hover)
-            painter.setPen(QPen(palette.highlight, 1.5) if accent else QPen(palette.window, 1))
+        accents = (self._selected, self._focus, self._cur, self._hover)
+        normal, accent_pen = QPen(palette.window, 1), QPen(palette.highlight, 1.5)
+        painter.setPen(normal)
+        for n, (ref, point) in enumerate(self.drawing.dots.items()):
+            if n % 32 == 0:
+                yield
+            if not area.contains(point):
+                continue
+            accent = ref in accents
+            if accent:
+                painter.setPen(accent_pen)
             painter.setBrush(self._title_color(ref))
             painter.drawEllipse(point, self.DOT + accent, self.DOT + accent)
-        for ref, title, text, alpha in titles:
-            accent = ref in (self._selected, self._focus, self._cur, self._hover)
+            if accent:
+                painter.setPen(normal)
+        compact = self._whole and self._free and self._camera()[0] < self.WHOLE_DETAILS
+        if compact:
+            font = painter.font()
+            ratio = self.devicePixelRatioF()
+            style = font.key(), ratio, palette.window.rgba()
+        for n, (ref, title, text, alpha) in enumerate(titles):
+            if n % 16 == 0:
+                yield
+            accent = ref in accents
             color = self._title_color(ref)
             painter.save()
             painter.setOpacity(alpha * (1.0 if accent else 0.85))
-            if ref in self._plates:   # it lies over a picture
+            if ref in self.drawing.plates:   # it lies over a picture
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(palette.window)
                 painter.drawRoundedRect(title, 4, 4)
-            self._draw_title(painter, title, text, color)
+            if compact:
+                # Titles keep their size across levels. Cache both passes
+                # of the glyphs, leaving the plate and accent interactive.
+                key = ("title", text, title.width(), title.height(), style, color.rgba())
+                label = self._pictures.get(key)
+                if label is None:
+                    box = QRectF(QPointF(), title.size())
+                    label = sheet_pixmap(box, ratio)
+                    with QPainter(label) as ink:
+                        ink.setFont(font)
+                        self._draw_title(ink, box, text, color)
+                    self._cache_picture(key, label)
+                else:
+                    self._pictures.move_to_end(key)
+                painter.drawPixmap(title.topLeft(), label)
+            else:
+                self._draw_title(painter, title, text, color)
             if accent:
                 self._underline(painter, title)
             painter.restore()
@@ -3600,22 +4577,28 @@ class CanvasMapLayer(QWidget):
 
     def _paint_markup(self, painter, frame: int, card: QRectF, points, pictured: bool, picture: float):
         """The markup of a frame right after its card, so a card lying above covers it too."""
+        if self._whole and (not pictured or card.width() < 48):
+            return
         hub = self._pile_of.get(frame)
-        folded = hub is not None and self._pile_spread.get(hub, 1.0) < self.PILE_NAMED
+        folded = hub is not None and self.drawing.pile_spread.get(hub, 1.0) < self.PILE_NAMED
         shown, named = float(pictured and not folded and card.width() >= 48), float(card.width() >= 220)
         opacity = painter.opacity()
-        self._marker_titles = list(self._title_hits.values())
+        if named:
+            reach = card.adjusted(0, -self.fontMetrics().height() - 4, 40, 0)
+            self.drawing.marker_titles = [title for title in self.drawing.title_hits.values() if reach.intersects(title)]
+        else:
+            self.drawing.marker_titles = []
         for i in self._inside.get(frame, ()):
             ref, point = self._refs[i], points[i]
             if point is None:
                 continue
-            alpha = self._details.blend((ref, "markup"), shown)
-            title = self._details.blend((ref, "markup_title"), named)
+            alpha = self.drawing.details.blend((ref, "markup"), shown)
+            title = self.drawing.details.blend((ref, "markup_title"), named)
             if alpha > 0.0:
                 painter.setOpacity(opacity * alpha)
                 self._paint_marker(painter, ref, point, card, title)
             if alpha > 0.5 and picture > 0.5:
-                self._markers[ref] = point
+                self.drawing.markers[ref] = point
         painter.setOpacity(opacity)
 
     def _marker_box(self, ref, point: QPointF, card: QRectF, least: float = 5.0) -> QRectF:
@@ -3650,9 +4633,9 @@ class CanvasMapLayer(QWidget):
             title = QRectF(QPointF(box.left(), box.top() - size.height()), QSizeF(width, size.height()))
             # Neighbouring elements on one frame: the first name keeps its place, the next one
             # that would overlap stays a box (its name is in the tooltip).
-            if any(title.intersects(other) for other in self._marker_titles):
+            if any(title.intersects(other) for other in self.drawing.marker_titles):
                 return
-            self._marker_titles.append(title)
+            self.drawing.marker_titles.append(title)
             if width < size.width():
                 text = painter.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, int(width))
             painter.setOpacity(painter.opacity() * title_alpha * 0.9)
@@ -3675,26 +4658,26 @@ class CanvasMapLayer(QWidget):
         painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
 
     def _point_of(self, ref):
-        if ref in self._markers:
-            return self._markers[ref]
-        rect = self._cards.get(ref)
+        if ref in self.drawing.markers:
+            return self.drawing.markers[ref]
+        rect = self.drawing.cards.get(ref)
         return rect.center() if rect is not None else None
 
     def _paint_agent(self, painter):
         """What the agent looks at and what it proposes, in one colour."""
         color = self._palette.category("agent")
         if self.owner.presenting and self._focus is not None:
-            rect = self._cards.get(self._focus)
+            rect = self.drawing.cards.get(self._focus)
             painter.setPen(QPen(color, 3))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             if rect is not None:
                 painter.drawRoundedRect(rect.adjusted(-5, -5, 5, 5), 7, 7)
-            elif self._focus in self._markers:
-                painter.drawEllipse(self._markers[self._focus], 14, 14)
+            elif self._focus in self.drawing.markers:
+                painter.drawEllipse(self.drawing.markers[self._focus], 14, 14)
         proposals = self.owner.proposals
         if not proposals:
             return
-        occupied = [*self._cards.values(), *self._title_hits.values()]
+        occupied = [*self.drawing.cards.values(), *self.drawing.title_hits.values()]
         occupied.extend(QRectF(widget.geometry()) for widget in (self.hud, self.banner, self.minimap)
                         if widget.isVisible())
         for proposal in proposals:
@@ -3713,8 +4696,8 @@ class CanvasMapLayer(QWidget):
             else:
                 label = self.tr("Агент предлагает снять подтверждение")
             # Start above the related frames, then avoid neighbouring cards.
-            tops = [self._cards[self._hosts.get(ref, ref)].top() for ref in (proposal.source, proposal.target)
-                    if ref is not None and self._hosts.get(ref, ref) in self._cards]
+            tops = [self.drawing.cards[self._hosts.get(ref, ref)].top() for ref in (proposal.source, proposal.target)
+                    if ref is not None and self._hosts.get(ref, ref) in self.drawing.cards]
             centre = (a + b) / 2 if b is not None else a
             self._proposal_label(painter, QPointF(centre.x(), min([centre.y(), *tops]) - 16), label, color, occupied)
 
@@ -3726,7 +4709,7 @@ class CanvasMapLayer(QWidget):
             source = self.owner.pending_source
         if source is None:
             return
-        start = self._markers.get(source) or (self._cards[source].center() if source in self._cards else None)
+        start = self.drawing.markers.get(source) or (self.drawing.cards[source].center() if source in self.drawing.cards else None)
         if start is None:
             return
         color = self._palette.kind("element")
@@ -3761,41 +4744,37 @@ class CanvasMapLayer(QWidget):
         if over:
             return ref, None
         point = self._hit_point(point)
-        ref, distance = min(((ref, (dot - point).manhattanLength()) for ref, dot in self._dots.items()),
+        ref, distance = min(((ref, (dot - point).manhattanLength()) for ref, dot in self.drawing.dots.items()),
                             key=lambda row: row[1], default=(None, 1e9))
         if distance <= self.DOT + 1:   # the dot itself, also where another name lies over it
             return ref, None
-        hovered = self._title_hits.get(self._hover)
+        hovered = self.drawing.title_hits.get(self._hover)
         if hovered is not None and hovered.contains(point):   # it came up over the others
             return self._hover, None
-        for named, title in self._title_hits.items():
+        for named, title in self.drawing.title_hits.items():
             if title.contains(point):
                 return named, None
         if distance <= 8:
             return ref, None
         current = self.owner.current
         # The card drawn last is on top: the top picture of a pile wins, then the markup in it.
-        for ref in reversed(self._draw_refs):
-            rect = self._cards.get(ref)
+        for ref in reversed(self.drawing.draw_refs):
+            rect = self.drawing.cards.get(ref)
             if rect is None or (ref == current and not self._free):
                 continue
-            if self._picture_alpha.get(ref, 0.0) <= 0.5:
-                continue
-            if ref.kind == "frame" and rect.contains(point):
+            found = self._picture_at(point, self._ix[ref], rect, self.drawing)
+            if ref.kind == "frame" and found is not None:
                 markup = self._inside.get(self._ix[ref], ()) if self._on_screen(rect).width() >= self.MARKUP_FROM else ()
                 for i in reversed(markup):   # the smallest box first
-                    marker = self._markers.get(self._refs[i])
+                    marker = self.drawing.markers.get(self._refs[i])
                     if marker is not None and self._marker_box(self._refs[i], marker, rect, 12.0).contains(point):
                         return self._refs[i], None
                 return ref, None
             if self._ix[ref] in self._decks.members and rect.contains(point):
                 return ref, None
-            cloud = self._chip_cells.get(self._ix[ref])
-            if cloud is not None:
-                spread, cells = cloud
-                for card, frame, _, alpha in cells:
-                    if alpha > 0.5 and card.contains(point):
-                        return (frame, ref) if spread >= 0.5 else (ref, None)
+            if found is not None:
+                spread, _ = self.drawing.chip_cells[self._ix[ref]]
+                return (found[2][1], ref) if spread >= 0.5 else (ref, None)
         return None, None
 
     def _links_at(self, point: QPointF):
@@ -3803,13 +4782,19 @@ class CanvasMapLayer(QWidget):
         point = self._hit_point(point)
         stroker = QPainterPathStroker()
         stroker.setWidth(12)
+        if self.drawing.group_bounds is None:
+            self.drawing.group_bounds = _edges([path.controlPointRect() for path, _, _ in self.drawing.groups])
+        reach = QRectF(point.x() - 8, point.y() - 8, 16, 16)
+        candidates = [self.drawing.groups[i] for i in np.flatnonzero(_overlap(self.drawing.group_bounds, reach))]
+        candidates.extend(row for row in self.drawing.accent_groups
+                          if row[0].controlPointRect().adjusted(-8, -8, 8, 8).contains(point))
         pairs = []
-        for path, pair in (*self._groups, *self._accent_groups):
-            if pair in pairs or not path.controlPointRect().adjusted(-8, -8, 8, 8).contains(point):
+        for path, pair, _ in candidates:
+            if pair in pairs:
                 continue
             if stroker.createStroke(path).contains(point):
                 pairs.append(pair)
-        found = [link for pair in pairs for _, link, *_ in self._link_rows if frozenset((link.source, link.target)) == pair]
+        found = [self._link_rows[r][1] for pair in pairs for r in self._links_by_pair[pair]]
         return tuple(dict.fromkeys(found))
 
     def event(self, event):
@@ -3877,7 +4862,9 @@ class CanvasMapLayer(QWidget):
     def mousePressEvent(self, event):
         point = event.position()
         self._clicked = None
-        ref, hub = self._hit(point)
+        self._release_picture()
+        if self._free:
+            self._free_wheel.stop()
         button = event.button()
         if button == Qt.MouseButton.RightButton:
             event.accept()
@@ -3886,6 +4873,7 @@ class CanvasMapLayer(QWidget):
             self._press = (point, None, QPointF(self._centre), None)
             event.accept()
             return
+        ref, hub = self._hit(point)
         if button != Qt.MouseButton.LeftButton or (ref is None and not self._free):
             # Bound camera: the empty field belongs to the Canvas pasteboard (pan, zoom).
             event.ignore()
@@ -3897,9 +4885,15 @@ class CanvasMapLayer(QWidget):
         point = event.position()
         self._pointer = point
         if self._press is None:
-            if self._free and self._decks.active:
-                self._decks.point_at(point)
+            aim = self._picture_anchor
+            if aim is not None and (point - aim.point).manhattanLength() > _DRAG:
+                found = self._displayed_picture(point)
+                if found is None or (found[0], found[2]) != (aim.frame, aim.chip):
+                    self._release_picture()
+                    self._entering = None
             hover = self._node_at(point)
+            if self._free and self._decks.active:
+                self._decks.point_at(point, hover)
             links = self._links_at(point) if hover is None else ()
             if hover != self._hover or links != self._hover_links:
                 self._hover, self._hover_links = hover, links
@@ -3915,6 +4909,7 @@ class CanvasMapLayer(QWidget):
         if self._drag is None and (point - start).manhattanLength() < _DRAG:
             return
         if self._drag is None:
+            self._entering = None
             if self._decks.active and ref is not None:
                 ref = self._decks.handle(ref)   # a folded deck moves as one, from an open one the map is dragged
                 if ref is None and not self._free:
@@ -3923,7 +4918,9 @@ class CanvasMapLayer(QWidget):
             if ref is None:
                 self._flight.stop()
                 self._free_wheel.stop()
+                self._decks.release_aim()
                 self._drag = ("pan",)
+                self._pan_sample = None
                 self.setCursor(Qt.CursorShape.ClosedHandCursor)
             elif hub is not None:
                 # A picture in a cloud moves with its cloud; the frame's own card is elsewhere.
@@ -3940,6 +4937,7 @@ class CanvasMapLayer(QWidget):
                 return
         if self._drag[0] == "pan":
             self._centre = self._bounded_centre(centre - (point - start) / self._scale)
+            self._track_pan()
         elif self._drag[0] == "move":
             delta = (point - start) / self._camera()[0]
             for ref, (x, y) in self._drag[1].items():
@@ -3948,6 +4946,22 @@ class CanvasMapLayer(QWidget):
                 self._v[i] = (0.0, 0.0)
             self._geometry_epoch += 1
         self._repaint()
+
+    def _track_pan(self):
+        """Predict at most 85 ms of travel. Ignore a stalled sample or a reversal."""
+        now = perf_counter()
+        previous, self._pan_sample = self._pan_sample, (now, self._centre)
+        self._zoom_pivot = None
+        if previous is None or now - previous[0] > 0.12:
+            self._pan_lead = QPointF()
+            return
+        delta = (self._centre - previous[1]) * self._scale
+        lead = delta * (0.085 / max(0.008, now - previous[0]))
+        if QPointF.dotProduct(delta, self._pan_lead) < 0:
+            self._pan_lead = QPointF()
+            return
+        limit = max(abs(lead.x()) / max(1, self.width()), abs(lead.y()) / max(1, self.height()))
+        self._pan_lead = self._pan_lead * 0.4 + lead * (0.6 * min(1.0, 0.3 / max(limit, 1e-6)))
 
     def _moved_with(self, ref) -> dict:
         """Places of a dragged node with what lies in it and, in clouds, of the CV under its frame."""
@@ -3979,6 +4993,8 @@ class CanvasMapLayer(QWidget):
             else:
                 self._chosen = ()
         elif drag[0] == "move":
+            if self._whole and self._free and not self._decks.active:
+                self._dropped = tuple(drag[1])
             for n, node in enumerate(drag[1]):
                 if n == 0 or node in self._memory:   # CV the user placed apart keeps its own place
                     for known in {node, self._shown_clip.get(node, node)}:
@@ -4028,7 +5044,7 @@ class CanvasMapLayer(QWidget):
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
             event.ignore()
             return
-        delta = event.angleDelta().y()
+        delta = event.angleDelta().y() or event.pixelDelta().y()
         if self._free:
             self._wheel_free(event, event.position())
             event.accept()
@@ -4041,6 +5057,7 @@ class CanvasMapLayer(QWidget):
         event.ignore()
 
     def leaveEvent(self, event):
+        self._release_picture()
         if self._hover is not None or self._hover_links:
             self._hover, self._hover_links = None, ()
             self._repaint()
@@ -4078,8 +5095,8 @@ class CanvasMapLayer(QWidget):
                 self._repaint()
             elif self._free:
                 self._return_to_image()
-        elif key == Qt.Key.Key_Menu and selected is not None and selected in self._cards:
-            self._menu_for(selected, self.mapToGlobal(self._on_screen(self._cards[selected]).center().toPoint()))
+        elif key == Qt.Key.Key_Menu and selected is not None and selected in self.drawing.cards:
+            self._menu_for(selected, self.mapToGlobal(self._on_screen(self.drawing.cards[selected]).center().toPoint()))
         else:
             super().keyPressEvent(event)
             return
@@ -4100,15 +5117,15 @@ class CanvasMapLayer(QWidget):
         self._hand_back(screen)
 
     def _move_selection(self, key, selected):
-        if selected not in self._cards and selected not in self._markers:
-            self._selected = next(iter(self._cards), None)
+        if selected not in self.drawing.cards and selected not in self.drawing.markers:
+            self._selected = next(iter(self.drawing.cards), None)
             self._repaint()
             return
-        origin = self._markers.get(selected) or self._cards[selected].center()
+        origin = self.drawing.markers.get(selected) or self.drawing.cards[selected].center()
         direction = {Qt.Key.Key_Left: QPointF(-1, 0), Qt.Key.Key_Right: QPointF(1, 0),
                      Qt.Key.Key_Up: QPointF(0, -1), Qt.Key.Key_Down: QPointF(0, 1)}[key]
         best, score = None, None
-        for ref, point in [*((r, rect.center()) for r, rect in self._cards.items()), *self._markers.items()]:
+        for ref, point in [*((r, rect.center()) for r, rect in self.drawing.cards.items()), *self.drawing.markers.items()]:
             if ref == selected:
                 continue
             delta = point - origin
@@ -4121,8 +5138,8 @@ class CanvasMapLayer(QWidget):
                 best, score = ref, value
         if best is not None:
             self._selected = best
-            if self._free and best in self._cards and not QRectF(self.rect()).adjusted(40, 40, -40, -40).contains(
-                    self._on_screen(self._cards[best]).center()):
+            if self._free and best in self.drawing.cards and not QRectF(self.rect()).adjusted(40, 40, -40, -40).contains(
+                    self._on_screen(self.drawing.cards[best]).center()):
                 rect = self._world_rect(best)
                 if rect is not None:
                     self._fly(rect.center())
@@ -4132,7 +5149,7 @@ class CanvasMapLayer(QWidget):
         kind = event.type()
         if watched is self.view and kind == QEvent.Type.Wheel and not self._free:
             if (not event.modifiers() & Qt.KeyboardModifier.ControlModifier
-                    and event.angleDelta().y() < 0 and self._can_take_wheel()):
+                    and (event.angleDelta().y() or event.pixelDelta().y()) < 0 and self._can_take_wheel()):
                 self._enter_free()
                 self._wheel_free(event, QPointF(self.view.mapTo(self.parentWidget(), event.position().toPoint())))
                 return True
@@ -4222,12 +5239,12 @@ class CanvasMapLayer(QWidget):
             return
         # A folded pile opens by coming closer, not by a click on one picture. Where the
         # neighbours leave it no room, coming closer changes nothing: the click acts at once.
-        cloud = self._chip_cells.get(i)
-        if cloud is not None and cloud[0] < 0.5 and i not in self._crowded:
+        cloud = self.drawing.chip_cells.get(i)
+        if cloud is not None and cloud[0] < 0.5 and not self._cloud_crowded(i):
             self._approach_cloud(i)
             return
         hub = self._pile_of.get(i, i if i in self._piles else -1)
-        if hub >= 0 and self._pile_spread.get(hub, 1.0) < 0.6 and hub not in self._crowded:
+        if hub >= 0 and self.drawing.pile_spread.get(hub, 1.0) < 0.6 and hub not in self.drawing.crowded:
             self._approach(hub)
             return
         self._activate(ref, at)
@@ -4244,7 +5261,7 @@ class CanvasMapLayer(QWidget):
             menu = QMenu(self)
             menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
             self._placements(menu, ref, revision, 0)
-            rect = self._cards.get(ref) if self.isVisible() else None
+            rect = self.drawing.cards.get(ref) if self.isVisible() else None
             menu.popup(self.mapToGlobal(self._on_screen(rect).center().toPoint()) if rect else self.cursor().pos())
             return
         if (ref.kind in {"element", "feature", "observation"} or ref.scope == "material"
@@ -4329,34 +5346,26 @@ class CanvasMapLayer(QWidget):
                 self._fly(rect.center())
 
     def _open(self, ref, *_, edit: bool, nearest: bool = False, drawn: QRectF | None = None,
-              chip: tuple | None = None):
+              chip: tuple | None = None, index: int | None = None):
         # In decks the camera comes to the card, and the frame opens where it has got to.
         flies = edit and self._free and self._decks.active and ref in self._ix
-        if ref == self.owner.current:
+        frame = self._clip_covers.get(ref, ref)
+        if frame == self.owner.current and (index is None or self.owner.at_placement(index)):
             if flies:
                 self._decks.fly_into(ref)
             if edit and self._decks.landing is None:
                 self._show_for_markup()
             return
-        if edit and self._opening() and self._entering[0] == ref and (flies or not self._entering[-1]):
-            self._entering = (*self._entering[:-1], True)   # already loading after the first click
+        if edit and self._opening() and self._entering.frame == frame and (flies or not self._entering.edit):
+            self._entering = replace(self._entering, edit=True)   # already loading after the first click
             return
         self._remember()
         self._decks.landing = ref if flies else None
         # Mark the arrival before asking for the frame: Canvas may load and place it
         # (and move its camera) before navigate returns.
-        self._entering = self._begin_entering(ref, drawn, chip, edit) if self._free or edit else None
+        self._entering = self._begin_entering(frame, drawn, chip, edit, index=index) if self._free or edit else None
         try:
-            try:
-                self.owner.navigate(ref, self._revision)
-            except ValueError as error:
-                # The wheel cannot answer a menu: a repeated frame opens at the placement
-                # nearest the frame shown now.
-                if str(error) != "choose_placement" or not nearest:
-                    raise
-                here = self.owner.frames.current_frame
-                indices = self.owner.placements(ref, self._revision, limit=256).indices
-                self.owner.navigate(ref, self._revision, index=min(indices, key=lambda n: abs(n - here)))
+            self.owner.navigate(ref, self._revision, index=index, nearest=nearest)
         except ValueError as error:
             self._entering = self._decks.landing = None
             if str(error) == "choose_placement":
@@ -4373,8 +5382,8 @@ class CanvasMapLayer(QWidget):
             return
         if flies:
             self._decks.fly_into(ref)
-        if self._entering is not None and self.owner.current == ref:
-            self._arrive(ref)
+        if self._arrived(self.owner.current) and self._entering.frame == frame:
+            self._arrive(frame)
 
     def _menu_for(self, ref, global_pos):
         revision = self._revision
@@ -4494,6 +5503,8 @@ class CanvasMapLayer(QWidget):
     def set_appearance(self, appearance: MapAppearance):
         """Apply a look chosen in the gear and remember it on this machine."""
         old, self.appearance = self.appearance, appearance
+        if old != appearance:
+            self._release_picture()
         if ((old.strategy, old.spread, old.extent, old.clips)
                 != (appearance.strategy, appearance.spread, appearance.extent, appearance.clips)):
             self.strategy = appearance.strategy
@@ -4511,6 +5522,7 @@ class CanvasMapLayer(QWidget):
         self.depth_mode = appearance.depth_mode
         if self.settings is not None and self.settings.isVisible():
             self._sync_settings()
+        self._reset_sheets()
         self._cache = None
         self._geometry_epoch += 1
         self._save_timer.start()
@@ -4540,7 +5552,7 @@ class CanvasMapLayer(QWidget):
         if self.appearance.signals != self.signals_enabled:
             self.appearance = replace(self.appearance, signals=self.signals_enabled)
             self._save_timer.start()
-        if self.signals_enabled and self.isVisible() and self._signals:
+        if self.signals_enabled and self.isVisible() and self.drawing.signals:
             self._signal_timer.start()
         else:
             self._signal_timer.stop()
@@ -4685,7 +5697,9 @@ class CanvasMapLayer(QWidget):
 
     def _navigate(self, key, revision, index=None, _checked=False, *, at: QPointF | None = None):
         self._remember()
-        target = key
+        target = self._clip_covers.get(key, key)
+        if key in self._clip_covers:
+            index = self._rows[key].node.entry
         if key.kind in {"element", "feature"}:
             target = self._hosts.get(key, key)
         if self._decks.active and key == target and key.kind == "frame" and index is None:
@@ -4702,7 +5716,7 @@ class CanvasMapLayer(QWidget):
                 drawn, chip = rect, where
         # Beside the image nothing arrives, but the second click of a double one comes while the
         # frame is loading: see _open.
-        self._entering = (self._begin_entering(target, drawn, chip, edit=self._decks.active)
+        self._entering = (self._begin_entering(target, drawn, chip, edit=self._decks.active, index=index)
                           if target.kind == "frame" and (self._free or target != self.owner.current) else None)
         try:
             self.owner.navigate(key, revision, index=index)
@@ -4712,7 +5726,7 @@ class CanvasMapLayer(QWidget):
             return
         if flies:
             self._decks.fly_into(target)
-        if self._free and self._entering is not None and self.owner.current == target:
+        if self._free and self._arrived(self.owner.current) and self._entering.frame == target:
             self._arrive(target)
         # A frame opened in a widened overview is one more look around: the map stays as wide.
         wide = self.owner.widening if self._free and not self.owner.presenting else 0

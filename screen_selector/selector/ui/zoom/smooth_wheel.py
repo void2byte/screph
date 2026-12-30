@@ -12,7 +12,7 @@ from __future__ import annotations
 from math import exp, log
 from typing import Callable
 
-from PySide6.QtCore import QEasingCurve, QObject, QPointF, QVariantAnimation, Signal
+from PySide6.QtCore import QObject, QPointF, QVariantAnimation, Signal
 
 from screen_selector.selector.domain.canvas_zoom import CANVAS_ZOOM, WHEEL_NOTCH
 
@@ -35,11 +35,11 @@ class SmoothWheelZoom(QObject):
         self._anchor = QPointF()
         self._delta = 0.0
         self._from = self._to = 1.0
+        self._slope = 0.0
         self._animation = QVariantAnimation(self)
         self._animation.setDuration(duration_ms or CANVAS_ZOOM.wheel_ms)
         self._animation.setStartValue(0.0)
         self._animation.setEndValue(1.0)
-        self._animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self._animation.valueChanged.connect(self._step)
         self._animation.finished.connect(self._finished)
 
@@ -50,6 +50,14 @@ class SmoothWheelZoom(QObject):
     @property
     def target(self) -> float:
         return self._to
+
+    @property
+    def anchor(self) -> QPointF:
+        return QPointF(self._anchor)
+
+    @property
+    def remaining_ms(self) -> int:
+        return self._animation.duration() - self._animation.currentTime() if self.running else 0
 
     def stop(self):
         self._animation.stop()
@@ -66,6 +74,7 @@ class SmoothWheelZoom(QObject):
              apply: Callable[[float, QPointF], None], *, pixel_delta: float = 0.0,
              clamp: Callable[[float], float] = CANVAS_ZOOM.clamp) -> float:
         """Start or extend a zoom; return the scale it will arrive at."""
+        angle_delta = angle_delta or pixel_delta
         if not angle_delta:
             return current
         if not is_notch(angle_delta, pixel_delta):
@@ -74,8 +83,17 @@ class SmoothWheelZoom(QObject):
             apply(scale, QPointF(anchor))
             self.turn_finished.emit(angle_delta, anchor)
             return scale
-        base = self._to if self.running else current  # notches during the ease extend it
+        # Keep momentum on a run of notches. On reversal the user wants to move
+        # back from the visible scale, without paying off the queued zoom first.
+        extending = self.running and self._delta * angle_delta > 0
+        base = self._to if extending else current
         target = clamp(base * CANVAS_ZOOM.wheel_factor ** (angle_delta / WHEEL_NOTCH))
+        slope = 0.85
+        if extending and target != current:
+            t = self._animation.currentValue()
+            velocity = (1 - t) * (6 * t + self._slope * (1 - 3 * t)) * log(self._to / self._from)
+            slope = min(2.5, max(0.6, velocity / log(target / current)))
+        self._slope = slope
         self._apply, self._anchor = apply, QPointF(anchor)
         self._from, self._to = current, target
         self._animation.stop()
@@ -89,6 +107,7 @@ class SmoothWheelZoom(QObject):
     def go(self, current: float, target: float, anchor: QPointF, apply: Callable[[float, QPointF], None]) -> float:
         """Ease to ``target`` with ``anchor`` still, e.g. to approach something on screen."""
         self.stop()
+        self._slope = 0.0
         self._apply, self._anchor = apply, QPointF(anchor)
         self._from, self._to = current, target
         if abs(log(target) - log(current)) > 1e-9:
@@ -98,6 +117,15 @@ class SmoothWheelZoom(QObject):
     def _step(self, value):
         if self._apply is None:
             return
-        t = float(value)
-        scale = exp(log(self._from) + (log(self._to) - log(self._from)) * t)
+        # Cubic Hermite in log scale, ending at rest without a sudden first step.
+        u = float(value)
+        t = u * u * (3 - 2 * u) + self._slope * u * (1 - u) ** 2
+        # Both endpoints are cache keys. In particular, restarting at t=0
+        # must not turn 120 into 119.99999999999997 on the next reversal.
+        if u == 0.0:
+            scale = self._from
+        elif u == 1.0:
+            scale = self._to
+        else:
+            scale = exp(log(self._from) + (log(self._to) - log(self._from)) * t)
         self._apply(scale, QPointF(self._anchor))

@@ -1,4 +1,7 @@
+from types import SimpleNamespace
+
 import pytest
+from PySide6.QtWidgets import QLineEdit, QWidget
 
 from screen_selector.selector.ui.shell import main_window_events
 
@@ -129,12 +132,50 @@ def test_handle_close_event_writes_autosave_without_exit_prompt(monkeypatch):
     assert event.isAccepted() is True
 
 
+@pytest.mark.parametrize("local_editor", [True, False])
+def test_close_commits_only_the_closing_windows_editor_before_autosave(qtbot, monkeypatch, local_editor):
+    calls = []
+
+    def save(*, skip_unchanged):
+        calls.append("save")
+        return True, "autosave_session.json"
+
+    window = QWidget()
+    qtbot.addWidget(window)
+    # Both cases save the same dirty project, including when another window
+    # has focus and the closing window has no pending editor to commit.
+    window.unsaved_changes = True
+    window.disconnect_voice_annotation_signals = lambda: None
+    window.ui_manager = _DummyUIManager()
+    window.screen_capture_widget = _DummyCaptureWidget()
+    window.canvas_controller = SimpleNamespace(
+        data_manager=SimpleNamespace(save_auto_save_now=save, stop_auto_save=lambda: None),
+    )
+    monkeypatch.setattr(main_window_events, "save_window_state", lambda _window: None)
+    host = window if local_editor else QWidget()
+    if host is not window:
+        qtbot.addWidget(host)
+    editor = QLineEdit(host)
+    editor.editingFinished.connect(lambda: calls.append(editor.text()))
+    host.show()
+    host.activateWindow()
+    editor.setFocus()
+    qtbot.waitUntil(editor.hasFocus)
+    editor.insert("edited")
+    event = _DummyEvent()
+    main_window_events.handle_close_event(window, event)
+    assert event.isAccepted()
+    assert calls == (["edited", "save"] if local_editor else ["save"])
+    assert editor.hasFocus() is not local_editor
+
+
 @pytest.mark.parametrize("frame_count", [0, 3], ids=["cleared-timeline", "selected-frame"])
 def test_close_finishes_capture_before_saving_clean_project_selection(monkeypatch, frame_count):
     calls = []
 
     class Capture(_DummyCaptureWidget):
-        def auto_save_recording_before_close(self):
+        def auto_save_recording_before_close(self, *, closing_window):
+            assert closing_window is window
             calls.append("finish_capture")
             return True, ""
 
@@ -159,6 +200,8 @@ def test_close_finishes_capture_before_saving_clean_project_selection(monkeypatc
 
     monkeypatch.setattr(main_window_events, "save_window_state", lambda _window: None)
     window = _DummyMainWindow(unsaved_changes=False, data_manager=DataManager())
+    window.isEnabled = lambda: True
+    window.setEnabled = lambda enabled: calls.append(("enabled", enabled))
     window.screen_capture_widget = Capture()
     window.frame_service = FrameService()
     event = _DummyEvent()
@@ -194,7 +237,7 @@ def test_close_transaction_rejects_reentrant_close_and_releases_guard(monkeypatc
     calls = []
 
     class Capture(_DummyCaptureWidget):
-        def auto_save_recording_before_close(self):
+        def auto_save_recording_before_close(self, *, closing_window):
             calls.append("finish_capture")
             main_window_events.handle_close_event(window, nested)
             assert window._selector_closing
@@ -290,7 +333,7 @@ def test_handle_close_event_blocks_close_when_capture_autosave_fails(monkeypatch
         def __init__(self):
             self.cleaned = False
 
-        def auto_save_recording_before_close(self):
+        def auto_save_recording_before_close(self, *, closing_window):
             return False, "disk full"
 
         def cleanup(self):

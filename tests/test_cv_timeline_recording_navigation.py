@@ -44,6 +44,8 @@ def _click_frame(qtbot, widget, frame):
 @pytest.mark.parametrize("blocker", ["can_scrub", "starting", "recording"])
 def test_click_cannot_seek_backend_while_navigation_blocked(timeline, qtbot, blocker):
     widget = timeline.widget
+    activations = []
+    widget.frame_activated.connect(activations.append)
     if blocker == "can_scrub":
         widget._state.can_scrub = False
         widget._refresh_ui()
@@ -56,6 +58,7 @@ def test_click_cannot_seek_backend_while_navigation_blocked(timeline, qtbot, blo
     assert timeline.seeks == []
     assert timeline.changes == []
     assert timeline.backend_seeks == []
+    assert activations == []
     assert widget.timeline_canvas.isEnabled()
 
     widget.set_recording_state("stopped")
@@ -67,6 +70,18 @@ def test_click_cannot_seek_backend_while_navigation_blocked(timeline, qtbot, blo
     assert timeline.seeks == [7]
     assert timeline.changes == [7]
     assert timeline.backend_seeks == [7]
+    assert activations == [7]
+
+
+def test_live_preview_does_not_activate_the_frame_until_clicked(timeline, qtbot):
+    widget = timeline.widget
+    widget.set_live_hover_preview(True)
+    activations = []
+    widget.frame_activated.connect(activations.append)
+    widget.timeline_canvas.hovered_frame_changed.emit(7)
+    assert timeline.seeks == [7] and not activations
+    _click_frame(qtbot, widget, 7)
+    assert activations == [7]
 
 
 def test_empty_timeline_click_does_not_request_nonexistent_frame(timeline, qtbot):

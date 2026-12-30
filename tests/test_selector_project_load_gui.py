@@ -121,6 +121,13 @@ def test_failed_b_preserves_real_canvas_source_history_and_authority(saved_proje
 
 def test_success_accepts_once_then_publishes_receipt_even_if_source_projection_fails(saved_project, monkeypatch):
     c, history, registry, _element = _authored_a(saved_project)
+    handler = SimpleNamespace(main_window_ref=c.main_window_logic)
+    monkeypatch.setattr(c.main_window_logic, "action_handler", handler, raising=False)
+    handoff_reset = Mock()
+    monkeypatch.setattr(
+        "screen_selector.selector.application.code_tool_service.reset_code_tool_handoff_for_project_transition",
+        handoff_reset,
+    )
     generation, source_revision, context_revision = c._project_generation, c.source_revision, c.context_revision
     old_stack = history.stack
     loaded = QSignalSpy(c.project_data_loaded)
@@ -134,6 +141,7 @@ def test_success_accepts_once_then_publishes_receipt_even_if_source_projection_f
     assert history.stack is not old_stack and history.stack.count() == 0 and history.is_clean
     assert registry.project_generation == generation + 1
     assert loaded.count() == 1 and reset.count() == 1
+    handoff_reset.assert_called_once_with(handler)
     assert result.receipt.project_generation == c._project_generation
     assert any(item["message"] == "project_load_projection_failed" for item in result.report["warnings"])
 

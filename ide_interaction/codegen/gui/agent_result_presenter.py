@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from PySide6.QtCore import QT_TRANSLATE_NOOP
+
 import logging
 from collections.abc import Callable
 from typing import Any
@@ -52,7 +54,7 @@ class CodegenAgentResultPresenter:
         if not message:
             self._append_chat(
                 "Error",
-                self._translate("Screph Code вернул пустой ответ."),
+                self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "Screph Code вернул пустой ответ.")),
             )
             return
         mode = str(payload.get("mode") or "").strip() or "agent"
@@ -60,7 +62,10 @@ class CodegenAgentResultPresenter:
             title = self._store_large_response(message, mode)
             self._append_chat(
                 "Builder",
-                self._translate("Подробный ответ сохранён в материалы: ") + title,
+                self._translate(QT_TRANSLATE_NOOP(
+                    "CodegenWidget",
+                    "Подробный ответ сохранён в материалы: ",
+                )) + title,
                 kind="code_detail",
             )
         self._add_assistant_message(message)
@@ -108,7 +113,7 @@ class CodegenAgentResultPresenter:
             if not isinstance(request, dict):
                 continue
             self._append_chat(
-                self._translate("Запрос действия"),
+                self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "Запрос действия")),
                 self._translate("{title} → {target}\n{prompt}").format(
                     title=str(request.get("title") or ""),
                     target=str(request.get("target") or ""),
@@ -141,7 +146,7 @@ class CodegenAgentResultPresenter:
                 )
             elif kind == "tool_result" and bool(entry.get("is_error")):
                 self._append_chat(
-                    self._translate("Инструмент"),
+                    self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "Инструмент")),
                     str(entry.get("summary") or "").strip(),
                     kind="tool_result_error",
                     meta={"tool_name": str(entry.get("tool_name") or "").strip()},
@@ -156,8 +161,8 @@ class CodegenAgentResultPresenter:
         tool_name = str(entry.get("tool_name") or "task_tracker")
         if not tasks:
             self._append_chat(
-                self._translate("Шаги плана"),
-                self._translate("Список шагов плана пуст."),
+                self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "Шаги плана")),
+                self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "Список шагов плана пуст.")),
                 kind="task_update",
                 meta={"tool_name": tool_name},
             )
@@ -169,15 +174,18 @@ class CodegenAgentResultPresenter:
             if status in counts:
                 counts[status] += 1
         summary = (
-            self._translate("Обновлён список шагов плана: {count}").format(count=len(tasks))
+            self._translate(QT_TRANSLATE_NOOP(
+                "CodegenWidget",
+                "Обновлён список шагов плана: {count}",
+            )).format(count=len(tasks))
             if str(entry.get("command") or "").strip() == "plan"
-            else self._translate("Показан список шагов плана: {count}").format(
+            else self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "Показан список шагов плана: {count}")).format(
                 count=len(tasks)
             )
         )
         labels = {
-            "todo": self._translate("к выполнению"),
-            "in_progress": self._translate("в работе"),
+            "todo": self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "к выполнению")),
+            "in_progress": self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "в работе")),
             "done": self._translate("готово"),
         }
         chips = [
@@ -188,7 +196,7 @@ class CodegenAgentResultPresenter:
         if chips:
             summary += " | " + " | ".join(chips)
         self._append_chat(
-            self._translate("Шаги плана"),
+            self._translate(QT_TRANSLATE_NOOP("CodegenWidget", "Шаги плана")),
             summary,
             kind="task_update",
             meta={"tool_name": tool_name},

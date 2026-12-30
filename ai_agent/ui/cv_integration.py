@@ -340,7 +340,7 @@ def open_cv_agent_workspace(cv_panel: QWidget, *, roi_target=None, initial_task=
         _show_cv_launcher_error(
             cv_panel,
             "agent.cv.disabled",
-            "AI agent is disabled in settings.",
+            agent_refusal_text("agent.disabled"),
         )
         return None
     parent = _main_window_for_cv_panel(cv_panel) or cv_panel
@@ -349,7 +349,7 @@ def open_cv_agent_workspace(cv_panel: QWidget, *, roi_target=None, initial_task=
     target = roi_target
     try:
         target = target or ROIChatTarget(cv_panel)
-        return open_roi_agent_workspace(parent, settings_manager=settings_manager,
+        window = open_roi_agent_workspace(parent, settings_manager=settings_manager,
             target=target, panel=cv_panel, initial_task=initial_task,
             submit=submit_initial_task, project_path=_project_path_for_cv_panel(cv_panel), quick=quick)
     except (ValueError, RuntimeError) as exc:
@@ -357,6 +357,8 @@ def open_cv_agent_workspace(cv_panel: QWidget, *, roi_target=None, initial_task=
             target.close()
         _show_cv_launcher_error(cv_panel, "agent.cv.roi_unavailable", str(exc))
         return None
+    _clear_cv_launcher_error(cv_panel)
+    return window
 
 
 def ensure_cv_agent_runtime(cv_panel: object) -> AIAgentRuntime | None:
@@ -398,6 +400,17 @@ def _show_cv_launcher_error(cv_panel: object, code: str, message: str) -> None:
     controls = getattr(cv_panel, "processing_agent_controls", None)
     if controls is not None:
         controls.launcher.setToolTip(message)
+        controls.set_quick_status(message)
+
+
+def _clear_cv_launcher_error(cv_panel: object) -> None:
+    """The chat is open; the line under its button already shows the requests of the open chats."""
+    agent_panel = getattr(cv_panel, "ai_agent_cv_panel", None)
+    if agent_panel is not None and agent_panel.surface_state.status is ActionStatus.FAILED:
+        agent_panel.refresh_state()
+    controls = getattr(cv_panel, "processing_agent_controls", None)
+    if controls is not None:
+        controls.sync_agent()
 
 
 def build_cv_agent_context(cv_panel: object) -> AgentContextSnapshot:

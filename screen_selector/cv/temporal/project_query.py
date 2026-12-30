@@ -40,8 +40,11 @@ class ProjectBoundTemporalRunQueryService:
 
         return ImmutableTemporalRunQuery(self._query_service, self._current_binding, authority)
 
-    def _assert_project(self, run_id: str) -> Mapping[str, Any]:
-        snapshot = self._query_service.get_run_input_snapshot(run_id)
+    def _assert_project(self, run_id: str, *, binding_only: bool = False) -> Mapping[str, Any]:
+        snapshot = (
+            self._query_service.get_run_input_binding(run_id)
+            if binding_only else self._query_service.get_run_input_snapshot(run_id)
+        )
         stored_ref = str(snapshot.get("project_ref") or "").strip()
         current_binding = self._current_binding()
         current_ref = current_binding.project_ref
@@ -91,12 +94,16 @@ class ProjectBoundTemporalRunQueryService:
         return self._assert_project(run_id)
 
     def query_frame(self, run_id: str, *args, **kwargs):
-        self._assert_project(run_id)
+        self._assert_project(run_id, binding_only=True)
         return self._query_service.query_frame(run_id, *args, **kwargs)
 
     def query_frame_state(self, run_id: str, *args, **kwargs):
-        self._assert_project(run_id)
+        self._assert_project(run_id, binding_only=True)
         return self._query_service.query_frame_state(run_id, *args, **kwargs)
+
+    def query_track_boxes(self, run_id: str):
+        self._assert_project(run_id, binding_only=True)
+        return self._query_service.query_track_boxes(run_id)
 
     def evaluate_freshness(self, run_id: str, *args, **kwargs):
         self._assert_project(run_id)

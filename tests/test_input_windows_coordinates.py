@@ -1,6 +1,7 @@
 """No device or windows: mixed-DPI feedback must use one physical read scope."""
 import ctypes
 from ctypes import wintypes
+from types import SimpleNamespace
 
 import pytest
 
@@ -14,6 +15,39 @@ class Function:
 
     def __call__(self, *args):
         return self.call(*args)
+
+
+def test_reusing_desktop_bindings_still_samples_foreground_activity_and_release(monkeypatch):
+    loads = []
+    state = SimpleNamespace(window=11, tick=7, down=True)
+
+    def last_input(pointer):
+        ctypes.cast(pointer, ctypes.POINTER(desktop._LastInputInfo)).contents.tick = state.tick
+        return True
+
+    def load(name, **kwargs):
+        loads.append(name)
+        return SimpleNamespace(
+            GetForegroundWindow=Function(lambda: state.window),
+            GetWindowThreadProcessId=Function(lambda *args: 24),
+            GetLastInputInfo=Function(last_input),
+            GetAsyncKeyState=Function(lambda key: 0x8000 if state.down and key == 1 else 1),
+        )
+
+    monkeypatch.setattr(desktop.sys, "platform", "win32")
+    monkeypatch.setattr(ctypes, "WinDLL", load, raising=False)
+    desktop._user32.cache_clear()
+    try:
+        assert desktop.foreground_identity()[0] == 11
+        assert desktop.input_activity() == (7, True)
+        assert desktop.mouse_button_held("left")
+        state.window, state.tick, state.down = 12, 15, False
+        assert desktop.foreground_identity()[0] == 12
+        assert desktop.input_activity() == (15, False)
+        assert not desktop.mouse_button_held("left")
+        assert loads == ["user32"]
+    finally:
+        desktop._user32.cache_clear()
 
 
 class Windows:

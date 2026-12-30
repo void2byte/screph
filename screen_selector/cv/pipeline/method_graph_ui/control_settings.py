@@ -62,6 +62,8 @@ class GraphControlSettings(QWidget):
         root.addLayout(self.form)
         if node_type == "const_bool":
             self._add("value", QCheckBox(self))
+        elif node_type == "place_roi_masks":
+            self._add("mask_key", QLineEdit(self))
         elif node_type == "mask_combine":
             from .data_operation_widgets import MaskOperationExample
             self._add("operation", QComboBox(self))
@@ -213,6 +215,7 @@ class GraphControlSettings(QWidget):
     def retranslate_ui(self):
         names = {"operator": self.tr("Сравнение"), "threshold": self.tr("Порог"),
                  "text": self.tr("Искомый текст"), "ignore_case": self.tr("Без учёта регистра"),
+                 "mask_key": self.tr("Ключ выхода маски"),
                  "path": self.tr("Путь к значению"), "expected_type": self.tr("Тип значения"),
                  "expected": self.tr("Сравнить со значением"), "value": self.tr("Истина"),
                  "operation": self.tr("Операция"), "percent_b": self.tr("Доля изображения B"),
@@ -267,6 +270,10 @@ class GraphControlSettings(QWidget):
             help_text = self.tr("Подключите к одному входу одну или несколько масок в одинаковых координатах. Для каждого пикселя берётся максимум без преобразования в 0 и 255.")
         elif self.node_type == "merge_image":
             help_text = self.tr("Подключите к одному входу одно или несколько изображений в одинаковых координатах. Каждый канал усредняется по всем изображениям с равными весами. Размеры и число каналов должны совпадать.")
+        elif self.node_type == "collect_detections":
+            help_text = self.tr("Соедините один или несколько списков объектов. Порядок входов и источник каждой находки сохраняются. Совпадающие рамки остаются отдельными объектами.")
+        elif self.node_type == "place_roi_masks":
+            help_text = self.tr("Подключите родительское изображение и результаты шага «Для каждого объекта». Маски переносятся по ближайшему соседу. При пересечении берётся максимум. Выход «Данные» содержит счётчики обработки.")
         elif self.node_type == "mask_combine":
             help_text = self.tr("Подключите обе маски A и B из одного источника в одинаковых координатах. Пиксели больше нуля включены; результат — маска 0/255. Для вычитания порядок важен: из A удаляется B. Чёрная маска — допустимый результат.")
         elif self.node_type == "image_blend":

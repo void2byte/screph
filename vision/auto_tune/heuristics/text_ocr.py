@@ -6,7 +6,7 @@ from screph_process.messages import translate
 
 class TextOCRHeuristic(BaseHeuristic):
     algorithm = "Text / OCR"
-    description = "Подбор OCR параметров (psm/oem, предобработка, порог уверенности)"
+    description = "Tune OCR settings (PSM, OEM, preprocessing and confidence threshold)"
 
     def analyze(self, image: np.ndarray, analysis: ImageAnalysis) -> HeuristicResult:
         h, w = image.shape[:2]

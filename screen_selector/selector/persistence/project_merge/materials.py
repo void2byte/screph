@@ -127,7 +127,7 @@ def relocate_materials(value, origin: MergeOrigin, destination_root: str):
             return deepcopy(item)
         result = {}
         for key, child in item.items():
-            if key in {"agent_region", "cv_metadata", "cv_compute_lifecycle"}:
+            if key in {"agent_region", "cv_metadata", "cv_compute_result"}:
                 result[key] = deepcopy(child)
             elif key in _MATERIAL_FIELDS and isinstance(child, str):
                 normalized = child.replace("\\", "/")

@@ -2,18 +2,10 @@
 
 from __future__ import annotations
 
-import hashlib
-
 from PySide6.QtCore import QCoreApplication
 
 from ..contracts import ActionResult, ActionStatus
-from .cv_payloads import canonical_json
 from .cv_result_regions import _canvas_for_panel
-
-
-
-def _binding_digest(binding: dict | None) -> str:
-    return hashlib.sha256(canonical_json(binding).encode("utf-8")).hexdigest()
 
 
 class CVAssignmentActions:
@@ -43,7 +35,7 @@ class CVAssignmentActions:
         )
 
     def dispatch(self, request, spec, status):
-        from screen_selector.cv.deferred_binding import element_binding
+        from screen_selector.cv.deferred_binding import binding_recipe_hash, element_binding
         from screen_selector.selector.application.canvas_object_inventory import ElementCommandError, resolve_object
         from screen_selector.selector.application.element_commands import ElementCommandService
 
@@ -76,6 +68,7 @@ class CVAssignmentActions:
             if self.snapshot()["revision"] != snapshot["revision"]:
                 raise ValueError(QCoreApplication.translate('AgentCVAssignment', "CV source or recipe changed during assignment capture."))
             prior = element_binding(element)
+            prior_digest = binding_recipe_hash(prior) if prior is not None else ""
         except ElementCommandError as exc:
             from .selector_commands import element_command_refusal
             return element_command_refusal(spec, exc)
@@ -86,8 +79,8 @@ class CVAssignmentActions:
             request, spec, status,
             lambda: ({"subject_id": subject_id, "cv_revision": snapshot["revision"],
                       "canvas_revision": revision.digest, "canvas_owner_id": id(canvas),
-                      "context_key": context.stable_key, "binding_digest": _binding_digest(binding),
-                      "previous_binding_digest": _binding_digest(prior),
+                      "context_key": context.stable_key, "binding_digest": binding_recipe_hash(binding),
+                      "previous_binding_digest": prior_digest,
                       "method": binding["mode"], "ui_mode": binding["ui_mode"],
                       "scope": "full_image" if binding["full_image"] else "selected_roi",
                       "undo_available": True}, None), owner=self.panel)
@@ -101,14 +94,14 @@ class CVAssignmentActions:
                                 requires_confirmation=True)
         if (payload["canvas_owner_id"] != id(canvas) or payload["canvas_revision"] != revision.digest
                 or payload["cv_revision"] != snapshot["revision"] or payload["context_key"] != context.stable_key
-                or payload["binding_digest"] != _binding_digest(binding)
-                or payload["previous_binding_digest"] != _binding_digest(prior)):
+                or payload["binding_digest"] != binding_recipe_hash(binding)
+                or payload["previous_binding_digest"] != prior_digest):
             return ActionResult.blocked(kind=spec.kind, competence=spec.competence,
                                         code="agent.cv.assignment_stale",
                                         message=QCoreApplication.translate('AgentCVAssignment', "CV workflow or Canvas changed after preview."))
         try:
             saved = owner.assign_request(captured, element_id=subject_id)
-            if _binding_digest(saved) != payload["binding_digest"]:
+            if binding_recipe_hash(saved) != payload["binding_digest"]:
                 raise RuntimeError(QCoreApplication.translate('AgentCVAssignment', "Canvas preserved a different CV workflow."))
         except (AttributeError, TypeError, ValueError, RuntimeError) as exc:
             return ActionResult.blocked(kind=spec.kind, competence=spec.competence,

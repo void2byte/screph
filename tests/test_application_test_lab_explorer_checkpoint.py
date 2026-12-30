@@ -40,12 +40,10 @@ def checkpoint(tmp_path):
     params = publish_source(default_params("python_code"),
         "def process(inputs):\n    return inputs\n")  # Transport witness, no detector.
     params["trusted_code"] = True
-    binding = {"format": "screph.cv-compute-binding.v1", "mode": "Pipeline",
+    binding = {"format": "screph.cv-compute-binding.v2", "mode": "Pipeline",
         "ui_mode": "pipeline_linear", "cv_mode": "general", "params": {},
         "pipeline": {"steps": [{"id": "step", "type": "python_code", "enabled": True,
-            "params": params}], "revision": 1}, "graph": {}, "full_image": True,
-        "source_ref": source_ref, "source_sha256": "sha256:" + source_digest,
-        "presentation_id": "", "presentation_recipe_hash": ""}
+            "params": params}], "revision": 1}, "graph": {}, "full_image": True}
     document = {"$schema": "https://screph.local/schemas/screph-project-0.3.0.schema.json",
         "json_role": "canonical_project", "schema_version": "0.3.0",
         "project_info": {"project_id": str(uuid.uuid4()), "name": "project", "version": "2.0.0",
@@ -55,7 +53,8 @@ def checkpoint(tmp_path):
         "canvas_layer_state": {"layers": [{"id": name, "visible": True, "opacity": 1.0}
             for name in ("base", "cv", "annotations", "features", "agent", "measurements")]},
         "artifact_root": "project_artifacts", "gui_elements": [{"id": "1", "uuid_val": "subject",
-            "name": "items", "properties": {"cv_compute_binding": binding},
+            "name": "items", "properties": {"cv_compute_binding": binding, "geometry_source_ref": source_ref,
+                "geometry_source_sha256": source_digest},
             "bounding_box": {"x1": 0, "y1": 0, "width": 12, "height": 10},
             "geometry": {"schema_version": "screph.geometry.v1", "type": "rect",
                 "space": "screenshot_raw_px", "units": "px", "origin": "top_left", "closed": True,
@@ -179,8 +178,9 @@ def test_resave_allows_only_owner_source_publication_rebase(checkpoint):
         image.save(project.parent / ref)
     digest = sha256((project.parent / ref).read_bytes()).hexdigest()
     document["source_images"][0].update(path=ref, sha256=digest)
-    binding = document["gui_elements"][0]["properties"]["cv_compute_binding"]
-    binding.update(source_ref=ref, source_sha256="sha256:" + digest)
+    properties = document["gui_elements"][0]["properties"]
+    properties.update(geometry_source_ref=ref, geometry_source_sha256=digest)
+    binding = properties["cv_compute_binding"]
     document["capture_context"] = {"timestamp": "new-owner-publication"}
     write_json(project, document)
     assert_same_recipe(result["baseline"], project, construction)
@@ -216,7 +216,7 @@ def test_resave_checks_every_retained_source_publication(checkpoint, change):
     elif change == "hash_mismatch":
         document["source_images"][1]["sha256"] = "0" * 64
     elif change == "stale_binding":
-        document["gui_elements"][0]["properties"]["cv_compute_binding"]["source_sha256"] = "sha256:" + digest
+        document["gui_elements"][0]["properties"]["geometry_source_sha256"] = digest
     write_json(project, document)
     if change == "same_pixels":
         assert assert_same_recipe(result["baseline"], project, construction)["construction_pixels_verified"]

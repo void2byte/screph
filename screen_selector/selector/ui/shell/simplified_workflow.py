@@ -92,13 +92,8 @@ class SimplifiedWorkflow(QWidget):
         adapter = getattr(self.owner, "deferred_cv_binding", None)
         if adapter is None or item is None:
             return None
-        state = adapter.state_for(item.id)
-        if state is None:
-            return None
         token = self.owner.cv_panel_widget.current_selection_context_token()
-        if str(token.element_id) != str(item.id) or token.stable_key != state.context_key:
-            return None
-        return state
+        return adapter.state_for(item.id) if str(token.element_id) == str(item.id) else None
 
     def refresh(self):
         subject = self.owner.canvas_controller.selection_subject

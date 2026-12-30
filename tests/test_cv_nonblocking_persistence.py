@@ -159,7 +159,7 @@ def test_apply_writes_off_gui_and_commits_exact_source(manual_owner, monkeypatch
         entry = elements["A"].image_series[-1]
         assert entry.cv_metadata["execution_recipe_hash"] == submitted.execution_recipe_hash
         assert entry.cv_metadata["spatial_provenance"]["selection_context"]["frame_ref"] == "frame-A"
-        assert elements["A"].properties["cv_compute_lifecycle"]["result_saved"]
+        assert elements["A"].properties["cv_compute_result"]["run_id"] == entry.cv_run_id
         if switch:
             assert canvas.selection_subject.id == "B"
             assert panel._last_execution_recipe_hash == "editor-B" and panel._params_dirty

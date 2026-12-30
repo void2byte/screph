@@ -810,12 +810,9 @@ def selection_set_clear(h):
 # --- CV on a frame -----------------------------------------------------------------------------
 def _cv_subject(h):
     binding = h.selector.deferred_cv_binding
-    token = str(h.canvas.geometry_source_revision_token() or "").removeprefix("sha256:")
 
     def bound_here(value):
-        # A binding made on the identity Canvas shows now; the others hit CV_SYNC_ERROR (reported).
-        source = str(((value.properties or {}).get("cv_compute_binding") or {}).get("source_sha256") or "")
-        return binding.has_binding(value.id) and source.removeprefix("sha256:") == token
+        return binding.has_binding(value.id) and is_current(h, value)
 
     reason = "рамки с методом CV, настроенным на этом изображении"
     try:
@@ -849,8 +846,8 @@ def _cv_identity(h, subject):
         panel = getattr(token, "canonical_source_sha256", None)
     except Exception as error:  # diagnostic only
         panel = f"<{error}>"
-    binding = (item_of(h, subject).properties.get("cv_compute_binding") or {}).get("source_sha256")
-    return f"CV-панель видит {panel}, привязка {binding}, Canvas {h.canvas.geometry_source_revision_token()}"
+    own = item_of(h, subject).properties.get("geometry_source_sha256")
+    return f"CV-панель видит {panel}, рамка {own}, Canvas {h.canvas.geometry_source_revision_token()}"
 
 
 @driver("element_menu.cv_open_panel")

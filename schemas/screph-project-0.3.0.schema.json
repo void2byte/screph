@@ -312,7 +312,13 @@
             "geometry": { "$ref": "#/$defs/geometry_v1" },
             "properties": {"type": "object", "properties": {
               "learning_dataset": {"$ref": "screph-dataset-model-relation-1.0.0.schema.json#/$defs/dataset_binding"},
-              "cv_compute_binding": {"$ref": "screph-cv-compute-binding-1.0.0.schema.json"},
+              "cv_compute_binding": {
+                "$comment": "Written as v2. Documents of earlier versions hold v1, which the readers convert.",
+                "if": {"type": "object", "required": ["format"], "properties": {"format": {"const": "screph.cv-compute-binding.v1"}}},
+                "then": {"$ref": "screph-cv-compute-binding-1.0.0.schema.json"},
+                "else": {"$ref": "screph-cv-compute-binding-2.0.0.schema.json"}
+              },
+              "cv_compute_result": {"$ref": "screph-cv-compute-result-1.0.0.schema.json"},
               "learning_dataset_receipt": {"$ref": "screph-canvas-dataset-receipt-1.0.0.schema.json"},
               "cv_compute_lifecycle": {"$ref": "screph-cv-compute-lifecycle-1.0.0.schema.json"},
               "learning_annotation": {

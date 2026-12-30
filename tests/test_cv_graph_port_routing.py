@@ -19,7 +19,8 @@ from screen_selector.cv.pipeline.method_graph_ui.edit_ops import (
 from screen_selector.cv.pipeline.method_graph_ui.history import MethodFlowHistory
 from screen_selector.cv.pipeline.method_graph_ui.graph_runtime import run_method_flow_on_frame_traced
 from screen_selector.cv.pipeline.method_graph_ui.models import (
-    GraphOutputBinding, GraphSpec, deserialize_graph_spec, new_graph_edge, serialize_graph_spec,
+    GraphOutputBinding, GraphSpec, GraphSpecDecodeError, deserialize_graph_spec, deserialize_graph_spec_strict,
+    new_graph_edge, serialize_graph_spec,
 )
 from screen_selector.cv.pipeline.method_graph_ui.validation import analyze_graph_spec
 from screen_selector.cv.pipeline.runtime_inspection_projection import build_cv_runtime_trace_snapshot
@@ -217,6 +218,37 @@ def test_input_order_survives_every_id_permutation_copy_and_undo(monkeypatch):
     assert compile_graph_spec(second).plan_digest != before
     np.testing.assert_array_equal(_run(second)[0].image, 35)
     np.testing.assert_array_equal(_run(history.undo())[0].image, 95)
+
+
+def _saved_as_030(graph, edges):
+    """The same graph as programs before ``input_order`` wrote it."""
+    saved = serialize_graph_spec(graph)
+    return {**saved, "schema_version_semver": "0.3.0",
+            "edges": [{k: v for k, v in edge.items() if k != "input_order"} for edge in edges(saved["edges"])]}
+
+
+@pytest.mark.parametrize("read", [deserialize_graph_spec, deserialize_graph_spec_strict])
+def test_graph_saved_without_input_order_keeps_the_order_of_its_wires(read):
+    graph = _mean_graph()
+    current = serialize_graph_spec(graph)
+    assert serialize_graph_spec(read(_saved_as_030(graph, lambda edges: edges))) == current
+
+    turned = read(_saved_as_030(graph, lambda edges: edges[::-1]))
+    assert ([edge.source_node_id for edge in ordered_input_edges(turned, "avg", "images")]
+            == [edge.source_node_id for edge in ordered_input_edges(graph, "avg", "images")][::-1])
+    # Only that version is converted: a current graph must name every position itself.
+    with pytest.raises(GraphSpecDecodeError):
+        read({**_saved_as_030(graph, lambda edges: edges), "schema_version_semver": current["schema_version_semver"]})
+
+
+def test_saved_processing_converts_its_older_graph():
+    from screen_selector.cv.deferred_binding import FORMAT, validate_binding
+
+    graph = _mean_graph()
+    binding = dict(format=FORMAT, mode="Pipeline", ui_mode="pipeline_graph", cv_mode="general",
+                   params={}, pipeline={}, graph=serialize_graph_spec(graph), full_image=False)
+    older = {**binding, "graph": _saved_as_030(graph, lambda edges: edges)}
+    assert validate_binding(older) == binding
 
 
 def test_input_order_rewire_and_disabled_slots():

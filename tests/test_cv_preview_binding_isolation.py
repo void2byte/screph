@@ -54,7 +54,6 @@ def test_preserved_lock_preview_and_real_autosave_keep_hud_binding(
     # source-ref rebasing performed by the normal persistence owner.
     assert manager.save_auto_save_now()[0]
     expected = deepcopy(element_binding(canvas.elements_cache["27"]))
-    original_lifecycle = deepcopy(canvas.elements_cache["27"].properties["cv_compute_lifecycle"])
     owner.cv_states._items.clear()  # Hydrate from the persisted HUD intent.
     original_state = deepcopy(owner.state_for("27"))
     panel.pipeline_editor.draft = deepcopy(lock_spec)
@@ -69,8 +68,7 @@ def test_preserved_lock_preview_and_real_autosave_keep_hud_binding(
     owner._on_submitted(foreign_request)
     for outcome in ("error", "stale", "ready"):
         owner._on_completed(foreign_request, outcome, False)
-    assert owner.cv_states.get("27") == original_state
-    assert canvas.elements_cache["27"].properties["cv_compute_lifecycle"] == original_lifecycle
+    assert owner.cv_states.get("27") is None and owner.state_for("27") == original_state
 
     assert admitted is (not deferred)
     assert (panel.automatic_compute.pending is not None) is deferred
@@ -81,7 +79,7 @@ def test_preserved_lock_preview_and_real_autosave_keep_hud_binding(
     saved = json.loads(open(path, encoding="utf-8").read())
     saved_hud = next(row for row in saved["gui_elements"] if row["id"] == "27")
     assert saved_hud["properties"]["cv_compute_binding"] == expected
-    assert saved_hud["properties"]["cv_compute_lifecycle"] == original_lifecycle
+    assert "cv_compute_result" not in saved_hud["properties"]
     assert element_binding(canvas.elements_cache["27"]) == expected
     # The reviewed explicit assignment still owns a real undoable mutation.
     actions = CVAssignmentActions(panel, CVPreviewTransactions(), lambda: {"revision": "a" * 64})

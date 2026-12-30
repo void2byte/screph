@@ -9,9 +9,9 @@ import json
 import pytest
 from PySide6.QtGui import QColor, QImage
 
-from screen_selector.cv.deferred_binding import FORMAT as BINDING_FORMAT, binding_recipe_hash
+from screen_selector.cv.deferred_binding import FORMAT as BINDING_FORMAT, PROPERTY_KEY as BINDING_KEY
 from screen_selector.selector.application.authoring.cv_state import (
-    CanvasCVLifecycle, CanvasCVState, lifecycle_from_state,
+    CanvasCVLifecycle, PROPERTY_KEY as RESULT_KEY, compute_basis, result_receipt, saved_state,
 )
 from screen_selector.selector.domain.features import FeatureGeometry, FeatureKind, ImagePrimitiveFeature
 from screen_selector.selector.domain.image_coordinates import CanvasImageContext
@@ -22,7 +22,6 @@ from screen_selector.selector.persistence.project_cv_store import qimage_to_png_
 from screen_selector.selector.persistence.serializers import screen_element_from_dict
 from screen_selector.selector.persistence.source_material_identity import image_identity
 from screen_selector.selector.persistence.source_publication import SourcePublication, SourcePublicationError
-from screen_selector.shared.selection_context import SelectionContextToken
 
 
 class _Canvas:
@@ -165,36 +164,31 @@ def test_source_publication_refuses_changed_owner_even_with_equal_pixels(change)
         publication.check_current(canvas)
 
 
-@pytest.mark.parametrize("prefix", ["", "sha256:"])
-def test_source_remap_updates_only_matching_cv_intent_and_keeps_result_evidence(prefix):
+def test_source_remap_keeps_the_processing_and_the_result_of_the_same_pixels():
     from dataclasses import replace
     canvas = _Canvas()
     element = canvas.element()
     old_digest = canvas.image_source.context.source_image_sha256
-    binding = dict(format=BINDING_FORMAT, mode="Canny", ui_mode="single_method", cv_mode="gui_automation",
-        params={}, pipeline={}, graph={}, full_image=True, source_ref="input.png", source_sha256=prefix + old_digest,
-        presentation_id="", presentation_recipe_hash="")
-    context = SelectionContextToken(element_id="1", project_ref="before", source_revision=3, source_ref="input.png").to_dict()
-    lifecycle = lifecycle_from_state(CanvasCVState("1", "before"), binding, context, source_identity=prefix + old_digest)
-    element.properties.update(cv_compute_binding=binding, cv_compute_lifecycle=lifecycle)
+    _assign_ready_cv(canvas, element)
+    other = canvas.element("2")
+    _assign_ready_cv(canvas, other)
+    other.properties[RESULT_KEY]["source_identity"] = "b" * 64  # computed on some other image
     entry = ImageAnnotationEntry(image_path="", cv_metadata={"spatial_provenance": {"source": old_digest}})
     element.image_series.append(entry)
-    evidence = deepcopy(entry.cv_metadata)
+    before, evidence = deepcopy(element.properties), deepcopy(entry.cv_metadata)
     publication = replace(SourcePublication.capture(canvas, canvas.image_source.image, image_digest=""),
-        new_ref="saved.png", new_sha256="c" * 64, source_image_id="shot_saved", project_ref="saved.json")
+        new_ref="saved.png", new_sha256="c" * 64, source_image_id="shot_saved")
     plan = publication.prepare_subjects(canvas)
-    assert element.properties["cv_compute_binding"] == binding
+    assert element.properties == before
     plan.commit()
-    current_binding = element.properties["cv_compute_binding"]
-    current_lifecycle = element.properties["cv_compute_lifecycle"]
-    assert current_binding["source_sha256"] == "sha256:" + "c" * 64
-    assert current_lifecycle["intent"]["binding_recipe_hash"] == binding_recipe_hash(current_binding)
-    assert current_lifecycle["intent"]["selection_context"]["source_ref"] == "saved.png"
-    assert current_lifecycle["state"] == "stale"
-    assert not current_lifecycle["result_saved"] and not current_lifecycle["result_applied"]
+    assert element.properties["geometry_source_sha256"] == "c" * 64
+    assert element.properties[BINDING_KEY] == before[BINDING_KEY]
+    assert element.properties[RESULT_KEY] == {**before[RESULT_KEY], "source_identity": "c" * 64}
+    assert saved_state(element).state is CanvasCVLifecycle.READY
+    assert saved_state(other).state is CanvasCVLifecycle.STALE
     assert entry.cv_metadata == evidence
     plan.rollback()
-    assert element.properties["cv_compute_binding"] == binding
+    assert element.properties == before
 
 
 def test_source_publication_refuses_corrupt_or_different_stored_pixels(tmp_path):
@@ -207,21 +201,15 @@ def test_source_publication_refuses_corrupt_or_different_stored_pixels(tmp_path)
     record = store.write_bytes("context/other.png", qimage_to_png_bytes(image), media_type="image/png", file_ext="png")
     with pytest.raises(SourcePublicationError):
         publication.with_artifact(store=store, source=dict(artifact_ref=record.artifact_ref,
-            path="artifacts/context/other.png", sha256=record.content_sha256.removeprefix("sha256:")), project_ref="project.json")
+            path="artifacts/context/other.png", sha256=record.content_sha256.removeprefix("sha256:")))
 
 
 def _assign_ready_cv(canvas, element):
-    digest = canvas.image_source.context.source_image_sha256
     binding = dict(format=BINDING_FORMAT, mode="Canny", ui_mode="single_method", cv_mode="gui_automation",
-        params={}, pipeline={}, graph={}, full_image=True, source_ref=canvas.image_source.source_ref,
-        source_sha256=digest, presentation_id="", presentation_recipe_hash="")
-    token = SelectionContextToken(element_id=element.id, source_revision=canvas.source_revision,
-        source_ref=canvas.image_source.source_ref).to_dict()
-    state = CanvasCVState(element.id, "context", CanvasCVLifecycle.READY,
-        result_saved=True, result_applied=True,
-        result={"run_id": "previous-run", "artifact_ref": "previous.png", "artifact_sha256": "d" * 64})
-    element.properties.update(cv_compute_binding=binding, cv_compute_lifecycle=lifecycle_from_state(
-        state, binding, token, source_identity=digest))
+        params={}, pipeline={}, graph={}, full_image=True)
+    element.properties[BINDING_KEY] = binding
+    element.properties[RESULT_KEY] = result_receipt(compute_basis(element, binding), run_id="previous-run",
+        artifact_ref="previous.png", artifact_sha256="d" * 64, applied=True)
 
 
 def test_save_rebases_real_history_including_redo_without_rewriting_cv_evidence(tmp_path):
@@ -269,15 +257,14 @@ def test_save_rebases_real_history_including_redo_without_rewriting_cv_evidence(
     assert not {key: (value, getattr(expected, key)) for key, value in vars(actual).items()
         if not snapshot_values_equal(value, getattr(expected, key))}
     assert service.redo().ok
-    assert canvas.elements_map[element.id].properties["cv_compute_binding"]["source_sha256"] == "sha256:" + digest
-    assert canvas.elements_map[element.id].properties["cv_compute_lifecycle"]["state"] == "stale"
+    assert saved_state(canvas.elements_map[element.id]).state is CanvasCVLifecycle.READY
     assert service.move_to(0).ok
     assert not canvas.elements_map and not canvas.features_map
     assert service.move_to(count).ok
     restored = canvas.elements_map[element.id]
     assert restored.image_series[0].cv_metadata == evidence
     assert restored.properties["geometry_source_sha256"] == digest
-    assert restored.properties["cv_compute_binding"]["source_ref"] == canvas.image_source.source_ref
+    assert restored.properties[RESULT_KEY]["source_identity"] == digest
     assert canvas.features_map[feature.id].source["source_image_sha256"] == digest
     assert service.undo().ok
     canvas.elements_map[element.id].name = "external"
@@ -293,7 +280,7 @@ def test_repeated_save_preserves_ready_result_for_unchanged_published_source(tmp
     before = deepcopy(element.properties)
     assert canvas.manager.save_annotations(str(path))
     assert element.properties == before
-    assert element.properties["cv_compute_lifecycle"]["state"] == "ready"
+    assert saved_state(element).state is CanvasCVLifecycle.READY
 
 
 def test_full_save_guards_do_not_rescan_project_for_each_element(tmp_path, monkeypatch):
@@ -346,20 +333,16 @@ def test_change_during_payload_build_rejects_save_without_replacing_project(tmp_
     assert path.read_bytes() == previous
 
 
-def test_reopened_cv_binding_follows_reencoded_source_on_resave(tmp_path):
+def test_reopened_cv_result_follows_reencoded_source_on_resave(tmp_path):
     canvas = _Canvas()
     element = canvas.element()
     _assign_ready_cv(canvas, element)
-    # CVPanelContextToken uses a qualified digest, unlike the Canvas PNG row.
-    element.properties["cv_compute_binding"]["source_sha256"] = (
-        "sha256:" + canvas.image_source.context.source_image_sha256)
     path = tmp_path / "project.json"
     assert canvas.manager.save_annotations(str(path))
     first = json.loads(path.read_text(encoding="utf-8"))
     first_source = first["source_images"][0]
     first_digest = first_source["sha256"]
-    assert first["gui_elements"][0]["properties"]["cv_compute_binding"]["source_sha256"] == (
-        "sha256:" + first_source["sha256"])
+    assert first["gui_elements"][0]["properties"][RESULT_KEY]["source_identity"] == first_digest
 
     reopened = _Canvas()
     # PNG metadata changes encoding without changing the source RGBA pixels.
@@ -376,31 +359,27 @@ def test_reopened_cv_binding_follows_reencoded_source_on_resave(tmp_path):
     assert reopened.manager.save_annotations(str(path))
     final = json.loads(path.read_text(encoding="utf-8"))
     published = final["source_images"][0]
-    binding = final["gui_elements"][0]["properties"]["cv_compute_binding"]
+    saved = final["gui_elements"][0]["properties"]
     assert published["sha256"] != first_digest
-    assert binding["source_ref"] == published["path"]
-    assert binding["source_sha256"] == "sha256:" + published["sha256"]
-    assert restored.properties["cv_compute_binding"] == binding
+    assert saved[RESULT_KEY]["source_identity"] == published["sha256"]
+    assert saved_state(restored).state is CanvasCVLifecycle.READY
+    assert restored.properties[BINDING_KEY] == saved[BINDING_KEY]
     assert QImage(str(tmp_path / published["path"])).convertToFormat(QImage.Format.Format_RGBA8888) == (
         source_image.convertToFormat(QImage.Format.Format_RGBA8888))
 
 
-def test_publication_does_not_repair_binding_for_a_different_source(tmp_path):
+def test_publication_does_not_revive_a_result_of_a_different_source(tmp_path):
     canvas = _Canvas()
     element = canvas.element()
     _assign_ready_cv(canvas, element)
-    binding = element.properties["cv_compute_binding"]
-    binding["source_sha256"] = "sha256:" + "b" * 64
-    lifecycle = element.properties["cv_compute_lifecycle"]
-    lifecycle["intent"]["binding_recipe_hash"] = binding_recipe_hash(binding)
-    lifecycle["intent"]["source_identity"] = binding["source_sha256"]
-    before_binding, before_intent = deepcopy(binding), deepcopy(lifecycle["intent"])
+    element.properties[RESULT_KEY]["source_identity"] = "b" * 64
+    before = deepcopy(element.properties)
     original_digest = canvas.image_source.context.source_image_sha256
     assert canvas.manager.save_annotations(str(tmp_path / "project.json"))
     assert canvas.image_source.context.source_image_sha256 != original_digest
-    assert element.properties["cv_compute_binding"] == before_binding
-    assert element.properties["cv_compute_lifecycle"]["intent"] == before_intent
-    assert element.properties["cv_compute_lifecycle"]["state"] == "stale"
+    assert {key: element.properties[key] for key in (BINDING_KEY, RESULT_KEY)} == {
+        key: before[key] for key in (BINDING_KEY, RESULT_KEY)}
+    assert saved_state(element).state is CanvasCVLifecycle.STALE
 
 
 def test_prepublication_source_change_leaves_previous_project_and_context(tmp_path, monkeypatch):
@@ -520,38 +499,27 @@ def test_preserved_feature_asset_hash_mismatch_rejects_publication(tmp_path):
     assert data["assets"][0]["path"] == "project_artifacts/" + ref
 
 
-def _lifecycle_and_binding(element):
-    return element.properties["cv_compute_lifecycle"], element.properties["cv_compute_binding"]
-
-
 def test_save_as_keeps_a_ready_result_of_the_same_source_bytes(tmp_path):
     """Save As copies the source into a new artifact root; the result stays current."""
-    from screen_selector.selector.application.authoring.cv_state import state_from_lifecycle
-
     canvas = _Canvas()
     element = canvas.element()
     first = tmp_path / "a" / "project.json"
     first.parent.mkdir()
     assert canvas.manager.save_annotations(str(first))
     _assign_ready_cv(canvas, element)
-    receipt = deepcopy(element.properties["cv_compute_lifecycle"]["result"])
+    before = {key: deepcopy(element.properties[key]) for key in (BINDING_KEY, RESULT_KEY)}
     digest = canvas.image_source.context.source_image_sha256
 
     copy = tmp_path / "b" / "copy.json"
     copy.parent.mkdir()
     assert canvas.manager.save_annotations(str(copy))
 
-    lifecycle, binding = _lifecycle_and_binding(canvas.elements_map[element.id])
     assert canvas.image_source.context.source_image_sha256 == digest  # same bytes
-    assert binding["source_ref"] == canvas.image_source.source_ref != ""
-    assert binding["source_ref"].startswith("copy_artifacts/")
-    assert lifecycle["state"] == "ready" and lifecycle["result_saved"]
-    assert lifecycle["result"] == receipt
-    assert lifecycle["intent"]["binding_recipe_hash"] == binding_recipe_hash(binding)
-    assert lifecycle["intent"]["selection_context"]["source_ref"] == binding["source_ref"]
-    assert state_from_lifecycle(element.id, lifecycle, binding).state is CanvasCVLifecycle.READY
+    properties = canvas.elements_map[element.id].properties
+    assert properties["geometry_source_ref"].startswith("copy_artifacts/")
+    assert saved_state(element).state is CanvasCVLifecycle.READY
     saved = json.loads(copy.read_text(encoding="utf-8"))["gui_elements"][0]["properties"]
-    assert saved["cv_compute_lifecycle"] == lifecycle and saved["cv_compute_binding"] == binding
+    assert before == {key: properties[key] for key in before} == {key: saved[key] for key in before}
 
 
 def test_save_as_after_reopen_keeps_the_result_despite_a_new_session_revision(tmp_path):
@@ -580,19 +548,18 @@ def test_save_as_after_reopen_keeps_the_result_despite_a_new_session_revision(tm
     copy = tmp_path / "b" / "copy.json"
     copy.parent.mkdir()
     assert reopened.manager.save_annotations(str(copy))
-    lifecycle, binding = _lifecycle_and_binding(reopened.elements_map[restored.id])
-    assert binding["source_ref"].startswith("copy_artifacts/")
-    assert lifecycle["state"] == "ready" and lifecycle["result"]["run_id"] == "previous-run"
-    assert lifecycle["intent"]["binding_recipe_hash"] == binding_recipe_hash(binding)
+    moved = reopened.elements_map[restored.id]
+    assert moved.properties["geometry_source_ref"].startswith("copy_artifacts/")
+    state = saved_state(moved)
+    assert state.state is CanvasCVLifecycle.READY and state.result["run_id"] == "previous-run"
 
 
-def test_a_new_source_representation_still_makes_the_result_stale(tmp_path):
-    """Different file bytes are a new source: the old receipt does not prove it."""
+def test_first_save_of_an_opened_image_keeps_the_result_computed_on_it(tmp_path):
+    """The PNG written by Save has another digest and the same pixels: the result is theirs."""
     canvas = _Canvas()  # in-memory identity differs from the saved PNG bytes
     element = canvas.element()
     _assign_ready_cv(canvas, element)
     before = canvas.image_source.context.source_image_sha256
     assert canvas.manager.save_annotations(str(tmp_path / "project.json"))
     assert canvas.image_source.context.source_image_sha256 != before
-    lifecycle, _binding = _lifecycle_and_binding(canvas.elements_map[element.id])
-    assert lifecycle["state"] == "stale" and lifecycle["result"] is None
+    assert saved_state(canvas.elements_map[element.id]).state is CanvasCVLifecycle.READY

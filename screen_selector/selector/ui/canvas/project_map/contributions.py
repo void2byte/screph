@@ -7,7 +7,7 @@ from screen_selector.cv.deferred_binding import element_binding
 from screen_selector.cv.methods.core.registry import get_method_by_step_type
 from screen_selector.cv.pipeline.method_graph_ui.models import GraphNodeRole, deserialize_graph_spec_strict
 from screen_selector.cv.pipeline.models import deserialize_pipeline_spec_strict
-from screen_selector.selector.application.authoring.cv_state import PROPERTY_KEY, state_from_lifecycle
+from screen_selector.selector.application.authoring.cv_state import CanvasCVLifecycle, saved_state
 from screen_selector.selector.application.canvas.project_map.build import Assignment, ImportedSample
 
 
@@ -44,10 +44,7 @@ def assignment(item) -> Assignment | None:
             steps = (node.node_type for node in spec.nodes
                      if node.enabled and node.role == GraphNodeRole.METHOD)
         methods = tuple(_method_name(step, binding["cv_mode"]) for step in steps)
-    run = ""
-    if PROPERTY_KEY in item.properties:
-        # The state itself is asked from its owner when it is shown. Here only a saved result counts.
-        lifecycle = state_from_lifecycle(item.id, item.properties[PROPERTY_KEY], binding)
-        if lifecycle.result_saved and lifecycle.result:
-            run = lifecycle.result["run_id"]
+    # The state itself is asked from its owner when it is shown. Here only a saved result counts.
+    state = saved_state(item, binding)
+    run = state.result["run_id"] if state.state is CanvasCVLifecycle.READY else ""
     return Assignment(ui_mode, methods, run)

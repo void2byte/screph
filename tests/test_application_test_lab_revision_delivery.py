@@ -69,8 +69,6 @@ def test_revision_journey_publishes_source_then_uses_fresh_cv_context(tmp_path, 
             params_json='{"threshold1": 5, "threshold2": 15}', pipeline_json="{}", method_flow_json="{}",
             is_full_image=False,
             roi_input_token=lambda: {"canonical_source_sha256": canvas.image_source.context.source_image_sha256},
-            execution_recipe=lambda: SimpleNamespace(lineage=SimpleNamespace(
-                canonical_source_ref=token.source_ref or "selector:canonical-source")),
         )
 
     class ReachedCvDispatch(Exception):
@@ -80,8 +78,6 @@ def test_revision_journey_publishes_source_then_uses_fresh_cv_context(tmp_path, 
         # This production guard is the boundary that rejected the old journey.
         current = context()
         stored = binding.validate_assignment(request(current), element_id=selected.id)
-        assert stored["source_ref"] == canvas.elements_map[selected.id].properties["geometry_source_ref"]
-        assert stored["source_sha256"] == canvas.elements_map[selected.id].properties["geometry_source_sha256"]
         calls.append(("cv", stored))
         raise ReachedCvDispatch
         yield  # Keep the same cooperative generator contract as cv.apply.
@@ -91,11 +87,10 @@ def test_revision_journey_publishes_source_then_uses_fresh_cv_context(tmp_path, 
     monkeypatch.setattr(delivery.cv, "set_thresholds", lambda *_args: None)
     monkeypatch.setattr(delivery.cv, "apply", apply)
     monkeypatch.setattr(delivery, "save_delivery", save)
-    # Explicitly prove that assigning the unsaved source remains forbidden.
+    # The processing itself does not wait for the image to be saved.
     add()
     before = context()
-    with pytest.raises(ValueError, match="no saved source reference"):
-        binding.validate_assignment(request(before), element_id="one")
+    assert binding.validate_assignment(request(before), element_id="one")
     canvas.elements_map.clear()
     with pytest.raises(ReachedCvDispatch):
         list(delivery.revision_runtime(ex))

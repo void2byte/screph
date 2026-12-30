@@ -97,7 +97,7 @@ def render_project_cv_runtime_guide() -> bytes:
         "| target_bbox_xyxy | tuple/list либо None; только единственный text_anchor_region, не универсальный найденный объект |\n"
         "| project_path, project_id, project_sha256 | Точный canonical input и его bytes identity |\n"
         "| subject_id, subject_uuid, binding_sha256 | Объект и точная сохранённая привязка |\n"
-        "| authored_source_ref, authored_source_sha256 | Источник авторской привязки; не заменяют identity текущего frame |\n"
+        "| authored_source_ref, authored_source_sha256 | Изображение, на котором размечен объект; не заменяют identity текущего frame |\n"
         "| frame_sha256 | SHA-256 декодированных runtime BGR/gray bytes |\n"
         "| frame_size_px | В dataclass tuple (width, height); в to_dict() объект {w, h} |\n"
         "| input_roi_xyxy | tuple/list (left, top, right, bottom) в предоставленном frame |\n"

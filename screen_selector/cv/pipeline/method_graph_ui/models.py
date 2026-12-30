@@ -764,6 +764,30 @@ def _stable_projection_sort_key(value: Any) -> str:
     )
 
 
+def current_graph_payload(data: Any) -> Any:
+    """A graph saved as 0.3.0 in the current format; any other payload unchanged.
+
+    0.4.0 only added ``input_order``. Until then the order of the saved wires was
+    the order of a list input.
+    """
+    if (
+        not isinstance(data, dict)
+        or data.get("schema_version_semver") != "0.3.0"
+        or not isinstance(data.get("edges"), list)
+        or not all(isinstance(edge, dict) for edge in data["edges"])
+    ):
+        return data
+    taken: Dict[tuple[str, str], int] = {}
+    edges = []
+    for edge in data["edges"]:
+        port = str(edge.get("target_node_id")), str(edge.get("target_port_key"))
+        edges.append({**edge, "input_order": taken.setdefault(port, 0)})
+        taken[port] += 1
+    edges.sort(key=lambda edge: (str(edge.get("target_node_id")), str(edge.get("target_port_key")),
+                                 edge["input_order"]))
+    return {**data, "schema_version_semver": GRAPH_SCHEMA_VERSION, "edges": edges}
+
+
 def deserialize_graph_spec(data: Any) -> GraphSpec:
     return _deserialize_graph_spec(data, strict=False)
 
@@ -773,6 +797,7 @@ def deserialize_graph_spec_with_report(
     *,
     strict: bool = False,
 ) -> CVSpecDecodeResult[GraphSpec]:
+    data = current_graph_payload(data)
     spec = _deserialize_graph_spec(data, strict=strict)
     source_version = (
         require_supported_schema_version(
@@ -807,6 +832,7 @@ def deserialize_graph_spec_strict(data: Any) -> GraphSpec:
 def _deserialize_graph_spec(data: Any, *, strict: bool) -> GraphSpec:
     if not isinstance(data, dict):
         raise GraphSpecDecodeError("Graph spec payload must be an object.")
+    data = current_graph_payload(data)
     json_role = str(data.get("json_role") or "").strip()
     if json_role and json_role != GRAPH_JSON_ROLE:
         raise GraphSpecDecodeError(

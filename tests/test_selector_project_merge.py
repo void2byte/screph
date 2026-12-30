@@ -88,15 +88,14 @@ def source_project(tmp_path, name, color, *, with_binding=False, with_feature=Fa
             "properties": {"geometry_source_ref": source_ref, "geometry_source_sha256": digest,
                            "geometry_source_frame_ref": ""}})
     if with_binding:
-        from screen_selector.cv.deferred_binding import validate_binding
-        from screen_selector.selector.application.authoring.cv_state import CanvasCVState, lifecycle_from_state
-        binding = validate_binding({"format": "screph.cv-compute-binding.v1", "mode": "Threshold",
+        from screen_selector.cv.deferred_binding import binding_recipe_hash, validate_binding
+        binding = validate_binding({"format": "screph.cv-compute-binding.v2", "mode": "Threshold",
             "ui_mode": "single_method", "cv_mode": "vision", "params": {"threshold": 37},
-            "pipeline": {}, "graph": {}, "full_image": False, "source_ref": source_ref,
-            "source_sha256": "sha256:" + digest, "presentation_id": "", "presentation_recipe_hash": ""})
-        elements[0]["properties"].update(cv_compute_binding=binding,
-            cv_compute_lifecycle=lifecycle_from_state(CanvasCVState(parent, "original"), binding,
-                {"element_id": parent, "project_ref": str(path), "source_revision": digest}))
+            "pipeline": {}, "graph": {}, "full_image": False})
+        elements[0]["properties"].update(cv_compute_binding=binding, cv_compute_result={
+            "format": "screph.cv-compute-result.v1", "run_id": "original", "artifact_ref": "", "artifact_sha256": "",
+            "recipe_hash": binding_recipe_hash(binding), "geometry_revision": 0, "source_identity": digest,
+            "applied": False})
     features = []
     if with_feature:
         from screen_selector.selector.persistence.serializers import image_primitive_feature_from_dict, image_primitive_feature_to_dict
@@ -146,14 +145,9 @@ def test_import_preserves_hierarchy_colliding_identity_and_exact_sources(tmp_pat
     assert len({e["properties"]["geometry_source_frame_ref"] for e in authored}) == 2
     props = next(e["properties"] for e in authored if "cv_compute_binding" in e["properties"])
     assert props["cv_compute_binding"]["params"] == {"threshold": 37}
-    assert props["cv_compute_binding"]["source_ref"] == props["geometry_source_ref"]
-    assert props["cv_compute_lifecycle"]["state"] == "stale"
-    from screen_selector.shared.selection_context import SelectionContextToken
-    context = SelectionContextToken.from_value(props["cv_compute_lifecycle"]["intent"]["selection_context"])
-    assert context.source_revision == 1
-    assert context.source_ref == props["geometry_source_ref"]
-    assert props["cv_compute_lifecycle"]["intent"]["source_identity"] == props["geometry_source_sha256"]
-    assert props["project_import"]["origin_cv_lifecycle"]["state"] == "assigned"
+    # The result was computed in the old document: here the processing has only been assigned.
+    assert "cv_compute_result" not in props
+    assert props["project_import"]["origin_cv_result"]["run_id"] == "original"
     for origin in plan.origins:
         imported = {e["id"]: e for e in authored}
         parent = origin.id_maps["element"][str(uuid.UUID(int=1))]
@@ -393,8 +387,6 @@ def test_extra_images_deduplicate_bytes_keep_observations_and_survive_rotation(t
     assert authored["properties"]["geometry_source_sha256"] == frame["preview_sha256"]
     assert authored["geometry"]["source"]["revision"] == frame["preview_sha256"]
     binding = authored["properties"]["cv_compute_binding"]
-    assert binding["source_ref"] == frame["binding_ref"]
-    assert binding["source_sha256"] == 'sha256:' + frame["preview_sha256"]
     assert controller.image_source.source_ref == frame["binding_ref"]
     assert controller.image_source.context.source_image_sha256 == frame["preview_sha256"]
     assert active["frame_material_equivalence"]["file_sha256"] == active["sha256"]

@@ -220,10 +220,9 @@ def test_external_cv_save_code_terminal_and_actual_fixture_execution(commands, q
         document = json.loads(canonical.read_text(encoding="utf-8"))
         assert any(row["properties"].get("cv_compute_binding") for row in document["gui_elements"])
         saved_subject = next(row for row in document["gui_elements"] if str(row["id"]) == str(cv.subject_id))
-        from screen_selector.cv.deferred_binding import validate_binding
+        from screen_selector.cv.deferred_binding import binding_recipe_hash, validate_binding
         saved_binding = validate_binding(saved_subject["properties"]["cv_compute_binding"])
-        expected_binding_hash = sha256(json.dumps(saved_binding, sort_keys=True,
-            separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")).hexdigest()
+        expected_binding_hash = binding_recipe_hash(saved_binding)
         assert save_flow._cv_delivery_matches_live_project(cv.window.action_handler, str(canonical))
         assert canonical.with_name("cv_delivery.json").is_file()
         objects = external.call("canvas.inspect_objects", {})

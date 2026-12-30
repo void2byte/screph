@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import threading
 import hashlib
-import json
 import math
 from copy import deepcopy
 from dataclasses import dataclass
@@ -524,7 +523,7 @@ class PreparedProjectCV:
     """A content-pinned project and static assets, with per-call execution admission."""
 
     def __init__(self, project_path, subject_ids, *, project_files=None, persist_validation=True):
-        from screen_selector.cv.deferred_binding import PROPERTY_KEY, validate_binding
+        from screen_selector.cv.deferred_binding import PROPERTY_KEY, binding_recipe_hash, validate_binding
         from screen_selector.cv.reference_assets import (
             freeze_references, project_store, reference_uris, with_reference_pixels,
         )
@@ -551,9 +550,7 @@ class PreparedProjectCV:
             if raw is None:
                 raise ProjectCVError("subject_has_no_saved_cv_binding")
             binding = validate_binding(raw)
-            binding_digest = hashlib.sha256(json.dumps(
-                binding, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
-                allow_nan=False).encode("utf-8")).hexdigest()
+            binding_digest = binding_recipe_hash(binding)
             replay_params = binding["params"]
             if reference_uris(replay_params):
                 artifact_root = str(project.get("artifact_root") or "")
@@ -748,6 +745,8 @@ def _evaluate_prepared_project_cv(
     from screen_selector.cv.programmable.values_projection import project_cv_values
     values = project_cv_values(result.values)
 
+    authored = subject.get("properties") or {}
+    authored_sha256 = str(authored.get("geometry_source_sha256") or "").removeprefix("sha256:")
     return observation(
         status=result.normalized_status().value, issues=issues,
         code_failures=tuple(project_frame_code_failures(result)),
@@ -757,8 +756,8 @@ def _evaluate_prepared_project_cv(
         project_sha256=project_digest, subject_id=str(subject["id"]),
         subject_uuid=str(subject.get("uuid_val") or ""),
         binding_sha256=binding_digest,
-        authored_source_ref=binding["source_ref"],
-        authored_source_sha256=binding["source_sha256"],
+        authored_source_ref=str(authored.get("geometry_source_ref") or ""),
+        authored_source_sha256=("sha256:" + authored_sha256) if authored_sha256 else "",
         frame_size_px=(width, height), input_roi_xyxy=roi,
         input_scope="full_frame" if binding["full_image"] else "projected_authoring_roi",
         detection_space="cv_output_payload", coordinate_mapping=coordinate_mapping,

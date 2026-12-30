@@ -8,7 +8,7 @@ from test_cv_background_persistence import completed_roi, make_completed_roi
 from screen_selector.cv.auto_tune.background_saved import frame_from_saved_metadata, restore_element_saved_result
 from screen_selector.cv.results.cv_saver import persist_background_cv_bundle
 from screen_selector.cv.deferred_binding import binding_from_request
-from screen_selector.selector.application.authoring.cv_state import CanvasCVState, CanvasCVLifecycle, lifecycle_from_state
+from screen_selector.selector.application.authoring.cv_state import PROPERTY_KEY as RESULT_KEY, compute_basis, result_receipt
 from screen_selector.selector.domain.models import ScreenElement
 
 
@@ -39,10 +39,8 @@ def test_saved_element_restores_without_any_request_cache(completed_roi, monkeyp
     element.image_series.append(prepared.entry)
     binding = binding_from_request(request)
     element.properties["cv_compute_binding"] = binding
-    element.properties["cv_compute_lifecycle"] = lifecycle_from_state(
-        CanvasCVState("A", frozen.target.context.stable_key, CanvasCVLifecycle.READY, result_saved=True,
-                      result={"run_id": prepared.run_id, "artifact_ref": prepared.artifact_ref, "artifact_sha256": ""}),
-        binding, frozen.target.context.to_dict(), source_identity="source-A")
+    element.properties[RESULT_KEY] = result_receipt(
+        compute_basis(element, binding), run_id=prepared.run_id, artifact_ref=prepared.artifact_ref)
     current = replace(frozen.target.context, project_ref="reopened-project", source_revision=100)
     snapshot = frozen.input_snapshot
     if changed == "frame":
@@ -67,9 +65,9 @@ def test_saved_element_restores_without_any_request_cache(completed_roi, monkeyp
         np.testing.assert_array_equal(projected[0][3].mask, result.frame.mask)
 
 
-@pytest.mark.parametrize("source", ["same_bytes", "other_bytes", "no_digest"])
+@pytest.mark.parametrize("source", ["same_bytes", "first_save", "other_bytes", "no_digest"])
 def test_saved_element_restores_after_save_as_moved_its_source(tmp_path, monkeypatch, source):
-    """Save As writes the same source under another folder: the saved run still applies."""
+    """Save writes the same image under another name or digest: the saved run still applies."""
     from screen_selector.cv.deferred_binding import binding_matches_request
 
     digest = "" if source == "no_digest" else "sha256:" + "a" * 64
@@ -77,18 +75,17 @@ def test_saved_element_restores_after_save_as_moved_its_source(tmp_path, monkeyp
     prepared = persist_background_cv_bundle(frozen=frozen, request=request, result=result, validate_target=lambda: None)
     element = ScreenElement(8, 7, 32, 27, id="A")
     element.image_series.append(prepared.entry)
-    # Source publication moved the binding and intent to the new location.
-    binding = {**binding_from_request(request), "source_ref": "copy-A"}
+    binding = binding_from_request(request)
+    if source == "first_save":  # Save has re-pointed the element, with its receipt, to the PNG it wrote
+        element.properties["geometry_source_revision"] = "b" * 64
     current = replace(frozen.target.context, project_ref="copy-project", source_revision=100,
                       source_ref="copy-A")
     element.properties["cv_compute_binding"] = binding
-    element.properties["cv_compute_lifecycle"] = lifecycle_from_state(
-        CanvasCVState("A", current.stable_key, CanvasCVLifecycle.READY, result_saved=True,
-                      result={"run_id": prepared.run_id, "artifact_ref": prepared.artifact_ref, "artifact_sha256": ""}),
-        binding, current.to_dict(), source_identity="source-A")
+    element.properties[RESULT_KEY] = result_receipt(
+        compute_basis(element, binding), run_id=prepared.run_id, artifact_ref=prepared.artifact_ref)
     token = {**frozen.input_snapshot.roi_input_token, "canonical_source_ref": "copy-A",
              "selection_context": current.to_dict()}
-    if source == "other_bytes":
+    if source in {"first_save", "other_bytes"}:
         token["canonical_source_sha256"] = "sha256:" + "b" * 64
     snapshot = replace(frozen.input_snapshot, canonical_source_ref="copy-A", roi_input_token=token)
     panel = SimpleNamespace(
@@ -101,15 +98,13 @@ def test_saved_element_restores_after_save_as_moved_its_source(tmp_path, monkeyp
     monkeypatch.setattr("screen_selector.cv.auto_tune.background_capture.editor_identity", lambda panel: "original")
     monkeypatch.setattr("screen_selector.cv.auto_tune.background_projection.restore_background_result", lambda *args: projected.append(args) or True)
     restored = restore_element_saved_result(panel)
-    assert restored is (source == "same_bytes")
+    assert restored is (source in {"same_bytes", "first_save"})
     if restored:
         # The saved request keeps its own lineage (the old location) and recipe hash.
         saved_request = projected[0][2]
         assert saved_request.execution_recipe_hash == request.execution_recipe_hash
         assert binding_matches_request(binding, saved_request)
         np.testing.assert_array_equal(projected[0][3].mask, result.frame.mask)
-    # A moved source never matches without equal recorded bytes.
-    assert binding_matches_request({**binding, "source_sha256": "sha256:" + "b" * 64}, request) is False
 
 
 def test_variant_scope_blocks_cached_projection_before_touching_editor(monkeypatch):

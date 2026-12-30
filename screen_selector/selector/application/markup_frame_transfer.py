@@ -31,12 +31,12 @@ from PySide6.QtCore import QCoreApplication
 from screen_selector.cv.deferred_binding import PROPERTY_KEY as BINDING_KEY
 from screen_selector.cv.reference_assets import PREFIX as REFERENCE_PREFIX
 from screen_selector.selector.application.agent_geometry import REF_SCHEMA, REVISION_SCHEMA
+from screen_selector.selector.application.authoring.cv_state import PROPERTY_KEY as CV_RESULT_KEY
 from screen_selector.selector.application.authoring.frame_scope import parse_source_frame_ref
 from screen_selector.selector.application.authoring.subtree import element_subtree_ids
 from screen_selector.selector.application.canvas_object_inventory import capture_manager, resolve_references
 from screen_selector.selector.application.element_commands import ElementCommandError
 from screen_selector.selector.application.image_edit_markup_transfer import (
-    CV_INTENT_REBOUND,
     FRAME_TRANSFER_PROPERTY,
     MarkupTransferPlan,
     OffsetMap,
@@ -44,7 +44,6 @@ from screen_selector.selector.application.image_edit_markup_transfer import (
     apply_markup_transfer,
     comparable_token,
     plan_markup_transfer,
-    rebind_cv_binding,
 )
 from screen_selector.selector.domain.image_edit_markup import (
     MarkupTransferDecision,
@@ -238,7 +237,7 @@ class MarkupFrameTransferService:
                 "count": result.transferred,
                 "from": deepcopy(draft.preview["from"]), "to": deepcopy(draft.preview["to"]),
                 "offset": deepcopy(draft.preview["offset"]),
-                "cv_bindings": dict(result.cv_intents),
+                "cv_bindings": list(result.processed),
                 "source_frame": {
                     "remaining_element_ids": remaining["element_ids"][:PREVIEW_OBJECTS],
                     "remaining_feature_ids": remaining["feature_ids"][:PREVIEW_OBJECTS],
@@ -624,22 +623,14 @@ class MarkupFrameTransferService:
         }
 
     def _binding_row(self, element, final, *, check: bool) -> dict:
-        properties = deepcopy(element.properties or {})
+        properties = element.properties or {}
         binding = properties.get(BINDING_KEY)
-        outcome = rebind_cv_binding(
-            properties,
-            old_sha256=str(properties.get("geometry_source_sha256") or _object_token(element)),
-            old_ref=str(properties.get("geometry_source_ref") or ""),
-            old_frame_ref=_frame_ref(element),
-            new_sha256=str(self.canvas.image_source.context.source_image_sha256 or ""),
-            new_ref=str(self.canvas.image_source.source_ref
-                        or self.canvas.image_source.context.source_image_ref or ""))
         known = isinstance(binding, dict)
         references = _reference_uris(binding) if known else []
         return {"element_id": str(element.id), "name": str(element.name or ""),
                 "mode": str(binding.get("mode") or "") if known else "",
                 "full_image": bool(binding.get("full_image")) if known else False,
-                "binding": outcome, "result": "stale" if outcome == CV_INTENT_REBOUND else "unchanged",
+                "result": "stale" if CV_RESULT_KEY in properties else "none",
                 "reference_policy": "kept",
                 "reference_images": [
                     self._reference_fit(uri, final) if check and final is not None

@@ -136,7 +136,7 @@ class CanvasCVSettings(QObject):
             return ""
         element_id = self._selected_id()
         binding = self.mw.deferred_cv_binding
-        if not element_id or element_id == self._dismissed_id or binding.other_mode(element_id):
+        if not element_id or element_id == self._dismissed_id or not binding.shows(element_id):
             return ""
         return element_id if binding.has_binding(element_id) or element_id == self._edited_id else ""
 

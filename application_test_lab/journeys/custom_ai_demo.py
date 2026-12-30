@@ -143,14 +143,14 @@ def ai_method_steps(ex):
     created = cv.run_ids(ex, subject) - before
     ex.check("AI response saved on the selected region", "one new CV run", sorted(created),
              matches=len(created) == 1)
-    from screen_selector.selector.application.authoring.cv_state import PROPERTY_KEY
-    def saved_lifecycle():
-        return ex.scene.frame(subject).properties.get(PROPERTY_KEY, {})
-    yield ex.wait(lambda: saved_lifecycle().get("state") == "ready",
+    from screen_selector.selector.application.authoring.cv_state import saved_state
+    def saved_result():
+        state = saved_state(ex.scene.frame(subject))
+        return state.result["run_id"] if state is not None and str(state.state) == "ready" else ""
+    yield ex.wait(lambda: bool(saved_result()),
                   "Canvas marked the saved text-only result ready", 10)
     ex.check("Canvas readiness belongs to the accepted AI run", next(iter(created)),
-             saved_lifecycle().get("result", {}).get("run_id"),
-             matches=saved_lifecycle().get("result", {}).get("run_id") in created)
+             saved_result(), matches=saved_result() in created)
     yield from _finish_description(ex)
     yield from ex.presentation.point(ex.panel.metrics_label)
     yield from ex.describe("ai.result")

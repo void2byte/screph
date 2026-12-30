@@ -15,12 +15,13 @@ def describe_element(row: dict) -> dict:
         result["xywh"] = [box[k] for k in ("x", "y", "w", "h")]
     binding = (row.get("properties") or {}).get("cv_compute_binding")
     if binding:
+        # Client packages hold this module without screen_selector.
         raw = json.dumps(binding, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
         result.update(method=binding.get("mode") or binding.get("ui_mode"),
                       binding_sha256=hashlib.sha256(raw.encode()).hexdigest(),
                       parameters={k: v for k, v in (binding.get("params") or {}).items()
                                   if type(v) in (int, float, bool) and re.fullmatch(r"[a-zA-Z0-9_]{1,64}", k)})
-        digest = str(binding.get("source_sha256", "")).removeprefix("sha256:")
+        digest = str(row["properties"].get("geometry_source_sha256") or "").removeprefix("sha256:")
         if re.fullmatch(r"[a-fA-F0-9]{64}", digest):
             result["source_sha256"] = digest
     return result

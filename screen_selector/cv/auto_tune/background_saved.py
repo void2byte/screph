@@ -120,12 +120,17 @@ def restore_saved_background_result(panel, saved):
     return restore_background_result(panel, target, request, frame)
 
 
+def _drawn_shape(token: dict) -> dict:
+    return {key: value for key, value in dict(token.get("selection_geometry") or {}).items() if key != "source"}
+
+
 def restore_element_saved_result(panel):
     """Hydrate the authoritative saved single-operation run, even after reopen."""
     from screen_selector.cv.pipeline.authoring_scope import active_authoring_scope
     from screen_selector.cv.deferred_binding import element_binding, binding_matches_request
     from screen_selector.cv.result_store.execution_recipe import CVExecutionRecipeGraph
-    from screen_selector.selector.application.authoring.cv_state import state_from_lifecycle, CanvasCVLifecycle
+    from screen_selector.selector.application.authoring.availability import source_affinity
+    from screen_selector.selector.application.authoring.cv_state import saved_state, CanvasCVLifecycle
     from screen_selector.shared.selection_context import SelectionContextToken
     from screen_selector.selector.application.background_cv_target import (
         element_processing_identity, element_source_identity, project_identity,
@@ -139,24 +144,20 @@ def restore_element_saved_result(panel):
     element = panel.mw.selection_manager.get_element_by_id(current.element_id)
     if element is None:
         return False
-    lifecycle = (element.properties or {}).get("cv_compute_lifecycle") or {}
-    if lifecycle.get("state") != "ready" or not lifecycle.get("result_saved"):
+    state = saved_state(element)
+    if state is None or state.state is not CanvasCVLifecycle.READY:
         return False
-    run_id = dict(lifecycle.get("result") or {}).get("run_id")
+    run_id = state.result["run_id"]
     entry = next((item for item in element.image_series if item.cv_run_id == run_id), None)
     binding = element_binding(element)
-    if entry is None or binding is None or binding["ui_mode"] != "single_method":
-        return False
-    if state_from_lifecycle(element.id, lifecycle, binding).state is not CanvasCVLifecycle.READY:
+    if entry is None or binding["ui_mode"] != "single_method":
         return False
     metadata = dict(entry.cv_metadata or {})
     config = dict(metadata.get("config_snapshot") or {})
     saved_info = dict(config.get("metadata") or {})
     context = SelectionContextToken.from_value(saved_info.get("selection_context"))
-    # A durable run belongs to this loaded element. Project paths and ephemeral
-    # source revisions can change on reopen; frame/geometry/source identity cannot.
-    # Save As may also move the source file: a new location of the same bytes,
-    # accepted below only with the run's recorded source digest.
+    # A durable run belongs to this loaded element. Project paths, ephemeral source
+    # revisions and the name of the saved image can change; frame and geometry cannot.
     context = replace(context, project_ref=current.project_ref, source_revision=current.source_revision)
     moved = context.source_ref != current.source_ref
     if replace(context, source_ref=current.source_ref) != current:
@@ -169,11 +170,18 @@ def restore_element_saved_result(panel):
         return False
     original_token = dict(saved_info.get("roi_input_provenance") or {})
     token = snapshot.roi_input_token_payload()
-    if moved and not original_token.get("canonical_source_sha256"):
+    shown, computed = (str(value.get("canonical_source_sha256") or "") for value in (token, original_token))
+    # The receipt is current, so the run describes the object's own image under whatever
+    # digest it had then (Save writes the same pixels as another file). Without that
+    # identity only an equal digest proves the image which is shown.
+    if source_affinity(element, shown, current.frame_ref) != "current" and (
+            shown != computed or moved and not computed):
         return False
-    for key in ("canonical_source_sha256", "roi_window_px", "selection_geometry", "roi_shape_mask_sha256"):
+    for key in ("roi_window_px", "roi_shape_mask_sha256"):
         if token.get(key) != original_token.get(key):
             return False
+    if _drawn_shape(token) != _drawn_shape(original_token):
+        return False
     source_path = str(dict(metadata.get("roi_source_asset") or {}).get("path")
                       or metadata.get("source_image_path") or "")
     if not source_path:

@@ -24,7 +24,6 @@ CHANGE = "agent_change"  # {"review_state", "parts", "author"}; it goes away whe
 _MARKS = ("agent_region", "cv_result_region", CHANGE)
 # What an agent has changed in an object.
 CREATED, GEOMETRY, TEXT, CONTENT, PROCESSING = "created", "geometry", "text", "content", "processing"
-_RECIPE = ("mode", "ui_mode", "cv_mode", "params", "pipeline", "graph", "full_image")
 
 
 def _marks(item) -> dict[str, Mapping]:
@@ -68,11 +67,10 @@ def _content(kind: str, item) -> dict[str, Any]:
                            item.target_point and (item.target_point.x, item.target_point.y)),
                 TEXT: (item.name, item.description_human),
                 CONTENT: (item.kind, item.color, item.pattern, item.grid)}
-    binding = properties.get("cv_compute_binding")
     return {GEOMETRY: (item.x1, item.y1, item.x2, item.y2, getattr(item, "geometry_type", "rect") or "rect",
                        getattr(item, "geometry_data", None)),
             TEXT: (item.name, item.description_human),
-            PROCESSING: binding and tuple(binding.get(key) for key in _RECIPE)}
+            PROCESSING: properties.get("cv_compute_binding")}
 
 
 def note_changes(author: ChangeAuthor, kind: str, before: Mapping[str, Any], now: Mapping[str, Any],

@@ -4,10 +4,7 @@ from copy import deepcopy
 
 from screen_selector.cv.auto_tune.background_contracts import BackgroundCVReceipt
 from screen_selector.cv.deferred_binding import binding_from_request, PROPERTY_KEY
-from .authoring.cv_state import (
-    CanvasCVState, CanvasCVLifecycle, lifecycle_from_state,
-    PROPERTY_KEY as LIFECYCLE_KEY,
-)
+from .authoring.cv_state import PROPERTY_KEY as RESULT_KEY, compute_basis, result_receipt
 
 
 def publish_background_cv_result(main_window, *, frozen, request, result, validate_target,
@@ -24,18 +21,9 @@ def publish_background_cv_result(main_window, *, frozen, request, result, valida
     element = validate_target()
     binding = binding_from_request(request)
     target = frozen.target
-    state = CanvasCVState(
-        target.element_id, target.context.stable_key, CanvasCVLifecycle.READY,
-        result_saved=True, result={
-            "run_id": prepared.run_id, "artifact_ref": prepared.artifact_ref,
-            "artifact_sha256": str(prepared.metadata.get("primary_output_sha256") or ""),
-        },
-    )
-    lifecycle = lifecycle_from_state(
-        state, binding, target.context.to_dict(),
-        source_identity=str((element.properties or {}).get("geometry_source_sha256")
-                            or (element.properties or {}).get("geometry_source_revision")
-                            or binding["source_sha256"] or binding["source_ref"]),
+    receipt = result_receipt(
+        compute_basis(element, binding), run_id=prepared.run_id, artifact_ref=prepared.artifact_ref,
+        artifact_sha256=str(prepared.metadata.get("primary_output_sha256") or ""),
     )
     updated = deepcopy(element)
     if prepared.region_rgba is not None:
@@ -51,19 +39,19 @@ def publish_background_cv_result(main_window, *, frozen, request, result, valida
     if prepared.entry.region_id and not updated.properties.get("primary_region_id"):
         updated.properties["primary_region_id"] = prepared.entry.region_id
     updated.properties[PROPERTY_KEY] = binding
-    updated.properties[LIFECYCLE_KEY] = lifecycle
+    updated.properties[RESULT_KEY] = receipt
     # No event loop or worker handoff between this last check and owner mutation.
     validate_target()
     main_window.canvas_controller.update_element(updated)
     actual = main_window.selection_manager.get_element_by_id(target.element_id)
     if (actual is None or actual.uuid_val != target.element_uuid
             or actual.properties.get(PROPERTY_KEY) != binding
-            or actual.properties.get(LIFECYCLE_KEY) != lifecycle
+            or actual.properties.get(RESULT_KEY) != receipt
             or not any(entry.cv_run_id == prepared.run_id for entry in actual.image_series)):
         raise RuntimeError("Canvas rejected the background CV publication")
     deferred = getattr(main_window, "deferred_cv_binding", None)
     if deferred is not None and clear_transient_state:
-        deferred.cv_states._items.pop(target.element_id, None)
+        deferred.cv_states.discard(target.element_id)
     if not clear_transient_state:
         _request_annotation(main_window, target.element_id, prepared.entry)
     return BackgroundCVReceipt(

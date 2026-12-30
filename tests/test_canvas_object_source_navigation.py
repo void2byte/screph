@@ -167,8 +167,7 @@ def test_saved_material_binding_navigates_by_frame_identity(qtbot, tmp_path, mat
     path.write_bytes(encoded)
     publication = publication.with_artifact(
         store=SimpleNamespace(read_bytes=lambda _ref: path.read_bytes()),
-        source={"artifact_ref": "source.png", "path": path.name, "sha256": digest},
-        project_ref=str(tmp_path / "project.json"))
+        source={"artifact_ref": "source.png", "path": path.name, "sha256": digest})
     element.properties = publication.project_properties(element.properties)
     if material == "tampered":
         path.write_bytes(qimage_to_png_bytes(sources[0].image))

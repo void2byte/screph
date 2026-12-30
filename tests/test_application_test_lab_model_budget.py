@@ -501,10 +501,3 @@ def test_finished_cv_result_is_not_applied_inside_geometry_confirmation(monkeypa
     publication = apply_handler._handle_apply_job_result(panel, object(), request_token)
     assert notices == [(request_token, "stale", False)]
     assert not publication.accepted and publication.reason == "geometry_editing"
-
-
-def test_terminal_cv_lifecycle_does_not_replace_element_during_geometry_draft():
-    from screen_selector.selector.application.deferred_cv_binding import DeferredCVBindingController
-    controller = SimpleNamespace(panel=SimpleNamespace(_selection_context_status="editing"),
-                                 _element=lambda *_: pytest.fail("Touched canonical element during preview"))
-    DeferredCVBindingController._write_lifecycle(controller, "frame", object())

@@ -16,17 +16,13 @@ def _saved_frame(path, element_id):
     raise AssertionError(f"Saved project omitted frame {element_id}")
 
 
-def _lifecycle(properties):
-    lifecycle = dict((properties or {}).get("cv_compute_lifecycle") or {})
-    binding = dict((properties or {}).get("cv_compute_binding") or {})
-    return {"state": lifecycle.get("state"), "message": lifecycle.get("message"),
-            "result_saved": lifecycle.get("result_saved"),
-            "run_id": dict(lifecycle.get("result") or {}).get("run_id"),
-            "binding_source_ref": binding.get("source_ref")}
+def _receipt(properties):
+    receipt = dict((properties or {}).get("cv_compute_result") or {})
+    return {"run_id": receipt.get("run_id"), "geometry_source_ref": (properties or {}).get("geometry_source_ref")}
 
 
 def _ready(facts, run_id):
-    return facts["state"] == "ready" and bool(facts["result_saved"]) and facts["run_id"] == run_id
+    return facts["run_id"] == run_id
 
 
 def save_as_reopen(ex):
@@ -61,17 +57,17 @@ def save_as_reopen(ex):
         ok = manager.save_annotations(str(original), project_name="Save As original")
     ex.check("Save writes the computed result", True, ok, matches=ok)
     _, saved = _saved_frame(original, subject.id)
-    facts = _lifecycle(saved.get("properties"))
-    ex.check("Saved processing is ready with its run", {"state": "ready", "run_id": run_id}, facts,
+    facts = _receipt(saved.get("properties"))
+    ex.check("Saved processing is ready with its run", {"run_id": run_id}, facts,
              matches=_ready(facts, run_id))
     with ex.performance.measure("project.save_as"):
         ok = manager.save_annotations(str(copy), project_name="Save As copy")
     ex.check("Save As writes the copy", True, ok, matches=ok)
     copy_data, copied = _saved_frame(copy, subject.id)
-    copy_facts = _lifecycle(copied.get("properties"))
-    ex.check("Save As keeps the processing ready with the same run", {"state": "ready", "run_id": run_id},
+    copy_facts = _receipt(copied.get("properties"))
+    ex.check("Save As keeps the processing ready with the same run", {"run_id": run_id},
              copy_facts, matches=_ready(copy_facts, run_id)
-             and copy_facts["binding_source_ref"] != facts["binding_source_ref"])
+             and copy_facts["geometry_source_ref"] != facts["geometry_source_ref"])
     # The copy must not need the original's files.
     hidden = root / "original-hidden"
     (root / "original").rename(hidden)
@@ -92,13 +88,13 @@ def save_as_reopen(ex):
     ex.check("The copy reopens", True, bool(loaded), matches=bool(loaded))
     yield ex.settle(0.5)
     reopened = ex.canvas.elements_map.get(subject.id)
-    reopened_facts = _lifecycle(getattr(reopened, "properties", None))
-    ex.check("The reopened frame keeps a ready result", {"state": "ready", "run_id": run_id}, reopened_facts,
+    reopened_facts = _receipt(getattr(reopened, "properties", None))
+    ex.check("The reopened frame keeps a ready result", {"run_id": run_id}, reopened_facts,
              matches=reopened is not None and _ready(reopened_facts, run_id))
     state = ex.selector.deferred_cv_binding.state_for(subject.id)
     ex.check("Canvas presents the reopened result as saved", run_id,
              str((getattr(state, "result", None) or {}).get("run_id") or ""),
-             matches=state is not None and bool(state.result_saved)
+             matches=state is not None and str(state.state) == "ready" and bool(state.result_saved)
              and (state.result or {}).get("run_id") == run_id)
     # Ordinary selection hydrates the saved run into the processing panel.
     ex.scene.click(635, 355)
@@ -116,6 +112,6 @@ def save_as_reopen(ex):
     ex.check("The saved run restores directly", True, restored, matches=restored is True)
     ex.final_evidence.update(
         run_id=run_id, original=str(hidden / "project.json"), copy=str(copy),
-        source_ref_before=facts["binding_source_ref"], source_ref_after=copy_facts["binding_source_ref"],
+        source_ref_before=facts["geometry_source_ref"], source_ref_after=copy_facts["geometry_source_ref"],
         copy_artifact_root=copy_data.get("artifact_root"), mask_pixels=int(np.count_nonzero(mask)),
     )

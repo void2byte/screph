@@ -358,7 +358,7 @@ def _check_shape_binding(element):
     if binding is None:
         return
     if (binding["cv_mode"] == "gui_automation" and binding["full_image"]
-            and not any(binding[key] for key in ("graph", "presentation_id", "presentation_recipe_hash"))):
+            and not binding["graph"]):
         if (binding["mode"] == "GUI-Circular-Progress" and binding["ui_mode"] == "single_method"
                 and not binding["pipeline"]):
             return

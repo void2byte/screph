@@ -25,6 +25,8 @@ _PROJECT_SCHEMA_RESOURCES = (
     "screph-project-0.3.0.schema.json",
     "screph-dataset-model-relation-1.0.0.schema.json",
     "screph-cv-compute-binding-1.0.0.schema.json",
+    "screph-cv-compute-binding-2.0.0.schema.json",
+    "screph-cv-compute-result-1.0.0.schema.json",
     "screph-cv-compute-lifecycle-1.0.0.schema.json",
     "screph-canvas-dataset-receipt-1.0.0.schema.json",
 )

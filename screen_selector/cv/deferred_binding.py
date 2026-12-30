@@ -1,4 +1,8 @@
-"""Versioned authored CV intent for a region whose calculation was deferred."""
+"""Saved CV processing of one object: its recipe, without the image it was set up on.
+
+The object itself names its frame (``geometry_source_*``). Repeating the image
+here made every move, save and import of a frame break the processing.
+"""
 
 from __future__ import annotations
 
@@ -9,7 +13,8 @@ import json
 from .authoring_json import encode_authoring_json
 
 PROPERTY_KEY = "cv_compute_binding"
-FORMAT = "screph.cv-compute-binding.v1"
+FORMAT = "screph.cv-compute-binding.v2"
+FORMAT_V1 = "screph.cv-compute-binding.v1"
 _FIELDS = {
     "format",
     "mode",
@@ -19,6 +24,8 @@ _FIELDS = {
     "pipeline",
     "graph",
     "full_image",
+}
+_V1_IMAGE_FIELDS = {
     "source_ref",
     "source_sha256",
     "presentation_id",
@@ -33,7 +40,20 @@ def binding_recipe_hash(binding: dict) -> str:
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
+def _without_image(value: object) -> object:
+    """A binding saved by an earlier version differs only by the address of its image."""
+    if (
+        not isinstance(value, dict)
+        or value.get("format") != FORMAT_V1
+        or set(value) != _FIELDS | _V1_IMAGE_FIELDS
+    ):
+        return value
+    return {**{key: value[key] for key in _FIELDS}, "format": FORMAT}
+
+
 def validate_binding(value: object) -> dict:
+    """Return the binding in the current format; a v1 record and an older graph are converted."""
+    value = _without_image(value)
     if (
         not isinstance(value, dict)
         or set(value) != _FIELDS
@@ -42,17 +62,11 @@ def validate_binding(value: object) -> dict:
         raise ValueError("Invalid CV compute binding format")
     if value["ui_mode"] not in {"single_method", "pipeline_linear", "pipeline_graph"}:
         raise ValueError("Invalid CV compute binding mode")
-    for key in ("mode", "cv_mode", "source_ref"):
+    for key in ("mode", "cv_mode"):
         if not isinstance(value[key], str) or not value[key].strip():
             raise ValueError(f"CV compute binding requires {key}")
-    if (
-        not all(
-            isinstance(value[key], str)
-            for key in ("source_sha256", "presentation_id", "presentation_recipe_hash")
-        )
-        or type(value["full_image"]) is not bool
-    ):
-        raise ValueError("Invalid CV compute binding source/scope")
+    if type(value["full_image"]) is not bool:
+        raise ValueError("Invalid CV compute binding scope")
     for key in ("params", "pipeline", "graph"):
         if not isinstance(value[key], dict):
             raise ValueError(f"CV compute binding {key} must be an object")
@@ -60,15 +74,17 @@ def validate_binding(value: object) -> dict:
         raise ValueError("CV compute binding method/runtime mismatch")
     if value["ui_mode"] == "pipeline_linear" and not value["pipeline"]:
         raise ValueError("CV compute binding requires a linear pipeline")
-    if value["ui_mode"] == "pipeline_graph" and not value["graph"]:
-        raise ValueError("CV compute binding requires a method graph")
+    if value["ui_mode"] == "pipeline_graph":
+        if not value["graph"]:
+            raise ValueError("CV compute binding requires a method graph")
+        from .pipeline.method_graph_ui.models import current_graph_payload
+
+        value = {**value, "graph": current_graph_payload(value["graph"])}
     encode_authoring_json(value, "CV compute binding")
     return deepcopy(value)
 
 
 def binding_from_request(request) -> dict:
-    token = request.roi_input_token()
-    derived = token.get("presentation_kind") == "processed_raster"
     return validate_binding(
         {
             "format": FORMAT,
@@ -79,35 +95,21 @@ def binding_from_request(request) -> dict:
             "pipeline": json.loads(request.pipeline_json or "{}"),
             "graph": json.loads(request.method_flow_json or "{}"),
             "full_image": request.is_full_image,
-            "source_ref": request.execution_recipe().lineage.canonical_source_ref,
-            "source_sha256": str(token.get("canonical_source_sha256") or ""),
-            "presentation_id": (
-                str(token.get("presentation_id") or "") if derived else ""
-            ),
-            "presentation_recipe_hash": (
-                str(token.get("execution_recipe_hash") or "") if derived else ""
-            ),
         }
     )
 
 
-def binding_matches_request(binding: dict | None, request) -> bool:
-    """Whether ``request`` computed the processing that ``binding`` names.
+def reads_processed_view(request) -> bool:
+    """The calculation read a processed view, not the image the object is drawn on."""
+    return request.roi_input_token().get("presentation_kind") == "processed_raster"
 
-    The source location may differ from the request's: publishing the same
-    bytes elsewhere (Save As writes the source under another artifact folder)
-    moves the binding's ``source_ref``. That is the same source only when the
-    byte identity ``source_sha256`` is known and equal on both sides.
-    """
-    if binding is None:
-        return False
-    produced = binding_from_request(request)
-    if binding == produced:
-        return True
+
+def binding_matches_request(binding: dict | None, request) -> bool:
+    """Whether ``request`` computed the processing that ``binding`` names."""
     return (
-        bool(binding["source_sha256"])
-        and binding["source_sha256"] == produced["source_sha256"]
-        and {**produced, "source_ref": binding["source_ref"]} == binding
+        binding is not None
+        and not reads_processed_view(request)
+        and binding == binding_from_request(request)
     )
 
 

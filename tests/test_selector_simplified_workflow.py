@@ -129,8 +129,6 @@ def test_stale_or_other_roi_completion_never_reveals_result_or_steals_view(workf
     states["old-roi"] = CanvasCVState("old-roi", "old", CanvasCVLifecycle.READY, result_saved=True)
     widget.refresh()
     assert owner.capture_tabs.currentWidget() is owner.screen_capture_widget
-    states["current-roi"] = CanvasCVState("current-roi", "old", CanvasCVLifecycle.READY, result_saved=True)
-    widget.refresh()
     assert widget.next_button.text() == "Выбрать обработку"
     assert "сохранён" not in widget.route.toolTip()
     assert owner.capture_tabs.currentWidget() is owner.screen_capture_widget

@@ -1,6 +1,7 @@
 """Agent CV intent is durable through the Selector owner and one undo entry."""
 
 from dataclasses import replace
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -39,9 +40,14 @@ def _request(canvas, token, *, full_image=False):
     )
 
 
+def _drawn_on_the_shown_image(canvas, identity):
+    canvas.elements_cache[identity].properties["geometry_source_revision"] = canvas.geometry_source_revision_token()
+
+
 def _actions(commands, qtbot, monkeypatch):
     canvas = commands.canvas
     subject_id = next(iter(canvas.elements_cache))
+    _drawn_on_the_shown_image(canvas, subject_id)
     token = canvas.build_selection_context_token(subject_id)
     panel = AutoPanel(qtbot, monkeypatch, mode="Text / OCR")
     panel.current_selection_context_token = lambda: token
@@ -77,7 +83,7 @@ def test_agent_assigns_cv_workflow_with_one_canvas_undo(commands, frame_owner, q
     stored = element_binding(canvas.elements_cache[args["subject_id"]])
     assert stored["mode"] == "Text / OCR"
     assert stored["params"] == {"language": "eng"}
-    assert canvas.elements_cache[args["subject_id"]].properties["cv_compute_lifecycle"]["state"] == "assigned"
+    assert actions.panel.mw.deferred_cv_binding.state_for(args["subject_id"]).state == "assigned"
     assert commands.history.undo().ok
     assert element_binding(canvas.elements_cache[args["subject_id"]]) is None
     assert actions.panel.mw.deferred_cv_binding.state_for(args["subject_id"]) is None
@@ -105,6 +111,7 @@ def _capturing_actions(commands, frame_owner, qtbot, monkeypatch, *, memory_sour
         frame_owner.source = CanvasImageSource.from_qimage(frame_owner.source.image)
         canvas.set_image_source(frame_owner.source)
     subject_id = next(iter(canvas.elements_cache))
+    _drawn_on_the_shown_image(canvas, subject_id)
     panel = AutoPanel(qtbot, monkeypatch, mode="Edges")
     panel.current_selection_context_token = lambda: canvas.build_selection_context_token(subject_id)
     owner = SimpleNamespace(
@@ -146,49 +153,53 @@ def _assert_no_assignment(commands, actions, args, before_properties):
     assert not actions.panel.submitted
 
 
-def test_memory_source_actual_capture_is_rejected_before_preview(commands, frame_owner, qtbot, monkeypatch):
+def test_processing_can_be_assigned_on_an_image_which_is_not_saved_yet(commands, frame_owner, qtbot, monkeypatch):
     actions, spec, args, canvas = _capturing_actions(
         commands, frame_owner, qtbot, monkeypatch, memory_source=True)
     assert not actions.panel.current_selection_context_token().source_ref
-    captured = actions._capture(actions.snapshot())
-    assert captured.execution_recipe().lineage.canonical_source_ref == (
-        "sha256:" + canvas.image_source.context.source_image_sha256.removeprefix("sha256:"))
-    before = dict(canvas.elements_cache[args["subject_id"]].properties or {})
     preview = actions.dispatch(ActionRequest(spec.kind, args), spec, ActionStatus.PREVIEW)
-    assert preview.status is ActionStatus.BLOCKED
-    assert "saved source reference" in preview.message
-    assert not preview.preview_token and not preview.preview_payload
-    _assert_no_assignment(commands, actions, args, before)
-    with pytest.raises(ValueError, match="saved source reference"):
+    assert preview.status is ActionStatus.PREVIEW, preview.message
+    captured = actions._capture(actions.snapshot())
+    owner = actions.panel.mw.deferred_cv_binding
+    binding = owner.assign_request(captured, element_id=args["subject_id"])
+    assert element_binding(canvas.elements_cache[args["subject_id"]]) == binding
+
+
+def test_processing_set_up_on_a_processed_view_is_refused(commands, frame_owner, qtbot, monkeypatch):
+    actions, _spec, args, canvas = _capturing_actions(commands, frame_owner, qtbot, monkeypatch)
+    captured = actions._capture(actions.snapshot())
+    token = {**captured.roi_input_token(), "presentation_kind": "processed_raster", "presentation_id": "edges"}
+    captured = replace(captured, input_token_json=json.dumps(token))
+    before = dict(canvas.elements_cache[args["subject_id"]].properties or {})
+    with pytest.raises(ValueError, match="обработанное изображение"):
         actions.panel.mw.deferred_cv_binding.assign_request(captured, element_id=args["subject_id"])
     _assert_no_assignment(commands, actions, args, before)
 
 
-def test_distinct_source_digest_is_rejected_before_preview(commands, frame_owner, qtbot, monkeypatch):
+def test_another_shown_frame_is_rejected_before_preview(commands, frame_owner, qtbot, monkeypatch):
     actions, spec, args, canvas = _capturing_actions(commands, frame_owner, qtbot, monkeypatch)
     element = canvas.elements_cache[args["subject_id"]]
-    element.properties = {**(element.properties or {}), "geometry_source_sha256": "sha256:" + "0" * 64}
+    element.properties = {**(element.properties or {}), "geometry_source_revision": "0" * 64}
     args["expected_canvas_revision"] = commands.service.capture_turn_revision().digest
     captured = actions._capture(actions.snapshot())
     assert captured.execution_recipe().lineage.canonical_source_ref == canvas.image_source.source_ref
-    assert captured.roi_input_token()["canonical_source_sha256"] != element.properties["geometry_source_sha256"]
     before = dict(element.properties)
     preview = actions.dispatch(ActionRequest(spec.kind, args), spec, ActionStatus.PREVIEW)
     assert preview.status is ActionStatus.BLOCKED
-    assert "different image digests" in preview.message
+    assert "другой кадр" in preview.message
     assert not preview.preview_token and not preview.preview_payload
     _assert_no_assignment(commands, actions, args, before)
 
 
-def test_owner_revalidates_source_digest_before_assignment(commands, frame_owner, qtbot, monkeypatch):
+def test_owner_revalidates_the_shown_frame_before_assignment(commands, frame_owner, qtbot, monkeypatch):
     actions, _spec, args, canvas = _capturing_actions(commands, frame_owner, qtbot, monkeypatch)
     owner = actions.panel.mw.deferred_cv_binding
     captured = actions._capture(actions.snapshot())
     assert owner.validate_assignment(captured, element_id=args["subject_id"])
     element = canvas.elements_cache[args["subject_id"]]
-    element.properties = {**(element.properties or {}), "geometry_source_sha256": "sha256:" + "0" * 64}
+    element.properties = {**(element.properties or {}), "geometry_source_revision": "0" * 64}
     before = dict(element.properties)
-    with pytest.raises(ValueError, match="different image digests"):
+    with pytest.raises(ValueError, match="другой кадр"):
         owner.assign_request(captured, element_id=args["subject_id"])
     _assert_no_assignment(commands, actions, args, before)
 
@@ -221,4 +232,4 @@ def test_processing_stays_with_a_saved_frame_which_canvas_has_gone_to(
     assert preview.status is ActionStatus.PREVIEW, preview.message
     owner = actions.panel.mw.deferred_cv_binding
     assert owner.remember(actions._capture(actions.snapshot()))  # and the person's own «Apply»
-    assert element_binding(canvas.elements_cache[subject])["source_ref"] == saved
+    assert element_binding(canvas.elements_cache[subject])

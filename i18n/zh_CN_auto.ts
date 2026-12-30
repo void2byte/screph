@@ -57327,16 +57327,6 @@ Screph 日志：{observability_dir}</translation>
         <translation>绑定操作当前不可用。</translation>
     </message>
     <message>
-        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="607" />
-        <source>Откройте изображение, для которого настроена эта рамка, и повторите расчёт.</source>
-        <translation>请打开配置此区域时使用的图像，然后重新计算。</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="618" />
-        <source>Выберите то же представление изображения, на котором настроен CV этой рамки.</source>
-        <translation>请选择配置此区域 CV 时使用的同一图像视图。</translation>
-    </message>
-    <message>
         <location filename="../screen_selector/selector/ui/cv_compute_actions.py" line="14" />
         <source>Рассчитать и применить CV</source>
         <translation>计算并应用 CV</translation>
@@ -57367,21 +57357,6 @@ Screph 日志：{observability_dir}</translation>
         <translation>CV 分配的元素已不存在</translation>
     </message>
     <message>
-        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="182" />
-        <source>The target has no saved source reference. Save the source/project, then read Canvas and CV again. Assignment also requires consistent source metadata.</source>
-        <translation>目标没有已保存的源引用。保存源/项目，然后重新读取 Canvas 和 CV。分配还要求源元数据一致。</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="185" />
-        <source>CV assignment source differs from selected element</source>
-        <translation>CV 分配来源与选定元素不同</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="196" />
-        <source>Canvas and CV source metadata have different image digests. Assignment is unavailable until the project owner reconciles the source identity.</source>
-        <translation>画布与 CV 来源元数据的图像摘要不同。在项目所有者协调来源身份前，无法分配。</translation>
-    </message>
-    <message>
         <location filename="../screen_selector/selector/ui/cv_compute_actions.py" line="51" />
         <source>Показать обработку на канвасе</source>
         <translation>在画布上显示处理</translation>
@@ -57410,6 +57385,31 @@ Screph 日志：{observability_dir}</translation>
         <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="218"/>
         <source>Choose a different template threshold between zero and one.</source>
         <translation>请在零与一之间选择不同的模板阈值。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="130" />
+        <source>Сейчас открыт другой кадр. Откройте кадр этой рамки и повторите.</source>
+        <translation>当前打开的是另一帧。请打开此区域所在的帧，然后重试。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="136" />
+        <source>Сейчас показано обработанное изображение. Обработка рамки считается по исходному: покажите исходное изображение, а нужные шаги добавьте в цепочку этой рамки.</source>
+        <translation>当前显示的是处理后的图像。区域的处理基于原始图像计算：请显示原始图像，并将所需步骤添加到此区域的处理链中。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="96" />
+        <source>Заменить обработку рамки?</source>
+        <translation>替换此区域的处理？</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="100" />
+        <source>Сохранённая обработка рамки оставлена: в панели показаны не её настройки.</source>
+        <translation>已保留区域保存的处理：面板中显示的不是它的设置。</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="104" />
+        <source>У этой рамки есть своя обработка, но сейчас её нельзя показать. Заменить её настройками из панели? При отказе расчёт пройдёт, но обработка рамки останется прежней.</source>
+        <translation>此区域有自己的处理，但当前无法显示。要用面板中的设置替换它吗？如果拒绝，计算仍会执行，但区域的处理保持不变。</translation>
     </message>
 </context>
 <context>

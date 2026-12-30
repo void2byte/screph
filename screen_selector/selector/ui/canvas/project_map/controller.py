@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections import Counter, OrderedDict
 from collections.abc import Mapping
-from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from uuid import uuid4
 
@@ -317,11 +316,9 @@ class CanvasProjectMap(QObject):
         owner = getattr(getattr(self.canvas, "main_window_logic", None), "deferred_cv_binding", None)
         if owner is None or processing.kind != "cv_binding" or self._base is None:
             return {}
-        context_pass = getattr(owner, "selection_context_pass", nullcontext)
-        with context_pass():
-            states = (owner.state_for(link.source.id) for link in self._base.links(processing, View())
-                      if link.kind == "bound_to" and link.source.kind == "element")
-            return dict(Counter(str(state.state) if state else "assigned" for state in states))
+        states = (owner.state_for(link.source.id) for link in self._base.links(processing, View())
+                  if link.kind == "bound_to" and link.source.kind == "element")
+        return dict(Counter(str(state.state) if state else "assigned" for state in states))
 
     @property
     def proposals(self) -> tuple[Proposal, ...]:

@@ -106,7 +106,7 @@ def verify_fixture_image(image: FixtureImage) -> None:
 
 def freeze_saved_cv_bindings(project_path: str, output: Path | None = None) -> dict:
     """Snapshot only genuine persisted bindings; this creates no CV recipe."""
-    from screen_selector.cv.deferred_binding import PROPERTY_KEY, validate_binding
+    from screen_selector.cv.deferred_binding import PROPERTY_KEY, binding_recipe_hash, validate_binding
     from screen_selector.selector.persistence.project_location import read_project_document, safe_project_path
 
     path = safe_project_path(project_path)
@@ -126,14 +126,12 @@ def freeze_saved_cv_bindings(project_path: str, output: Path | None = None) -> d
         if raw is None:
             continue
         binding = validate_binding(raw)
-        digest = sha256(json.dumps(binding, sort_keys=True, separators=(",", ":"),
-                                   ensure_ascii=False, allow_nan=False).encode("utf-8")).hexdigest()
         identity = str(row.get("id") or "")
         if not identity:
             raise ValueError("Saved CV binding has no stable subject ID")
         bound.append({"subject_id": identity, "subject_uuid": str(row.get("uuid_val") or ""),
                       "name": str(row.get("name") or "").strip().casefold(),
-                      "binding_sha256": digest, "mode": binding["mode"],
+                      "binding_sha256": binding_recipe_hash(binding), "mode": binding["mode"],
                       "ui_mode": binding["ui_mode"], "full_image": binding["full_image"]})
     if not bound or len(bound) > 20 or len({row["subject_id"] for row in bound}) != len(bound):
         raise ValueError("Saved CV project has no bounded set of stable bindings")

@@ -152,7 +152,7 @@ def markup_frame_transfer(ex):
         "hierarchy_splits": consequences["hierarchy_split_count"],
         "relations_becoming_cross_frame": consequences["relations_becoming_cross_frame_count"],
         "descendants_on_other_frames": len(consequences["descendants_on_other_frames"]),
-        "cv_bindings": dict(Counter(row["binding"] for row in consequences["cv_bindings"])),
+        "cv_bindings": dict(Counter(row["result"] for row in consequences["cv_bindings"])),
         "reference_images": {
             "total": len(references),
             "compared": sum(bool(image.get("checked")) for image in references),
@@ -202,7 +202,7 @@ def markup_frame_transfer(ex):
     ex.final_evidence["applied"] = {
         "seconds": apply_seconds, "moved": len(receipt["moved"]), "clipped": len(receipt["clipped"]),
         "fitted": len(receipt["fitted"]), "kept": len(receipt["kept"]), "deleted": len(receipt["deleted"]),
-        "cv_bindings": dict(Counter(receipt["cv_bindings"].values())),
+        "cv_bindings": len(receipt["cv_bindings"]),
         "source_frame": {key: receipt["source_frame"][key] for key in ("remaining_count", "released")},
         "screenshot": ex.screenshot("02-target-frame-after")}
 

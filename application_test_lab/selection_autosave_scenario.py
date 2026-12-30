@@ -20,24 +20,15 @@ from shiboken6 import isValid
 from .execution import ScenarioExecution
 
 
-def _lifecycle_facts(live, saved, saved_context):
+def _result_facts(live, saved, saved_context):
     """Bounded facts that tell a stale source publication from a lost result."""
     def describe(properties):
-        binding = dict(properties.get("cv_compute_binding") or {})
-        lifecycle = dict(properties.get("cv_compute_lifecycle") or {})
-        intent = dict(lifecycle.get("intent") or {})
-        context = dict(intent.get("selection_context") or {})
+        receipt = dict(properties.get("cv_compute_result") or {})
         return {
             "geometry_source_ref": properties.get("geometry_source_ref"),
             "geometry_source_sha256": str(properties.get("geometry_source_sha256") or "")[:16],
-            "binding_source_ref": binding.get("source_ref"),
-            "binding_source_sha256": str(binding.get("source_sha256") or "")[:23],
-            "intent_source_identity": str(intent.get("source_identity") or "")[:16],
-            "intent_source_ref": context.get("source_ref"),
-            "intent_source_revision": context.get("source_revision"),
-            "state": lifecycle.get("state"), "message": lifecycle.get("message"),
-            "result_saved": lifecycle.get("result_saved"),
-            "run_id": dict(lifecycle.get("result") or {}).get("run_id"),
+            "result_source_identity": str(receipt.get("source_identity") or "")[:16],
+            "run_id": receipt.get("run_id"),
         }
     return {"live": describe(live), "autosave": describe(saved),
             "autosave_source_ref": saved_context.get("source_image_ref")}
@@ -478,39 +469,14 @@ class SelectionAutosaveExecution(ScenarioExecution):
             }
             if not run_ids or not run_ids.issubset(saved_run_ids):
                 raise RuntimeError("Autosave omitted the final CV result")
-            lifecycle = (
-                saved_elements[element_id]
-                .get("properties", {})
-                .get("cv_compute_lifecycle", {})
-            )
-            self.lifecycle_evidence = _lifecycle_facts(
-                controller.elements_map[element_id].properties,
-                saved_elements[element_id].get("properties", {}),
-                saved.get("capture_context", {}),
-            )
-            live_lifecycle = (
-                controller.elements_map[element_id].properties.get("cv_compute_lifecycle") or {}
-            )
-            saved_receipt = (lifecycle.get("result") or {}).get("run_id")
-            # The image was never saved: the autosave writes it as a new PNG
-            # representation (another file SHA), and a result computed on the
-            # unsaved image is stale for that source by the publication
-            # contract. The exact run must still be kept as its receipt.
-            first_publication = (
-                lifecycle.get("state") == "stale"
-                and lifecycle.get("message") == "source_published"
-                and live_lifecycle.get("state") == "ready"
-                and not str(controller.image_source.source_ref or "")
-                and bool(str(saved.get("capture_context", {}).get("source_image_ref") or ""))
-            )
-            if (
-                not lifecycle.get("result_saved")
-                or saved_receipt not in run_ids
-                or (lifecycle.get("state") != "ready" and not first_publication)
-            ):
-                raise RuntimeError(
-                    "Autosave omitted the ready CV lifecycle or its exact saved run"
-                )
+            saved_properties = saved_elements[element_id].get("properties", {})
+            self.result_evidence = _result_facts(
+                controller.elements_map[element_id].properties, saved_properties, saved.get("capture_context", {}))
+            receipt = saved_properties.get("cv_compute_result") or {}
+            # Publishing the unsaved image proves equal pixels, so the result stays the frame's own.
+            identity = str(saved_properties.get("geometry_source_sha256") or "").removeprefix("sha256:")
+            if receipt.get("run_id") not in run_ids or receipt.get("source_identity") != identity:
+                raise RuntimeError("Autosave omitted the saved CV result or its exact run")
             saved_source_ref = str(saved.get("capture_context", {}).get("source_image_ref") or "")
             if not self.simplified_mode:
                 if controller.image_source is not source:
@@ -559,7 +525,7 @@ class SelectionAutosaveExecution(ScenarioExecution):
                     "workflow": workflow_evidence,
                     "mask_shape": list(panel.last_mask.shape),
                     "cv_run_ids": sorted(run_ids),
-                    "cv_result_saved": lifecycle["result_saved"],
+                    "cv_result_saved": True,
                     "image_series": len(
                         controller.elements_map[element_id].image_series
                     ),
@@ -615,7 +581,7 @@ class SelectionAutosaveExecution(ScenarioExecution):
             "autosave_running": getattr(
                 getattr(self, "manager", None), "_autosave_running", None
             ),
-            "lifecycle": getattr(self, "lifecycle_evidence", None),
+            "result": getattr(self, "result_evidence", None),
         }
         try:
             if self.general_settings_state is not None:

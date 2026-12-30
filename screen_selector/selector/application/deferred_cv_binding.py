@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
 from copy import copy
 import logging
-from typing import Mapping
 
 from PySide6.QtCore import QCoreApplication, QObject, QSignalBlocker, QTimer
+from PySide6.QtWidgets import QMessageBox
 from dataclasses import dataclass, replace
 
 from screen_selector.cv.deferred_binding import (
@@ -16,6 +15,7 @@ from screen_selector.cv.deferred_binding import (
     binding_matches_request,
     binding_recipe_hash,
     element_binding,
+    reads_processed_view,
 )
 from screen_selector.cv.panel.constants import restore_algo_mode_selection
 from screen_selector.cv.pipeline.models import deserialize_pipeline_spec_strict
@@ -23,19 +23,21 @@ from screen_selector.cv.pipeline.method_graph_ui.models import (
     deserialize_graph_spec_strict,
 )
 from screen_selector.cv.settings_access import cv_app_mode_for_panel
-from screen_selector.selector.application.authoring.cv_state import (CanvasCVLifecycle, CanvasCVState, CanvasCVStateStore, action_label, lifecycle_from_state, lifecycle_source_identity, state_from_lifecycle, PROPERTY_KEY as LIFECYCLE_PROPERTY_KEY)
+from screen_selector.selector.application.authoring.availability import source_affinity
+from screen_selector.selector.application.authoring.cv_state import (
+    CanvasCVLifecycle, CanvasCVState, CanvasCVStateStore, ComputeBasis, PROPERTY_KEY as RESULT_KEY,
+    action_label, compute_basis, result_receipt, saved_state,
+)
+from screen_selector.selector.application.change_author import PERSON, author_of_run
 from screen_selector.shared.selection_context import SelectionContextToken
 
 logger = logging.getLogger(__name__)
-
-_NO_PASS = object()
 
 
 @dataclass(frozen=True, slots=True)
 class _BatchItem:
     element_id: str
-    binding_hash: str
-    context_key: str
+    basis: ComputeBasis
 
 
 class DeferredCVBindingController(QObject):
@@ -49,8 +51,9 @@ class DeferredCVBindingController(QObject):
         self._batch: list[_BatchItem] = []
         self._batch_skipped: list[dict[str, str]] = []
         self._batch_advance_scheduled = False
-        # Selection context shared by the state queries of one render pass.
-        self._pass_context = _NO_PASS
+        # The selected object whose own processing the panel could not show: it still
+        # holds the settings of whatever was selected before.
+        self._not_shown = ""
         panel.automatic_compute.authored_apply.connect(self.remember)
         panel.automatic_compute.pending_changed.connect(self._on_pending_changed)
         panel.automatic_compute.submitted.connect(self._on_submitted)
@@ -62,98 +65,21 @@ class DeferredCVBindingController(QObject):
     def _element(self, element_id):
         return self.mw.selection_manager.get_element_by_id(element_id)
 
-    @contextmanager
-    def selection_context_pass(self):
-        """Read the panel's selection context once for a batch of state queries.
-
-        A render pass asks ``state_for`` for every CV-bound frame it shows, and
-        each query built the same context token twice (dozens of builds per
-        pointer move). The context cannot change inside one synchronous pass.
-        """
-        if self._pass_context is not _NO_PASS:
-            yield
-            return
-        self._pass_context = None
-        try:
-            yield
-        finally:
-            self._pass_context = _NO_PASS
-
-    def _current_context(self):
-        if self._pass_context is _NO_PASS:
-            return self.panel.current_selection_context_token()
-        if self._pass_context is None:
-            self._pass_context = self.panel.current_selection_context_token()
-        return self._pass_context
-
-    def _write(self, element, binding, *, lifecycle=None):
-        properties = dict(element.properties or {})
-        if binding is None:
-            properties.pop(PROPERTY_KEY, None)
-        else:
-            properties[PROPERTY_KEY] = binding
-        if lifecycle is not None:
-            properties[LIFECYCLE_PROPERTY_KEY] = lifecycle
-        if properties == dict(element.properties or {}):
+    def _write(self, element, **properties):
+        properties = {**(element.properties or {}), **properties}
+        if properties == (element.properties or {}):
             return
         updated = copy(element)
         updated.properties = properties
         self.mw.canvas_controller.update_element(updated)
-
-    def _write_lifecycle(self, element_id: str, state) -> None:
-        # A terminal worker notification is execution state. While geometry is
-        # a draft, replacing the canonical element here would invalidate the
-        # gesture's identity and could persist preview coordinates. The state
-        # store still exposes the terminal outcome; committed geometry/source
-        # revisions determine whether the durable result is current.
-        if getattr(self.panel, "_selection_context_status", "") == "editing":
-            return
-        element = self._element(element_id)
-        binding = element_binding(element)
-        if element is None or binding is None:
-            return
-        context = self._selection_context_payload(
-            state.context_key, element_id=element_id
-        )
-        if not context:
-            return
-        lifecycle = lifecycle_from_state(
-            state,
-            binding,
-            context,
-            source_identity=self._element_source_identity(element, binding),
-        )
-        properties = dict(element.properties or {})
-        if properties.get(LIFECYCLE_PROPERTY_KEY) == lifecycle:
-            return
-        properties[LIFECYCLE_PROPERTY_KEY] = lifecycle
-        updated = copy(element)
-        updated.properties = properties
-        self.mw.canvas_controller.update_element(updated)
-
-    def _selection_context_payload(self, expected_key: str, *, element_id: str) -> dict:
-        current = self._current_context()
-        if expected_key and current.stable_key == expected_key:
-            return current.to_dict()
-        # Persisted contexts are reconstructed only from already valid schema
-        # data; a different active selection must never overwrite intent.
-        for element in (self._element(element_id),):
-            raw = (getattr(element, "properties", None) or {}).get(
-                LIFECYCLE_PROPERTY_KEY
-            )
-            if isinstance(raw, dict):
-                context = raw.get("intent", {}).get("selection_context")
-                if isinstance(context, dict):
-                    key = SelectionContextToken.from_value(context).stable_key
-                    if key == expected_key:
-                        return dict(context)
-        return {}
 
     def remember(self, request) -> bool:
         """Publish an explicit authored Apply through the canonical owner."""
         context = self.panel.current_selection_context_token()
         element = self._element(context.element_id)
         if element is not None and request.context_revision == context.stable_key:
+            if self._not_shown == element.id and not self._may_replace_unseen(request):
+                return False
             try:
                 self.validate_assignment(request, element_id=element.id)
             except ValueError as exc:
@@ -167,8 +93,22 @@ class DeferredCVBindingController(QObject):
             return True
         return False
 
+    def _may_replace_unseen(self, request) -> bool:
+        """The object has processing the panel does not show: only the person gives it up."""
+        title = QCoreApplication.translate("DeferredCVBinding", "Заменить обработку рамки?")
+        if author_of_run(request.initiator) != PERSON:
+            self.mw.update_status_bar(QCoreApplication.translate(
+                "DeferredCVBinding",
+                "Сохранённая обработка рамки оставлена: в панели показаны не её настройки."))
+            return False
+        return QMessageBox.question(self.panel, title, QCoreApplication.translate(
+            "DeferredCVBinding",
+            "У этой рамки есть своя обработка, но сейчас её нельзя показать. "
+            "Заменить её настройками из панели? При отказе расчёт пройдёт, "
+            "но обработка рамки останется прежней.")) == QMessageBox.StandardButton.Yes
+
     def validate_assignment(self, request, *, element_id: str) -> dict:
-        """Validate assignment authority and source identity without mutation."""
+        """Validate assignment authority and the object's own image without mutation."""
         context = self.panel.current_selection_context_token()
         if (not element_id or str(context.element_id) != str(element_id)
                 or request.context_revision != context.stable_key):
@@ -178,31 +118,32 @@ class DeferredCVBindingController(QObject):
         if element is None:
             raise ValueError(QCoreApplication.translate(
                 "DeferredCVBinding", "CV assignment element no longer exists"))
-        binding = binding_from_request(request)
-        if not context.source_ref:
-            raise ValueError(QCoreApplication.translate(
-                "DeferredCVBinding",
-                "The target has no saved source reference. Save the source/project, then read Canvas and CV again. Assignment also requires consistent source metadata."))
-        if context.source_ref != binding["source_ref"]:
-            raise ValueError(QCoreApplication.translate(
-                "DeferredCVBinding", "CV assignment source differs from selected element"))
-        source_identity = self._element_source_identity(element, binding)
-        # Save re-points a frame's objects to the saved file while Capture
-        # shows the frame under its own digest; the Capture frame is the same.
-        bound_frame = str((element.properties or {}).get("geometry_source_frame_ref") or "")
-        same_capture_frame = bool(bound_frame) and bound_frame == str(context.frame_ref or "")
-        if (binding["source_sha256"] and source_identity and not same_capture_frame
-                and source_identity.removeprefix("sha256:") != binding["source_sha256"].removeprefix("sha256:")
-                and str((element.properties or {}).get("geometry_source_sha256") or "")):
-            raise ValueError(QCoreApplication.translate(
-                "DeferredCVBinding",
-                "Canvas and CV source metadata have different image digests. Assignment is unavailable until the project owner reconciles the source identity."))
-        return binding
+        if reads_processed_view(request):
+            raise ValueError(self._processed_view_message())
+        source = request.roi_input_token().get("canonical_source_sha256", "")
+        if source_affinity(element, source, context.frame_ref) == "other":
+            raise ValueError(self._other_frame_message())
+        return binding_from_request(request)
+
+    @staticmethod
+    def _other_frame_message() -> str:
+        return QCoreApplication.translate(
+            "DeferredCVBinding",
+            "Сейчас открыт другой кадр. Откройте кадр этой рамки и повторите.")
+
+    @staticmethod
+    def _processed_view_message() -> str:
+        return QCoreApplication.translate(
+            "DeferredCVBinding",
+            "Сейчас показано обработанное изображение. Обработка рамки считается по исходному: "
+            "покажите исходное изображение, а нужные шаги добавьте в цепочку этой рамки.")
 
     def assign_request(self, request, *, element_id: str) -> dict:
         """Revalidate and persist CV intent through the canonical Canvas command."""
         binding = self.validate_assignment(request, element_id=element_id)
-        return self._persist_assignment(element_id, binding)
+        self._persist_assignment(element_id, binding)
+        self._not_shown = ""
+        return binding
 
     def preview_template_threshold(self, element_id, expected_binding, threshold):
         """Edit one scalar on an existing, self-contained template without loading its historic frame."""
@@ -224,23 +165,14 @@ class DeferredCVBindingController(QObject):
 
     def set_bound_template_threshold(self, element_id, expected_binding, threshold):
         binding = self.preview_template_threshold(element_id, expected_binding, threshold)
-        return self._persist_assignment(element_id, binding)
-
-    def _persist_assignment(self, element_id, binding):
-        context = self.panel.current_selection_context_token()
-        element = self._element(element_id)
-        source_identity = self._element_source_identity(element, binding)
-        state = CanvasCVState(str(element_id), context.stable_key)
-        lifecycle = lifecycle_from_state(
-            state, binding, context.to_dict(), source_identity=source_identity,
-        )
-        self._write(element, binding, lifecycle=lifecycle)
-        persisted = self._element(element_id)
-        if (element_binding(persisted) != binding
-                or (getattr(persisted, "properties", None) or {}).get(LIFECYCLE_PROPERTY_KEY) != lifecycle):
-            raise RuntimeError("Canvas did not preserve the assigned CV workflow")
-        self.cv_states.assigned(str(element_id), context.stable_key)
+        self._persist_assignment(element_id, binding)
         return binding
+
+    def _persist_assignment(self, element_id, binding) -> None:
+        self._write(self._element(element_id), **{PROPERTY_KEY: binding})
+        if element_binding(self._element(element_id)) != binding:
+            raise RuntimeError("Canvas did not preserve the assigned CV workflow")
+        self.cv_states.discard(element_id)
 
     def _on_pending_changed(self, pending) -> None:
         if pending is None:
@@ -249,15 +181,11 @@ class DeferredCVBindingController(QObject):
         binding = element_binding(element)
         if binding is None or binding_recipe_hash(binding) != pending.binding_recipe_hash:
             return
-        self.cv_states.transition(
-            pending.element_id,
-            CanvasCVLifecycle.PENDING,
-            context_key=pending.context_key,
-            message=pending.reason,
-        )
-        # Pending/running are execution-lane state.  The authored assignment
-        # is already durable; writing every scheduler transition would create
-        # needless undo/autosave traffic.
+        self._started(element, binding, CanvasCVLifecycle.PENDING, pending.context_key, pending.reason)
+
+    def _started(self, element, binding, state, context_key, message=""):
+        self.cv_states.put(CanvasCVState(
+            str(element.id), compute_basis(element, binding), state, str(context_key), message=str(message)))
 
     def _on_submitted(self, request) -> None:
         element_id = self._bound_element_for_request(request, submitting=True)
@@ -267,20 +195,15 @@ class DeferredCVBindingController(QObject):
         replaces_run = previous is not None and previous.state is CanvasCVLifecycle.RUNNING
         before = self._runs[element_id][1] if replaces_run and element_id in self._runs else previous
         self._runs[element_id] = (request.automatic_revision, before)
-        if previous is None or previous.context_key != request.context_revision:
-            self.cv_states.assigned(element_id, request.context_revision)
-        self.cv_states.transition(
-            element_id,
-            CanvasCVLifecycle.RUNNING,
-            context_key=request.context_revision,
-        )
+        element = self._element(element_id)
+        self._started(element, element_binding(element), CanvasCVLifecycle.RUNNING, request.context_revision)
 
     def _bound_element_for_request(self, request, *, submitting: bool = False) -> str | None:
         element_id = self.cv_states.element_for_context(request.context_revision)
         if not element_id and submitting:
             # Reopening a project can change its path and live source counter.
             # Only submission can adopt a new key. Late completions cannot.
-            context = self._current_context()
+            context = self.panel.current_selection_context_token()
             if request.context_revision == context.stable_key:
                 element_id = context.element_id
         if not element_id:
@@ -305,9 +228,9 @@ class DeferredCVBindingController(QObject):
             return
         if outcome == "discarded":
             # Replaced, cancelled or left for another object: that says nothing about
-            # the object, it is again what it was before the run. Changed geometry or
-            # source still makes it stale, they are compared in state_for. A newer run
-            # of the object keeps its own lifecycle.
+            # the object, it is again what it was before the run. A changed recipe,
+            # geometry or image is compared in state_for. A newer run of the object
+            # keeps its own state.
             revision, before = self._runs.get(element_id, (None, None))
             current = self.cv_states.get(element_id)
             if (revision != request.automatic_revision or current is None
@@ -315,29 +238,24 @@ class DeferredCVBindingController(QObject):
                 logger.info("Ignoring the end of a CV run that is no longer the object's latest")
                 return
             self._runs.pop(element_id)
-            self.cv_states.put_back(element_id, before)
-            if before is not None and before.state is CanvasCVLifecycle.PENDING:
+            if before is None or before.state is CanvasCVLifecycle.PENDING:
                 # The run took the offer to calculate, nothing waits any more.
-                self.cv_states.transition(element_id, CanvasCVLifecycle.ASSIGNED)
+                self.cv_states.discard(element_id)
+            else:
+                self.cv_states.put(before)
             self.mw.canvas_controller.update_view()
             self._advance_batch(element_id)
             return
         self._runs.pop(element_id, None)
-        lifecycle = {
+        state = {
             "ready": CanvasCVLifecycle.READY,
             "stale": CanvasCVLifecycle.STALE,
             "error": CanvasCVLifecycle.ERROR,
         }.get(str(outcome), CanvasCVLifecycle.ERROR)
-        state = self.cv_states.transition(
-            element_id,
-            lifecycle,
-            context_key=request.context_revision,
-            # force_save is a request intent, not proof that an artifact exists.
-            result_saved=None,
-            message="" if lifecycle is CanvasCVLifecycle.READY else str(outcome),
-        )
-        if lifecycle is not CanvasCVLifecycle.READY:
-            self._write_lifecycle(element_id, state)
+        # What was computed is what was submitted: the object may have changed since.
+        self.cv_states.put(replace(
+            self.cv_states.get(element_id), state=state,
+            message="" if state is CanvasCVLifecycle.READY else str(outcome)))
         self._advance_batch(element_id)
 
     def _advance_batch(self, element_id: str) -> None:
@@ -345,105 +263,18 @@ class DeferredCVBindingController(QObject):
             self._batch.pop(0)
             self._schedule_next_batch()
 
-    def state_for(self, element_id: str, *, context_key: str = ""):
-        element = self._element(element_id)
-        if element is None or element_binding(element) is None:
-            # Undo/removal of the canonical assignment invalidates the cache.
-            self.cv_states._items.pop(str(element_id), None)
+    def state_for(self, element_id: str) -> CanvasCVState | None:
+        """The run of this window while it describes the object, else what the project says."""
+        saved = saved_state(self._element(element_id))
+        if saved is None:
+            # Undo/removal of the canonical assignment invalidates the run.
+            self.cv_states.discard(element_id)
             return None
-        if not context_key:
-            context = self._current_context()
-            if str(getattr(context, "element_id", "")) == str(element_id):
-                context_key = context.stable_key
-        state = self.cv_states.get(element_id, context_key=context_key)
-        if state is None:
-            element = self._element(element_id)
-            try:
-                binding = element_binding(element)
-                raw = (getattr(element, "properties", None) or {}).get(
-                    LIFECYCLE_PROPERTY_KEY
-                )
-                if binding is not None and raw is not None:
-                    state = state_from_lifecycle(element_id, raw, binding)
-                    self.cv_states._items[str(element_id)] = state
-            except ValueError:
-                logger.warning("Invalid CV lifecycle on %s", element_id, exc_info=True)
-        if state is None:
-            return None
-        try:
-            canonical = self._canonical_context_for_element(element_id, state)
-        except (TypeError, ValueError, OverflowError):
-            # Invalid persisted intent is a CV error, not a failed frame render.
-            # Keep the original document/provenance intact. An explicit new
-            # computation can replace it with the current typed context.
-            return replace(
-                state, state=CanvasCVLifecycle.ERROR,
-                message="invalid_selection_context", result=None,
-                result_saved=False, result_applied=False,
-            )
-        current = self.cv_states.get(element_id, context_key=canonical.stable_key)
-        if current is None:
-            return None
-        element = self._element(element_id)
-        raw = (getattr(element, "properties", None) or {}).get(LIFECYCLE_PROPERTY_KEY)
-        if isinstance(raw, dict):
-            try:
-                binding = element_binding(element)
-                if binding is not None and lifecycle_source_identity(raw).removeprefix(
-                    "sha256:"
-                ) != self._element_source_identity(element, binding).removeprefix(
-                    "sha256:"
-                ):
-                    return self.cv_states.transition(
-                        element_id,
-                        CanvasCVLifecycle.STALE,
-                        context_key=current.context_key,
-                        message="source_identity_changed",
-                    )
-            except ValueError:
-                return self.cv_states.transition(
-                    element_id,
-                    CanvasCVLifecycle.STALE,
-                    context_key=current.context_key,
-                    message="source_identity_invalid",
-                )
-        return current
-
-    def _canonical_context_for_element(self, element_id: str, state):
-        """Use element-owned revisions, never whichever image is displayed."""
-        persisted = self._selection_context_payload(
-            state.context_key, element_id=element_id
-        )
-        token = SelectionContextToken.from_value(persisted)
-        element = self._element(element_id)
-        geometry_revision = int(
-            getattr(element, "geometry_revision", token.geometry_revision)
-            if element is not None
-            else token.geometry_revision
-        )
-        return SelectionContextToken(
-            project_ref=token.project_ref,
-            element_id=str(element_id),
-            geometry_revision=geometry_revision,
-            source_revision=token.source_revision,
-            source_ref=token.source_ref,
-            frame_ref=token.frame_ref,
-            timeline_id=token.timeline_id,
-            timeline_revision=token.timeline_revision,
-            frame_index=token.frame_index,
-        )
-
-    @staticmethod
-    def _element_source_identity(element, binding: dict | None = None) -> str:
-        properties = getattr(element, "properties", None) or {}
-        return str(
-            properties.get("geometry_source_sha256")
-            or properties.get("geometry_source_revision")
-            or properties.get("geometry_source_ref")
-            or (binding or {}).get("source_sha256")
-            or (binding or {}).get("source_ref")
-            or ""
-        ).strip()
+        run = self.cv_states.get(element_id)
+        if run is None or run.basis != saved.basis:
+            return saved
+        # A repeated preview of a saved result is not a new unsaved one.
+        return saved if run.state is saved.state is CanvasCVLifecycle.READY else run
 
     def record_saved_artifact(self, metadata: dict) -> None:
         """Receive saver proof only after canonical bundle + series entry exist."""
@@ -481,89 +312,45 @@ class DeferredCVBindingController(QObject):
         run_id = str(metadata.get("run_id") or "")
         if not element_id or not run_id:
             return
-        element = self._element(element_id)
-        if element is None or element_binding(element) is None:
-            # The saver signal is shared by all CV uses.  It must not create a
-            # Canvas lifecycle for an unrelated or already removed element.
+        state = self.state_for(element_id)
+        # The saver signal is shared by all CV uses: an unrelated or already removed
+        # element has no processing here. An outdated state is not proved by it either.
+        if state is None or state.state is CanvasCVLifecycle.STALE:
+            logger.info("Ignoring CV saver receipt without a current Canvas run")
             return
         # A visual result may name a canonical PNG artifact. Structured-only
         # results intentionally have no primary artifact; the canonical saver
         # receipt and its immutable run id remain the persistence proof. The
         # geometry source revision is the immutable Canvas lineage to compare.
-        selection_geometry = provenance.get("selection_geometry")
-        geometry_source = (
-            selection_geometry.get("source")
-            if isinstance(selection_geometry, Mapping)
-            else None
-        )
-        receipt_source_identity = (
-            str(geometry_source.get("revision") or "").strip()
-            if isinstance(geometry_source, Mapping)
-            else ""
-        )
-        raw_lifecycle = (getattr(element, "properties", None) or {}).get(
-            LIFECYCLE_PROPERTY_KEY
-        )
-        if not receipt_source_identity or not isinstance(raw_lifecycle, dict):
+        geometry = provenance.get("selection_geometry") or {}
+        source = str((geometry.get("source") or {}).get("revision") or "").strip().removeprefix("sha256:")
+        if not source or source != (state.basis.source_identity or source):
+            logger.info("Ignoring CV saver receipt for another source identity")
             return
-        try:
-            if receipt_source_identity.removeprefix(
-                "sha256:"
-            ) != lifecycle_source_identity(raw_lifecycle).removeprefix("sha256:"):
-                logger.info("Ignoring CV saver receipt for another source identity")
-                return
-        except ValueError:
-            return
-        state = self.cv_states.get(element_id, context_key=context.stable_key)
-        if state is None:
-            state = self.state_for(element_id, context_key=context.stable_key)
-        if state is None or state.state is CanvasCVLifecycle.STALE:
-            logger.info("Ignoring CV saver receipt without a current Canvas lifecycle")
+        # While geometry is a draft, replacing the canonical element would invalidate
+        # the gesture's identity and could persist preview coordinates.
+        if getattr(self.panel, "_selection_context_status", "") == "editing":
             return
         artifact_sha256 = str(metadata.get("primary_output_sha256") or "")
         if not artifact_sha256:
-            for asset in metadata.get("assets", ()) or ():
-                if (
-                    isinstance(asset, dict)
-                    and str(asset.get("artifact_ref") or asset.get("ref") or "")
-                    == artifact_ref
-                ):
-                    artifact_sha256 = str(asset.get("sha256") or "")
-                    break
-        state = self.cv_states.transition(
-            element_id,
-            CanvasCVLifecycle.READY,
-            context_key=context.stable_key,
-            result_saved=True,
-            result={
-                "run_id": run_id,
-                "artifact_ref": artifact_ref,
-                "artifact_sha256": artifact_sha256,
-            },
-        )
-        self._write_lifecycle(element_id, state)
+            artifact_sha256 = next((
+                str(asset.get("sha256") or "") for asset in metadata.get("assets", ()) or ()
+                if isinstance(asset, dict)
+                and str(asset.get("artifact_ref") or asset.get("ref") or "") == artifact_ref), "")
+        self._write(self._element(element_id), **{RESULT_KEY: result_receipt(
+            state.basis, run_id=run_id, artifact_ref=artifact_ref, artifact_sha256=artifact_sha256)})
+        run = self.cv_states.get(element_id)
+        if run is not None:  # its completion can still be on the way
+            self.cv_states.put(replace(run, state=CanvasCVLifecycle.READY, message=""))
 
     def action_label_for(self, element_id: str) -> str:
         return action_label(self.state_for(element_id))
-
-    def list_states(self, element_ids=(), *, states=None):
-        """Export Canvas-ready status rows; callers may filter lifecycle states."""
-        for element_id in element_ids:
-            element_id = str(element_id)
-            if self.cv_states.get(element_id) is None and self.has_binding(element_id):
-                self.cv_states.assigned(element_id, "")
-        return self.cv_states.snapshots(
-            context_for=lambda element_id: self._canonical_context_for_element(
-                element_id, self.cv_states.get(element_id)
-            ).stable_key,
-            states=states,
-        )
 
     def availability_for(self, element_id: str) -> dict:
         if not self.has_binding(element_id):
             return {"available": False, "reason": "no_binding"}
         try:
-            self._require_source(element_binding(self._element(element_id)))
+            self._require_source(self._element(element_id))
         except ValueError as exc:
             return {"available": False, "reason": str(exc)}
         return {"available": True, "reason": ""}
@@ -581,7 +368,7 @@ class DeferredCVBindingController(QObject):
         """The CV mode a saved binding is set up in, when the panel is in another one.
 
         A project with markup from several CV modes is ordinary: selecting such a frame
-        must not be a failure. ``restore`` still refuses it for an explicit request.
+        must not be a failure. ``restore`` still refuses it.
         """
         try:
             binding = element_binding(self._element(element_id))
@@ -593,11 +380,33 @@ class DeferredCVBindingController(QObject):
         current = str(getattr(mode, "value", mode))
         return binding["cv_mode"] if current != binding["cv_mode"] else None
 
+    def follow_selection(self, element_id: str | None, *, restored: bool) -> bool:
+        """Show the processing of the newly selected object; True when it can be calculated now.
+
+        ``restored``: the panel already shows the object's own latest run.
+        """
+        self._not_shown = ""
+        if restored or not element_id or not self.has_binding(element_id):
+            return False
+        # Cleared by ``restore`` only: on any failure the panel keeps another object's settings.
+        self._not_shown = str(element_id)
+        try:
+            self.restore(element_id)
+        except ValueError as exc:
+            logger.info("Saved CV processing of %s is not shown: %s", element_id, exc)
+            self.mw.update_status_bar(str(exc))
+            return False
+        return self.availability_for(element_id)["available"]
+
+    def shows(self, element_id: str) -> bool:
+        """Whether the panel's settings may be presented as this selected object's own."""
+        return self._not_shown != str(element_id) and not self.other_mode(element_id)
+
     def restore(self, element_id: str) -> bool:
+        """Put the saved recipe into the panel. It belongs to the object, whatever image is shown."""
         binding = element_binding(self._element(element_id))
         if binding is None:
             return False
-        self._require_source(binding)
         mode = cv_app_mode_for_panel(self.panel, context="DeferredCVBinding.restore")
         if str(getattr(mode, "value", mode)) != binding["cv_mode"]:
             raise ValueError(
@@ -643,36 +452,23 @@ class DeferredCVBindingController(QObject):
         finally:
             panel._restoring_selection_analysis_state = previous
             panel.automatic_compute.invalidate()
+        self._not_shown = ""
         return True
 
-    def _require_source(self, binding):
+    def _require_source(self, element):
+        """A calculation reads the shown pixels, so the object's own image has to be shown."""
         descriptor = self.panel.roi_source_router.refresh()
         token = descriptor.token
         if not descriptor.available or token is None:
             raise ValueError(descriptor.message)
-        same_source = (
-            token.canonical_source_sha256 == binding["source_sha256"]
-            if binding["source_sha256"]
-            else token.canonical_source_ref == binding["source_ref"]
-        )
-        if not same_source:
-            raise ValueError(
-                QCoreApplication.translate(
-                    "DeferredCVBinding",
-                    "Откройте изображение, для которого настроена эта рамка, и повторите расчёт.",
-                )
-            )
-        if binding["presentation_id"] != (
-            token.presentation_id if getattr(token, "derived", False) else ""
-        ) or binding["presentation_recipe_hash"] != (
-            token.execution_recipe_hash if getattr(token, "derived", False) else ""
-        ):
-            raise ValueError(
-                QCoreApplication.translate(
-                    "DeferredCVBinding",
-                    "Выберите то же представление изображения, на котором настроен CV этой рамки.",
-                )
-            )
+        if getattr(token, "derived", False):
+            raise ValueError(self._processed_view_message())
+        affinity = source_affinity(
+            element, token.canonical_source_sha256, self.panel.current_selection_context_token().frame_ref)
+        # An object drawn before its image had an identity has nothing to compare.
+        if affinity == "other" or (
+                affinity == "unknown" and compute_basis(element, element_binding(element)).source_identity):
+            raise ValueError(self._other_frame_message())
 
     def run(self, element_id: str) -> bool:
         try:
@@ -682,6 +478,7 @@ class DeferredCVBindingController(QObject):
             # whichever frame happened to be selected before opening the menu.
             self.mw.selection_coordinator.on_element_selected_from_panel(element_id)
             self.restore(element_id)
+            self._require_source(self._element(element_id))
             # The accepted request marks the object as running, a refused one does not.
             self.panel.apply(force_save=True, show_warning_dialogs=True)
             return True
@@ -697,8 +494,9 @@ class DeferredCVBindingController(QObject):
             save_preview_to_results,
         )
 
+        run = self.cv_states.get(element_id)
         state = self.state_for(element_id)
-        if state is None or state.state is not CanvasCVLifecycle.READY:
+        if state is None or run is None or run.state is not CanvasCVLifecycle.READY or run.basis != state.basis:
             return False
         try:
             # Re-selecting the active frame restores its previous history entry
@@ -708,11 +506,11 @@ class DeferredCVBindingController(QObject):
             self.panel.prepare_context_sensitive_operation("save_preview_to_results")
             current = self.panel.current_selection_context_token()
             frame = self.panel._last_result_frame
-            if current.stable_key != state.context_key or frame is None:
-                self.cv_states.transition(
-                    element_id, CanvasCVLifecycle.STALE,
-                    message="geometry_changed" if current.stable_key != state.context_key else "preview_unavailable",
-                )
+            if current.stable_key != run.context_key or frame is None:
+                self.cv_states.put(replace(
+                    run, state=CanvasCVLifecycle.STALE,
+                    message="geometry_changed" if current.stable_key != run.context_key else "preview_unavailable",
+                ))
                 return False
             # Only the series writer emits the receipt for record_saved_artifact.
             return bool(save_preview_to_results(
@@ -720,22 +518,9 @@ class DeferredCVBindingController(QObject):
                 select_element_id=element_id, result_frame=frame,
             ))
         except (ValueError, RuntimeError) as exc:
-            self.cv_states.transition(
-                element_id, CanvasCVLifecycle.ERROR, message=str(exc)
-            )
+            self.cv_states.put(replace(run, state=CanvasCVLifecycle.ERROR, message=str(exc)))
             self.mw.update_status_bar(str(exc))
             return False
-
-    def mark_result_applied(self, element_id: str) -> None:
-        """Called by the reviewed candidate-to-markup boundary after apply."""
-        state = self.state_for(element_id)
-        if state is not None:
-            updated = self.cv_states.transition(
-                element_id,
-                state.state,
-                result_applied=True,
-            )
-            self._write_lifecycle(element_id, updated)
 
     def mark_result_applied_if_current(
         self,
@@ -744,19 +529,18 @@ class DeferredCVBindingController(QObject):
         run_id: str,
         artifact_ref: str,
     ) -> bool:
-        """Accept only the exact saved CV output for the current ROI context."""
-        state = self.state_for(element_id)
-        current = self.panel.current_selection_context_token()
+        """Accept only the exact saved CV output of the selected object."""
+        element = self._element(element_id)
+        state = saved_state(element)
         if (
             state is None
-            or not state.result_saved
-            or state.context_key != current.stable_key
-            or str((state.result or {}).get("run_id") or "") != str(run_id or "")
-            or str((state.result or {}).get("artifact_ref") or "")
-            != str(artifact_ref or "")
+            or state.state is not CanvasCVLifecycle.READY
+            or str(self.panel.current_selection_context_token().element_id) != str(element_id)
+            or state.result["run_id"] != str(run_id or "")
+            or state.result["artifact_ref"] != str(artifact_ref or "")
         ):
             return False
-        self.mark_result_applied(element_id)
+        self._write(element, **{RESULT_KEY: {**element.properties[RESULT_KEY], "applied": True}})
         return True
 
     def run_selected(self, element_ids) -> dict:
@@ -770,14 +554,8 @@ class DeferredCVBindingController(QObject):
                     {"element_id": element_id, "reason": availability["reason"]}
                 )
             else:
-                binding = element_binding(self._element(element_id))
-                state = self.state_for(element_id)
                 accepted.append(element_id)
-                item = _BatchItem(
-                    element_id,
-                    binding_recipe_hash(binding),
-                    str(getattr(state, "context_key", "") or ""),
-                )
+                item = _BatchItem(element_id, self.state_for(element_id).basis)
                 if item.element_id not in {queued.element_id for queued in self._batch}:
                     self._batch.append(item)
         self._run_next_batch()
@@ -801,13 +579,8 @@ class DeferredCVBindingController(QObject):
         item = self._batch[0]
         element_id = item.element_id
         try:
-            binding = element_binding(self._element(element_id))
             state = self.state_for(element_id)
-            if (
-                binding_recipe_hash(binding) != item.binding_hash
-                or str(getattr(state, "context_key", "")) != item.context_key
-                or getattr(state, "state", None) is CanvasCVLifecycle.STALE
-            ):
+            if state is None or state.basis != item.basis:
                 self._batch.pop(0)
                 self._batch_skipped.append(
                     {

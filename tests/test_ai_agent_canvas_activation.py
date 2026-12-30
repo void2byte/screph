@@ -306,6 +306,7 @@ def test_ordinary_gui_activation_keeps_existing_history_policy(activation, monke
     monkeypatch.setattr(state.owner.deferred_cv_binding, "has_binding", Mock(return_value=True))
     restore = Mock(return_value=True)
     monkeypatch.setattr(state.owner.deferred_cv_binding, "restore", restore)
+    monkeypatch.setattr(state.owner.deferred_cv_binding, "availability_for", lambda _id: {"available": True})
     request = Mock()
     monkeypatch.setattr(state.panel.automatic_compute, "request", request)
     state.coordinator.on_element_selected_from_panel("1")

@@ -35,12 +35,8 @@ def reason_for(controller, subject):
     cv = getattr(controller.main_window_logic, "deferred_cv_binding", None)
     if cv is not None and properties.get("cv_compute_binding"):
         state = cv.state_for(subject.id)
-        if state is not None and str(state.state) in {
-            "assigned",
-            "pending",
-            "stale",
-            "error",
-        }:
+        # A processing that has never been calculated, or is waiting its turn, is not a problem.
+        if state is not None and str(state.state) in {"stale", "error"}:
             return QCoreApplication.translate(
                 "FrameActions", "CV требует расчёта или проверки"
             )

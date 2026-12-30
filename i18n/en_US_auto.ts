@@ -57327,16 +57327,6 @@ Area: {area}</translation>
         <translation>Bound operation currently unavailable.</translation>
     </message>
     <message>
-        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="607" />
-        <source>Откройте изображение, для которого настроена эта рамка, и повторите расчёт.</source>
-        <translation>Open the image this region was configured for, then run the calculation again.</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="618" />
-        <source>Выберите то же представление изображения, на котором настроен CV этой рамки.</source>
-        <translation>Select the same image presentation used to configure this region's CV.</translation>
-    </message>
-    <message>
         <location filename="../screen_selector/selector/ui/cv_compute_actions.py" line="14" />
         <source>Рассчитать и применить CV</source>
         <translation>Calculate and apply CV</translation>
@@ -57367,21 +57357,6 @@ Area: {area}</translation>
         <translation>CV assignment element no longer exists</translation>
     </message>
     <message>
-        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="182" />
-        <source>The target has no saved source reference. Save the source/project, then read Canvas and CV again. Assignment also requires consistent source metadata.</source>
-        <translation>The target has no saved source reference. Save the source/project, then read Canvas and CV again. Assignment also requires consistent source metadata.</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="185" />
-        <source>CV assignment source differs from selected element</source>
-        <translation>CV assignment source differs from selected element</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="196" />
-        <source>Canvas and CV source metadata have different image digests. Assignment is unavailable until the project owner reconciles the source identity.</source>
-        <translation>Canvas and CV source metadata have different image digests. Assignment is unavailable until the project owner reconciles the source identity.</translation>
-    </message>
-    <message>
         <location filename="../screen_selector/selector/ui/cv_compute_actions.py" line="51" />
         <source>Показать обработку на канвасе</source>
         <translation>Show processing on the canvas</translation>
@@ -57410,6 +57385,31 @@ Area: {area}</translation>
         <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="218"/>
         <source>Choose a different template threshold between zero and one.</source>
         <translation>Choose a different template threshold between zero and one.</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="130" />
+        <source>Сейчас открыт другой кадр. Откройте кадр этой рамки и повторите.</source>
+        <translation>Another frame is open. Open the frame of this region and try again.</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="136" />
+        <source>Сейчас показано обработанное изображение. Обработка рамки считается по исходному: покажите исходное изображение, а нужные шаги добавьте в цепочку этой рамки.</source>
+        <translation>A processed image is shown. The region's processing is calculated from the original one: show the original image and add the steps you need to this region's pipeline.</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="96" />
+        <source>Заменить обработку рамки?</source>
+        <translation>Replace the region's processing?</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="100" />
+        <source>Сохранённая обработка рамки оставлена: в панели показаны не её настройки.</source>
+        <translation>The region's saved processing was kept: the panel shows other settings.</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="104" />
+        <source>У этой рамки есть своя обработка, но сейчас её нельзя показать. Заменить её настройками из панели? При отказе расчёт пройдёт, но обработка рамки останется прежней.</source>
+        <translation>This region has its own processing, but it cannot be shown now. Replace it with the settings from the panel? If you decline, the calculation runs and the processing of the region stays as it was.</translation>
     </message>
 </context>
 <context>

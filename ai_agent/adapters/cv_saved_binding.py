@@ -15,8 +15,8 @@ SET_BOUND_TEMPLATE_THRESHOLD = "cv.set_bound_template_threshold"
 
 
 
-def binding_digest(binding):
-    return sha256(canonical_json(binding).encode("utf-8")).hexdigest()
+def _digest(value):
+    return sha256(canonical_json(value).encode("utf-8")).hexdigest()
 
 
 def recipe_projection(binding):
@@ -77,7 +77,7 @@ class CVSavedBindingActions:
         self.panel, self.previews, self.snapshot = panel, previews, snapshot
 
     def _capture(self, arguments, *, editing=False, restoring=False):
-        from screen_selector.cv.deferred_binding import element_binding
+        from screen_selector.cv.deferred_binding import binding_recipe_hash, element_binding
         from screen_selector.selector.application.canvas_object_inventory import object_key, resolve_object
         from screen_selector.selector.application.element_commands import ElementCommandService
         from screen_selector.selector.domain.selection_subject import SelectionSubjectKind
@@ -93,6 +93,7 @@ class CVSavedBindingActions:
         binding = element_binding(element)
         if binding is None:
             raise ValueError(QCoreApplication.translate('AgentCVSavedBinding', "The target Canvas element has no saved CV workflow."))
+        digest = binding_recipe_hash(binding)
         projected, blocks = recipe_projection(binding)
         availability = owner.availability_for(subject_id)
         snapshot = None
@@ -108,17 +109,15 @@ class CVSavedBindingActions:
             reason = coordinator.draft_activation_block_reason()
             if reason:
                 raise ValueError(reason)
-            if restoring and not availability["available"]:
-                raise ValueError(availability["reason"])
             snapshot = self.snapshot()
             if (snapshot["revision"] != arguments["expected_cv_revision"]
-                    or binding_digest(binding) != arguments["expected_binding_digest"]):
+                    or digest != arguments["expected_binding_digest"]):
                 raise ValueError(QCoreApplication.translate('AgentCVSavedBinding', "CV workflow or saved binding changed; inspect them again."))
             if getattr(self.panel, "_history_manager", None) is None:
                 raise ValueError(QCoreApplication.translate('AgentCVSavedBinding', "CV history owner is unavailable."))
         return canvas, element, owner, binding, {"subject_id": subject_id,
             "subject_key": object_key("element", element),
-            "canvas_revision": revision, "binding_digest": binding_digest(binding),
+            "canvas_revision": revision, "binding_digest": digest,
             "method": binding["mode"], "ui_mode": binding["ui_mode"],
             "scope": "full_image" if binding["full_image"] else "selected_roi",
             "saved_recipe": projected, "code_blocks": blocks,
@@ -137,16 +136,17 @@ class CVSavedBindingActions:
                 "binding_digest": observation["binding_digest"], "cv_revision": snapshot["revision"],
                 "context_key": self.panel.current_selection_context_token().stable_key,
                 "canvas_owner_id": id(canvas), "binding_owner_id": id(owner), "element_owner_id": id(element),
-                "draft_sha256": binding_digest(panel_configuration(self.panel)),
+                "draft_sha256": _digest(panel_configuration(self.panel)),
                 "history_owner_id": id(self.panel._history_manager),
-                "history_revision": binding_digest({"ids": [state.id for state in self.panel._history_manager.get_history()],
+                "history_revision": _digest({"ids": [state.id for state in self.panel._history_manager.get_history()],
                     "index": self.panel._history_manager.current_index}),
                 "method": observation["method"], "ui_mode": observation["ui_mode"], "scope": observation["scope"],
                 "code_blocks": observation["code_blocks"], "undo_available": True, "executes_code": False}
             if editing:
+                from screen_selector.cv.deferred_binding import binding_recipe_hash
                 updated = owner.preview_template_threshold(observation["subject_id"], binding, request.input_payload["threshold"])
                 prepared.update(previous_threshold=binding["params"]["threshold"],
-                                threshold=updated["params"]["threshold"], updated_digest=binding_digest(updated))
+                                threshold=updated["params"]["threshold"], updated_digest=binding_recipe_hash(updated))
             payload, error, token = self.previews.resolve(request, spec, status,
                 lambda: (prepared, None), owner=self.panel)
             if error is not None:
@@ -200,7 +200,6 @@ class CVSavedBindingActions:
                 if (element_binding(element) != binding or current_canvas is not canvas
                         or current_element is not element or current_owner is not owner
                         or current_observation["canvas_revision"] != prepared["canvas_revision"]
-                        or not current_observation["source_available"]
                         or self.panel.current_selection_context_token().stable_key != prepared["context_key"]):
                     raise RuntimeError(QCoreApplication.translate('AgentCVSavedBinding', "Canvas binding changed during restoration."))
                 after = capture_history_state(self.panel, exact_draft=True)

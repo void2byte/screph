@@ -851,7 +851,7 @@ class SnipPlacementService(QObject):
         if receipt is not None:
             receipt["markup_moved"] = result.transferred
             receipt["markup_left"] = len(result.kept) + len(result.skipped) + len(plan.excluded)
-            receipt["cv_bindings"] = dict(result.cv_intents)
+            receipt["cv_bindings"] = list(result.processed)
         self._settle(receipt, "transferred" if not (result.kept or result.skipped or plan.excluded) else "partial", "")
 
     def _settle(self, receipt: dict | None, state: str, message: str) -> None:

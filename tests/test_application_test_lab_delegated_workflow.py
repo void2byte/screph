@@ -183,11 +183,9 @@ def test_delegated_scenario_is_opt_in_and_has_finite_stages():
 
 
 def _saved_project(tmp_path):
-    binding = {"format": "screph.cv-compute-binding.v1", "mode": "Line-Rect-Layout",
+    binding = {"format": "screph.cv-compute-binding.v2", "mode": "Line-Rect-Layout",
                "ui_mode": "single_method", "cv_mode": "general", "params": {},
-               "pipeline": {}, "graph": {}, "full_image": True,
-               "source_ref": "construction.png", "source_sha256": "a" * 64,
-               "presentation_id": "", "presentation_recipe_hash": ""}
+               "pipeline": {}, "graph": {}, "full_image": True}
     payload = {"json_role": "canonical_project", "project_info": {"project_id": "test-project"},
                "gui_elements": [{"id": name, "uuid_val": name + "-uuid", "name": name,
                                  "properties": {"cv_compute_binding": binding}} for name in REGIONS]}

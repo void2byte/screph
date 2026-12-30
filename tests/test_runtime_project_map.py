@@ -31,15 +31,30 @@ def project_history(tmp_path):
     project = tmp_path / "source.json"
     first = {"uuid_val": "object", "name": "Indicator",
              "geometry": {"bbox": dict(x=1, y=2, w=8, h=9)},
-             "properties": {"cv_compute_binding": {"mode": "Color", "source_sha256": "a" * 64,
-                                                    "source_ref": "secret", "params": {"threshold": 70,
-                                                                                       "code": "secret"}}}}
+             "properties": {"geometry_source_sha256": "a" * 64, "geometry_source_ref": "secret",
+                            "cv_compute_binding": {
+                                "format": "screph.cv-compute-binding.v2", "mode": "Color", "ui_mode": "single_method",
+                                "cv_mode": "general", "params": {"threshold": 70, "code": "secret"},
+                                "pipeline": {}, "graph": {}, "full_image": False}}}
     project.write_text(json.dumps({"project_info": {"project_id": "project"},
                                    "gui_elements": [first, {"name": "Other", "uuid_val": "extra"}]}))
     history = RunHistory(tmp_path / "run.db", run_id="run", versions={"markup": sha256(
         project.read_bytes()).hexdigest()}, fields=("count", "element_ids", "regions"))
     with history:
         yield history, project, {"project_id": "project", "elements": [describe_element(first)]}
+
+
+def test_element_is_described_without_the_vision_package(monkeypatch):
+    import sys
+
+    for name in [key for key in sys.modules if key.partition(".")[0] == "screen_selector"]:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.setitem(sys.modules, "screen_selector", None)
+    row = {"uuid_val": "object", "name": "Indicator", "properties": {
+        "geometry_source_sha256": "sha256:" + "a" * 64, "cv_compute_binding": {"mode": "Color", "params": {"threshold": 3}}}}
+    described = describe_element(row)
+    assert (described["method"], described["parameters"], described["source_sha256"]) == (
+        "Color", {"threshold": 3}, "a" * 64)
 
 
 def _session(history, context, *, control=None, clock=lambda: 105):

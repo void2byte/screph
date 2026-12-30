@@ -45,6 +45,7 @@ def create_saved_project(directory: Path) -> Path:
     """Create an exact schema-validated fixture, using the CV recipe serializer."""
     import cv2
     from schemas.project_validation import validate_canonical_project_schema
+    from screen_selector.cv.deferred_binding import FORMAT as BINDING_FORMAT
     from screen_selector.cv.pipeline.models import PipelineSpec, StepSpec, serialize_pipeline_spec
 
     directory.mkdir(parents=True, exist_ok=False)
@@ -55,14 +56,13 @@ def create_saved_project(directory: Path) -> Path:
     source_hash = hashlib.sha256(source).hexdigest()
     (directory / "source.png").write_bytes(source)
     binding = {
-        "format": "screph.cv-compute-binding.v1", "mode": "Pipeline",
+        "format": BINDING_FORMAT, "mode": "Pipeline",
         "ui_mode": "pipeline_linear", "cv_mode": "general", "params": {},
         "pipeline": serialize_pipeline_spec(PipelineSpec(
             spec_id="dds-qualification-canny",
             steps=[StepSpec(id="canny-1", type="canny",
                             params={"threshold1": 20, "threshold2": 60, "blur": 3})])),
-        "graph": {}, "full_image": True, "source_ref": "source.png",
-        "source_sha256": source_hash, "presentation_id": "", "presentation_recipe_hash": "",
+        "graph": {}, "full_image": True,
     }
     payload = {
         "$schema": "https://screph.local/schemas/screph-project-0.3.0.schema.json",

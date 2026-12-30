@@ -80,7 +80,7 @@ def test_what_an_agent_changes_waits_and_an_old_project_does_not(commands, geome
     nudge(canvas, (SelectionSubject.feature("feat_1"),), 1, 0)
     assert waits(commands) == set()  # the person has done it, and nothing has waited
     with changing_as(ChangeAuthor(AuthorKind.AGENT, "Claude Code")):
-        edit_frame(cv_compute_binding={**recipe, "last_run": "r2"})  # a result is not the way to it
+        edit_frame(cv_compute_result={"run_id": "r2"})  # a result is not the way to it
         assert waits(commands) == set()
         edit_frame(cv_compute_binding={**recipe, "params": {"clip": 3}})
         assert waits(commands) == {"2"} and changed_parts(frame) == (PROCESSING,)

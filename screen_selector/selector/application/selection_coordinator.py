@@ -139,28 +139,12 @@ class SelectionCoordinator:
             deferred = getattr(self.mw, "deferred_cv_binding", None)
             policy = getattr(panel, "automatic_compute", None)
             if (
-                not restored
-                and cv_element_id
-                and deferred is not None
-                and deferred.has_binding(cv_element_id)
+                deferred is not None
+                and deferred.follow_selection(cv_element_id, restored=bool(restored))
+                and policy is not None
+                and policy.enabled
             ):
-                other = deferred.other_mode(cv_element_id)
-                if other:
-                    # Markup from several CV modes is an ordinary project: select the frame,
-                    # say where its processing lives, write no failure to the log.
-                    logger.info(
-                        "SelectionCoordinator: element id=%s is set up in CV mode %s",
-                        requested_id, other,
-                    )
-                    status = getattr(self.mw, "update_status_bar", None)
-                    if callable(status):
-                        status(QCoreApplication.translate(
-                            "SelectionCoordinator",
-                            "Обработка этой рамки настроена в другом режиме CV ({mode}): "
-                            "переключите режим CV, чтобы её открыть.",
-                        ).format(mode=other))
-                elif deferred.restore(cv_element_id) and policy is not None and policy.enabled:
-                    policy.request()
+                policy.request()
         except Exception as exc:
             if preserve_draft:
                 raise

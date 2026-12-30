@@ -10,12 +10,7 @@ import re
 
 from PySide6.QtGui import QImage
 
-from screen_selector.cv.deferred_binding import (
-    PROPERTY_KEY as BINDING_KEY, validate_binding, binding_recipe_hash,
-)
-from screen_selector.selector.application.authoring.cv_state import (
-    PROPERTY_KEY as LIFECYCLE_KEY, validate_lifecycle,
-)
+from screen_selector.selector.application.authoring.cv_state import PROPERTY_KEY as CV_RESULT_KEY
 from screen_selector.selector.domain.features import ImagePrimitiveFeature
 from screen_selector.selector.domain.image_source import CanvasImageSource
 from screen_selector.selector.domain.image_coordinates import CanvasImageContext
@@ -62,7 +57,6 @@ class SourcePublication:
     new_ref: str = ""
     new_sha256: str = ""
     source_image_id: str = ""
-    project_ref: str = ""
     published_context: CanvasImageContext | None = None
     verified_frame_preview_sha256: str = ""
 
@@ -130,7 +124,7 @@ class SourcePublication:
         ):
             raise SourcePublicationError("Canvas source changed during project save")
 
-    def with_artifact(self, *, store, source: dict, project_ref: str):
+    def with_artifact(self, *, store, source: dict):
         """Read the staged PNG through its store before admitting a transition."""
         encoded = store.read_bytes(str(source["artifact_ref"]))
         digest = str(source.get("sha256") or "")
@@ -142,7 +136,7 @@ class SourcePublication:
             raise SourcePublicationError("Saved source artifact does not match Canvas pixels")
         return replace(
             self, new_ref=str(source["path"]), new_sha256=digest,
-            source_image_id=str(source.get("id") or ""), project_ref=str(project_ref),
+            source_image_id=str(source.get("id") or ""),
         )
 
     def with_published_context(self, payload: dict):
@@ -280,55 +274,10 @@ class SourcePublication:
             geometry_source_revision=self.new_sha256,
             geometry_source_frame_ref=self.frame_ref,
         )
-        if self.new_ref == self.old_ref and self.new_sha256 == self.old_sha256:
-            return result
-        # Save As copies the same bytes into the new project's artifact root:
-        # only the location changes. The image a result was computed on is
-        # still exactly this one, so the result stays current; a re-encoded
-        # representation (another file SHA) is a new source and makes it stale.
-        relocated = (self.new_sha256.removeprefix("sha256:")
-                     == self.old_sha256.removeprefix("sha256:"))
-        binding = result.get(BINDING_KEY)
-        lifecycle = result.get(LIFECYCLE_KEY)
-        if binding is not None:
-            old_binding = validate_binding(binding)
-            if (
-                old_binding["source_sha256"].removeprefix("sha256:") == self.old_sha256.removeprefix("sha256:")
-                and old_binding["source_ref"] == self.old_ref
-                and not old_binding["presentation_id"]
-                and not old_binding["presentation_recipe_hash"]
-            ):
-                binding = dict(old_binding, source_ref=self.new_ref,
-                               source_sha256="sha256:" + self.new_sha256.removeprefix("sha256:"))
-                result[BINDING_KEY] = validate_binding(binding)
-                if lifecycle is not None:
-                    lifecycle = validate_lifecycle(lifecycle)
-                    intent = lifecycle["intent"]
-                    context = intent["selection_context"]
-                    if (
-                        intent["binding_recipe_hash"] == binding_recipe_hash(old_binding)
-                        and intent["source_identity"].removeprefix("sha256:") == self.old_sha256.removeprefix("sha256:")
-                        and context.get("source_ref", "") == self.old_ref
-                        and context.get("frame_ref", "") == self.frame_ref
-                        # A session counter, renumbered on reopen; identical
-                        # bytes already prove the same image after Save As.
-                        and (relocated or context.get("source_revision", 0) == self.source_revision)
-                    ):
-                        lifecycle["intent"] = {
-                            "binding_recipe_hash": binding_recipe_hash(binding),
-                            "source_identity": self.new_sha256,
-                            "selection_context": dict(context, source_ref=self.new_ref, project_ref=self.project_ref),
-                        }
-                        if relocated:
-                            result[LIFECYCLE_KEY] = validate_lifecycle(lifecycle)
-                            return result
-                        lifecycle.update(state="stale", result_saved=False, result_applied=False, result=None)
-            if lifecycle is not None and not relocated:
-                lifecycle = validate_lifecycle(lifecycle)
-                # Past result receipts stay in their original image series;
-                # they do not prove a result for the newly published intent.
-                lifecycle.update(state="stale", message="source_published")
-                result[LIFECYCLE_KEY] = validate_lifecycle(lifecycle)
+        receipt = result.get(CV_RESULT_KEY)
+        if receipt is not None and receipt["source_identity"] == self.old_sha256.removeprefix("sha256:"):
+            # The stored bytes proved the same pixels: a result saved for them stays current.
+            receipt["source_identity"] = self.new_sha256.removeprefix("sha256:")
         return result
 
     def prepare_subjects(self, canvas):

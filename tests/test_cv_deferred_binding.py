@@ -1,4 +1,3 @@
-from copy import deepcopy
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -30,55 +29,12 @@ from screen_selector.selector.persistence.serializers import (
 from test_cv_automatic_compute import AutoPanel, assign_current_test_workflow
 
 
-@pytest.mark.parametrize("automatic", [False, True])
-def test_unsaved_source_does_not_escape_automatic_binding_slot_or_block_run(
-    qtbot, monkeypatch, automatic
-):
-    panel = AutoPanel(qtbot, monkeypatch)
-    panel.context = replace(panel.context, source_ref="")
-    elements = {"one": ScreenElement(id="one", x1=0, y1=0, x2=32, y2=32)}
-    update = Mock()
-    owner = SimpleNamespace(
-        selection_manager=SimpleNamespace(get_element_by_id=elements.get),
-        canvas_controller=SimpleNamespace(update_element=update),
-        update_status_bar=Mock(),
-    )
-    service = DeferredCVBindingController(owner, panel)
-    published_result = object()
-    panel._last_result_frame = published_result
-    parameters = {"threshold1": 23}
-    panel.method_params_editor.get_params = lambda: parameters
-
-    # exercise the real admission signal, without overriding the strict owner
-    panel.apply(force_save=not automatic, automatic=automatic, explicit_run=not automatic)
-
-    assert len(panel.submitted) == 1
-    request = panel.submitted[0]
-    assert request.force_save is (not automatic)
-    assert panel.automatic_compute.accepts_result(request)
-    assert panel._last_result_frame is published_result
-    assert panel.method_params_editor.get_params() == parameters
-    assert element_binding(elements["one"]) is None
-    assert service.cv_states.get("one") is None
-    update.assert_not_called()
-    if automatic:
-        owner.update_status_bar.assert_not_called()
-    else:
-        message = owner.update_status_bar.call_args.args[0]
-        assert "no saved source reference" in message
-        assert "Save the source/project" in message
-    # Explicit assignment still enforces exactly the same source guard.
-    with pytest.raises(ValueError, match="no saved source reference"):
-        service.assign_request(request, element_id="one")
-    update.assert_not_called()
-
-
-def test_automatic_binding_rejects_digest_mismatch_without_mutation(
+def test_binding_is_refused_only_while_another_frame_is_shown(
     qtbot, monkeypatch
 ):
     panel = AutoPanel(qtbot, monkeypatch)
     element = ScreenElement(id="one", x1=0, y1=0, x2=32, y2=32)
-    element.properties = {"geometry_source_sha256": "different-digest"}
+    element.properties = {"geometry_source_revision": "b" * 64}
     input_port = panel.context_ports.input
     capture = input_port.capture_full_image
     monkeypatch.setattr(input_port, "capture_full_image", lambda current: replace(
@@ -96,25 +52,25 @@ def test_automatic_binding_rejects_digest_mismatch_without_mutation(
     panel.apply(force_save=True, explicit_run=True)
     request = panel.submitted[0]
     # A captured request with a source digest is required for this guard.
-    assert binding_from_request(request)["source_sha256"]
+    assert request.roi_input_token()["canonical_source_sha256"]
     assert element_binding(element) is None
     assert service.cv_states.get("one") is None
     update.assert_not_called()
-    assert "different image digests" in owner.update_status_bar.call_args.args[0]
-    with pytest.raises(ValueError, match="different image digests"):
+    assert "другой кадр" in owner.update_status_bar.call_args.args[0]
+    with pytest.raises(ValueError, match="другой кадр"):
         service.validate_assignment(request, element_id="one")
 
     # The same Capture frame under another digest (Save re-pointed the element
     # to the saved file) is the element's own image.
     frame = "asset@revision:352"
     element.properties["geometry_source_frame_ref"] = frame
-    with pytest.raises(ValueError, match="different image digests"):
+    with pytest.raises(ValueError, match="другой кадр"):
         service.validate_assignment(request, element_id="one")  # the panel shows no Capture frame
     panel.context = replace(panel.context, frame_ref=frame)
     request = replace(request, context_revision=panel.context.stable_key)
     assert service.validate_assignment(request, element_id="one") == binding_from_request(request)
     element.properties["geometry_source_frame_ref"] = "asset@revision:353"
-    with pytest.raises(ValueError, match="different image digests"):
+    with pytest.raises(ValueError, match="другой кадр"):
         service.validate_assignment(request, element_id="one")
 
 
@@ -157,14 +113,14 @@ def test_deferred_config_uses_canvas_mutation_and_round_trips_without_pixels(
     assert len(writes) == 1 and not panel.submitted
     element = elements["one"]
     stored = element_binding(element)
-    assert stored["mode"] == "Text / OCR" and stored["source_ref"] == "test-source"
-    assert "image" not in stored and "result" not in stored
+    assert stored["mode"] == "Text / OCR"
+    assert set(stored) == {"format", "mode", "ui_mode", "cv_mode", "params", "pipeline", "graph", "full_image"}
     from schemas.project_validation import canonical_project_schema_validator
     from jsonschema import ValidationError
 
     validator = canonical_project_schema_validator().evolve(
         schema={
-            "$ref": "https://screph.local/schemas/screph-cv-compute-binding-1.0.0.schema.json"
+            "$ref": "https://screph.local/schemas/screph-cv-compute-binding-2.0.0.schema.json"
         }
     )
     validator.validate(stored)
@@ -180,7 +136,7 @@ def test_deferred_config_uses_canvas_mutation_and_round_trips_without_pixels(
         screen_element_to_dict(element)
 
 
-def test_context_menu_refuses_another_source_before_restoring_or_running(
+def test_context_menu_shows_the_processing_but_does_not_run_it_on_another_frame(
     qtbot, monkeypatch
 ):
     panel = AutoPanel(qtbot, monkeypatch, mode="Text / OCR")
@@ -196,15 +152,19 @@ def test_context_menu_refuses_another_source_before_restoring_or_running(
     binding = DeferredCVBindingController(owner, panel)
     assign_current_test_workflow(panel, binding)
     panel.apply(force_save=False, automatic=True)
+    elements["one"].properties["geometry_source_revision"] = "b" * 64
+    restored = []
+    monkeypatch.setattr(binding, "restore", restored.append)
     panel.roi_source_router = SimpleNamespace(
         refresh=lambda: SimpleNamespace(
             available=True,
-            token=SimpleNamespace(canonical_source_ref="different-source"),
+            token=SimpleNamespace(canonical_source_sha256="sha256:" + "a" * 64, derived=False),
         )
     )
     assert not binding.run("one")
     assert not panel.submitted
-    owner.update_status_bar.assert_called_once()
+    assert restored == ["one"]
+    assert "другой кадр" in owner.update_status_bar.call_args.args[0]
     owner.selection_coordinator.on_element_selected_from_panel.assert_called_once_with(
         "one"
     )
@@ -242,7 +202,7 @@ def test_context_menu_restores_bound_configuration_and_saves_to_anchor(
     panel.roi_source_router = SimpleNamespace(
         refresh=lambda: SimpleNamespace(
             available=True,
-            token=SimpleNamespace(canonical_source_ref="test-source", derived=False),
+            token=SimpleNamespace(canonical_source_sha256="", derived=False),
         )
     )
     restore_mode = Mock(return_value=True)

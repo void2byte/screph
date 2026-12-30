@@ -136,7 +136,9 @@ class CVAutomaticCompute(QObject):
         if estimate.automatic:
             return True
         context = self._context()
-        from screen_selector.cv.deferred_binding import binding_from_request, binding_recipe_hash
+        from screen_selector.cv.deferred_binding import (
+            binding_from_request, binding_recipe_hash, reads_processed_view,
+        )
         # No pixels/results are retained while the user writes an annotation.
         self.pending = PendingCVCompute(
             element_id=context.element_id,
@@ -145,7 +147,9 @@ class CVAutomaticCompute(QObject):
             pane_id=request.roi_input_token().get("pane_id", "primary"),
             force_save=request.force_save,
             reason=estimate.reason,
-            binding_recipe_hash=binding_recipe_hash(binding_from_request(request)),
+            # A processed view is not what the object's own processing reads.
+            binding_recipe_hash=("" if reads_processed_view(request)
+                                 else binding_recipe_hash(binding_from_request(request))),
         )
         self.deferred.emit(request)
         self.pending_changed.emit(self.pending)

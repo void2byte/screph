@@ -6,17 +6,18 @@ from types import SimpleNamespace
 import pytest
 from PySide6.QtWidgets import QComboBox, QLabel
 
-from ai_agent.adapters.cv_saved_binding import (CVSavedBindingActions, binding_digest, panel_configuration)
+from ai_agent.adapters.cv_saved_binding import (CVSavedBindingActions, _digest, panel_configuration)
 from ai_agent.adapters.cv_transactions import CVPreviewTransactions
 from ai_agent.adapters.cv_workflow import cv_workflow_specs
 from ai_agent.contracts import ActionRequest, ActionStatus
-from screen_selector.cv.deferred_binding import PROPERTY_KEY, element_binding
+from screen_selector.cv.deferred_binding import PROPERTY_KEY, binding_recipe_hash, element_binding
 from screen_selector.cv.history.integration import capture_history_state, init_history
 from screen_selector.cv.panel.constants import populate_algo_mode_box, populate_single_method_box
 from screen_selector.cv.pipeline.models import PipelineSpec, new_step, serialize_pipeline_spec
 from screen_selector.cv.pipeline.method_graph_ui.models import GraphSpec
 from screen_selector.cv.programmable.contracts import default_params, publish_source
 from screen_selector.selector.application.deferred_cv_binding import DeferredCVBindingController
+from screen_selector.selector.application.element_commands import ElementCommandService
 from tests.test_ai_agent_element_commands import commands as commands_fixture
 from test_cv_automatic_compute import AutoPanel
 
@@ -80,24 +81,27 @@ def saved(commands, qtbot, monkeypatch):
     params = publish_source(default_params("python_code"), "def process(inputs):\n    return inputs\n")
     params["trusted_code"] = True
     spec = PipelineSpec(steps=[new_step("python_code", params)])
-    binding = {"format": "screph.cv-compute-binding.v1", "mode": "Pipeline", "ui_mode": "pipeline_linear",
+    binding = {"format": "screph.cv-compute-binding.v2", "mode": "Pipeline", "ui_mode": "pipeline_linear",
         "cv_mode": "general", "params": {}, "pipeline": serialize_pipeline_spec(spec), "graph": {},
-        "full_image": True, "source_ref": "source.png", "source_sha256": "sha256:" + "a" * 64,
-        "presentation_id": "", "presentation_recipe_hash": ""}
+        "full_image": True}
     canvas.elements_cache[subject_id].properties[PROPERTY_KEY] = binding
     owner = DeferredCVBindingController(panel.mw, panel)
     panel.mw.deferred_cv_binding = owner
     init_history(panel)
     def snapshot():
-        return {"revision": binding_digest(panel_configuration(panel))}
+        return {"revision": _digest(panel_configuration(panel))}
     actions = CVSavedBindingActions(panel, CVPreviewTransactions(), snapshot)
     args = {"subject_id": subject_id, "expected_canvas_revision": commands.service.capture_turn_revision().digest,
-            "expected_cv_revision": snapshot()["revision"], "expected_binding_digest": binding_digest(binding)}
+            "expected_cv_revision": snapshot()["revision"], "expected_binding_digest": binding_recipe_hash(binding)}
     return actions, panel, args, binding, canvas
 
 
 def spec(kind):
     return next(row for row in cv_workflow_specs() if row.kind == kind)
+
+
+def actions_revision(canvas):
+    return ElementCommandService(canvas).capture_turn_revision().digest
 
 
 def preview(actions, args):
@@ -117,7 +121,7 @@ def test_inspect_saved_binding_is_independent_of_default_panel_and_omits_source(
     result = actions.dispatch(ActionRequest(kind, {key: args[key] for key in ("subject_id", "expected_canvas_revision")}),
                               spec(kind), ActionStatus.PREVIEW)
     assert result.status is ActionStatus.APPLIED, result.message
-    assert result.output_payload["binding_digest"] == binding_digest(binding)
+    assert result.output_payload["binding_digest"] == binding_recipe_hash(binding)
     assert result.output_payload["code_blocks"][0]["trusted_code"] is True
     assert "source" not in result.output_payload["saved_recipe"]["pipeline"]["steps"][0]["params"]
     assert panel_configuration(panel)["mode"] != "Pipeline"
@@ -181,21 +185,25 @@ def test_restore_rejects_stale_authorities_before_mutation(saved, key):
     assert panel_configuration(panel) == before and not panel.submitted
 
 
-def test_restore_rejects_source_change_after_preview(saved):
-    actions, panel, args, _, _ = saved
+def test_restore_needs_the_recipe_and_not_the_image_it_was_set_up_on(saved):
+    actions, panel, args, binding, canvas = saved
+    canvas.elements_cache[args["subject_id"]].properties["geometry_source_revision"] = "a" * 64
+    args["expected_canvas_revision"] = actions_revision(canvas)
     prepared = preview(actions, args)
-    panel.roi_source_router.refresh().token.canonical_source_sha256 = "wrong"
-    # Replace the captured provider; the existing owner source guard is decisive.
     panel.roi_source_router.refresh = lambda: SimpleNamespace(available=True,
         token=SimpleNamespace(canonical_source_sha256="wrong", canonical_source_ref="source.png", derived=False))
-    assert apply(actions, args, prepared).status is ActionStatus.BLOCKED
-    assert panel._history_manager.size == 0 and not panel.submitted
-    assert not actions.previews._preview_transactions
+    result = apply(actions, args, prepared)
+    assert result.status is ActionStatus.APPLIED, result.message
+    assert panel_configuration(panel)["pipeline"] == binding["pipeline"]
+    # Calculating is another matter: it reads the pixels which are shown.
+    availability = panel.mw.deferred_cv_binding.availability_for(args["subject_id"])
+    assert not availability["available"] and "другой кадр" in availability["reason"]
+    assert not panel.submitted
 
 
 def test_restore_requires_active_subject_and_does_not_create_trust(saved):
     actions, panel, args, binding, _ = saved
-    panel.current_selection_context_token = lambda: SimpleNamespace(element_id="other", stable_key="other")
+    panel.current_selection_context_token = lambda: SimpleNamespace(element_id="other", stable_key="other", frame_ref="")
     result = preview(actions, args)
     assert result.status is ActionStatus.BLOCKED
     assert result.error_code == "agent.cv.saved_binding_unavailable"
@@ -206,7 +214,7 @@ def test_restore_requires_active_subject_and_does_not_create_trust(saved):
 def test_restore_preserves_untrusted_code_without_authorizing_it(saved, commands):
     actions, panel, args, binding, _ = saved
     binding["pipeline"]["steps"][0]["params"]["trusted_code"] = False
-    args["expected_binding_digest"] = binding_digest(binding)
+    args["expected_binding_digest"] = binding_recipe_hash(binding)
     args["expected_canvas_revision"] = commands.service.capture_turn_revision().digest
     result = apply(actions, args, preview(actions, args))
     assert result.status is ActionStatus.APPLIED, result.message
@@ -215,17 +223,16 @@ def test_restore_preserves_untrusted_code_without_authorizing_it(saved, commands
     assert not panel.submitted
 
 
-def test_source_change_during_restore_is_rejected_and_rolled_back(saved, monkeypatch):
-    actions, panel, args, _binding, _ = saved
+def test_binding_change_during_restore_is_rejected_and_rolled_back(saved, monkeypatch):
+    actions, panel, args, _binding, canvas = saved
     before = panel_configuration(panel)
     prepared = preview(actions, args)
     restore = panel.mw.deferred_cv_binding.restore
-    def swap_source(subject):
+    def swap_binding(subject):
         restored = restore(subject)
-        panel.roi_source_router.refresh = lambda: SimpleNamespace(available=True,
-            token=SimpleNamespace(canonical_source_sha256="wrong", canonical_source_ref="source.png", derived=False))
+        canvas.elements_cache[subject].properties[PROPERTY_KEY]["full_image"] = False
         return restored
-    monkeypatch.setattr(panel.mw.deferred_cv_binding, "restore", swap_source)
+    monkeypatch.setattr(panel.mw.deferred_cv_binding, "restore", swap_binding)
     result = apply(actions, args, prepared)
     assert result.error_code == "agent.cv.saved_binding_restore_failed"
     assert panel_configuration(panel) == before
@@ -289,15 +296,14 @@ def test_tool_session_requires_current_turn_canvas_cv_and_saved_binding_reads(sa
     assert not panel.submitted
 
 
-def test_threshold_edit_preserves_saved_mask_and_stale_source(saved, commands):
+def test_threshold_edit_changes_nothing_but_the_threshold(saved, commands):
     actions, panel, args, binding, canvas = saved
     from screen_selector.cv.reference_assets import PREFIX
     name = "cv.set_bound_template_threshold"
     binding.update(mode="Template-Match", ui_mode="single_method", pipeline={},
-                   source_sha256="sha256:" + "b" * 64,
                    params={"threshold": .95, "template_path": PREFIX + "f" * 64, "method": "ccorr_normed"})
     original = deepcopy(binding)
-    args.update(threshold=.94, expected_binding_digest=binding_digest(binding),
+    args.update(threshold=.94, expected_binding_digest=binding_recipe_hash(binding),
                 expected_canvas_revision=commands.service.capture_turn_revision().digest)
     before = panel_configuration(panel)
     proposal = actions.dispatch(ActionRequest(name, args), spec(name), ActionStatus.PREVIEW)
@@ -339,7 +345,7 @@ def test_threshold_edit_has_no_effect_after_the_saved_reference_changes(saved, c
     kind = "cv.set_bound_template_threshold"
     binding.update(mode="Template-Match", ui_mode="single_method", pipeline={},
                    params={"threshold": .81, "template_path": PREFIX + "a" * 64})
-    args.update(threshold=.85, expected_binding_digest=binding_digest(binding),
+    args.update(threshold=.85, expected_binding_digest=binding_recipe_hash(binding),
                 expected_canvas_revision=commands.service.capture_turn_revision().digest)
     offered = actions.dispatch(ActionRequest(kind, args), spec(kind), ActionStatus.PREVIEW)
     assert offered.status is ActionStatus.PREVIEW

@@ -6,7 +6,9 @@ import uuid
 from typing import Any, Dict
 from screen_selector.cv.deferred_binding import element_binding
 from screen_selector.cv.markup_types import migrate_removed_gui_markup_type
-from screen_selector.selector.application.authoring.cv_state import (PROPERTY_KEY as CV_LIFECYCLE_PROPERTY_KEY, validate_lifecycle)
+from screen_selector.selector.application.authoring.cv_state import (
+    PROPERTY_KEY as CV_RESULT_PROPERTY_KEY, read_saved_processing, validate_receipt,
+)
 
 from screen_selector.selector.domain.models import (
     ElementType,
@@ -138,9 +140,9 @@ def screen_element_to_dict(element: ScreenElement) -> Dict[str, Any]:
 def validate_screen_element(element: ScreenElement) -> None:
     """Refuse an element whose CV, lifecycle, dataset or area state cannot be saved."""
     element_binding(element)
-    lifecycle = (getattr(element, "properties", None) or {}).get(CV_LIFECYCLE_PROPERTY_KEY)
-    if lifecycle is not None:
-        validate_lifecycle(lifecycle)
+    receipt = (getattr(element, "properties", None) or {}).get(CV_RESULT_PROPERTY_KEY)
+    if receipt is not None:
+        validate_receipt(receipt)
     from screen_selector.selector.domain.dataset_annotations import dataset_annotation
     from screen_selector.selector.domain.dataset_relations import dataset_binding
 
@@ -247,7 +249,7 @@ def screen_element_from_dict(data: Dict[str, Any]) -> ScreenElement:
         type_namespace=data.get("type_namespace", ""),
         type_catalog_id=type_catalog_id,
         type_id=type_id,
-        properties=data.get("properties", {}),
+        properties=read_saved_processing(data.get("properties", {})),
     )
     geometry_payload = data.get("geometry")
     if not isinstance(geometry_payload, dict):
@@ -261,7 +263,7 @@ def screen_element_from_dict(data: Dict[str, Any]) -> ScreenElement:
     dataset_binding(element)
     dataset_annotation(element)
     element_binding(element)
-    lifecycle = (getattr(element, "properties", None) or {}).get(CV_LIFECYCLE_PROPERTY_KEY)
-    if lifecycle is not None:
-        validate_lifecycle(lifecycle)
+    receipt = (getattr(element, "properties", None) or {}).get(CV_RESULT_PROPERTY_KEY)
+    if receipt is not None:
+        validate_receipt(receipt)
     return element

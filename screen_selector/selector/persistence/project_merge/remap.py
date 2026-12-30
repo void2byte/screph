@@ -3,8 +3,9 @@ from __future__ import annotations
 
 from copy import deepcopy
 
-from screen_selector.cv.deferred_binding import validate_binding, binding_recipe_hash
-from screen_selector.selector.application.authoring.cv_state import validate_lifecycle
+from screen_selector.selector.application.authoring.cv_state import (
+    PROPERTY_KEY as CV_RESULT_KEY, read_saved_processing,
+)
 from screen_selector.selector.domain.graph import GraphManager
 from screen_selector.selector.persistence.serializers import (
     screen_element_from_dict, edge_from_dict,
@@ -93,7 +94,7 @@ def source_properties(frame):
 
 
 def bind_subject(item, frame, origin, project_path):
-    props = item.setdefault("properties", {})
+    props = item["properties"] = read_saved_processing(item.get("properties") or {})
     old = deepcopy(props)
     props.update(source_properties(frame))
     if item.get("geometry"):
@@ -106,30 +107,10 @@ def bind_subject(item, frame, origin, project_path):
         "origin_source_sha256": old.get("geometry_source_sha256", ""),
         "source_file_sha256": frame["file_sha256"],
     }
-    binding = props.get("cv_compute_binding")
-    if binding is not None:
-        binding = validate_binding(binding)
-        if binding["presentation_id"] or binding["presentation_recipe_hash"]:
-            raise ProjectMergeError("Derived-presentation bindings require their own material import")
-        old_binding = deepcopy(binding)
-        binding.update(source_ref=frame["binding_ref"], source_sha256="sha256:" + frame["preview_sha256"])
-        props["cv_compute_binding"] = validate_binding(binding)
-        lifecycle = props.get("cv_compute_lifecycle")
-        if lifecycle is not None:
-            lifecycle = validate_lifecycle(lifecycle)
-            # Old result provenance is kept intact in the import receipt; the
-            # new document must not claim that this changed intent ran already.
-            props["project_import"]["origin_cv_lifecycle"] = deepcopy(lifecycle)
-            props["project_import"]["origin_cv_binding"] = old_binding
-            context = dict(lifecycle["intent"]["selection_context"],
-                project_ref=str(project_path), source_ref=frame["binding_ref"], frame_ref=frame["frame_ref"],
-                source_revision=1, timeline_id=frame["timeline_id"],
-                timeline_revision=1, frame_index=frame["timeline_frame_index"])
-            lifecycle.update(state="stale", result_saved=False, result_applied=False, result=None,
-                             message="Imported into a new document; recompute for this source binding.")
-            lifecycle["intent"] = {"binding_recipe_hash": binding_recipe_hash(binding),
-                "source_identity": frame["preview_sha256"], "selection_context": context}
-            props["cv_compute_lifecycle"] = validate_lifecycle(lifecycle)
+    receipt = props.pop(CV_RESULT_KEY, None)
+    if receipt is not None:
+        # Provenance of the old document: the new one must not claim that it ran this processing.
+        props["project_import"]["origin_cv_result"] = receipt
 
 
 def remap_feature_refs(item, origin):
@@ -143,7 +124,7 @@ def remap_feature_refs(item, origin):
             return value
         answer = {}
         for key, child in value.items():
-            if key in {"agent_region", "cv_metadata", "project_import", "cv_compute_lifecycle"}:
+            if key in {"agent_region", "cv_metadata", "project_import"}:
                 answer[key] = child
             elif key in feature_fields and isinstance(child, str):
                 answer[key] = reference(origin, "feature", child)
@@ -201,8 +182,6 @@ def build_domain(plan, artifact_root):
             data["parent_id"] = reference(origin, "element", raw.get("parent_id")) or parent
             data["children_ids"] = [reference(origin, "element", child) for child in raw.get("children_ids", [])]
             data = remap_feature_refs(data, origin)
-            if "cv_compute_lifecycle" in data["properties"]:
-                data["properties"]["cv_compute_lifecycle"]["intent"]["selection_context"]["element_id"] = data["id"]
             graph.add_element(screen_element_from_dict(data))
             elements.append(data)
             hierarchy_pairs.add((data["parent_id"], data["id"]))

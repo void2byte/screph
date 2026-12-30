@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://screph.local/schemas/screph-cv-compute-binding-1.0.0.schema.json",
-  "title": "Authored CV configuration for deferred calculation",
+  "title": "Authored CV configuration for deferred calculation (read only: earlier documents)",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "mode", "ui_mode", "cv_mode", "params", "pipeline", "graph", "full_image", "source_ref", "source_sha256", "presentation_id", "presentation_recipe_hash"],

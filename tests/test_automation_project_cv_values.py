@@ -85,10 +85,10 @@ def test_typed_values_do_not_change_frozen_source_project_or_binding_identity(tm
         CVValuePayload({"shield": 10}), full_image=False)
     saved = json.loads(project.read_bytes())
     binding = saved["gui_elements"][0]["properties"]["cv_compute_binding"]
+    from screen_selector.cv.deferred_binding import binding_recipe_hash, validate_binding
     digest = hashlib.sha256(pixels.tobytes()).hexdigest()
     assert observation.project_sha256 == hashlib.sha256(project.read_bytes()).hexdigest()
-    assert observation.binding_sha256 == hashlib.sha256(json.dumps(binding, sort_keys=True,
-        separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")).hexdigest()
+    assert observation.binding_sha256 == binding_recipe_hash(validate_binding(binding))
     assert observation.frame_sha256 == digest
     assert observation.input_roi_xyxy == (20, 20, 80, 60)
     assert call["input_identity"] == {"runtime_frame_sha256": digest,

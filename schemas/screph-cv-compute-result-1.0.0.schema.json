@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://screph.local/schemas/screph-cv-compute-result-1.0.0.schema.json",
+  "title": "Receipt of the last saved CV result of a Canvas object",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "run_id", "artifact_ref", "artifact_sha256", "recipe_hash", "geometry_revision", "source_identity", "applied"],
+  "properties": {
+    "format": {"const": "screph.cv-compute-result.v1"},
+    "run_id": {"type": "string", "minLength": 1},
+    "artifact_ref": {"type": "string"},
+    "artifact_sha256": {"type": "string"},
+    "recipe_hash": {"type": "string", "description": "Hash of the binding the result was computed with."},
+    "geometry_revision": {"type": "integer", "minimum": 0},
+    "source_identity": {"type": "string", "description": "Identity of the image the result was computed on."},
+    "applied": {"type": "boolean"}
+  }
+}

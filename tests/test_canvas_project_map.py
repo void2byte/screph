@@ -21,7 +21,7 @@ from screen_selector.selector.domain.markup_groups import MarkupGroup, MarkupGro
 from screen_selector.selector.domain.models import Edge, EdgeEndpoint, EdgeType, ScreenElement
 from screen_selector.selector.ui.canvas.project_map.contributions import assignment, imported_sample
 from tests.test_canvas_dataset_receipts import _store, _sample, _result
-from tests.test_markup_frame_transfer import _binding, _lifecycle
+from tests.test_markup_frame_transfer import _binding, _with_result
 
 
 def _element(identifier, index, **props):
@@ -206,7 +206,8 @@ def test_assigned_methods_and_results_require_matching_binding(mode):
         binding.update(mode="Pipeline", ui_mode=mode, pipeline=serialize_pipeline_spec(spec))
         if mode == "pipeline_graph":
             binding["graph"] = serialize_graph_spec(pipeline_spec_to_graph_spec(spec))
-    item = _element("1", 0, cv_compute_binding=binding, cv_compute_lifecycle=_lifecycle(binding, "1"))
+    item = _element("1", 0)
+    _with_result(item, binding)
 
     def cv_nodes():
         return {kind: [node for ref, node in _graph([item]).nodes.items() if ref.kind == kind]

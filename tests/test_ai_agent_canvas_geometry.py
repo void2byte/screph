@@ -308,7 +308,7 @@ def _circular_binding(tmp_path):
 
 
 @pytest.mark.parametrize("overrides", [
-    {"mode": "Template-Match"}, {"full_image": False}, {"presentation_id": "derived"},
+    {"mode": "Template-Match"}, {"full_image": False},
     {"mode": "Pipeline", "ui_mode": "pipeline_linear", "pipeline": {"steps": ["step"]}},
 ])
 def test_set_shape_blocks_whole_batch_for_unverified_binding(commands, geometry, tmp_path, overrides):

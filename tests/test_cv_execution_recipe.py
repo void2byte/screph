@@ -21,7 +21,6 @@ def test_binding_budget_measures_canonical_utf8_bytes(text):
     binding = {
         "format": FORMAT, "mode": "Pipeline", "ui_mode": "pipeline_graph", "cv_mode": "general",
         "params": {}, "pipeline": {}, "graph": {"comment": ""}, "full_image": False,
-        "source_ref": "x", "source_sha256": "", "presentation_id": "", "presentation_recipe_hash": "",
     }
     overhead = len(json.dumps(binding, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
     repeats, extra = divmod(MAX_AUTHORING_BYTES - overhead, len(text.encode("utf-8")))

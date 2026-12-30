@@ -2,12 +2,14 @@
 
 import os
 from contextlib import contextmanager
+from copy import copy
+from dataclasses import replace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QRect, QSize
 from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import QMenu
+from PySide6.QtWidgets import QMenu, QMessageBox
 
 from ai_agent.action_registry import build_default_action_registry
 from ai_agent.action_router import AgentActionRouter
@@ -17,12 +19,14 @@ from screen_selector.cv.panel.constants import (
     UI_MODE_PIPELINE_GRAPH,
     UI_MODE_PIPELINE_LINEAR,
     UI_MODE_SINGLE_METHOD,
+    get_current_algo_mode_key,
     restore_algo_mode_selection,
 )
 from screen_selector.cv.panel.processing_settings import AGENT, PERSON
 from screen_selector.cv.pipeline.models import PipelineSpec, new_step
 from screen_selector.selector.application.canvas.source_identity import source_properties
 from screen_selector.selector.domain.models import ScreenElement
+from screen_selector.selector.domain.selection_subject import SelectionSubject
 from screen_selector.selector.ui.canvas.cv_settings_card import choose_place
 from screen_selector.selector.ui.canvas.widgets.cv_compute_prompt import element_region
 from screen_selector.selector.ui.canvas.widgets.cv_settings_overlay import SHOWN_SETTING_KEY
@@ -171,3 +175,83 @@ def test_settings_are_shown_and_edited_at_their_region(qtbot, monkeypatch, tmp_p
         menu, toggle = menu_action("cvSettingsOnCanvas")
         toggle.trigger()
         assert not on_canvas.card.isVisible()
+
+
+def _two_regions(window, qtbot):
+    """A is set up with Edges, B with Contours; no latest run is left to restore from."""
+    first = add_region(window, "A", (60, 60, 200, 200))
+    set_up(window, qtbot, first, UI_MODE_SINGLE_METHOD, method="Edges")
+    second = add_region(window, "B", (330, 180, 470, 330))
+    set_up(window, qtbot, second, UI_MODE_SINGLE_METHOD, method="Contours")
+    return first, second
+
+
+def _click(window, qtbot, element_id):
+    panel = window.cv_panel_widget
+    for identity in window.canvas_controller.elements_map:
+        panel.discard_element_history(identity)
+    window.canvas_controller.set_selection_subject(SelectionSubject.element(element_id))
+    qtbot.waitUntil(lambda: panel.active_cv_roi_element_id() == element_id, timeout=5000)
+    qtbot.wait(100)
+    return get_current_algo_mode_key(panel)
+
+
+def _saved_method(window, element_id):
+    return window.canvas_controller.elements_map[element_id].properties["cv_compute_binding"]["mode"]
+
+
+def test_region_with_an_outdated_image_digest_shows_and_keeps_its_own_processing(
+    qtbot, monkeypatch, tmp_path
+):
+    with selector_with_picture(qtbot, monkeypatch, tmp_path) as window:
+        window.canvas_cv_settings.set_shown(True)
+        first, second = _two_regions(window, qtbot)
+        canvas, owner = window.canvas_controller, window.deferred_cv_binding
+        # What earlier saves left behind: the frame is right, the digest is of an old file.
+        old = "0" * 63 + "1"
+        element = copy(canvas.elements_map[first])
+        element.properties = {**element.properties, "geometry_source_sha256": old,
+                              "geometry_source_revision": old,
+                              "geometry_source_ref": "context/base/base_screenshot.png"}
+        element.geometry_v1 = replace(element.geometry_v1, source_revision=old)
+        element.image_series = []
+        canvas.update_element(element)
+
+        assert _click(window, qtbot, second) == "Contours"
+        assert _click(window, qtbot, first) == "Edges"
+        assert window.canvas_cv_settings.settings.steps()[0].method_key == "Edges"
+        assert owner.availability_for(first) == {"available": True, "reason": ""}
+        window.cv_panel_widget.apply(force_save=True)
+        assert _saved_method(window, first) == "Edges"
+        assert _saved_method(window, second) == "Contours"
+
+
+def test_processing_that_cannot_be_shown_is_replaced_only_by_the_person(qtbot, monkeypatch, tmp_path):
+    with selector_with_picture(qtbot, monkeypatch, tmp_path) as window:
+        window.canvas_cv_settings.set_shown(True)
+        first, second = _two_regions(window, qtbot)
+        canvas, panel = window.canvas_controller, window.cv_panel_widget
+        element = copy(canvas.elements_map[first])
+        element.properties = {**element.properties, "cv_compute_binding": {
+            **element.properties["cv_compute_binding"], "cv_mode": "industrial"}}
+        element.image_series = []
+        canvas.update_element(element)
+        said, answers = [], []
+        monkeypatch.setattr(window, "update_status_bar", lambda text, *_args: said.append(text))
+        monkeypatch.setattr(QMessageBox, "question", lambda *_args: answers.pop())
+
+        assert _click(window, qtbot, second) == "Contours"
+        _click(window, qtbot, first)
+        assert said and not window.deferred_cv_binding.shows(first)
+        card = window.canvas_cv_settings.card
+        assert card is None or not card.isVisible()
+        panel.apply(force_save=True, initiator="agent")  # nobody to ask
+        assert _saved_method(window, first) == "Edges"
+        qtbot.waitUntil(lambda: not panel.context_ports.jobs.is_running, timeout=20000)
+        answers.append(QMessageBox.StandardButton.No)
+        panel.apply(force_save=True)
+        assert _saved_method(window, first) == "Edges" and not answers
+        qtbot.waitUntil(lambda: not panel.context_ports.jobs.is_running, timeout=20000)
+        answers.append(QMessageBox.StandardButton.Yes)
+        panel.apply(force_save=True)
+        assert _saved_method(window, first) == "Contours" and not answers

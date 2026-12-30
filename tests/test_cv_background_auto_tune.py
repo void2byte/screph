@@ -17,6 +17,7 @@ from screen_selector.cv.async_ops.processing import readonly_image_snapshot
 from screen_selector.cv.panel.context_ports import CVPanelInputSnapshot
 from screen_selector.cv.methods.core.registry import get_method
 from screen_selector.cv.app_mode import AppMode
+from screen_selector.selector.application.authoring.cv_state import saved_state
 from screen_selector.selector.domain.models import ScreenElement
 from screen_selector.selector.application.background_cv_target import (
     element_source_identity, element_processing_identity, validate_background_target,
@@ -466,7 +467,7 @@ def test_publication_commits_series_and_binding_once_to_original_roi(owner, monk
         assert receipt.accepted and receipt.run_id == "run-A"
         assert len(mutations) == 1
         assert mutations[0].properties["cv_compute_binding"] == binding_from_request(request)
-        assert mutations[0].properties["cv_compute_lifecycle"]["state"] == "ready"
+        assert saved_state(mutations[0]).state == "ready"
         assert mutations[0].image_series[-1] is entry
         assert owner.elements["B"].image_series == []
         assert owner.canvas.selection_subject.id == "B"

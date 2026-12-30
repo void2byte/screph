@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://screph.local/schemas/screph-cv-compute-lifecycle-1.0.0.schema.json",
-  "title": "Durable Canvas CV computation lifecycle",
+  "title": "Durable Canvas CV computation lifecycle (read only: earlier documents)",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "intent", "state", "result_saved", "result_applied", "message", "result"],

@@ -57328,16 +57328,6 @@ Persistence: {persistence_dir}
         <translation>Привязанная операция сейчас недоступна.</translation>
     </message>
     <message>
-        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="607"/>
-        <source>Откройте изображение, для которого настроена эта рамка, и повторите расчёт.</source>
-        <translation>Откройте изображение, для которого настроена эта рамка, и повторите расчёт.</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="618"/>
-        <source>Выберите то же представление изображения, на котором настроен CV этой рамки.</source>
-        <translation>Выберите то же представление изображения, на котором настроен CV этой рамки.</translation>
-    </message>
-    <message>
         <location filename="../screen_selector/selector/ui/cv_compute_actions.py" line="14"/>
         <source>Рассчитать и применить CV</source>
         <translation>Рассчитать и применить CV</translation>
@@ -57368,21 +57358,6 @@ Persistence: {persistence_dir}
         <translation>Элемент назначения обработки больше не существует</translation>
     </message>
     <message>
-        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="182"/>
-        <source>The target has no saved source reference. Save the source/project, then read Canvas and CV again. Assignment also requires consistent source metadata.</source>
-        <translation>У целевого объекта нет сохранённой ссылки на источник. Сохраните источник или проект и повторно прочитайте холст и обработку. Для назначения также нужны согласованные метаданные источника.</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="185"/>
-        <source>CV assignment source differs from selected element</source>
-        <translation>Источник назначения обработки отличается от источника выбранного элемента</translation>
-    </message>
-    <message>
-        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="196"/>
-        <source>Canvas and CV source metadata have different image digests. Assignment is unavailable until the project owner reconciles the source identity.</source>
-        <translation>Метаданные источника в холсте и обработке содержат разные хеши изображений. Назначение недоступно, пока владелец проекта не согласует идентичность источника.</translation>
-    </message>
-    <message>
         <location filename="../screen_selector/selector/ui/cv_compute_actions.py" line="51" />
         <source>Показать обработку на канвасе</source>
         <translation>Показать обработку на канвасе</translation>
@@ -57411,6 +57386,31 @@ Persistence: {persistence_dir}
         <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="218"/>
         <source>Choose a different template threshold between zero and one.</source>
         <translation>Выберите другой порог шаблона в диапазоне от нуля до единицы.</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="130" />
+        <source>Сейчас открыт другой кадр. Откройте кадр этой рамки и повторите.</source>
+        <translation>Сейчас открыт другой кадр. Откройте кадр этой рамки и повторите.</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="136" />
+        <source>Сейчас показано обработанное изображение. Обработка рамки считается по исходному: покажите исходное изображение, а нужные шаги добавьте в цепочку этой рамки.</source>
+        <translation>Сейчас показано обработанное изображение. Обработка рамки считается по исходному: покажите исходное изображение, а нужные шаги добавьте в цепочку этой рамки.</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="96" />
+        <source>Заменить обработку рамки?</source>
+        <translation>Заменить обработку рамки?</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="100" />
+        <source>Сохранённая обработка рамки оставлена: в панели показаны не её настройки.</source>
+        <translation>Сохранённая обработка рамки оставлена: в панели показаны не её настройки.</translation>
+    </message>
+    <message>
+        <location filename="../screen_selector/selector/application/deferred_cv_binding.py" line="104" />
+        <source>У этой рамки есть своя обработка, но сейчас её нельзя показать. Заменить её настройками из панели? При отказе расчёт пройдёт, но обработка рамки останется прежней.</source>
+        <translation>У этой рамки есть своя обработка, но сейчас её нельзя показать. Заменить её настройками из панели? При отказе расчёт пройдёт, но обработка рамки останется прежней.</translation>
     </message>
 </context>
 <context>

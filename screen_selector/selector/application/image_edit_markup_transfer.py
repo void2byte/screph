@@ -14,22 +14,14 @@ Objects keep their IDs: only geometry and source binding change.
 
 from __future__ import annotations
 
-from copy import copy, deepcopy
+from copy import deepcopy
 from dataclasses import dataclass, field, replace
 import math
 
 from PySide6.QtCore import QCoreApplication
 
-from screen_selector.cv.deferred_binding import (
-    PROPERTY_KEY as BINDING_KEY,
-    binding_recipe_hash,
-    validate_binding,
-)
+from screen_selector.cv.deferred_binding import PROPERTY_KEY as BINDING_KEY
 from screen_selector.selector.application.authoring.availability import source_affinity
-from screen_selector.selector.application.authoring.cv_state import (
-    PROPERTY_KEY as LIFECYCLE_KEY,
-    validate_lifecycle,
-)
 from screen_selector.selector.application.canvas.source_identity import source_properties
 from screen_selector.selector.application.dataset_area_policy import is_dataset_area
 from screen_selector.selector.domain.feature_geometry import target_offset
@@ -55,14 +47,6 @@ from visual_authoring.geometry import GeometryBounds
 TRANSFER_PROPERTY = "image_edit_transfer"
 FRAME_TRANSFER_PROPERTY = "frame_markup_transfer"
 STALE_REASON = "markup_transferred"
-
-# What happened to the CV processing bound to a moved element.
-CV_INTENT_NONE = "none"
-CV_INTENT_REBOUND = "rebound"  # now names the target image; the result is stale
-CV_INTENT_DERIVED = "derived_presentation"  # bound to a processed view: left as is
-CV_INTENT_OTHER_SOURCE = "other_source"  # bound to an image other than its frame
-CV_INTENT_NO_TARGET_REF = "target_without_source_ref"
-CV_INTENT_INVALID = "invalid"
 
 
 def comparable_token(value: object) -> str:
@@ -193,8 +177,8 @@ class MarkupTransferResult:
     kept: list[str] = field(default_factory=list)
     deleted: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
-    # Element ID -> one of the CV_INTENT_* values, for elements with a binding.
-    cv_intents: dict[str, str] = field(default_factory=dict)
+    # Moved elements with CV processing: it is theirs, a saved result of the old image is not.
+    processed: list[str] = field(default_factory=list)
 
     @property
     def transferred(self) -> int:
@@ -288,81 +272,6 @@ def _item_is_current(plan: MarkupTransferPlan, item: TransferItem, current) -> b
 
 def _hex(value: object) -> str:
     return comparable_token(value).lower()
-
-
-def rebind_cv_binding(properties: dict, *, old_sha256: str, old_ref: str, old_frame_ref: str,
-                      new_sha256: str, new_ref: str) -> str:
-    """Point an element's CV processing at the image the element moved to.
-
-    The recipe (operation, parameters, reference images) is untouched: a
-    reference image cut from the previous image stays exactly as authored.
-    Only a binding that names the element's own previous image is re-pointed;
-    the lifecycle is settled afterwards by :func:`stale_cv_lifecycle`.
-    """
-    raw = properties.get(BINDING_KEY)
-    if raw is None:
-        return CV_INTENT_NONE
-    try:
-        binding = validate_binding(raw)
-    except ValueError:
-        return CV_INTENT_INVALID
-    if binding["presentation_id"] or binding["presentation_recipe_hash"]:
-        return CV_INTENT_DERIVED
-    lifecycle = properties.get(LIFECYCLE_KEY)
-    context = {}
-    if isinstance(lifecycle, dict) and isinstance(lifecycle.get("intent"), dict):
-        context = lifecycle["intent"].get("selection_context") or {}
-    bound_sha = _hex(binding["source_sha256"])
-    frame_source = old_frame_ref.rpartition(":")[0] if old_frame_ref else ""
-    own_image = (
-        (bound_sha and bound_sha == _hex(old_sha256))
-        or (old_ref and binding["source_ref"] == old_ref)
-        or (frame_source and binding["source_ref"] == frame_source)
-        # Save re-points a frame's objects to the saved file, while a binding
-        # assigned later names the Capture frame: the frame is the same one.
-        or (old_frame_ref and isinstance(context, dict)
-            and str(context.get("frame_ref") or "") == old_frame_ref)
-    )
-    if not own_image:
-        return CV_INTENT_OTHER_SOURCE
-    if not new_ref or not new_sha256:
-        return CV_INTENT_NO_TARGET_REF
-    properties[BINDING_KEY] = validate_binding(dict(
-        binding, source_ref=new_ref, source_sha256="sha256:" + _hex(new_sha256)))
-    return CV_INTENT_REBOUND
-
-
-def stale_cv_lifecycle(properties: dict, *, selection_context: dict, source_identity: str,
-                       rebound: bool) -> bool:
-    """Record that a moved element has no CV result for its new image.
-
-    A re-pointed binding gets a lifecycle for the new image and geometry; a
-    binding left on another image keeps its intent and only loses the claim
-    to a current result. An unreadable lifecycle is dropped: the binding
-    alone still restores the processing. Returns whether anything changed.
-    """
-    raw = properties.get(LIFECYCLE_KEY)
-    if raw is None:
-        return False
-    try:
-        lifecycle = validate_lifecycle(raw)
-        binding = validate_binding(properties.get(BINDING_KEY))
-    except ValueError:
-        properties.pop(LIFECYCLE_KEY, None)
-        return True
-    if rebound:
-        lifecycle["intent"] = {
-            "binding_recipe_hash": binding_recipe_hash(binding),
-            "selection_context": dict(selection_context),
-            "source_identity": str(source_identity),
-        }
-    lifecycle.update(state="stale", result_saved=False, result_applied=False,
-                     result=None, message=STALE_REASON)
-    updated = validate_lifecycle(lifecycle)
-    if updated == raw:
-        return False
-    properties[LIFECYCLE_KEY] = updated
-    return True
 
 
 def _moved_point(point, planned, mapped: GeometryV1 | None, final: GeometryV1 | None,
@@ -469,7 +378,6 @@ def apply_markup_transfer(canvas, plan: MarkupTransferPlan, decision: MarkupTran
             previous = current.properties or {}
             old_sha256 = str(previous.get("geometry_source_sha256") or _object_token(current))
             old_ref = str(previous.get("geometry_source_ref") or "")
-            old_frame_ref = str(previous.get("geometry_source_frame_ref") or "")
             moved.properties.update(binding)
             moved.properties[plan.provenance_key] = {
                 **plan.provenance,
@@ -488,27 +396,9 @@ def apply_markup_transfer(canvas, plan: MarkupTransferPlan, decision: MarkupTran
                 canvas._update_feature_without_history(moved, select=False, touch=True)
                 continue
             moved.geometry_v1 = geometry
-            intent = rebind_cv_binding(
-                moved.properties, old_sha256=old_sha256, old_ref=old_ref,
-                old_frame_ref=old_frame_ref, new_sha256=binding["geometry_source_sha256"],
-                new_ref=binding["geometry_source_ref"])
             canvas._update_element_without_history(moved, skip_signal=True)
-            if intent == CV_INTENT_NONE:
-                continue
-            result.cv_intents[item.subject.id] = intent
-            if intent == CV_INTENT_INVALID:
-                continue
-            # The selection context names the committed geometry revision, so
-            # the lifecycle is settled after the element itself is published.
-            stored = canvas.elements_cache[item.subject.id]
-            settled = copy(stored)
-            settled.properties = deepcopy(stored.properties)
-            if stale_cv_lifecycle(
-                    settled.properties,
-                    selection_context=canvas.build_selection_context_token(stored.id).to_dict(),
-                    source_identity=binding["geometry_source_sha256"],
-                    rebound=intent == CV_INTENT_REBOUND):
-                canvas._update_element_without_history(settled, skip_signal=True)
+            if BINDING_KEY in moved.properties:
+                result.processed.append(item.subject.id)
         if deletions:
             plan_delete = canvas.subject_delete_plan(tuple(deletions))
             if not canvas._bulk_plan_can_apply(plan_delete, operation="delete"):

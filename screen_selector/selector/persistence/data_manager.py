@@ -1900,7 +1900,6 @@ class DataManager:
                 raise SourcePublicationError("Canvas source artifact was not saved")
             source_publication = source_publication.with_artifact(
                 store=artifact_store, source=dict(source_images[0]),
-                project_ref=filepath,
             )
             source_publication = source_publication.publish_frame_material(store=artifact_store, source_images=source_images)
             capture_context["source_images"] = list(source_images)

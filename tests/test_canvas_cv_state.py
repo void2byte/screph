@@ -1,3 +1,4 @@
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import Mock
 import json
@@ -7,7 +8,10 @@ import pytest
 from jsonschema import Draft202012Validator
 from schemas.project_validation import canonical_project_schema_validator
 
-from screen_selector.selector.application.authoring.cv_state import (CanvasCVLifecycle, CanvasCVState, CanvasCVStateStore, action_label, lifecycle_from_state, state_from_lifecycle)
+from screen_selector.selector.application.authoring.cv_state import (
+    CanvasCVLifecycle, CanvasCVState, CanvasCVStateStore, ComputeBasis, PROPERTY_KEY as RESULT_KEY,
+    action_label, compute_basis, read_saved_processing, result_receipt, saved_state,
+)
 from screen_selector.selector.application.deferred_cv_binding import (
     DeferredCVBindingController,
 )
@@ -26,7 +30,7 @@ from screen_selector.selector.domain.image_coordinates import CanvasImageContext
 from screen_selector.selector.domain.image_source import CanvasImageSource
 from screen_selector.selector.ui.canvas.controller import (CanvasController)
 from screen_selector.selector.ui.canvas.widgets.canvas import (CanvasWidgetView)
-from screen_selector.cv.deferred_binding import PROPERTY_KEY
+from screen_selector.cv.deferred_binding import PROPERTY_KEY, binding_recipe_hash
 
 
 def _receipt_provenance(
@@ -39,131 +43,86 @@ def _receipt_provenance(
     }
 
 
-def test_canvas_cv_state_marks_source_or_geometry_context_as_stale():
-    states = CanvasCVStateStore()
-    states.assigned("one", "project|one|2|3|source")
-    assert (
-        states.get("one", context_key="project|one|2|3|source").state
-        is CanvasCVLifecycle.ASSIGNED
-    )
-    stale = states.get("one", context_key="project|one|3|3|source")
-    assert stale.state is CanvasCVLifecycle.STALE
-    assert stale.message == "Source or geometry changed after CV was assigned."
-    states.transition("one", CanvasCVLifecycle.READY, result_saved=False)
-    assert action_label(states.get("one")) == QCoreApplication.translate(
-        "CanvasCVLifecycle", "Save CV result"
-    )
-    states.transition("one", CanvasCVLifecycle.READY, result_saved=True)
-    assert action_label(states.get("one")) == QCoreApplication.translate(
-        "CanvasCVLifecycle", "Recompute CV"
-    )
+BINDING = {
+    "format": "screph.cv-compute-binding.v2", "mode": "Edges", "ui_mode": "single_method", "cv_mode": "general",
+    "params": {"threshold": 7}, "pipeline": {}, "graph": {}, "full_image": False,
+}
 
 
-def test_invalid_persisted_cv_context_does_not_break_canvas_or_rewrite_project(qtbot, monkeypatch):
-    from copy import deepcopy
-    panel = AutoPanel(qtbot, monkeypatch)
-    elements = {"one": ScreenElement(id="one", x1=0, y1=0, x2=32, y2=32)}
-    owner = SimpleNamespace(
-        selection_manager=SimpleNamespace(get_element_by_id=elements.get, elements=elements),
-        canvas_controller=SimpleNamespace(update_element=lambda value: elements.update({value.id: value})),
-    )
-    controller = DeferredCVBindingController(owner, panel)
-    assign_current_test_workflow(panel, controller)
-    panel.apply(force_save=False, automatic=True)
-    raw = elements["one"].properties["cv_compute_lifecycle"]
-    raw["intent"]["selection_context"]["source_revision"] = "a" * 64
-    original = deepcopy(elements["one"].properties)
-    controller.cv_states._items.clear()
-    panel.context = panel.context.from_value({**panel.context.to_dict(), "element_id": "two"})
-    for _ in range(3):
-        state = controller.state_for("one")
-        assert state.state is CanvasCVLifecycle.ERROR
-        assert state.message == "invalid_selection_context"
-        assert not state.result_saved and state.result is None
-    assert elements["one"].properties == original
+def _bound(**properties):
+    return ScreenElement(id="one", x1=0, y1=0, x2=32, y2=32, properties={
+        PROPERTY_KEY: json.loads(json.dumps(BINDING)), "geometry_source_sha256": "a" * 64, **properties})
 
 
-def test_durable_lifecycle_requires_saved_result_receipt_and_normalizes_running():
-    binding = {"recipe": "intent", "source_ref": "source"}
-    context = {
-        "project_ref": "p",
-        "element_id": "one",
-        "geometry_revision": 2,
-        "source_revision": 3,
-        "source_ref": "source",
-        "frame_ref": "",
-        "timeline_id": "",
-        "timeline_revision": 0,
-        "frame_index": -1,
-    }
-    running = lifecycle_from_state(
-        CanvasCVState("one", "p|one|2|3|source", CanvasCVLifecycle.RUNNING),
-        binding,
-        context,
-    )
-    assert running["state"] == "pending"
-    ready = lifecycle_from_state(
-        CanvasCVState(
-            "one",
-            "p|one|2|3|source",
-            CanvasCVLifecycle.READY,
-            result_saved=True,
-            result={
-                "run_id": "run-1",
-                "artifact_ref": "cv/run-1/output.png",
-                "artifact_sha256": "",
-            },
-        ),
-        binding,
-        context,
-    )
-    restored = state_from_lifecycle("one", ready, binding)
-    assert restored.state is CanvasCVLifecycle.READY and restored.result_saved
-    assert restored.result["artifact_ref"] == "cv/run-1/output.png"
-    schema = json.loads(
-        (
-            Path(__file__).parents[1]
-            / "schemas"
-            / "screph-cv-compute-lifecycle-1.0.0.schema.json"
-        ).read_text(encoding="utf-8")
-    )
-    Draft202012Validator(schema).validate(ready)
-    canonical_project_schema_validator().evolve(
-        schema={"$ref": schema["$id"]}
-    ).validate(ready)
+def _saved(element, **changes):
+    basis = compute_basis(element, BINDING)
+    return result_receipt(basis, run_id="run-1", artifact_ref="cv/run-1/output.png", **changes)
 
 
-def test_durable_lifecycle_accepts_structured_inline_result_without_artifact():
-    binding = {"recipe": "intent", "source_ref": "source"}
-    context = {
-        "project_ref": "p",
-        "element_id": "one",
-        "geometry_revision": 2,
-        "source_revision": 3,
-        "source_ref": "source",
-        "frame_ref": "",
-        "timeline_id": "",
-        "timeline_revision": 0,
-        "frame_index": -1,
-    }
-    ready = lifecycle_from_state(
-        CanvasCVState(
-            "one",
-            "p|one|2|3|source",
-            CanvasCVLifecycle.READY,
-            result_saved=True,
-            result={
-                "run_id": "run-inline-text",
-                "artifact_ref": "",
-                "artifact_sha256": "",
-            },
-        ),
-        binding,
-        context,
-    )
+def test_action_labels_follow_the_state():
+    basis = ComputeBasis("recipe", 0, "")
+    def label(state, saved=False):
+        return action_label(CanvasCVState("one", basis, state, result_saved=saved))
+    texts = {"compute": "Calculate CV", "save": "Save CV result", "recompute": "Recompute CV", "retry": "Retry CV"}
+    texts = {key: QCoreApplication.translate("CanvasCVLifecycle", text) for key, text in texts.items()}
+    assert label(CanvasCVLifecycle.ASSIGNED) == label(CanvasCVLifecycle.STALE, True) == texts["compute"]
+    assert label(CanvasCVLifecycle.READY) == texts["save"]
+    assert label(CanvasCVLifecycle.READY, True) == texts["recompute"]
+    assert label(CanvasCVLifecycle.ERROR) == texts["retry"]
 
-    assert state_from_lifecycle("one", ready, binding).result_saved is True
-    assert ready["result"]["artifact_ref"] == ""
+
+@pytest.mark.parametrize("change", ["", "recipe_changed", "geometry_changed", "source_identity_changed"])
+def test_a_saved_result_is_current_while_what_it_was_computed_from_is(change):
+    element = _bound()
+    assert saved_state(element).state is CanvasCVLifecycle.ASSIGNED
+    element.properties[RESULT_KEY] = _saved(element)
+    if change == "recipe_changed":
+        element.properties[PROPERTY_KEY]["params"]["threshold"] = 8
+    elif change == "geometry_changed":
+        element.geometry_revision += 1
+    elif change:
+        element.properties["geometry_source_sha256"] = "b" * 64
+    state = saved_state(element)
+    assert (state.state, state.message) == (
+        (CanvasCVLifecycle.STALE, change) if change else (CanvasCVLifecycle.READY, ""))
+    assert state.result["run_id"] == "run-1"
+    for name in ("result", "binding"):
+        schema = json.loads(next((Path(__file__).parents[1] / "schemas").glob(
+            f"screph-cv-compute-{name}-{2 if name == 'binding' else 1}.0.0.schema.json")).read_text(encoding="utf-8"))
+        Draft202012Validator(schema).validate(element.properties[f"cv_compute_{name}"])
+        canonical_project_schema_validator().evolve(schema={"$ref": schema["$id"]}).validate(
+            element.properties[f"cv_compute_{name}"])
+
+
+def _version_1(state="ready", *, result=True, presentation="", geometry_revision=0):
+    """An element as an earlier Screph saved it."""
+    binding = {**BINDING, "format": "screph.cv-compute-binding.v1", "source_ref": "canvas-a.png",
+               "source_sha256": "sha256:" + "a" * 64, "presentation_id": presentation, "presentation_recipe_hash": ""}
+    lifecycle = {
+        "format": "screph.cv-compute-lifecycle.v1", "state": state, "result_saved": result, "result_applied": True,
+        "message": "", "result": {"run_id": "run-1", "artifact_ref": "", "artifact_sha256": ""} if result else None,
+        "intent": {"binding_recipe_hash": binding_recipe_hash(binding), "source_identity": "sha256:" + "a" * 64,
+                   "selection_context": {"element_id": "one", "geometry_revision": geometry_revision}}}
+    return _bound(cv_compute_binding=binding, cv_compute_lifecycle=lifecycle)
+
+
+@pytest.mark.parametrize("saved,expected", [
+    (_version_1(), CanvasCVLifecycle.READY),
+    (_version_1(geometry_revision=3), CanvasCVLifecycle.STALE),
+    (_version_1("stale"), CanvasCVLifecycle.STALE),
+    (_version_1(presentation="edges"), CanvasCVLifecycle.STALE),
+    (_version_1("stale", result=False), CanvasCVLifecycle.ASSIGNED),
+])
+def test_processing_of_an_earlier_version_keeps_its_recipe_and_its_saved_result(saved, expected):
+    loaded = screen_element_from_dict(screen_element_to_dict(saved))
+    assert loaded.properties[PROPERTY_KEY] == BINDING
+    assert "cv_compute_lifecycle" not in loaded.properties
+    state = saved_state(loaded)
+    assert state.state is expected
+    assert (RESULT_KEY in loaded.properties) == (expected is not CanvasCVLifecycle.ASSIGNED)
+    if state.result_saved:
+        assert state.result["run_id"] == "run-1" and state.result_applied
+    assert read_saved_processing(loaded.properties) is loaded.properties
 
 
 def test_cheap_automatic_compute_runs_an_explicitly_assigned_binding(qtbot, monkeypatch):
@@ -184,7 +143,6 @@ def test_cheap_automatic_compute_runs_an_explicitly_assigned_binding(qtbot, monk
 
 def test_fresh_preview_of_a_reopened_binding_uses_the_current_selection_without_saving(qtbot, monkeypatch):
     from copy import deepcopy
-    from dataclasses import replace
 
     panel = AutoPanel(qtbot, monkeypatch)
     elements = {"one": ScreenElement(id="one", x1=0, y1=0, x2=32, y2=32)}
@@ -194,9 +152,10 @@ def test_fresh_preview_of_a_reopened_binding_uses_the_current_selection_without_
     )
     controller = DeferredCVBindingController(owner, panel)
     previous = assign_current_test_workflow(panel, controller)
-    lifecycle = elements["one"].properties["cv_compute_lifecycle"]
-    lifecycle.update(state="stale", message="source_published")
-    saved = deepcopy(lifecycle)
+    elements["one"].geometry_revision = 1
+    elements["one"].properties[RESULT_KEY] = {
+        **_saved(elements["one"]), "recipe_hash": "an earlier recipe"}
+    saved = deepcopy(elements["one"].properties)
     panel.context = replace(panel.context, project_ref="copy.json", source_revision=2)
     controller.cv_states = CanvasCVStateStore()
     assert controller.state_for("one").state is CanvasCVLifecycle.STALE
@@ -214,7 +173,7 @@ def test_fresh_preview_of_a_reopened_binding_uses_the_current_selection_without_
     assert current.state is CanvasCVLifecycle.READY and not current.result_saved
     assert current.context_key == panel.context.stable_key
     assert current.action_key == "save"
-    assert elements["one"].properties["cv_compute_lifecycle"] == saved
+    assert elements["one"].properties == saved
 
     # A click must use the live result even if the last history entry predates this run.
     from screen_selector.cv.results import cv_saver
@@ -230,7 +189,7 @@ def test_fresh_preview_of_a_reopened_binding_uses_the_current_selection_without_
         select_element_id="one", result_frame=panel._last_result_frame,
     )
     assert not controller.state_for("one").result_saved
-    assert elements["one"].properties["cv_compute_lifecycle"] == saved
+    assert elements["one"].properties == saved
 
 
 @pytest.mark.parametrize("saved_ready", [False, True])
@@ -275,7 +234,7 @@ def test_superseded_automatic_completion_cannot_replace_current_lifecycle(
     publication = _handle_apply_job_result(panel, object(), old)
 
     assert publication.reason == "geometry_editing"
-    assert controller.cv_states.get("one") == state
+    assert controller.state_for("one") == state
     assert controller._batch == [batch]
     assert writes == []
     panel._selection_context_status = ""
@@ -301,11 +260,11 @@ def test_discarded_run_returns_the_object_to_its_state_before_the_run(
     )
     controller = DeferredCVBindingController(owner, panel)
     assign_current_test_workflow(panel, controller)
-    before = controller.cv_states.get("one")
-    if known == "ready":
-        before = controller.cv_states.transition("one", CanvasCVLifecycle.READY, result_saved=True)
+    before = controller.state_for("one")
+    if known == "ready":  # a result which is not saved yet
+        before = controller.cv_states.put(replace(before, state=CanvasCVLifecycle.READY))
     elif known == "pending":  # the run takes the offer to calculate, so it does not come back
-        controller.cv_states.transition("one", CanvasCVLifecycle.PENDING, message="slow")
+        controller.cv_states.put(replace(before, state=CanvasCVLifecycle.PENDING, message="slow"))
     panel.apply(force_save=False, automatic=True)
     run = panel.submitted[-1]
     assert controller.cv_states.get("one").state is CanvasCVLifecycle.RUNNING
@@ -319,7 +278,7 @@ def test_discarded_run_returns_the_object_to_its_state_before_the_run(
     result = SimpleNamespace(status=status, value=None, error=None, request=SimpleNamespace(job_id="job"))
     assert _handle_apply_job_result(panel, result, run).reason == reason
 
-    assert controller.cv_states.get("one") == before
+    assert controller.state_for("one") == before
     assert repaints
 
 
@@ -362,7 +321,8 @@ def test_manual_apply_persists_binding_when_cost_policy_is_disabled(qtbot, monke
     assign_current_test_workflow(panel, controller)
     panel.apply(force_save=True, automatic=False)
     assert controller.has_binding("one")
-    assert elements["one"].properties["cv_compute_lifecycle"]["state"] == "assigned"
+    # The project keeps the recipe only: a run is the business of its window.
+    assert set(elements["one"].properties) == {PROPERTY_KEY}
 
 
 def test_element_owned_source_identity_is_not_a_runtime_revision_counter(
@@ -403,8 +363,9 @@ def test_element_owned_source_identity_is_not_a_runtime_revision_counter(
     state = controller.state_for("one")
     assert state is not None and state.state is CanvasCVLifecycle.RUNNING
 
+    # The run answers for the image it read: on another one there is only the recipe.
     elements["one"].properties["geometry_source_revision"] = "sha256:" + "b" * 64
-    assert controller.state_for("one").state is CanvasCVLifecycle.STALE
+    assert controller.state_for("one").state is CanvasCVLifecycle.ASSIGNED
 
 
 def test_real_canvas_source_hash_is_distinct_from_runtime_context_revision(
@@ -448,29 +409,8 @@ def test_real_canvas_source_hash_is_distinct_from_runtime_context_revision(
     context = canvas.build_selection_context_token(element.id)
     assert isinstance(context.source_revision, int)
     assert context.source_revision != source_hash
-    binding = {
-        "format": "screph.cv-compute-binding.v1",
-        "mode": "Edges",
-        "ui_mode": "single_method",
-        "cv_mode": "general",
-        "params": {},
-        "pipeline": {},
-        "graph": {},
-        "full_image": False,
-        "source_ref": "canvas-a.png",
-        "source_sha256": source_hash,
-        "presentation_id": "",
-        "presentation_recipe_hash": "",
-    }
-    lifecycle = lifecycle_from_state(
-        CanvasCVState(element.id, context.stable_key),
-        binding,
-        context.to_dict(),
-        source_identity=source_hash,
-    )
-    element.properties.update(
-        {PROPERTY_KEY: binding, "cv_compute_lifecycle": lifecycle}
-    )
+    element.properties[PROPERTY_KEY] = dict(BINDING)
+    element.properties[RESULT_KEY] = _saved(element)
     panel = AutoPanel(qtbot, monkeypatch)
     panel.current_selection_context_token = (
         lambda: canvas.build_selection_context_token(element.id)
@@ -479,14 +419,13 @@ def test_real_canvas_source_hash_is_distinct_from_runtime_context_revision(
         SimpleNamespace(selection_manager=graph, canvas_controller=canvas),
         panel,
     )
-    controller.cv_states.assigned(element.id, context.stable_key)
     element.properties["geometry_source_revision"] = source_hash.removeprefix("sha256:")
-    assert controller.state_for(element.id).state is CanvasCVLifecycle.ASSIGNED
+    assert controller.state_for(element.id).state is CanvasCVLifecycle.READY
     element.properties["geometry_source_revision"] = source_hash
     canvas.set_image_source(
         CanvasImageSource.from_qimage(image, source_ref="canvas-b.png")
     )
-    assert controller.state_for(element.id).state is CanvasCVLifecycle.ASSIGNED
+    assert controller.state_for(element.id).state is CanvasCVLifecycle.READY
     element.properties["geometry_source_revision"] = "sha256:" + "b" * 64
     assert controller.state_for(element.id).state is CanvasCVLifecycle.STALE
 
@@ -505,8 +444,8 @@ def test_selected_batch_is_serial_and_cancel_clears_remaining_work(qtbot, monkey
         ),
     )
     controller = DeferredCVBindingController(owner, panel)
-    controller.cv_states.assigned("one", "ctx-one")
-    controller.cv_states.assigned("two", "ctx-two")
+    for key in elements:
+        controller.cv_states.put(CanvasCVState(key, ComputeBasis("fixed", 0, ""), context_key="ctx-" + key))
     controller.has_binding = lambda element_id: element_id in {"one", "two"}
     controller.availability_for = lambda element_id: {
         "available": element_id in {"one", "two"},
@@ -517,10 +456,6 @@ def test_selected_batch_is_serial_and_cancel_clears_remaining_work(qtbot, monkey
     # This queue-only test supplies no execution recipe; recipe/lifecycle
     # isolation is exercised by the real request regression separately.
     controller._bound_element_for_request = lambda request: controller.cv_states.element_for_context(request.context_revision)
-    monkeypatch.setattr(
-        "screen_selector.selector.application.deferred_cv_binding.element_binding",
-        lambda _element: {"recipe": "fixed"},
-    )
     outcome = controller.run_selected(["one", "two", "missing"])
     assert outcome["queued"] == ("one", "two")
     assert outcome["unavailable"] == (
@@ -553,25 +488,26 @@ def test_saver_receipt_is_required_before_durable_ready_state(qtbot, monkeypatch
     request = panel.submitted[0]
     controller._on_completed(request, "ready", True)
     assert not controller.state_for("one").result_saved
-    controller.record_saved_artifact(
-        {
-            "element_id": "one",
-            "run_id": "run-1",
-            "primary_output_artifact_ref": "cv/run-1/output.png",
-            "primary_output_sha256": "abc",
-            # Result storage re-encodes the source as a canonical PNG, so this
-            # artifact digest deliberately differs from the Canvas source identity.
-            "spatial_provenance": _receipt_provenance(panel.context),
-        }
-    )
+    receipt = {
+        "element_id": "one",
+        "run_id": "run-1",
+        "primary_output_artifact_ref": "cv/run-1/output.png",
+        "primary_output_sha256": "abc",
+        # Result storage re-encodes the source as a canonical PNG, so this
+        # artifact digest deliberately differs from the Canvas source identity.
+        "spatial_provenance": _receipt_provenance(panel.context),
+    }
+    # Replacing the element during a geometry gesture would break the gesture.
+    panel._selection_context_status = "editing"
+    controller.record_saved_artifact(receipt)
+    assert RESULT_KEY not in elements["one"].properties
+    panel._selection_context_status = ""
+    controller.record_saved_artifact(receipt)
     state = controller.state_for("one")
     assert state.result_saved and state.result["run_id"] == "run-1"
-    assert elements["one"].properties["cv_compute_lifecycle"]["state"] == "ready"
     decoded = screen_element_from_dict(screen_element_to_dict(elements["one"]))
-    assert (
-        decoded.properties["cv_compute_lifecycle"]
-        == elements["one"].properties["cv_compute_lifecycle"]
-    )
+    assert saved_state(decoded).state is CanvasCVLifecycle.READY
+    assert decoded.properties[RESULT_KEY] == elements["one"].properties[RESULT_KEY]
 
     elements["one"].geometry_revision += 1
     # The active panel may now be browsing another item; stale is computed
@@ -627,12 +563,13 @@ def test_saver_receipt_marks_text_only_inline_results_ready(
         "artifact_ref": "",
         "artifact_sha256": "",
     }
-    assert elements["one"].properties["cv_compute_lifecycle"]["state"] == "ready"
+    assert saved_state(elements["one"]).state is CanvasCVLifecycle.READY
 
 
 def test_saver_receipt_rejects_a_different_geometry_source_identity(qtbot, monkeypatch):
     panel = AutoPanel(qtbot, monkeypatch)
-    elements = {"one": ScreenElement(id="one", x1=0, y1=0, x2=32, y2=32)}
+    elements = {"one": ScreenElement(id="one", x1=0, y1=0, x2=32, y2=32,
+                                     properties={"geometry_source_revision": "test-source"})}
     owner = SimpleNamespace(
         selection_manager=SimpleNamespace(
             get_element_by_id=elements.get, elements=elements
@@ -691,7 +628,7 @@ def test_saver_receipt_cannot_promote_a_late_or_unrelated_callback(qtbot, monkey
         }
     )
     assert not controller.cv_states.get("one").result_saved
-    assert "cv_compute_lifecycle" in elements["one"].properties
+    assert RESULT_KEY not in elements["one"].properties
 
     # A CV save for another panel consumer also cannot manufacture a Canvas
     # lifecycle for an element that never received a Canvas CV binding.

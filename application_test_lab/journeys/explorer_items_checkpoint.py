@@ -59,7 +59,7 @@ def _construction_sources(project, construction):
     """Owner PNG re-encoding is allowed; changing decoded pixels is not."""
     from PIL import Image
     from screen_selector.selector.persistence.project_location import read_project_document
-    from screen_selector.cv.deferred_binding import PROPERTY_KEY, validate_binding
+    from screen_selector.cv.deferred_binding import PROPERTY_KEY
     verify_fixture_image(construction)
     if (type(construction.width) is not int or type(construction.height) is not int
             or construction.width <= 0 or construction.height <= 0
@@ -88,11 +88,10 @@ def _construction_sources(project, construction):
                 raise ValueError("Checkpoint source pixels differ from construction")
         sources[row["path"]] = (path, image_sha)
     for element in document.get("gui_elements", []):
-        raw = (element.get("properties") or {}).get(PROPERTY_KEY)
-        if raw is not None:
-            binding = validate_binding(raw)
-            source = sources.get(binding["source_ref"])
-            if source is None or binding["source_sha256"] != "sha256:" + source[1]:
+        properties = element.get("properties") or {}
+        if PROPERTY_KEY in properties:
+            source = sources.get(properties.get("geometry_source_ref"))
+            if source is None or properties["geometry_source_sha256"].removeprefix("sha256:") != source[1]:
                 raise ValueError("Checkpoint binding has stale construction provenance")
     verify_fixture_image(construction)
     return document, digest, frozenset(path for path, _digest in sources.values())
@@ -106,9 +105,8 @@ def _recipe(document):
         if raw is None:
             continue
         binding = validate_binding(raw)
-        # Only publication references may change. Pipeline metadata, revision,
-        # step IDs, scope, contracts, parameters and every source byte stay exact.
-        del binding["source_ref"], binding["source_sha256"]
+        # Pipeline metadata, revision, step IDs, scope, contracts, parameters
+        # and every source byte stay exact.
         rows.append({"subject_id": str(element["id"]),
             "subject_uuid": str(element.get("uuid_val") or ""), "binding": binding})
     return rows

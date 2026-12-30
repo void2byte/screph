@@ -19,9 +19,11 @@ from ai_agent.adapters.canvas_markup_transfer import (
 )
 from ai_agent.contracts import ActionRequest, ActionStatus
 from screen_selector.capture.domain.temporal_identity import TimelineMappingService
-from screen_selector.cv.deferred_binding import PROPERTY_KEY as BINDING_KEY, binding_recipe_hash
+from screen_selector.cv.deferred_binding import PROPERTY_KEY as BINDING_KEY
 from screen_selector.cv.reference_assets import PREFIX as REFERENCE_PREFIX
-from screen_selector.selector.application.authoring.cv_state import PROPERTY_KEY as LIFECYCLE_KEY
+from screen_selector.selector.application.authoring.cv_state import (
+    PROPERTY_KEY as RESULT_KEY, compute_basis, result_receipt, saved_state,
+)
 from screen_selector.selector.application.authoring.frame_scope import markup_subjects_in_frame_ranges
 from screen_selector.selector.application.canvas.source_identity import source_properties
 from screen_selector.selector.application.image_edit_markup_transfer import (
@@ -56,31 +58,21 @@ def _image(width, height, color, mark=None):
     return image
 
 
-def _binding(reference="", *, source_ref="asset_a@rev_a", sha256=SHA["a"]):
+def _binding(reference=""):
     params = {"threshold": 0.8}
     if reference:
         params["template_path"] = reference
     return {
-        "format": "screph.cv-compute-binding.v1", "mode": "Template-Match", "ui_mode": "single_method",
+        "format": "screph.cv-compute-binding.v2", "mode": "Template-Match", "ui_mode": "single_method",
         "cv_mode": "gui_automation", "params": params, "pipeline": {}, "graph": {}, "full_image": True,
-        "source_ref": source_ref, "source_sha256": "sha256:" + sha256,
-        "presentation_id": "", "presentation_recipe_hash": "",
     }
 
 
-def _lifecycle(binding, element_id, *, frame_ref=FRAME_A, identity=SHA["a"]):
-    return {
-        "format": "screph.cv-compute-lifecycle.v1",
-        "intent": {
-            "binding_recipe_hash": binding_recipe_hash(binding), "source_identity": identity,
-            "selection_context": {
-                "project_ref": "", "element_id": element_id, "geometry_revision": 0, "source_revision": 1,
-                "source_ref": binding["source_ref"], "frame_ref": frame_ref, "timeline_id": "timeline_1",
-                "timeline_revision": 1, "frame_index": 0, "schema_version": "selection-context.v1"},
-        },
-        "state": "ready", "result_saved": True, "result_applied": False, "message": "",
-        "result": {"run_id": "run-1", "artifact_ref": "cv/run-1.json", "artifact_sha256": "d" * 64},
-    }
+def _with_result(element, binding):
+    """``element`` with its processing and a current saved result of it."""
+    element.properties[BINDING_KEY] = binding
+    element.properties[RESULT_KEY] = result_receipt(
+        compute_basis(element, binding), run_id="run-1", artifact_ref="cv/run-1.json", artifact_sha256="d" * 64)
 
 
 @pytest.fixture
@@ -134,8 +126,7 @@ def stage(commands):
     assert association is not None
     binding = _binding()
     anchor = canvas.elements_cache[ids["anchor"]]
-    anchor.properties[BINDING_KEY] = binding
-    anchor.properties[LIFECYCLE_KEY] = _lifecycle(binding, anchor.id)
+    _with_result(anchor, binding)
     token = canvas.geometry_source_revision_token()
     feature = ImagePrimitiveFeature(
         id="feat_panel", kind=FeatureKind.REGION, name="panel mark",
@@ -221,7 +212,6 @@ def test_transfer_moves_a_family_keeps_ids_and_is_one_undo(stage):
     assert consequences["ids_preserved"] and consequences["hierarchy_split_count"] == 0
     assert [row["edge_id"] for row in consequences["relations_becoming_cross_frame"]] == [stage.association]
     assert consequences["cv_bindings"][0]["element_id"] == ids["anchor"]
-    assert consequences["cv_bindings"][0]["binding"] == "rebound"
     assert consequences["cv_bindings"][0]["result"] == "stale"
     assert consequences["feature_assets_stale"] == ["feat_panel"]
     assert consequences["clip_groups_to_review"] == [{
@@ -246,7 +236,7 @@ def test_transfer_moves_a_family_keeps_ids_and_is_one_undo(stage):
     output = result.output_payload
     assert sorted(output["moved"]) == sorted([ids["panel"], ids["anchor"], ids["button"], "feat_panel"])
     assert output["ids_preserved"] and output["source_frame"]["released"] is False
-    assert output["cv_bindings"] == {ids["anchor"]: "rebound"}
+    assert output["cv_bindings"] == [ids["anchor"]]
     assert stage.commands.history.stack.count() == history + 1
     for name in ("panel", "anchor", "button"):
         item = canvas.elements_cache[ids[name]]
@@ -264,16 +254,8 @@ def test_transfer_moves_a_family_keeps_ids_and_is_one_undo(stage):
     assert stage.association in canvas.edges_map
 
     anchor = canvas.elements_cache[ids["anchor"]]
-    binding = anchor.properties[BINDING_KEY]
-    assert binding["source_ref"] == "asset_b@rev_b" and binding["source_sha256"] == "sha256:" + SHA["b"]
-    assert binding["params"] == {"threshold": 0.8}
-    lifecycle = anchor.properties[LIFECYCLE_KEY]
-    assert lifecycle["state"] == "stale" and lifecycle["message"] == "markup_transferred"
-    assert lifecycle["result"] is None and lifecycle["result_saved"] is False
-    assert lifecycle["intent"]["binding_recipe_hash"] == binding_recipe_hash(binding)
-    assert lifecycle["intent"]["source_identity"] == SHA["b"]
-    assert lifecycle["intent"]["selection_context"]["frame_ref"] == FRAME_B
-    assert lifecycle["intent"]["selection_context"]["geometry_revision"] == anchor.geometry_revision
+    assert anchor.properties[BINDING_KEY] == _binding()  # the processing is the element's own
+    assert str(saved_state(anchor).state) == "stale"  # its result was computed on the other frame
 
     feature = canvas.features_cache["feat_panel"]
     assert (feature.geometry.x, feature.geometry.y) == (50, 90)
@@ -413,40 +395,27 @@ def test_objects_of_earlier_sessions_move_by_their_frame_and_unframed_ones_by_id
     saved_ref, saved_sha = "project_artifacts/context/base/base_screenshot.png", "e" * 64
     old = stage.element("old-session", (10, 220, 60, 260))
     item = canvas.elements_cache[old]
-    binding = _binding(source_ref=saved_ref, sha256=saved_sha)
     item.properties.update(geometry_source_ref=saved_ref, geometry_source_sha256=saved_sha,
                            geometry_source_revision=saved_sha)
-    item.properties[BINDING_KEY] = binding
-    item.properties[LIFECYCLE_KEY] = _lifecycle(binding, old, identity=saved_sha)
-    # Bound to the saved file, while the binding was assigned on the Capture frame.
-    later = stage.element("assigned-later", (70, 220, 120, 260))
+    _with_result(item, _binding())
+    later = stage.element("not-calculated", (70, 220, 120, 260))
     item = canvas.elements_cache[later]
-    binding = _binding()
     item.properties.update(geometry_source_ref=saved_ref, geometry_source_sha256=saved_sha,
                            geometry_source_revision=saved_sha)
-    item.properties[BINDING_KEY] = binding
-    item.properties[LIFECYCLE_KEY] = _lifecycle(binding, later)
-    # Processing set up on a processed view cannot follow the element.
-    derived = stage.element("derived", (130, 220, 180, 260))
-    item = canvas.elements_cache[derived]
-    item.properties[BINDING_KEY] = dict(_binding(), presentation_id="edges", presentation_recipe_hash="f" * 64)
+    item.properties[BINDING_KEY] = _binding()
 
     stage.show(FRAME_C)
     action, prepared = _preview(stage, "canvas.replace_markup_image", from_frame_index=0)
     assert prepared.status == ActionStatus.PREVIEW, (prepared.error_code, prepared.output_payload)
     rows = {row["element_id"]: row for row in prepared.preview_payload["consequences"]["cv_bindings"]}
-    assert rows[old]["binding"] == rows[later]["binding"] == "rebound"
-    assert rows[derived]["binding"] == "derived_presentation" and rows[derived]["result"] == "unchanged"
+    assert rows[old]["result"] == "stale" and rows[later]["result"] == "none"
     result = _apply(stage, action, prepared)
-    assert result.output_payload["cv_bindings"][derived] == "derived_presentation"
-    for key in (old, later):
+    assert set(result.output_payload["cv_bindings"]) >= {old, later}
+    for key, state in ((old, "stale"), (later, "assigned")):
         moved = canvas.elements_cache[key]
         assert moved.properties["geometry_source_sha256"] == SHA["c"]
         assert moved.properties["geometry_source_revision"] == canvas.geometry_source_revision_token()
-        assert moved.properties[BINDING_KEY]["source_sha256"] == "sha256:" + SHA["c"]
-        assert moved.properties[LIFECYCLE_KEY]["state"] == "stale"
-    untouched = canvas.elements_cache[derived].properties[BINDING_KEY]
-    assert untouched["presentation_id"] == "edges" and untouched["source_sha256"] == "sha256:" + SHA["a"]
+        assert moved.properties[BINDING_KEY] == _binding() and str(saved_state(moved).state) == state
 
     # An object without a frame (an image opened earlier) is bound by its ID.
     stage.show(FRAME_B)
@@ -519,8 +488,7 @@ def test_reference_image_is_kept_and_compared_with_the_new_pixels(stage, monkeyp
         uri = REFERENCE_PREFIX + hashlib.sha256(data).hexdigest()
         binding = _binding(uri)
         anchor = canvas.elements_cache[ids["anchor"]]
-        anchor.properties[BINDING_KEY] = binding
-        anchor.properties[LIFECYCLE_KEY] = _lifecycle(binding, anchor.id)
+        _with_result(anchor, binding)
         _a, prepared = _preview(stage, "canvas.transfer_markup", targets=[_ref(ids["panel"])], dx=-20, dy=-10)
         assert prepared.status == ActionStatus.PREVIEW, (prepared.error_code, prepared.output_payload)
         row = prepared.preview_payload["consequences"]["cv_bindings"][0]
@@ -573,11 +541,10 @@ def test_image_edit_transfer_uses_the_frame_rule_and_carries_cv_binding_and_feat
     assert {item.subject.id for item in plan.items} == {*ids.values(), "feat_panel"}
     stage.show(FRAME_B)  # stands for the derived 320×240 frame
     result = apply_markup_transfer(canvas, plan, MarkupTransferDecision())
-    assert ids["button"] in result.moved and result.cv_intents == {ids["anchor"]: "rebound"}
+    assert ids["button"] in result.moved and result.processed == [ids["anchor"]]
     anchor = canvas.elements_cache[ids["anchor"]]
     assert _bounds(anchor) == (20, 20, 60, 50)
-    assert anchor.properties[BINDING_KEY]["source_sha256"] == "sha256:" + SHA["b"]
-    assert anchor.properties[LIFECYCLE_KEY]["state"] == "stale"
+    assert anchor.properties[BINDING_KEY] == _binding() and str(saved_state(anchor).state) == "stale"
     feature = canvas.features_cache["feat_panel"]
     assert (feature.geometry.x, feature.geometry.y) == (30, 70)
     assert (feature.target_point.x, feature.target_point.y) == (35, 75)

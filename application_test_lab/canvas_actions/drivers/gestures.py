@@ -27,7 +27,7 @@ CTRL, SHIFT, ALT = (Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.Shi
 LEFT, RIGHT, MIDDLE = Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton, Qt.MouseButton.MiddleButton
 # Properties that bind a frame to the CV panel: selecting such a frame hits the
 # known "SelectionCoordinator: failed to sync CV panel" product bug.
-CV_KEYS = ("cv_compute_binding", "cv_compute_lifecycle")
+CV_KEYS = ("cv_compute_binding", "cv_compute_result")
 
 
 # --- helpers ----------------------------------------------------------------------------------

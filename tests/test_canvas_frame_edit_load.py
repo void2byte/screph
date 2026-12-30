@@ -10,10 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from PySide6.QtCore import QObject, Signal
-
 from screen_selector.selector.domain.models import Edge, EdgeEndpoint, EdgeType, ScreenElement
-from screen_selector.shared.selection_context import SelectionContextToken
 
 
 def _elements(names):
@@ -56,58 +53,16 @@ def test_tree_keeps_its_rows_when_only_geometry_changed(qtbot):
     assert set(tree.element_item_map) == {"1", "2", "3"}
 
 
-class _Compute(QObject):
-    authored_apply = Signal(object)
-    pending_changed = Signal(object)
-    submitted = Signal(object)
-    completed = Signal(object)
-
-
-class _Panel(QObject):
-    def __init__(self):
-        super().__init__()
-        self.automatic_compute = _Compute(self)
-        self.context_builds = 0
-
-    def current_selection_context_token(self):
-        self.context_builds += 1
-        return SelectionContextToken(element_id="7", geometry_revision=self.context_builds)
-
-
-def test_cv_state_queries_of_one_pass_share_the_selection_context(qapp):
-    from screen_selector.selector.application.deferred_cv_binding import (
-        DeferredCVBindingController,
-    )
-
-    panel = _Panel()
-    adapter = DeferredCVBindingController(SimpleNamespace(), panel)
-    with adapter.selection_context_pass():
-        first = adapter._current_context()
-        with adapter.selection_context_pass():  # nested passes reuse the outer one
-            assert adapter._current_context() is first
-        assert adapter._current_context() is first
-    assert panel.context_builds == 1
-    # Outside a pass every query reads the live context.
-    assert adapter._current_context() is not first
-    assert panel.context_builds == 2
-
-
 def test_gesture_moves_reuse_frame_annotations(monkeypatch):
     from screen_selector.selector.ui.authoring import presentation
 
     monkeypatch.setattr(presentation, "source_affinity", lambda controller, item: "current")
     queries = []
-    passes = []
 
     class Adapter:
         def state_for(self, key):
             queries.append(key)
             return SimpleNamespace(state="ready", result_saved=True, result_applied=False)
-
-        def selection_context_pass(self):
-            passes.append(True)
-            from contextlib import nullcontext
-            return nullcontext()
 
     elements = _elements({"1": "a", "2": "b"})
     elements["1"].properties["cv_compute_binding"] = {"recipe": "x"}
@@ -132,7 +87,6 @@ def test_gesture_moves_reuse_frame_annotations(monkeypatch):
     controller._selection_translation = None
     presentation.annotations_for(controller, elements)
     assert queries == ["1", "1", "1", "1"]
-    assert len(passes) == 4
 
 
 def test_gesture_routes_only_the_moved_relations(monkeypatch):
